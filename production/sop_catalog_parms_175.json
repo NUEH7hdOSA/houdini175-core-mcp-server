@@ -1,0 +1,1267 @@
+{
+ "houdini": "17.5.460",
+ "source": "hou.NodeType.parmTemplates()",
+ "types": {
+  "attribnoise": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "amp3": {
+     "n": 3,
+     "type": "Float"
+    },
+    "attribs": {
+     "n": 1,
+     "type": "String"
+    },
+    "elementsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "mode": {
+     "menu": [
+      "add",
+      "mult"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "offset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "signature": {
+     "menu": [
+      "dim1",
+      "dim3"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "bend": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "bend": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "length": {
+     "n": 1,
+     "type": "Float"
+    },
+    "origin": {
+     "n": 3,
+     "type": "Float"
+    },
+    "taper": {
+     "n": 1,
+     "type": "Float"
+    },
+    "twist": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "boolean::2.0": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "agroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "asurface": {
+     "menu": [
+      "solid",
+      "surface"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "bgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "booleanop": {
+     "menu": [
+      "union",
+      "intersect",
+      "subtract",
+      "shatter",
+      "custom",
+      "_separator_",
+      "seam",
+      "_separator_",
+      "detect",
+      "resolve"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "bsurface": {
+     "menu": [
+      "solid",
+      "surface"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "subtractchoices": {
+     "menu": [
+      "aminusb",
+      "bminusa",
+      "both"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "circle": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "arc": {
+     "menu": [
+      "closed",
+      "openarc",
+      "closedarc",
+      "slicedarc"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "divs": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orient": {
+     "menu": [
+      "xy",
+      "yz",
+      "zx"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rad": {
+     "n": 2,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "type": {
+     "menu": [
+      "prim",
+      "poly",
+      "nurbs",
+      "bezier"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "clean": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "delunusedpts": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fusepts": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "clip": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "clipop": {
+     "menu": [
+      "above",
+      "below",
+      "both"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "origin": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "copytopoints": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "pack": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "sourcegroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "targetgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "transform": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "divide": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "brick": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "convex": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dual": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "numsides": {
+     "n": 1,
+     "type": "Int"
+    },
+    "smooth": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usemaxsides": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "edgecusp": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "updatenorms": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "facet": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "postnml": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "unique": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "fuse::2.0": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "consolidatesnappedpoints": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "querygroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "snaptype": {
+     "menu": [
+      "distancesnap",
+      "gridsnap"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "tol3d": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_axis_align": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "bUnitSize": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "x": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "y": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "z": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "gamedev::sop_calculate_slope": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "bSlopeCd": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vUp": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_delete_small_parts": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "bKeeplargest": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "mode": {
+     "menu": [
+      "perimeter",
+      "area"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "negate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "threshold": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_disc_generator": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "addcolour": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "addnoise": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "arcend": {
+     "n": 1,
+     "type": "Float"
+    },
+    "arcstart": {
+     "n": 1,
+     "type": "Float"
+    },
+    "innerradius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "outerradius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "usegments": {
+     "n": 1,
+     "type": "Int"
+    },
+    "vsegments": {
+     "n": 1,
+     "type": "Int"
+    }
+   }
+  },
+  "gamedev::sop_dissolve_flat_edges": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "maxedgeangle": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_edge_color": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "color": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_quadrangulate::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "normal_angle": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_soften_normals": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "cuspangle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "harden_uv_seams": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "gamedev::sop_symmetrize": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "dir2": {
+     "n": 3,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "origin2": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_thicken": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "both_directions": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "depth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "reduce_back": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "gamedev::sop_uv_unitize": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "gamedev::sphere_generator": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "addcolour": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cutsphere": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "subdivisions": {
+     "n": 1,
+     "type": "Int"
+    },
+    "uniformscale": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "line": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "origin": {
+     "n": 3,
+     "type": "Float"
+    },
+    "points": {
+     "n": 1,
+     "type": "Int"
+    },
+    "type": {
+     "menu": [
+      "poly",
+      "nurbs",
+      "bezier",
+      "points"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "matchsize": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "doscale": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dotranslate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "justify_x": {
+     "menu": [
+      "none",
+      "min",
+      "center",
+      "max"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "justify_y": {
+     "menu": [
+      "none",
+      "min",
+      "center",
+      "max"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "justify_z": {
+     "menu": [
+      "none",
+      "min",
+      "center",
+      "max"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "size": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "uniformscale": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "mountain::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "elementsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "height": {
+     "n": 1,
+     "type": "Float"
+    },
+    "offset": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "null": {
+   "inputs": [
+    0,
+    1
+   ],
+   "parms": {}
+  },
+  "peak": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "platonic": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "radius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "type": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+     ],
+     "n": 1,
+     "type": "Int"
+    }
+   }
+  },
+  "polybevel::2.0": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "divisions": {
+     "n": 1,
+     "type": "Int"
+    },
+    "filletshape": {
+     "menu": [
+      "none",
+      "solid",
+      "crease",
+      "chamfer",
+      "round",
+      "profile"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype": {
+     "menu": [
+      "prims",
+      "points",
+      "edges",
+      "guess"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "offset": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "polyfill": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "fillmode": {
+     "menu": [
+      "none",
+      "tris",
+      "trifan",
+      "quadfan",
+      "quads",
+      "gridquads"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "subdivtoggle": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "polyreduce::2.0": {
+   "inputs": [
+    1,
+    3
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "percentage": {
+     "n": 1,
+     "type": "Float"
+    },
+    "target": {
+     "menu": [
+      "poly_percent",
+      "pt_percent",
+      "poly_count",
+      "pt_count"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "polywire": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "div": {
+     "n": 1,
+     "type": "Int"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "radius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "segs": {
+     "n": 1,
+     "type": "Int"
+    }
+   }
+  },
+  "resample": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "dolength": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dosegs": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "length": {
+     "n": 1,
+     "type": "Float"
+    },
+    "segs": {
+     "n": 1,
+     "type": "Int"
+    }
+   }
+  },
+  "reverse": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "vtxsort": {
+     "menu": [
+      "samevertex",
+      "reverse",
+      "reverseu",
+      "reversev",
+      "swapuv",
+      "shift"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "revolve": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "angle": {
+     "n": 2,
+     "type": "Float"
+    },
+    "cap": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "divs": {
+     "n": 1,
+     "type": "Int"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "origin": {
+     "n": 3,
+     "type": "Float"
+    },
+    "polys": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "type": {
+     "menu": [
+      "closed",
+      "openarc",
+      "closedarc"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "scatter::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "forcetotal": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "generateby": {
+     "menu": [
+      "bydensity",
+      "countperprimitive",
+      "texturespace"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "npts": {
+     "n": 1,
+     "type": "Int"
+    },
+    "relaxpoints": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "smooth::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "filterquality": {
+     "n": 1,
+     "type": "Int"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "method": {
+     "menu": [
+      "uniform",
+      "scaledominant",
+      "curvaturedominant"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "strength": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "torus": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "cols": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orient": {
+     "menu": [
+      "x",
+      "y",
+      "z"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rad": {
+     "n": 2,
+     "type": "Float"
+    },
+    "rows": {
+     "n": 1,
+     "type": "Int"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "type": {
+     "menu": [
+      "poly",
+      "mesh",
+      "nurbs",
+      "bezier",
+      "polysoup"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "twist": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "op": {
+     "menu": [
+      "twist",
+      "bend",
+      "shear",
+      "taper",
+      "ltaper",
+      "squash"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "paxis": {
+     "menu": [
+      "x",
+      "y",
+      "z"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "strength": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "uvflatten::3.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "method": {
+     "menu": [
+      "scp",
+      "abf"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "uvattrib": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "uvlayout::3.0": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "padding": {
+     "n": 1,
+     "type": "Int"
+    },
+    "rotstep": {
+     "menu": [
+      "none",
+      "PI",
+      "PI2",
+      "PI4",
+      "PI8",
+      "PI16",
+      "PI32",
+      "custom"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "uvattrib": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "uvtransform::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "r": {
+     "n": 3,
+     "type": "Float"
+    },
+    "s": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "uvattrib": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  }
+ }
+}

@@ -1,6 +1,8 @@
 """Houdini 17.5 SOP controls and comparison of the reopened editable network."""
 import math
 
+from sop_catalog import CATALOG, controls as catalog_controls
+
 try:
     string_types = (basestring,)
 except NameError:
@@ -12,11 +14,15 @@ HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material'
 
 
 def houdini_type(kind):
+    if kind in CATALOG:
+        return CATALOG[kind]['op']
     return HOUDINI_TYPES.get(kind, kind)
 
 
 def settings(item):
     kind, p = item['type'], item['params']
+    if kind in CATALOG:
+        return catalog_controls(kind, p)
     if kind == 'box':
         return [('type', 'menu', 'poly'), ('size', 'tuple', p['size']), ('t', 'tuple', p['center'])]
     if kind == 'sphere':

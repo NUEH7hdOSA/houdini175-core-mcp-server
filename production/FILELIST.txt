@@ -14,6 +14,8 @@ example_character.json
 example_extrude.json
 example_field.json
 example_modeling.json
+example_catalog.json
+example_labs.json
 example_uv_box.json
 example_uv_ground.json
 noise_materials.py
@@ -40,6 +42,9 @@ python_paths.py
 readback.py
 returned_layers.py
 schema.py
+sop_catalog.py
+sop_catalog_parms_175.json
+labs_library.py
 sop_controls.py
 stages.py
 test_adapter.py
@@ -54,6 +59,7 @@ test_polyextrude.py
 test_production_only.py
 test_returned_layers.py
 test_schema.py
+test_sop_catalog.py
 test_sop_controls.py
 test_uv_checks.py
 test_uv_schema.py
