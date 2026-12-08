@@ -8,7 +8,13 @@ PARAMS={
  'grid':{'size':('v2',.1,50,[10.,10.]),'rows':('int',2,64,16),'cols':('int',2,64,16)},
  'copyxform':{'count':('int',1,64,2),'translate':('v3',-50,50,[1.,0.,0.]),
               'rotate':('v3',-180,180,[0.,0.,0.]),'pivot':('v3',-50,50,[0.,0.,0.])},
- 'xform':{'translate':('v3',-50,50,[0.,0.,0.]),'rotate':('v3',-180,180,[0.,0.,0.]),'scale':('v3',.1,5,[1.,1.,1.])},'merge':{},'normal':{},'texture':{'scale':('v2',.1,8,[1.,1.]),'offset':('v2',-8,8,[0.,0.])},'uvunwrap':{'spacing':('float',.001,.1,.02)}}
+ 'xform':{'translate':('v3',-50,50,[0.,0.,0.]),'rotate':('v3',-180,180,[0.,0.,0.]),'scale':('v3',.1,5,[1.,1.,1.])},'merge':{},'normal':{},'texture':{'scale':('v2',.1,8,[1.,1.]),'offset':('v2',-8,8,[0.,0.])},'uvunwrap':{'spacing':('float',.001,.1,.02)},
+ 'tube':{'radius':('v2',.005,5,[.5,.5]),'height':('float',.01,20,1.),'center':('v3',-50,50,[0.,0.,0.]),'rows':('int',2,32,2),'cols':('int',3,48,12),'caps':('int',0,1,1)},
+ 'mirror':{'origin':('v3',-50,50,[0.,0.,0.]),'dir':('v3',-1,1,[1.,0.,0.]),'consolidate':('int',0,1,0)},
+ 'subdivide':{'iterations':('int',1,2,1)},
+ 'color':{'color':('v3',0,1,[1.,1.,1.])}}
+MAX_NODES=64;MAX_LINKS=96;MAX_NODE_POINTS=20000;MAX_TOTAL_POINTS=400000
+GENERATORS=('box','sphere','grid','tube');ONE_INPUT=('xform','copyxform','normal','texture','uvunwrap','mirror','subdivide','color')
 def number(v,kind,lo,hi):
  if type(v) not in ((int,) if kind=='int' else (int,float)) or not lo<=v<=hi:raise ValueError('Bounded literal number required')
  return int(v) if kind=='int' else float(v)
@@ -16,7 +22,7 @@ def ident(v):return isinstance(v,STRING) and re.match(r'^[a-z][a-z0-9_]{0,23}\Z'
 def validate_graph(v):
  if type(v) is not dict or set(v)!=set(('nodes','connections','output')):raise ValueError('Exact graph fields required')
  nodes=v['nodes'];links=v['connections']
- if type(nodes) is not list or not 1<=len(nodes)<=16 or type(links) is not list or len(links)>24:raise ValueError('Graph limits exceeded')
+ if type(nodes) is not list or not 1<=len(nodes)<=MAX_NODES or type(links) is not list or len(links)>MAX_LINKS:raise ValueError('Graph limits exceeded')
  result=[];indices={};incoming={};projected={}
  for index,item in enumerate(nodes):
   if type(item) is not dict or set(item)!=set(('id','type','params')) or not ident(item['id']) or item['id'] in indices or not isinstance(item['type'],STRING) or item['type'] not in PARAMS or type(item['params']) is not dict:raise ValueError('Invalid node')
@@ -29,23 +35,26 @@ def validate_graph(v):
     if type(value) is not list or len(value)!=int(typ[1:]):raise ValueError('Fixed vector required')
     normalized[key]=[number(x,'float',lo,hi) for x in value]
    else:normalized[key]=number(value,typ,lo,hi)
+  if kind=='mirror' and sum(c*c for c in normalized['dir'])<1e-6:raise ValueError('Mirror direction must be nonzero')
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
  for link in links:
   if type(link) is not dict or set(link)!=set(('src','dst','input')) or not ident(link['src']) or not ident(link['dst']) or link['src'] not in indices or link['dst'] not in indices or indices[link['src']]>=indices[link['dst']] or type(link['input']) is not int:raise ValueError('Only forward in-job edges permitted')
   kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 0
-  if kind in ('box','sphere','grid') or not 0<=slot<=limit or slot in incoming[link['dst']]:raise ValueError('Invalid or duplicate input')
+  if kind in GENERATORS or not 0<=slot<=limit or slot in incoming[link['dst']]:raise ValueError('Invalid or duplicate input')
   incoming[link['dst']][slot]=link['src']
  if not ident(v['output']) or v['output'] not in indices:raise ValueError('Output node not in job')
  for node in result:
   name=node['id'];kind=node['type'];p=node['params'];ins=incoming[name]
-  if kind in ('xform','copyxform','normal','texture','uvunwrap') and set(ins)!=set((0,)):raise ValueError('Exactly one input required')
+  if kind in ONE_INPUT and set(ins)!=set((0,)):raise ValueError('Exactly one input required')
   if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise ValueError('Contiguous merge inputs required')
-  cost=8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere') else sum(projected[src] for src in ins.values())
+  cost=8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
+  if kind=='mirror':cost *= 2
+  if kind=='subdivide':cost *= 4**p['iterations']
   if kind=='uvunwrap' and cost>2048:raise ValueError('UV unwrap point budget exceeded')
-  if cost>20000:raise ValueError('Projected point budget exceeded')
+  if cost>MAX_NODE_POINTS:raise ValueError('Projected point budget exceeded')
   projected[name]=cost
- if sum(projected.values())>50000:raise ValueError('Total graph point budget exceeded')
+ if sum(projected.values())>MAX_TOTAL_POINTS:raise ValueError('Total graph point budget exceeded')
  seen=set();todo=[v['output']]
  while todo:
   name=todo.pop()

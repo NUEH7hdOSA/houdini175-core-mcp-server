@@ -48,6 +48,47 @@ class GlbGeometry(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare(faces,*decode(encoded(doc,blob)))
 
+    def test_ngon_cap_fan_from_any_root(self):
+        points = [(float(i), float(i * i % 5), 0.) for i in range(5)]
+        face = [[p, None, None] for p in points]
+        blob = b''.join(struct.pack('<3f', *p) for p in points)
+        for root in range(5):
+            ids = [k for i in range(1, 4) for k in (root, (root+i+1) % 5, (root+i) % 5)]
+            data = blob + struct.pack('<9H', *ids) + b'\0\0'
+            doc = {'asset':{'version':'2.0'},'scene':0,'scenes':[{'nodes':[0]}],'nodes':[{'mesh':0}],
+                   'meshes':[{'primitives':[{'attributes':{'POSITION':0},'indices':1}]}],
+                   'buffers':[{'byteLength':len(data)}],
+                   'bufferViews':[{'buffer':0,'byteOffset':0,'byteLength':60},{'buffer':0,'byteOffset':60,'byteLength':18}],
+                   'accessors':[{'bufferView':0,'type':'VEC3','count':5,'componentType':5126,
+                                 'min':[0,0,0],'max':[4,4,0]},
+                                {'bufferView':1,'type':'SCALAR','count':9,'componentType':5123}]}
+            self.assertEqual(compare(copy.deepcopy([face]), *decode(encoded(doc, data)))['triangles'], 3)
+        # Strip (non-fan) triangulation as written by the 17.5 glTF driver for tube caps.
+        for ids, ok in (((0,4,1, 1,4,3, 1,3,2), True), ((0,4,1, 1,4,3, 0,4,1), False)):
+            data = blob + struct.pack('<9H', *ids) + b'\0\0'
+            doc['buffers'][0]['byteLength'] = len(data)
+            if ok:
+                self.assertEqual(compare(copy.deepcopy([face]), *decode(encoded(doc, data)))['triangles'], 3)
+            else:
+                with self.assertRaises(ValueError):
+                    compare(copy.deepcopy([face]), *decode(encoded(doc, data)))
+
+    def test_vertex_colors_are_compared(self):
+        faces, doc, blob = mesh()
+        colors = [(.2, .3, .4)] * 4
+        doc['bufferViews'].append({'buffer': 0, 'byteOffset': len(blob), 'byteLength': 48})
+        doc['accessors'].append({'bufferView': 4, 'type': 'VEC3', 'count': 4, 'componentType': 5126})
+        doc['meshes'][0]['primitives'][0]['attributes']['COLOR_0'] = 4
+        blob += b''.join(struct.pack('<3f', *c) for c in colors)
+        doc['buffers'][0]['byteLength'] = len(blob)
+        for corner in faces[0]:
+            corner.append(list(struct.unpack('<3f', struct.pack('<3f', .2, .3, .4))))
+        result = compare(copy.deepcopy(faces), *decode(encoded(doc, blob)))
+        self.assertEqual(result['source_color_corners'], 4)
+        faces[0][2][3] = [.9, .3, .4]
+        with self.assertRaises(ValueError):
+            compare(faces, *decode(encoded(doc, blob)))
+
     def test_duplicated_triangle_and_extra_node(self):
         faces,doc,blob=mesh((0,2,1,0,2,1))
         with self.assertRaises(ValueError):

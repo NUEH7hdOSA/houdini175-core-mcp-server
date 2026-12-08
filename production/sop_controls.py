@@ -33,6 +33,18 @@ def settings(item):
         return [('nplanes', 'menu', 'planes6'), ('layout', 'menu', 'square'), ('scale', 'menu', 'uniform'),
                 ('uvattrib', 'text', 'uv'), ('group', 'text', ''), ('planegroup', 'text', ''),
                 ('spacing', 'scalar', p['spacing'] * 100.), ('r', 'tuple', [0., 0., 0.])]
+    if kind == 'tube':
+        return [('type', 'menu', 'poly'), ('orient', 'menu', 'y'), ('rad', 'tuple', p['radius']),
+                ('radscale', 'scalar', 1.), ('height', 'scalar', p['height']), ('t', 'tuple', p['center']),
+                ('rows', 'scalar', p['rows']), ('cols', 'scalar', p['cols']), ('cap', 'scalar', p['caps'])]
+    if kind == 'mirror':
+        return [('origin', 'tuple', p['origin']), ('dir', 'tuple', p['dir']), ('dist', 'scalar', 0.),
+                ('keepOriginal', 'scalar', 1), ('consolidatepts', 'scalar', p['consolidate'])]
+    if kind == 'subdivide':
+        return [('algorithm', 'menu', 'osdcc'), ('iterations', 'scalar', p['iterations'])]
+    if kind == 'color':
+        return [('class', 'menu', 'point'), ('colortype', 'menu', '0'), ('group', 'text', ''),
+                ('color', 'tuple', p['color'])]
     if kind == 'normal':
         return [('type', 'menu', 'typevertex')]
     if kind == 'merge':

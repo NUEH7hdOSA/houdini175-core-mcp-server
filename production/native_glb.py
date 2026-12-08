@@ -30,6 +30,7 @@ def export_glb(hou, node, job, geometry):
 
     uv_attr, vertex_uv = layer('uv')
     normal_attr, vertex_normal = layer('N')
+    color_attr, vertex_color = layer('Cd')
     faces = []
     for face in geometry.prims():
         corners = []
@@ -37,7 +38,9 @@ def export_glb(hou, node, job, geometry):
             point = vertex.point()
             uv = (vertex if vertex_uv else point).attribValue(uv_attr) if uv_attr is not None else None
             normal = (vertex if vertex_normal else point).attribValue(normal_attr) if normal_attr is not None else None
-            corners.append([list(point.position()), [uv[0], 1.0-uv[1]] if uv is not None else None, normal])
+            color = (vertex if vertex_color else point).attribValue(color_attr) if color_attr is not None else None
+            corners.append([list(point.position()), [uv[0], 1.0-uv[1]] if uv is not None else None, normal,
+                            list(color) if color is not None else None])
         faces.append(corners)
     record = {'schema': 1, 'job': os.path.basename(job), 'pid': os.getpid(), 'faces': faces}
     raw = json.dumps(record, separators=(',', ':'), allow_nan=False).encode('ascii')
