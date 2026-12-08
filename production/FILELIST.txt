@@ -16,7 +16,7 @@ example_field.json
 example_modeling.json
 example_uv_box.json
 example_uv_ground.json
-fabric_textures.py
+noise_materials.py
 file_conversion.py
 file_security.py
 glb_proof.py
@@ -45,7 +45,7 @@ stages.py
 test_adapter.py
 test_binding.py
 test_cli.py
-test_fabric.py
+test_noise_material.py
 test_glb_proof.py
 test_material_parameters.py
 test_modeling_schema.py

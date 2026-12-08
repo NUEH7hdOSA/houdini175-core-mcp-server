@@ -8,7 +8,7 @@ except NameError:
 
 
 # Request vocabulary -> versioned Houdini 17.5 operator name, where they differ.
-HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'fabric': 'material'}
+HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material'}
 
 
 def houdini_type(kind):
@@ -58,8 +58,8 @@ def settings(item):
         return [('splittype', 'menu', 'components'), ('extrusionmode', 'menu', 'primnormal'), ('group', 'text', ''),
                 ('dist', 'scalar', p['distance']), ('inset', 'scalar', p['inset']), ('divs', 'scalar', p['divisions']),
                 ('outputfront', 'scalar', 1), ('outputback', 'scalar', p['output_back']), ('outputside', 'scalar', 1)]
-    if kind == 'fabric':
-        # The shader is created by fabric_textures under the node's own validated id.
+    if kind == 'noise_material':
+        # The shader is created by noise_materials under the node's own validated id.
         return [('num_materials', 'scalar', 1), ('shop_materialpath1', 'text', '/mat/' + item['id'])]
     if kind == 'normal':
         return [('type', 'menu', 'typevertex')]

@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, fabrics=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -108,8 +108,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
               'own_obj_reloaded': False, 'existing_sentinel_preserved': True, 'files': files}
     if glb_source is not None:
         report['glb_source_sha256'] = glb_source
-    if fabrics:
-        report['fabrics'] = fabrics
+    if noise_materials:
+        report['noise_materials'] = noise_materials
     encoded = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
     record_readback(cwd, 'geometry.bgeo.sc', bgeo_before, encoded)
     path = os.path.join(cwd, 'artifacts', 'RESULT.json')
@@ -136,9 +136,9 @@ def main():
   assert n.type().name()==kind
   apply_settings(n, item)
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
- from fabric_textures import build_fabrics
- fabrics=build_fabrics(hou, graph, out)
- assert not fabrics or delivery=='hip_bgeo_glb', 'fabric requires hip_bgeo_glb delivery'
+ from noise_materials import build_noise_materials
+ noise_materials=build_noise_materials(hou, graph, out)
+ assert not noise_materials or delivery=='hip_bgeo_glb', 'noise_material requires hip_bgeo_glb delivery'
  output=nodes[graph['output']];output.setDisplayFlag(True);output.setRenderFlag(True);output.cook(force=True);geo=output.geometry()
  points=len(geo.points());prims=len(geo.prims());bounds=list(geo.boundingBox().sizevec())
  assert 0<points<=20000 and 0<prims<=40000 and points<=graph['projected_points']
@@ -175,9 +175,9 @@ def main():
   glb_source = None
   if delivery == 'hip_bgeo_glb':
    from native_glb import export_glb
-   glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(fabrics))
+   glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, fabrics)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')

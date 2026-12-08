@@ -94,25 +94,25 @@ def read_result_bytes(job):
     return raw
 
 
-def verify_fabric_textures(job, report, fabric_ids):
-    """The textures folder holds exactly one reported PNG per requested fabric, with matching digests."""
-    fabrics = report.get('fabrics') if isinstance(report, dict) else None
+def verify_noise_materials(job, report, material_ids):
+    """The textures folder holds exactly one reported PNG per requested noise_material, with matching digests."""
+    noise_materials = report.get('noise_materials') if isinstance(report, dict) else None
     folder = os.path.join(job, 'artifacts', 'textures')
-    if (not isinstance(fabrics, dict) or set(fabrics) != fabric_ids or not os.path.isdir(folder)
-            or set(os.listdir(folder)) != {name + '.png' for name in fabric_ids}):
-        raise ValueError('Fabric texture evidence is missing or inconsistent')
-    for name, entry in fabrics.items():
+    if (not isinstance(noise_materials, dict) or set(noise_materials) != material_ids or not os.path.isdir(folder)
+            or set(os.listdir(folder)) != {name + '.png' for name in material_ids}):
+        raise ValueError('Noise material texture evidence is missing or inconsistent')
+    for name, entry in noise_materials.items():
         if not isinstance(entry, dict) or entry.get('texture') != 'textures/' + name + '.png':
-            raise ValueError('Fabric texture evidence is missing or inconsistent')
+            raise ValueError('Noise material texture evidence is missing or inconsistent')
         path = os.path.join(folder, name + '.png')
         info = os.lstat(path)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 1000000:
-            raise ValueError('Fabric texture evidence is missing or inconsistent')
+            raise ValueError('Noise material texture evidence is missing or inconsistent')
         with open(path, 'rb') as stream:
             data = stream.read()
         if (entry.get('bytes') != len(data) or entry.get('sha256') != hashlib.sha256(data).hexdigest()
                 or not data.startswith(b'\x89PNG\r\n\x1a\n')):
-            raise ValueError('Fabric texture digest differs')
+            raise ValueError('Noise material texture digest differs')
 
 
 def verified_native_delivery(job, worker_pid, request):
@@ -133,10 +133,10 @@ def verified_native_delivery(job, worker_pid, request):
     if delivery == 'hip_bgeo_glb':
         expected.add('geometry.glb')
         files['geometry.glb'] = fingerprint(job, 'geometry.glb')
-    fabric_ids = {n.get('id') for n in json.loads(request).get('nodes', []) if n.get('type') == 'fabric'}
-    listed = names - {'textures'} if fabric_ids else names
-    if fabric_ids:
-        verify_fabric_textures(job, report, fabric_ids)
+    material_ids = {n.get('id') for n in json.loads(request).get('nodes', []) if n.get('type') == 'noise_material'}
+    listed = names - {'textures'} if material_ids else names
+    if material_ids:
+        verify_noise_materials(job, report, material_ids)
     if (set(files) != expected or listed != expected | {'RESULT.json'}
             or not isinstance(report, dict) or report.get('files') != files
             or report.get('delivery') != delivery or delivery not in ('hip_bgeo','hip_bgeo_glb') or report.get('own_obj_reloaded') is not False

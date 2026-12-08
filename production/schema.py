@@ -15,8 +15,9 @@ PARAMS={
  'color':{'color':('v3',0,1,[1.,1.,1.])},
  'polyextrude':{'distance':('float',-10,10,.25),'inset':('float',0,5,0.),'divisions':('int',1,8,1),'output_back':('int',0,1,0)}}
 MAX_NODES=64;MAX_LINKS=96;MAX_NODE_POINTS=20000;MAX_TOTAL_POINTS=400000
-PARAMS['fabric']={'recipe':('int',0,3,0),'tint':('v3',0,1,[.8,.8,.8])}
-GENERATORS=('box','sphere','grid','tube');ONE_INPUT=('xform','copyxform','normal','texture','uvunwrap','mirror','subdivide','color','polyextrude','fabric')
+PARAMS['noise_material']={'tint':('v3',0,1,[.8,.8,.8]),'frequency':('v2',.5,64,[8.,8.]),'turbulence':('int',1,6,3),'seed':('int',0,9999,0),
+ 'contrast':('float',0,1,.3),'weave':('int',0,32,0),'roughness':('float',0,1,.6),'metallic':('float',0,1,0.)}
+GENERATORS=('box','sphere','grid','tube');ONE_INPUT=('xform','copyxform','normal','texture','uvunwrap','mirror','subdivide','color','polyextrude','noise_material')
 def number(v,kind,lo,hi):
  if type(v) not in ((int,) if kind=='int' else (int,float)) or not lo<=v<=hi:raise ValueError('Bounded literal number required')
  return int(v) if kind=='int' else float(v)
