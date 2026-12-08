@@ -12,7 +12,7 @@ def settings(item):
     if kind == 'box':
         return [('type', 'menu', 'poly'), ('size', 'tuple', p['size']), ('t', 'tuple', p['center'])]
     if kind == 'sphere':
-        return [('type', 'menu', 'polymesh'), ('rad', 'tuple', [p['radius']] * 3),
+        return [('type', 'menu', 'polymesh'), ('rad', 'tuple', [p['radius'] * s for s in p['scale']]),
                 ('t', 'tuple', p['center']), ('rows', 'scalar', p['rows']), ('cols', 'scalar', p['cols'])]
     if kind == 'grid':
         return [('type', 'menu', 'poly'), ('size', 'tuple', p['size']),

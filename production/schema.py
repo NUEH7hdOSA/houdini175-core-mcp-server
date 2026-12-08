@@ -3,8 +3,8 @@ import re,math,copy
 try:STRING=(basestring,)
 except NameError:STRING=(str,)
 PARAMS={
- 'box':{'size':('v3',.1,20,[1.,1.,1.]),'center':('v3',-50,50,[0.,0.,0.])},
- 'sphere':{'radius':('float',.1,5,.5),'center':('v3',-50,50,[0.,0.,0.]),'rows':('int',4,24,12),'cols':('int',6,32,24)},
+ 'box':{'size':('v3',.005,20,[1.,1.,1.]),'center':('v3',-50,50,[0.,0.,0.])},
+ 'sphere':{'radius':('float',.005,5,.5),'center':('v3',-50,50,[0.,0.,0.]),'rows':('int',4,24,12),'cols':('int',6,32,24),'scale':('v3',.1,5,[1.,1.,1.])},
  'grid':{'size':('v2',.1,50,[10.,10.]),'rows':('int',2,64,16),'cols':('int',2,64,16)},
  'copyxform':{'count':('int',1,64,2),'translate':('v3',-50,50,[1.,0.,0.]),
               'rotate':('v3',-180,180,[0.,0.,0.]),'pivot':('v3',-50,50,[0.,0.,0.])},

@@ -65,6 +65,17 @@ class ModelingVocabularyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_graph(too_many)
 
+    def test_small_parts_and_ellipsoid_sphere(self):
+        graph = validate_graph({'nodes': [{'id': 's', 'type': 'sphere',
+                                           'params': {'radius': .05, 'scale': [1., 2., .5]}}],
+                                'connections': [], 'output': 's'})
+        self.assertEqual(settings(graph['nodes'][0])[1], ('rad', 'tuple', [.05, .1, .025]))
+        legacy = validate_graph({'nodes': [{'id': 's', 'type': 'sphere', 'params': {'radius': .5}}],
+                                 'connections': [], 'output': 's'})
+        self.assertEqual(settings(legacy['nodes'][0])[1], ('rad', 'tuple', [.5, .5, .5]))
+        validate_graph({'nodes': [{'id': 'b', 'type': 'box', 'params': {'size': [.02, .5, .02]}}],
+                        'connections': [], 'output': 'b'})
+
     def test_houdini_controls(self):
         graph = validate_graph({'nodes': [tube(radius=[.2, .4], height=1.5, center=[0, 1, 0], rows=3, cols=8, caps=0)],
                                 'connections': [], 'output': 't'})
