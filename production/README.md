@@ -6,11 +6,11 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された9種のSOP、最大16ノード・24接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された10種のSOP、最大16ノード・24接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
-SOPの例は [平面と小物](example_field.json)、[プリミティブの人型](example_character.json)、[平面UV](example_uv_ground.json)、[箱UV](example_uv_box.json) です。ファイルのJSON全体を `sop_graph_job` の `arguments` に渡します。人型例は静的な形状で、リグ・アニメーションは未検証です。
+SOPの例は [平面と小物](example_field.json)、[プリミティブの人型](example_character.json)、[平面UV](example_uv_ground.json)、[箱UV](example_uv_box.json)、[押し出し](example_extrude.json) です。ファイルのJSON全体を `sop_graph_job` の `arguments` に渡します。人型例は静的な形状で、リグ・アニメーションは未検証です。
 
 ## ローカルで試す
 
@@ -114,6 +114,10 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 ### 同じ形状を等間隔に並べる
 
 `copyxform` は直前の形状を指定した方向に複製する標準SOPです。入力スロット0に1本つなぎます。`count` は元の形状を含む個数（1〜64）、`translate` は隣り合うコピー間のXYZ移動量です。例えば `{"count":9,"translate":[1,0,0]}` では元の位置からX方向に1単位間隔で9個を並べます。複製後の点数で既存のジョブ上限を検査します。
+
+### 面を押し出して厚みをつける
+
+`polyextrude` は Houdini 17.5 の PolyExtrude 2.0（`polyextrude::2.0`）です。入力スロット0に1本つなぎ、入力の全ポリゴンを連結した成分ごとに面の法線方向へ押し出します。`distance` は押し出し量（-10〜10、既定0.25）、`inset` は前面の内側への縮小量（0〜5、既定0）、`divisions` は側面の分割数（1〜8、既定1）、`output_back` は元の面を裏面として残すか（0または1、既定0）です。グループ指定、個別要素モード、ねじれやカーブ沿いの押し出しは受け付けません。点数は入力点数×（`divisions`＋1＋`output_back`）として既存のジョブ上限で検査します。[押し出しの例](example_extrude.json)は平面を厚み0.5の板にして法線をつけます。
 
 商用Core 17.5の一時フォルダでは、日本語の「表」などの符号の一部がフォルダ区切りに変換されることがあります。さらに、同じビルドのHOMは設定先をUTF-8として解釈します。起動前に、WindowsのコードページとUTF-8で同じバイト列になり、区切りと衝突しない表記を選びます。同じ実体を指す短い表記もこの条件を満たさない場合は、ワーカー起動前に理由を返します。起動後は実効一時先と設定先の実体を照合します。
 

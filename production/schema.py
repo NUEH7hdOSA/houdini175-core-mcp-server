@@ -12,9 +12,10 @@ PARAMS={
  'tube':{'radius':('v2',.005,5,[.5,.5]),'height':('float',.01,20,1.),'center':('v3',-50,50,[0.,0.,0.]),'rows':('int',2,32,2),'cols':('int',3,48,12),'caps':('int',0,1,1)},
  'mirror':{'origin':('v3',-50,50,[0.,0.,0.]),'dir':('v3',-1,1,[1.,0.,0.]),'consolidate':('int',0,1,0)},
  'subdivide':{'iterations':('int',1,2,1)},
- 'color':{'color':('v3',0,1,[1.,1.,1.])}}
+ 'color':{'color':('v3',0,1,[1.,1.,1.])},
+ 'polyextrude':{'distance':('float',-10,10,.25),'inset':('float',0,5,0.),'divisions':('int',1,8,1),'output_back':('int',0,1,0)}}
 MAX_NODES=64;MAX_LINKS=96;MAX_NODE_POINTS=20000;MAX_TOTAL_POINTS=400000
-GENERATORS=('box','sphere','grid','tube');ONE_INPUT=('xform','copyxform','normal','texture','uvunwrap','mirror','subdivide','color')
+GENERATORS=('box','sphere','grid','tube');ONE_INPUT=('xform','copyxform','normal','texture','uvunwrap','mirror','subdivide','color','polyextrude')
 def number(v,kind,lo,hi):
  if type(v) not in ((int,) if kind=='int' else (int,float)) or not lo<=v<=hi:raise ValueError('Bounded literal number required')
  return int(v) if kind=='int' else float(v)
@@ -51,6 +52,7 @@ def validate_graph(v):
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']
+  if kind=='polyextrude':cost *= p['divisions']+1+p['output_back']
   if kind=='uvunwrap' and cost>2048:raise ValueError('UV unwrap point budget exceeded')
   if cost>MAX_NODE_POINTS:raise ValueError('Projected point budget exceeded')
   projected[name]=cost

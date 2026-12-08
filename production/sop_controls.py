@@ -7,6 +7,14 @@ except NameError:
     string_types = (str,)
 
 
+# Request vocabulary -> versioned Houdini 17.5 operator name, where they differ.
+HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0'}
+
+
+def houdini_type(kind):
+    return HOUDINI_TYPES.get(kind, kind)
+
+
 def settings(item):
     kind, p = item['type'], item['params']
     if kind == 'box':
@@ -45,6 +53,11 @@ def settings(item):
     if kind == 'color':
         return [('class', 'menu', 'point'), ('colortype', 'menu', '0'), ('group', 'text', ''),
                 ('color', 'tuple', p['color'])]
+    if kind == 'polyextrude':
+        # Connected components keep the point budget at input points x (divisions + 1 + output_back).
+        return [('splittype', 'menu', 'component'), ('extrusionmode', 'menu', 'primnormal'), ('group', 'text', ''),
+                ('dist', 'scalar', p['distance']), ('inset', 'scalar', p['inset']), ('divs', 'scalar', p['divisions']),
+                ('outputfront', 'scalar', 1), ('outputback', 'scalar', p['output_back']), ('outputside', 'scalar', 1)]
     if kind == 'normal':
         return [('type', 'menu', 'typevertex')]
     if kind == 'merge':
@@ -65,7 +78,7 @@ def observe(root, graph):
     nodes, links = {}, []
     for node in root.children():
         name = node.name()
-        if name not in specs or node.type().name() != specs[name]['type']:
+        if name not in specs or node.type().name() != houdini_type(specs[name]['type']):
             raise ValueError('Unexpected saved SOP: ' + name)
         if node.isHardLocked() or node.isSoftLocked() or node.isBypassed():
             raise ValueError('Saved SOP is locked or bypassed: ' + name)
@@ -90,7 +103,7 @@ def observe(root, graph):
                 if isinstance(value, bool):  # HOM toggle parameter
                     value = int(value)
             controls[key] = value
-        nodes[name] = {'type': node.type().name(), 'controls': controls}
+        nodes[name] = {'type': specs[name]['type'], 'controls': controls}
         for wire in node.inputConnections():
             upstream = wire.inputNode()
             if upstream.parent() != root or wire.outputIndex() != 0:

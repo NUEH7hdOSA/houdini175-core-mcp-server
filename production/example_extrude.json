@@ -1,0 +1,12 @@
+{
+  "nodes": [
+    {"id": "floor", "type": "grid", "params": {"size": [4.0, 2.0], "rows": 5, "cols": 9}},
+    {"id": "slab", "type": "polyextrude", "params": {"distance": 0.5, "inset": 0.0, "divisions": 2, "output_back": 1}},
+    {"id": "shaded", "type": "normal", "params": {}}
+  ],
+  "connections": [
+    {"src": "floor", "dst": "slab", "input": 0},
+    {"src": "slab", "dst": "shaded", "input": 0}
+  ],
+  "output": "shaded"
+}
