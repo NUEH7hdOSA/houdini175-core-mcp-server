@@ -1,43 +1,49 @@
 import copy
-import struct
 import unittest
 
 from schema import validate_graph
 from sop_controls import houdini_type, settings
-from fabric_textures import RECIPES, recipe_settings
+from noise_materials import SIZE, detail_values
 from glb_proof import compare, decode
 from test_glb_proof import encoded, mesh
 
 
-def fabric_graph(**params):
-    return {'nodes': [{'id': 'coat', 'type': 'box', 'params': {}},
-                      {'id': 'cloth', 'type': 'fabric', 'params': params}],
-            'connections': [{'src': 'coat', 'dst': 'cloth', 'input': 0}], 'output': 'cloth'}
+def material_graph(**params):
+    return {'nodes': [{'id': 'body', 'type': 'box', 'params': {}},
+                      {'id': 'cloth', 'type': 'noise_material', 'params': params}],
+            'connections': [{'src': 'body', 'dst': 'cloth', 'input': 0}], 'output': 'cloth'}
 
 
-class FabricVocabularyTests(unittest.TestCase):
-    def test_fabric_controls_bind_a_job_material(self):
-        node = validate_graph(fabric_graph(recipe=1, tint=[.2, .3, .4]))['nodes'][1]
-        self.assertEqual(houdini_type('fabric'), 'material')
+class NoiseMaterialVocabularyTests(unittest.TestCase):
+    def test_controls_bind_a_job_material(self):
+        node = validate_graph(material_graph(tint=[.2, .3, .4], frequency=[3., 30.], weave=8))['nodes'][1]
+        self.assertEqual(houdini_type('noise_material'), 'material')
+        self.assertEqual(node['params']['frequency'], [3., 30.])
+        self.assertEqual(node['params']['contrast'], .3)
         self.assertEqual(settings(node), [('num_materials', 'scalar', 1),
                                           ('shop_materialpath1', 'text', '/mat/cloth')])
 
-    def test_fabric_bounds(self):
-        for params in ({'recipe': len(RECIPES)}, {'recipe': -1}, {'tint': [1.2, 0, 0]}, {'path': '/obj'}):
+    def test_bounds(self):
+        for params in ({'tint': [1.2, 0, 0]}, {'frequency': [0., 1.]}, {'frequency': [8.]}, {'turbulence': 0},
+                       {'seed': 10000}, {'contrast': 1.5}, {'weave': 33}, {'weave': 1.5}, {'roughness': -.1},
+                       {'metallic': 2}, {'recipe': 0}, {'path': '/obj'}):
             with self.assertRaises(ValueError):
-                validate_graph(fabric_graph(**params))
-        graph = fabric_graph()
+                validate_graph(material_graph(**params))
+        graph = material_graph()
         graph['connections'] = []
         graph['nodes'] = graph['nodes'][1:]
         with self.assertRaises(ValueError):
             validate_graph(graph)
 
-    def test_recipes_are_bounded_noise(self):
-        self.assertEqual(sorted(RECIPES), ['cloth', 'hair', 'leather', 'skin'])
-        for index in range(len(RECIPES)):
-            spec = recipe_settings(index)
-            self.assertTrue(0 < spec['low'] < spec['high'] <= 1)
-            self.assertTrue(0 < spec['roughness'] <= 1)
+    def test_detail_values_respect_contrast_and_weave(self):
+        noise = [float(i % 7) for i in range(SIZE * SIZE)]
+        flat = detail_values(noise, {'contrast': .4, 'weave': 0})
+        self.assertAlmostEqual(min(flat), .6)
+        self.assertAlmostEqual(max(flat), 1.)
+        woven = detail_values(noise, {'contrast': .4, 'weave': 8})
+        self.assertNotEqual(flat, woven)
+        self.assertTrue(all(.6 - 1e-9 <= v <= 1. for v in woven))
+        self.assertEqual(set(detail_values(noise, {'contrast': 0., 'weave': 4})), {1.})
 
 
 def with_material(name='cloth', png=b'\x89PNG\r\n\x1a\nxx'):
@@ -56,7 +62,7 @@ def with_material(name='cloth', png=b'\x89PNG\r\n\x1a\nxx'):
     return faces, doc, blob
 
 
-class FabricGlbTests(unittest.TestCase):
+class NoiseMaterialGlbTests(unittest.TestCase):
     def test_materials_are_refused_without_request(self):
         faces, doc, blob = with_material()
         with self.assertRaises(ValueError):
