@@ -6,11 +6,11 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOP、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 31種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
-SOPの例は [平面と小物](example_field.json)、[プリミティブの人型](example_character.json)、[平面UV](example_uv_ground.json)、[箱UV](example_uv_box.json)、[押し出し](example_extrude.json)、[円柱のミラーと細分化](example_modeling.json) です。ファイルのJSON全体を `sop_graph_job` の `arguments` に渡します。人型例は静的な形状で、リグ・アニメーションは未検証です。
+SOPの例は [平面と小物](example_field.json)、[プリミティブの人型](example_character.json)、[平面UV](example_uv_ground.json)、[箱UV](example_uv_box.json)、[押し出し](example_extrude.json)、[円柱のミラーと細分化](example_modeling.json)、[標準SOPカタログ](example_catalog.json)、[Labs SOP](example_labs.json) です。ファイルのJSON全体を `sop_graph_job` の `arguments` に渡します。人型例は静的な形状で、リグ・アニメーションは未検証です。
 
 ## ローカルで試す
 
@@ -127,6 +127,60 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 - `color` は点属性 `Cd` に一色（各成分0〜1）を設定します。`hip_bgeo_glb` ではGLBの頂点色 COLOR_0 を元の `Cd` と照合します。
 
 いずれも入力スロット0に1本つなぎます（`tube` を除く）。各ノードの見積もり点数は20,000以下、グラフ全体の合計は400,000以下です。
+
+### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
+
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 31種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・VEX・Python・式・任意パス・任意の属性名は受け付けず、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+
+点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
+
+| 種類 | Houdini 17.5 の演算子 | 入力数 | パラメータ（範囲またはメニュー値） |
+|---|---|---|---|
+| `attribnoise` | `attribnoise` | 1 | `amplitude` 0〜10, `attribute` Cd/P, `element_size` 0.01〜100, `offset` -100〜100 |
+| `bend` | `bend` | 1 | `angle` -360〜360, `capture_dir` -1〜1, `capture_length` 0.01〜100, `capture_origin` -50〜50, `taper` 0〜10, `twist` -360〜360 |
+| `boolean` | `boolean::2.0` | 2 | `operation` union/intersect/subtract |
+| `circle` | `circle` | 0 | `center` -50〜50, `divisions` 3〜512, `orient` xy/yz/zx, `radius` 0.005〜50 |
+| `clean` | `clean` | 1 | `delete_unused_points` 0〜1, `fuse_points` 0〜1 |
+| `clip` | `clip` | 1 | `dir` -1〜1, `distance` -50〜50, `keep` above/below/both, `origin` -50〜50 |
+| `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
+| `edgecusp` | `edgecusp` | 1 | — |
+| `facet` | `facet` | 1 | `post_normals` 0〜1, `unique_points` 0〜1 |
+| `fuse` | `fuse::2.0` | 1 | `distance` 0〜10 |
+| `line` | `line` | 0 | `dir` -1〜1, `length` 0.01〜100, `origin` -50〜50, `points` 2〜1024 |
+| `matchsize` | `matchsize` | 1 | `center` -50〜50, `justify_y` none/min/center/max, `scale_to_size` 0〜1, `size` 0.005〜100 |
+| `mountain` | `mountain::2.0` | 1 | `element_size` 0.01〜100, `height` -10〜10, `offset` -100〜100 |
+| `null` | `null` | 1 | — |
+| `peak` | `peak` | 1 | `distance` -10〜10 |
+| `platonic` | `platonic` | 0 | `center` -50〜50, `radius` 0.005〜20, `solid` cube/dodecahedron/icosahedron/octahedron/soccerball/tetrahedron |
+| `polybevel` | `polybevel::2.0` | 1 | `divisions` 1〜6, `offset` 0〜5, `shape` solid/crease/chamfer/round |
+| `polyfill` | `polyfill` | 1 | `mode` none/tris/trifan/quadfan/quads |
+| `polyreduce` | `polyreduce::2.0` | 1 | `percentage` 1〜100 |
+| `polywire` | `polywire` | 1 | `radius` 0.0005〜5, `segments` 1〜8, `sides` 3〜16 |
+| `resample` | `resample` | 1 | `max_segments` 1〜256, `segment_length` 0.001〜100 |
+| `reverse` | `reverse` | 1 | — |
+| `revolve` | `revolve` | 1 | `arc` closed/openarc, `dir` -1〜1, `divisions` 3〜128, `origin` -50〜50, `sweep` 1〜360 |
+| `scatter` | `scatter::2.0` | 1 | `count` 1〜4096, `relax` 0〜1, `seed` 0〜9999 |
+| `smooth` | `smooth::2.0` | 1 | `filter_quality` 1〜5, `method` uniform/scaledominant/curvaturedominant, `strength` 0〜100 |
+| `torus` | `torus` | 0 | `center` -50〜50, `cols` 3〜64, `radius` 0.005〜20, `rows` 3〜64 |
+| `triangulate` | `divide` | 1 | — |
+| `twist` | `twist` | 1 | `axis` x/y/z, `operation` twist/bend/shear/taper/ltaper/squash, `pivot` -50〜50, `strength` -720〜720 |
+| `uvflatten` | `uvflatten::3.0` | 1 | `method` scp/abf |
+| `uvlayout` | `uvlayout::3.0` | 1 | `padding` 0〜64, `rotations` none/PI/PI2/PI4/PI8 |
+| `uvtransform` | `uvtransform::2.0` | 1 | `rotate` -360〜360, `scale` 0.01〜100, `translate` -10〜10 |
+| `labs_axis_align` | `gamedev::sop_axis_align` | 1 | `unit_size` 0〜1, `x` 0/1/2/3, `y` 0/1/2/3, `z` 0/1/2/3 |
+| `labs_calculate_slope` | `gamedev::sop_calculate_slope` | 1 | — |
+| `labs_delete_small_parts` | `gamedev::sop_delete_small_parts` | 1 | `mode` perimeter/area, `threshold` 0〜1000 |
+| `labs_disc` | `gamedev::sop_disc_generator` | 0 | `arc_end` 1〜360, `inner_radius` 0〜50, `outer_radius` 0.01〜50, `u_segments` 3〜128, `v_segments` 1〜64 |
+| `labs_dissolve_flat_edges` | `gamedev::sop_dissolve_flat_edges` | 1 | `max_angle` 0〜90 |
+| `labs_edge_color` | `gamedev::sop_edge_color` | 1 | `color` 0〜1 |
+| `labs_quadrangulate` | `gamedev::sop_quadrangulate::2.0` | 1 | `normal_angle` 0〜180 |
+| `labs_soften_normals` | `gamedev::sop_soften_normals` | 1 | `cusp_angle` 0〜180 |
+| `labs_sphere` | `gamedev::sphere_generator` | 0 | `scale` 0.005〜20, `subdivisions` 0〜5 |
+| `labs_symmetrize` | `gamedev::sop_symmetrize` | 1 | `dir` -1〜1, `origin` -50〜50 |
+| `labs_thicken` | `gamedev::sop_thicken` | 1 | `both_directions` 0〜1, `depth` -5〜5 |
+| `labs_uv_unitize` | `gamedev::sop_uv_unitize` | 1 | — |
+
+`labs_` で始まる種類は SideFX Labs for Houdini 17.5（旧 Game Development Toolset、リリース 1.232 の `SideFX_GameDevelopmentToolset.hda`）のSOPです。サーバーを起動する環境変数 `BOUNDED_MCP_LABS_HDA` にそのHDAの絶対パスを設定したときだけ使えます。ワーカーはジョブごとにファイルを作業フォルダへ複製しながら SHA-256 を照合し、固定したリリースと一致した複製だけをインストールします。設定がない場合や別の版の場合、`labs_` を含むジョブは実行前に拒否されます。保存したHIPを別のHoudiniで開くときも Labs 17.5 が必要です。Labs のうち外部ツール・ファイル入出力・Python処理を伴うノード（写真測量、ベイク、エクスポートなど）は対象外です。
 
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 

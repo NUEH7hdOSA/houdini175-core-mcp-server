@@ -130,6 +130,8 @@ def main():
  out=os.path.join(cwd,'artifacts');os.mkdir(out);check_path(cwd,out)
  assert hou.applicationVersion()==(17,5,460)
  sentinel=hou.node('/obj').createNode('geo','protected_sentinel',run_init_scripts=False);sentinel.parmTuple('t').set((7,8,9));initial_scene=hou.hipFile.path()
+ from labs_library import install_labs
+ install_labs(hou, graph, cwd)
  root=hou.node('/obj').createNode('geo','job_geometry',run_init_scripts=False);nodes={}
  for item in graph['nodes']:
   kind=houdini_type(item['type']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n

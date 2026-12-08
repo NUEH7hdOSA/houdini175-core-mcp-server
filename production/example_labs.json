@@ -1,0 +1,143 @@
+{
+ "nodes": [
+  {
+   "id": "sph",
+   "type": "labs_sphere",
+   "params": {
+    "subdivisions": 2,
+    "scale": 0.5
+   }
+  },
+  {
+   "id": "thk",
+   "type": "labs_thicken",
+   "params": {
+    "depth": 0.05
+   }
+  },
+  {
+   "id": "sym",
+   "type": "labs_symmetrize",
+   "params": {}
+  },
+  {
+   "id": "dsp",
+   "type": "labs_delete_small_parts",
+   "params": {
+    "threshold": 0.001
+   }
+  },
+  {
+   "id": "dfe",
+   "type": "labs_dissolve_flat_edges",
+   "params": {
+    "max_angle": 1.0
+   }
+  },
+  {
+   "id": "qd",
+   "type": "labs_quadrangulate",
+   "params": {}
+  },
+  {
+   "id": "al",
+   "type": "labs_axis_align",
+   "params": {}
+  },
+  {
+   "id": "ec",
+   "type": "labs_edge_color",
+   "params": {}
+  },
+  {
+   "id": "slp",
+   "type": "labs_calculate_slope",
+   "params": {}
+  },
+  {
+   "id": "uvu",
+   "type": "labs_uv_unitize",
+   "params": {}
+  },
+  {
+   "id": "sn",
+   "type": "labs_soften_normals",
+   "params": {}
+  },
+  {
+   "id": "disc",
+   "type": "labs_disc",
+   "params": {
+    "inner_radius": 0.2
+   }
+  },
+  {
+   "id": "mrg",
+   "type": "merge",
+   "params": {}
+  }
+ ],
+ "connections": [
+  {
+   "src": "sph",
+   "dst": "thk",
+   "input": 0
+  },
+  {
+   "src": "thk",
+   "dst": "sym",
+   "input": 0
+  },
+  {
+   "src": "sym",
+   "dst": "dsp",
+   "input": 0
+  },
+  {
+   "src": "dsp",
+   "dst": "dfe",
+   "input": 0
+  },
+  {
+   "src": "dfe",
+   "dst": "qd",
+   "input": 0
+  },
+  {
+   "src": "qd",
+   "dst": "al",
+   "input": 0
+  },
+  {
+   "src": "al",
+   "dst": "ec",
+   "input": 0
+  },
+  {
+   "src": "ec",
+   "dst": "slp",
+   "input": 0
+  },
+  {
+   "src": "slp",
+   "dst": "uvu",
+   "input": 0
+  },
+  {
+   "src": "uvu",
+   "dst": "sn",
+   "input": 0
+  },
+  {
+   "src": "sn",
+   "dst": "mrg",
+   "input": 0
+  },
+  {
+   "src": "disc",
+   "dst": "mrg",
+   "input": 1
+  }
+ ],
+ "output": "mrg"
+}
