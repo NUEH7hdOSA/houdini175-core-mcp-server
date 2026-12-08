@@ -44,7 +44,7 @@ class PolyExtrudeTests(unittest.TestCase):
     def test_controls_fix_component_mode_and_all_faces(self):
         node = validate_graph(job({'distance': -1.5, 'inset': .2, 'divisions': 3, 'output_back': 1}))['nodes'][1]
         controls = {key: value for key, _, value in settings(node)}
-        self.assertEqual(controls, {'splittype': 'component', 'extrusionmode': 'primnormal', 'group': '',
+        self.assertEqual(controls, {'splittype': 'components', 'extrusionmode': 'primnormal', 'group': '',
                                     'dist': -1.5, 'inset': .2, 'divs': 3, 'outputfront': 1,
                                     'outputback': 1, 'outputside': 1})
 

@@ -55,7 +55,7 @@ def settings(item):
                 ('color', 'tuple', p['color'])]
     if kind == 'polyextrude':
         # Connected components keep the point budget at input points x (divisions + 1 + output_back).
-        return [('splittype', 'menu', 'component'), ('extrusionmode', 'menu', 'primnormal'), ('group', 'text', ''),
+        return [('splittype', 'menu', 'components'), ('extrusionmode', 'menu', 'primnormal'), ('group', 'text', ''),
                 ('dist', 'scalar', p['distance']), ('inset', 'scalar', p['inset']), ('divs', 'scalar', p['divisions']),
                 ('outputfront', 'scalar', 1), ('outputback', 'scalar', p['output_back']), ('outputside', 'scalar', 1)]
     if kind == 'normal':
