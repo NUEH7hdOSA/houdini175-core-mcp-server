@@ -91,7 +91,7 @@ def decode(raw):
         require(primitive.get('mode',4) == 4 and 'targets' not in primitive, 'triangle mode')
         require('material' not in primitive, 'unexpected primitive material')
         attr = primitive['attributes']
-        require(set(attr) <= {'POSITION','NORMAL','TEXCOORD_0'}, 'unexpected SOP attributes')
+        require(set(attr) <= {'POSITION','NORMAL','TEXCOORD_0','COLOR_0'}, 'unexpected SOP attributes')
         pos = values(attr['POSITION'],3,positions=True)
         uv = values(attr['TEXCOORD_0'],2) if 'TEXCOORD_0' in attr else [None]*len(pos)
         if 'NORMAL' in attr:
@@ -100,11 +100,12 @@ def decode(raw):
                     'non-unit NORMAL')
         else:
             normals = [None]*len(pos)
-        require(len(pos) == len(uv) == len(normals), 'vertex attributes')
+        colors = values(attr['COLOR_0'],3) if 'COLOR_0' in attr else [None]*len(pos)
+        require(len(pos) == len(uv) == len(normals) == len(colors), 'vertex attributes')
         ids = [x[0] for x in values(primitive['indices'],1,True)] if 'indices' in primitive else list(range(len(pos)))
         require(len(ids)%3 == 0 and all(0 <= i < len(pos) for i in ids), 'triangle indices')
         for i in range(0,len(ids),3):
-            tri = [(pos[k],uv[k],normals[k]) for k in ids[i:i+3]]
+            tri = [(pos[k],uv[k],normals[k],colors[k]) for k in ids[i:i+3]]
             bins[triangle_key(tri)].append(tri)
         count += len(ids)//3
     return bins, count
@@ -125,12 +126,47 @@ def agrees(source, actual):
     return False
 
 
+def _area(a, b, c):
+    u = [b[i]-a[i] for i in range(3)]
+    v = [c[i]-a[i] for i in range(3)]
+    return math.sqrt(sum(x*x for x in (u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]))) / 2
+
+
+def ngon_layout(face, bins):
+    """Recover an exporter's non-fan triangulation of an n-gon and require it to tile the polygon."""
+    n = len(face)
+    found = []
+    for a in range(n):
+        for b in range(a+1, n):
+            for c in range(b+1, n):
+                tri = [face[a], face[c], face[b]]
+                if any(agrees(tri, other) for other in bins.get(triangle_key(tri), [])):
+                    found.append((a, c, b))
+    if len(found) != n-2:
+        return None
+    points = [c[0] for c in face]
+    normal = [0., 0., 0.]
+    for i in range(n):
+        p, q = points[i], points[(i+1) % n]
+        normal = [normal[0]+(p[1]-q[1])*(p[2]+q[2]), normal[1]+(p[2]-q[2])*(p[0]+q[0]),
+                  normal[2]+(p[0]-q[0])*(p[1]+q[1])]
+    polygon = math.sqrt(sum(x*x for x in normal)) / 2
+    tiles = sum(_area(points[a], points[b], points[c]) for a, b, c in found)
+    return tuple(found) if abs(tiles - polygon) <= 1e-5 * max(1., polygon) else None
+
+
 def compare(faces, bins, count):
     require(isinstance(faces,list) and 0 < len(faces) <= 40000, 'reference size')
-    require(all(len(f) in (3,4) for f in faces) and sum(len(f)-2 for f in faces) == count, 'triangle count')
+    require(all(3 <= len(f) <= 64 for f in faces) and sum(len(f)-2 for f in faces) == count, 'triangle count')
     for face in faces:
-        # Change clockwise Houdini rings to glTF front faces. Either quad diagonal is legal.
-        layouts = (((0,2,1),),) if len(face)==3 else (((0,2,1),(0,3,2)), ((0,3,1),(1,3,2)))
+        # Change clockwise Houdini rings to glTF front faces. Any fan root is legal (both quad diagonals,
+        # convex n-gon caps).
+        n = len(face)
+        layouts = [tuple((root, (root+i+1) % n, (root+i) % n) for i in range(1, n-1)) for root in range(n)]
+        if n >= 5:
+            recovered = ngon_layout(face, bins)
+            if recovered is not None:
+                layouts.insert(0, recovered)
         for layout in layouts:
             taken = []
             for indices in layout:
@@ -150,7 +186,8 @@ def compare(faces, bins, count):
     require(not any(bins.values()), 'extra triangle geometry')
     return {'triangles':count,'source_faces':len(faces),'verified':True,
             'source_uv_corners':sum(c[1] is not None for f in faces for c in f),
-            'source_normal_corners':sum(c[2] is not None for f in faces for c in f)}
+            'source_normal_corners':sum(c[2] is not None for f in faces for c in f),
+            'source_color_corners':sum(len(c) > 3 and c[3] is not None for f in faces for c in f)}
 
 
 def verify(job, pid, report):

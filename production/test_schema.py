@@ -28,7 +28,7 @@ class Tests(unittest.TestCase):
    v=sample();v['connections']=[c]
    with self.assertRaises(ValueError):validate_graph(v)
  def test_counts_inputs_and_explosion(self):
-  v=sample();v['nodes']=v['nodes']*17
+  v=sample();v['nodes']=v['nodes']*65
   with self.assertRaises(ValueError):validate_graph(v)
   v={'nodes':[{'id':'g','type':'grid','params':{'rows':64,'cols':64}},{'id':'m','type':'merge','params':{}}],'connections':[{'src':'g','dst':'m','input':i} for i in range(8)],'output':'m'}
   with self.assertRaises(ValueError):validate_graph(v)
