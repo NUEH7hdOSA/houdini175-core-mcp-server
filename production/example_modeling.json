@@ -1,0 +1,15 @@
+{
+  "delivery": "hip_bgeo_glb",
+  "nodes": [
+    {"id": "limb", "type": "tube", "params": {"radius": [0.3, 0.2], "height": 1.0, "center": [0.6, 0.0, 0.0], "rows": 3, "cols": 12}},
+    {"id": "pair", "type": "mirror", "params": {"origin": [0.0, 0.0, 0.0], "dir": [1.0, 0.0, 0.0], "consolidate": 0}},
+    {"id": "smooth", "type": "subdivide", "params": {"iterations": 2}},
+    {"id": "paint", "type": "color", "params": {"color": [0.8, 0.4, 0.2]}}
+  ],
+  "connections": [
+    {"src": "limb", "dst": "pair", "input": 0},
+    {"src": "pair", "dst": "smooth", "input": 0},
+    {"src": "smooth", "dst": "paint", "input": 0}
+  ],
+  "output": "paint"
+}

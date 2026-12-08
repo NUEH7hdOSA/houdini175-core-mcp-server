@@ -7,7 +7,7 @@ from native_readback import fingerprint, record_readback
 from returned_layers import record_layer
 from pregeometry_python import verify_before_geometry
 from schema import validate_sop_request
-from sop_controls import apply_settings, observe, require_matches
+from sop_controls import apply_settings, houdini_type, observe, require_matches
 from file_security import check_path
 from order_trace import preserve_primary_error, record_obj_exception, record_obj_return, tracked_errors
 from worker_boundary import (OBJ_RAISED, OBJ_HOM_ERROR, OBJ_PYTHON_ERROR, OBJ_GEOMETRY_FAILED, validate_working_directory,
@@ -130,7 +130,7 @@ def main():
  sentinel=hou.node('/obj').createNode('geo','protected_sentinel',run_init_scripts=False);sentinel.parmTuple('t').set((7,8,9));initial_scene=hou.hipFile.path()
  root=hou.node('/obj').createNode('geo','job_geometry',run_init_scripts=False);nodes={}
  for item in graph['nodes']:
-  kind=item['type'];n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
+  kind=houdini_type(item['type']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
   assert n.type().name()==kind
   apply_settings(n, item)
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
