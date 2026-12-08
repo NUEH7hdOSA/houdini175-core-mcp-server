@@ -1,0 +1,93 @@
+{
+  "nodes": [
+    {
+      "id": "field",
+      "type": "grid",
+      "params": {
+        "size": [
+          12,
+          12
+        ],
+        "rows": 8,
+        "cols": 8
+      }
+    },
+    {
+      "id": "rock",
+      "type": "sphere",
+      "params": {
+        "radius": 0.8,
+        "center": [
+          2,
+          0.8,
+          1
+        ]
+      }
+    },
+    {
+      "id": "crate",
+      "type": "box",
+      "params": {
+        "size": [
+          1.2,
+          1.2,
+          1.2
+        ],
+        "center": [
+          -2,
+          0.6,
+          -1
+        ]
+      }
+    },
+    {
+      "id": "turn_crate",
+      "type": "xform",
+      "params": {
+        "rotate": [
+          0,
+          20,
+          0
+        ]
+      }
+    },
+    {
+      "id": "assembly",
+      "type": "merge",
+      "params": {}
+    },
+    {
+      "id": "surface",
+      "type": "normal",
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "src": "crate",
+      "dst": "turn_crate",
+      "input": 0
+    },
+    {
+      "src": "field",
+      "dst": "assembly",
+      "input": 0
+    },
+    {
+      "src": "rock",
+      "dst": "assembly",
+      "input": 1
+    },
+    {
+      "src": "turn_crate",
+      "dst": "assembly",
+      "input": 2
+    },
+    {
+      "src": "assembly",
+      "dst": "surface",
+      "input": 0
+    }
+  ],
+  "output": "surface"
+}

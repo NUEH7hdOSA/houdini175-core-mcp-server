@@ -1,0 +1,32 @@
+__pycache__/
+case-*/
+test-runs/
+codex-test-*/
+*.pyc
+session-runs/
+*.dpapi
+
+# Superseded local notes/results are retained outside the checkpoint.
+/PRE_GUI_DESIGN.md
+/PRE_GUI_REGRESSION.json
+/PRE_GUI_RESULT.json
+/PRE_GUI_REVIEW.md
+/REGRESSION_RESULT.json
+/RESULT_SUMMARY.json
+/START_STOP_BOUNDARY.md
+/.checkpoint-result.json
+
+/public-release/
+
+/publication-records/
+
+# Vendor plugins and licensed assets are never release inputs.
+*.hda
+*.hdalc
+*.hdanc
+*.otl
+*.otllc
+*.otlnc
+
+# Production job outputs
+runs/

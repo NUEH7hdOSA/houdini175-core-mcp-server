@@ -1,0 +1,129 @@
+"""Houdini 17.5 SOP controls and comparison of the reopened editable network."""
+import math
+
+try:
+    string_types = (basestring,)
+except NameError:
+    string_types = (str,)
+
+
+def settings(item):
+    kind, p = item['type'], item['params']
+    if kind == 'box':
+        return [('type', 'menu', 'poly'), ('size', 'tuple', p['size']), ('t', 'tuple', p['center'])]
+    if kind == 'sphere':
+        return [('type', 'menu', 'polymesh'), ('rad', 'tuple', [p['radius']] * 3),
+                ('t', 'tuple', p['center']), ('rows', 'scalar', p['rows']), ('cols', 'scalar', p['cols'])]
+    if kind == 'grid':
+        return [('type', 'menu', 'poly'), ('size', 'tuple', p['size']),
+                ('rows', 'scalar', p['rows']), ('cols', 'scalar', p['cols'])]
+    if kind == 'copyxform':
+        return [('ncy', 'scalar', p['count']), ('t', 'tuple', p['translate']),
+                ('r', 'tuple', p['rotate']), ('s', 'tuple', [1., 1., 1.]),
+                ('p', 'tuple', p['pivot']), ('scale', 'scalar', 1.)]
+    if kind == 'xform':
+        return [('t', 'tuple', p['translate']), ('r', 'tuple', p['rotate']), ('s', 'tuple', p['scale'])]
+    if kind == 'texture':
+        return [('type', 'menu', 'texture'), ('axis', 'menu', 'y'), ('coord', 'menu', 'vertex'),
+                ('uvattrib', 'text', 'uv'), ('group', 'text', ''), ('campath', 'text', ''),
+                ('angle', 'scalar', 0.), ('fixseams', 'scalar', 0),
+                ('su', 'scalar', p['scale'][0]), ('sv', 'scalar', p['scale'][1]), ('sw', 'scalar', 1.),
+                ('offsetu', 'scalar', p['offset'][0]), ('offsetv', 'scalar', p['offset'][1]), ('offsetw', 'scalar', 0.)]
+    if kind == 'uvunwrap':
+        return [('nplanes', 'menu', 'planes6'), ('layout', 'menu', 'square'), ('scale', 'menu', 'uniform'),
+                ('uvattrib', 'text', 'uv'), ('group', 'text', ''), ('planegroup', 'text', ''),
+                ('spacing', 'scalar', p['spacing'] * 100.), ('r', 'tuple', [0., 0., 0.])]
+    if kind == 'normal':
+        return [('type', 'menu', 'typevertex')]
+    if kind == 'merge':
+        return []
+    raise ValueError('Unsupported SOP node type')
+
+
+def apply_settings(node, item):
+    for name, mode, value in settings(item):
+        parm = node.parmTuple(name) if mode == 'tuple' else node.parm(name)
+        if mode == 'menu':
+            value = parm.parmTemplate().menuItems().index(value)
+        parm.set(value)
+
+
+def observe(root, graph):
+    specs = {n['id']: n for n in graph['nodes']}
+    nodes, links = {}, []
+    for node in root.children():
+        name = node.name()
+        if name not in specs or node.type().name() != specs[name]['type']:
+            raise ValueError('Unexpected saved SOP: ' + name)
+        if node.isHardLocked() or node.isSoftLocked() or node.isBypassed():
+            raise ValueError('Saved SOP is locked or bypassed: ' + name)
+        controls = {}
+        for key, mode, _ in settings(specs[name]):
+            parm = node.parmTuple(key) if mode == 'tuple' else node.parm(key)
+            channels = list(parm) if mode == 'tuple' else [parm]
+            if any(p.isLocked() or p.keyframes() for p in channels):
+                raise ValueError('Saved SOP control is locked or animated: ' + name + '/' + key)
+            if mode == 'tuple':
+                value = list(parm.eval())
+            elif mode == 'menu':
+                tokens = parm.parmTemplate().menuItems()
+                index = parm.evalAsInt()
+                if not 0 <= index < len(tokens):
+                    raise ValueError('Invalid saved menu index: ' + name + '/' + key)
+                value = tokens[index]
+            elif mode == 'text':
+                value = parm.unexpandedString()
+            else:
+                value = parm.eval()
+                if isinstance(value, bool):  # HOM toggle parameter
+                    value = int(value)
+            controls[key] = value
+        nodes[name] = {'type': node.type().name(), 'controls': controls}
+        for wire in node.inputConnections():
+            upstream = wire.inputNode()
+            if upstream.parent() != root or wire.outputIndex() != 0:
+                raise ValueError('Unexpected saved input source: ' + name)
+            links.append([name, wire.inputIndex(), upstream.name()])
+    if root.displayNode() is None or root.renderNode() is None:
+        raise ValueError('Missing saved display or render output')
+    return {'nodes': nodes, 'links': sorted(links), 'display': root.displayNode().name(),
+            'render': root.renderNode().name(), 'literal_controls_unlocked': True, 'active_sops_unlocked': True}
+
+
+def same_value(actual, expected):
+    if isinstance(expected, list):
+        return (isinstance(actual, list) and len(actual) == len(expected)
+                and all(same_value(a, b) for a, b in zip(actual, expected)))
+    if isinstance(expected, string_types):
+        return actual == expected
+    if type(expected) is int:
+        return type(actual) is int and actual == expected
+    return (type(actual) in (int, float) and not math.isinf(actual) and not math.isnan(actual)
+            and abs(actual - expected) <= 1e-6)
+
+
+def require_matches(graph, observed):
+    if not isinstance(observed, dict):
+        raise ValueError('Missing saved HIP graph observation')
+    nodes = observed.get('nodes')
+    if not isinstance(nodes, dict) or set(nodes) != {s['id'] for s in graph['nodes']}:
+        raise ValueError('Saved HIP node set differs from request')
+    if (observed.get('display') != graph['output'] or observed.get('render') != graph['output']
+            or observed.get('literal_controls_unlocked') is not True or observed.get('active_sops_unlocked') is not True):
+        raise ValueError('Saved HIP output or editability differs from request')
+    expected_links = sorted([l['dst'], l['input'], l['src']] for l in graph['connections'])
+    links = observed.get('links')
+    if (links != expected_links or any(type(slot) is not int for _, slot, _ in links)):
+        raise ValueError('Saved HIP input slots differ from request')
+    for item in graph['nodes']:
+        name = item['id']
+        data = nodes[name]
+        if not isinstance(data, dict) or data.get('type') != item['type']:
+            raise ValueError('Saved HIP node type differs: ' + name)
+        controls = data.get('controls')
+        expected = settings(item)
+        if not isinstance(controls, dict) or set(controls) != {k for k, _, _ in expected}:
+            raise ValueError('Missing or extra saved HIP controls: ' + name)
+        for key, _, desired in expected:
+            if not same_value(controls[key], desired):
+                raise ValueError('Saved HIP control differs: ' + name + '/' + key)

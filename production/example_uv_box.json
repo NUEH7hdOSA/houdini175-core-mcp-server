@@ -1,0 +1,40 @@
+{
+  "nodes": [
+    {
+      "id": "box",
+      "type": "box",
+      "params": {
+        "size": [
+          2,
+          3,
+          4
+        ]
+      }
+    },
+    {
+      "id": "atlas",
+      "type": "uvunwrap",
+      "params": {
+        "spacing": 0.02
+      }
+    },
+    {
+      "id": "surface",
+      "type": "normal",
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "src": "box",
+      "dst": "atlas",
+      "input": 0
+    },
+    {
+      "src": "atlas",
+      "dst": "surface",
+      "input": 0
+    }
+  ],
+  "output": "surface"
+}

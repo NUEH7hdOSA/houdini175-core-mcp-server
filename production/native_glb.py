@@ -1,0 +1,49 @@
+"""Export a verified, job-local SOP with Houdini Core 17.5's built-in glTF ROP."""
+import hashlib
+import json
+import os
+
+
+def export_glb(hou, node, job, geometry):
+    from file_security import check_path
+
+    path = os.path.join(job, 'artifacts', 'geometry.glb')
+    if os.path.lexists(path):
+        raise ValueError('GLB destination already exists')
+    check_path(job, os.path.dirname(path))
+    driver = hou.node('/out').createNode('gltf', 'sop_glb', exact_type_name=True)
+    if driver.type().nameWithCategory() != 'Driver/gltf':
+        raise ValueError('Expected built-in glTF driver')
+    driver.parm('usesoppath').set(1)
+    driver.parm('soppath').set(node.path())
+    driver.parm('file').set(path)
+    driver.parm('exportmaterials').set(0)
+    menu = driver.parm('exporttype')
+    menu.set(list(menu.menuItems()).index('glb'))
+    driver.render()
+    if driver.errors() or driver.warnings():
+        raise ValueError('GLB driver: ' + ' / '.join(driver.errors() + driver.warnings()))
+
+    def layer(name):
+        vertex = geometry.findVertexAttrib(name)
+        return (vertex, True) if vertex is not None else (geometry.findPointAttrib(name), False)
+
+    uv_attr, vertex_uv = layer('uv')
+    normal_attr, vertex_normal = layer('N')
+    faces = []
+    for face in geometry.prims():
+        corners = []
+        for vertex in face.vertices():
+            point = vertex.point()
+            uv = (vertex if vertex_uv else point).attribValue(uv_attr) if uv_attr is not None else None
+            normal = (vertex if vertex_normal else point).attribValue(normal_attr) if normal_attr is not None else None
+            corners.append([list(point.position()), [uv[0], 1.0-uv[1]] if uv is not None else None, normal])
+        faces.append(corners)
+    record = {'schema': 1, 'job': os.path.basename(job), 'pid': os.getpid(), 'faces': faces}
+    raw = json.dumps(record, separators=(',', ':'), allow_nan=False).encode('ascii')
+    if len(raw) > 32*1024*1024:
+        raise ValueError('GLB reference exceeds the geometry budget')
+    fd = os.open(os.path.join(job, 'glb-source.json'), os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_BINARY, 0o600)
+    with os.fdopen(fd, 'wb') as stream:
+        stream.write(raw)
+    return hashlib.sha256(raw).hexdigest()

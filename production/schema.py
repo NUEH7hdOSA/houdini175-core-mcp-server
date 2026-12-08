@@ -1,0 +1,76 @@
+"""Exact literal graph vocabulary; Python 2.7 and 3 compatible, no Houdini imports."""
+import re,math,copy
+try:STRING=(basestring,)
+except NameError:STRING=(str,)
+PARAMS={
+ 'box':{'size':('v3',.1,20,[1.,1.,1.]),'center':('v3',-50,50,[0.,0.,0.])},
+ 'sphere':{'radius':('float',.1,5,.5),'center':('v3',-50,50,[0.,0.,0.]),'rows':('int',4,24,12),'cols':('int',6,32,24)},
+ 'grid':{'size':('v2',.1,50,[10.,10.]),'rows':('int',2,64,16),'cols':('int',2,64,16)},
+ 'copyxform':{'count':('int',1,64,2),'translate':('v3',-50,50,[1.,0.,0.]),
+              'rotate':('v3',-180,180,[0.,0.,0.]),'pivot':('v3',-50,50,[0.,0.,0.])},
+ 'xform':{'translate':('v3',-50,50,[0.,0.,0.]),'rotate':('v3',-180,180,[0.,0.,0.]),'scale':('v3',.1,5,[1.,1.,1.])},'merge':{},'normal':{},'texture':{'scale':('v2',.1,8,[1.,1.]),'offset':('v2',-8,8,[0.,0.])},'uvunwrap':{'spacing':('float',.001,.1,.02)}}
+def number(v,kind,lo,hi):
+ if type(v) not in ((int,) if kind=='int' else (int,float)) or not lo<=v<=hi:raise ValueError('Bounded literal number required')
+ return int(v) if kind=='int' else float(v)
+def ident(v):return isinstance(v,STRING) and re.match(r'^[a-z][a-z0-9_]{0,23}\Z',v) is not None
+def validate_graph(v):
+ if type(v) is not dict or set(v)!=set(('nodes','connections','output')):raise ValueError('Exact graph fields required')
+ nodes=v['nodes'];links=v['connections']
+ if type(nodes) is not list or not 1<=len(nodes)<=16 or type(links) is not list or len(links)>24:raise ValueError('Graph limits exceeded')
+ result=[];indices={};incoming={};projected={}
+ for index,item in enumerate(nodes):
+  if type(item) is not dict or set(item)!=set(('id','type','params')) or not ident(item['id']) or item['id'] in indices or not isinstance(item['type'],STRING) or item['type'] not in PARAMS or type(item['params']) is not dict:raise ValueError('Invalid node')
+  name=item['id'];kind=item['type'];params=item['params'];spec=PARAMS[kind]
+  if set(params)-set(spec):raise ValueError('Unapproved parameter')
+  normalized={}
+  for key,(typ,lo,hi,default) in spec.items():
+   value=params.get(key,copy.deepcopy(default))
+   if typ.startswith('v'):
+    if type(value) is not list or len(value)!=int(typ[1:]):raise ValueError('Fixed vector required')
+    normalized[key]=[number(x,'float',lo,hi) for x in value]
+   else:normalized[key]=number(value,typ,lo,hi)
+  indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
+ for link in links:
+  if type(link) is not dict or set(link)!=set(('src','dst','input')) or not ident(link['src']) or not ident(link['dst']) or link['src'] not in indices or link['dst'] not in indices or indices[link['src']]>=indices[link['dst']] or type(link['input']) is not int:raise ValueError('Only forward in-job edges permitted')
+  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 0
+  if kind in ('box','sphere','grid') or not 0<=slot<=limit or slot in incoming[link['dst']]:raise ValueError('Invalid or duplicate input')
+  incoming[link['dst']][slot]=link['src']
+ if not ident(v['output']) or v['output'] not in indices:raise ValueError('Output node not in job')
+ for node in result:
+  name=node['id'];kind=node['type'];p=node['params'];ins=incoming[name]
+  if kind in ('xform','copyxform','normal','texture','uvunwrap') and set(ins)!=set((0,)):raise ValueError('Exactly one input required')
+  if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise ValueError('Contiguous merge inputs required')
+  cost=8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere') else sum(projected[src] for src in ins.values())
+  if kind=='copyxform':cost *= p['count']
+  if kind=='uvunwrap' and cost>2048:raise ValueError('UV unwrap point budget exceeded')
+  if cost>20000:raise ValueError('Projected point budget exceeded')
+  projected[name]=cost
+ if sum(projected.values())>50000:raise ValueError('Total graph point budget exceeded')
+ seen=set();todo=[v['output']]
+ while todo:
+  name=todo.pop()
+  if name in seen:continue
+  seen.add(name);todo.extend(incoming[name].values())
+ if seen!=set(indices):raise ValueError('Disconnected or unused nodes refused')
+ return {'nodes':result,'connections':copy.deepcopy(links),'output':v['output'],'projected_points':projected[v['output']]}
+
+def validate_sop_request(arguments):
+    """The output choice belongs to the request; the SOP graph keeps its existing vocabulary."""
+    if not isinstance(arguments, dict):
+        raise ValueError('Expected a SOP graph request')
+    graph = arguments.copy()
+    delivery = graph.pop('delivery', 'hip_bgeo_obj')
+    if delivery not in ('hip_bgeo_obj', 'hip_bgeo', 'hip_bgeo_glb'):
+        raise ValueError('Unsupported SOP delivery')
+    return validate_graph(graph), delivery
+
+
+def validate_call(name,args):
+ if name=='sop_graph_job':return validate_sop_request(args)[0]
+ if name=='textured_soil_job':
+  from binding_contract import validate_binding
+  return validate_binding(args)
+ if name=='cop2_soil_job':
+  from material_pack import validate_material
+  return validate_material(args)
+ raise ValueError('Only bounded SOP graph or fixed COP2 recipe permitted')

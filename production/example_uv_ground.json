@@ -1,0 +1,48 @@
+{
+  "nodes": [
+    {
+      "id": "ground",
+      "type": "grid",
+      "params": {
+        "size": [
+          8,
+          6
+        ],
+        "rows": 4,
+        "cols": 5
+      }
+    },
+    {
+      "id": "projection",
+      "type": "texture",
+      "params": {
+        "scale": [
+          0.25,
+          0.25
+        ],
+        "offset": [
+          0.25,
+          0.5
+        ]
+      }
+    },
+    {
+      "id": "surface",
+      "type": "normal",
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "src": "ground",
+      "dst": "projection",
+      "input": 0
+    },
+    {
+      "src": "projection",
+      "dst": "surface",
+      "input": 0
+    }
+  ],
+  "output": "surface"
+}

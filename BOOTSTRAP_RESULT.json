@@ -1,0 +1,46 @@
+{
+  "actual_codex": {
+    "client": "Codex CLI app-server",
+    "runtime_status": "connected",
+    "tools": [
+      "gui_create_preview_box",
+      "gui_status",
+      "gui_stop"
+    ],
+    "created": {
+      "bounds": [
+        1.0,
+        2.0,
+        3.0
+      ],
+      "created_name": "preview_box_01",
+      "points": 8,
+      "primitives": 6
+    },
+    "stop_success": true,
+    "after_stop_rejected": true,
+    "model_turn": false,
+    "client_exit_code": 0
+  },
+  "isolated_hom_fake_gui_bootstrap": {
+    "owner_step_max_seconds": 0.0026410000000001155,
+    "geometry_retained": true,
+    "io_reason": "lease_ended",
+    "real_gui_callback": false,
+    "fake_callback_cleanup": true,
+    "sentinel_preserved": true,
+    "fixed_dummy_rng_calls": [
+      16,
+      32
+    ],
+    "production_rng_called": false,
+    "version": "17.5.460",
+    "io_finished": true,
+    "scene_path_unchanged": true
+  },
+  "worker_exit": 0,
+  "config_unchanged": true,
+  "production_enabled": false,
+  "production_secret_generated": false,
+  "real_gui_attached": false
+}

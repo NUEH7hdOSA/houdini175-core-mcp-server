@@ -1,0 +1,1 @@
+Project source and documentation are offered under the MIT license in LICENSE, selected by the project owner. The notice uses a collective project name and does not disclose an individual's identity. Houdini, its SDK/HOM modules, Python, Node and Codex are separate products and are not included or relicensed. See docs/PROVENANCE.md.

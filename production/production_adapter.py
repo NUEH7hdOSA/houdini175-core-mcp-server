@@ -1,0 +1,245 @@
+"""Isolated production-job MCP spike; no live session or arbitrary execution tool."""
+import json,sys,os,threading,queue,time
+from protocol_base import Server
+from worker_boundary import WorkerDirectoryEncodingError, WorkerDirectoryTooLong
+from schema import PARAMS,validate_call
+from worker_boundary import RequestedNormalsFailed, SopResultUnverified, WorkerBusy, WorkerTimedOut, OBJ_BEFORE, OBJ_RETURNED, OBJ_RAISED, OBJ_HOM_ERROR, OBJ_PYTHON_ERROR, OBJ_GEOMETRY_FAILED, OBJ_UV_FAILURES, SopObjReadbackFailed, SopWorkerAbnormalExit
+
+JOB_FAILURE = 'Isolated job unavailable/failed; partial files retained, do not automatically retry.'
+
+def failure_text(failure):
+    if isinstance(failure, WorkerDirectoryEncodingError):
+        return 'Houdini Core and its bundled Python use incompatible encodings for this folder. No usable short path was found. No worker was started.'
+    if isinstance(failure, WorkerDirectoryTooLong):
+        return 'The worker directory is too long and has no usable short path. No worker was started.'
+    if isinstance(failure, WorkerBusy):
+        return 'Another production job is running. This request did not start a worker.'
+    if hasattr(failure, 'sop_input_status'):
+        reason = ('differs from the submitted request' if failure.sop_input_status == 'different'
+                  else 'could not be tied to the submitted request')
+        code = failure.exit_code
+        exit_value = f'0x{code:08X}' if 0x80000000 <= code <= 0xffffffff else str(code)
+        return (f'{JOB_FAILURE} Standard OBJ readback evidence is unverified. Standard OBJ worker input {reason}. '
+                f'Job ID: {failure.job_id}. '
+                f'Worker exit: {exit_value}. See the local PROCESS.json.')
+    if hasattr(failure, 'named_stage'):
+        return f'Named-file diagnostic failed. Job ID: {failure.job_id}. Last stage: {failure.named_stage}.'
+    if getattr(failure, 'material_delivery_failed', False):
+        return f'Material delivery verification failed. Job ID: {failure.job_id}. See the local PROCESS.json.'
+    diagnostic = JOB_FAILURE
+    if isinstance(failure, WorkerTimedOut):
+        diagnostic += (f' Job ID: {failure.job_id}. Worker job timed out after 45 seconds. '
+                       'No worker processes remain; both output streams reached EOF.')
+    elif getattr(failure, 'native_delivery_failed', False):
+        label = 'HIP/BGEO/GLB' if getattr(failure, 'glb_requested', False) else 'HIP/BGEO'
+        return f'Could not verify the requested {label} delivery. Job ID: {failure.job_id}. See PROCESS.json.'
+    elif hasattr(failure, 'required_obj_uv'):
+        diagnostic += (f' Job ID: {failure.job_id}. Worker exit: 0. '
+                       f'The standard OBJ load returned and polygon geometry matched. '
+                       f'Requested OBJ UV: {failure.required_obj_uv}.')
+    elif isinstance(failure, RequestedNormalsFailed):
+        diagnostic += (f' Job ID: {failure.job_id}. Worker exit: 0. '
+                       f'The standard OBJ load returned and polygon geometry matched. '
+                       f'Requested OBJ normals: {failure.normal_status}.')
+    elif isinstance(failure, SopResultUnverified) and getattr(failure, 'returned_layers', None):
+        diagnostic += f' Job ID: {failure.job_id}. Worker exit: 0.'
+        for name, record in failure.returned_layers.items():
+            diagnostic += f" Saved OBJ to returned {name}: {record['status']}."
+        diagnostic += ' See the local PROCESS.json.'
+    elif isinstance(failure, SopResultUnverified) and getattr(failure, 'geometry_verified', False):
+        diagnostic += (f' Job ID: {failure.job_id}. Worker exit: 0. '
+                       'Returned OBJ geometry matched. The stock-rule check did not pass.')
+    elif isinstance(failure, SopResultUnverified):
+        diagnostic += f' Job ID: {failure.job_id}. Worker exit: 0. Standard OBJ readback evidence is missing or inconsistent.'
+    elif isinstance(failure, SopObjReadbackFailed):
+        diagnostic += (f' Stage: OBJ readback. Job ID: {failure.job_id}. '
+                       f'Worker exit: {failure.exit_code}.')
+    elif isinstance(failure, SopWorkerAbnormalExit):
+        diagnostic += f' Job ID: {failure.job_id}. Worker exit: 0x{failure.exit_code:08X}.'
+    elif getattr(failure, 'verified_native_artifacts', None) or getattr(failure, 'written_obj_geometry', None):
+        diagnostic += f' Job ID: {failure.job_id}.'
+    checkpoints = {
+        OBJ_BEFORE: 'Immediately before the standard OBJ load call.',
+        OBJ_RETURNED: 'The standard OBJ load call returned.',
+        OBJ_RAISED: 'The standard OBJ load raised a Houdini operation error.',
+        OBJ_HOM_ERROR: 'The standard OBJ load raised a Houdini error other than OperationFailed.',
+        OBJ_PYTHON_ERROR: 'The standard OBJ load raised a Python exception.',
+        OBJ_GEOMETRY_FAILED: 'The standard OBJ load returned; polygon geometry verification failed.',
+    }
+    checkpoint = getattr(failure, 'checkpoint', None)
+    returned = getattr(failure, 'standard_obj_return', None) or {}
+    if returned.get('status') == 'conflicting_records':
+        diagnostic += ' Standard OBJ return and exception evidence conflict; the outcome is unverified.'
+    elif getattr(failure, 'exception_status', None) == 'different_exception':
+        diagnostic += ' Standard OBJ exception records disagree on the exception kind.'
+    elif getattr(failure, 'exception_status', None) == 'invalid_markers':
+        diagnostic += ' The OBJ exception record could not be reconciled with the worker checkpoints.'
+    elif returned.get('status') == 'matched_mesh_only' and checkpoint in (None, OBJ_BEFORE):
+        diagnostic += ' The returned mesh record confirms that the standard OBJ load returned.'
+    elif returned.get('status') == 'recorded' and checkpoint in (None, OBJ_BEFORE):
+        diagnostic += ' The worker recorded a normal return from the standard OBJ load before inspecting the mesh.'
+    elif checkpoint in OBJ_UV_FAILURES:
+        diagnostic += ' The standard OBJ load returned and polygon geometry matched. ' + OBJ_UV_FAILURES[checkpoint]
+    elif checkpoint in checkpoints:
+        diagnostic += ' Last recorded checkpoint: ' + checkpoints[checkpoint]
+    if returned.get('status') == 'recorded':
+        diagnostic += f" Local return record: {returned['file']} (SHA-256 {returned['sha256']})."
+    shape = returned.get('matched_mesh')
+    if shape and returned.get('status') in ('recorded', 'matched_mesh_only'):
+        diagnostic += (f" Returned mesh independently matched the source: {shape['points']} points, "
+                       f"{shape['polygons']} polygons, {shape['corners']} corners.")
+    lookup = getattr(failure, 'obj_rule_lookup', None)
+    if lookup is not None:
+        diagnostic += f" Pre-load GEOio.json lookup: {lookup['status']}."
+    receipt = getattr(failure, 'exception_receipt', None)
+    if receipt is not None:
+        if checkpoint != receipt['checkpoint']:
+            diagnostic += ' Recorded OBJ load stage: ' + checkpoints[receipt['checkpoint']]
+        codes = receipt.get('exception_codes', {})
+        if codes:
+            values = ', '.join(f'{name}={codes[name]}' for name in ('errno', 'winerror') if name in codes)
+            diagnostic += f' Python exception fields: {values}.'
+        diagnostic += f" Local exception record: {receipt['file']} (SHA-256 {receipt['sha256']})."
+    for name, item in getattr(failure, 'verified_native_artifacts', {}).items():
+        diagnostic += (f'\nVerified geometry readback: artifacts/{name} '
+                       f"({item['bytes']} bytes, SHA-256 {item['sha256']}).")
+    written = getattr(failure, 'written_obj_geometry', None)
+    if written is not None:
+        if written['status'] == 'matched':
+            finding = (f"matched source positions and directed polygons "
+                       f"({written['points']} points, {written['polygons']} faces)")
+        else:
+            finding = 'source geometry unverified (' + written['reason'] + ')'
+        diagnostic += (f"\nSaved OBJ file comparison: {finding}. "
+                       f"{written['bytes']} bytes, SHA-256 {written['sha256']}.")
+        identity = written.get('preload_identity', {}).get('status')
+        if identity == 'match':
+            diagnostic += '\nThe retained OBJ matches the size and SHA-256 recorded before the standard load.'
+        elif identity == 'changed':
+            diagnostic += '\nThe retained OBJ differs from the file fingerprint recorded before the standard load.'
+        elif identity == 'unverified':
+            diagnostic += '\nThe pre-load OBJ fingerprint could not be verified for this worker and job.'
+    if written is not None and 'uv' in written:
+        uv = written['uv']
+        if uv['status'] == 'matched':
+            diagnostic += (f"\nSaved OBJ texture coordinates: matched on {uv['corners']} corners; "
+                           f"explicit W pairs: {uv['explicit_w_pairs']}.")
+        elif uv['status'] in ('missing', 'partial'):
+            diagnostic += (f"\nSaved OBJ texture coordinates: {uv['referenced_corners']} of "
+                           f"{uv['corners']} corners reference a texture coordinate.")
+        elif uv['status'] in ('uv_changed', 'w_missing', 'w_changed'):
+            diagnostic += f"\nSaved OBJ texture coordinates: {uv['status']}."
+        else:
+            diagnostic += "\nSaved OBJ texture coordinates: unverified."
+    if written is not None and 'normals' in written:
+        normals = written['normals']
+        diagnostic += f"\nSaved OBJ explicit normals: {normals['status']}."
+        if 'referenced_corners' in normals:
+            diagnostic += f" References on {normals['referenced_corners']} of {normals['corners']} corners."
+        if 'corners_outside_tolerance' in normals:
+            diagnostic += f" Outside tolerance: {normals['corners_outside_tolerance']}."
+    return diagnostic
+
+
+def input_schema():
+ alternatives=[]
+ for kind,spec in PARAMS.items():
+  properties={}
+  for key,(typ,lo,hi,default) in spec.items():
+   scalar={'type':'integer' if typ=='int' else 'number','minimum':lo,'maximum':hi}
+   properties[key]={'type':'array','items':scalar,'minItems':int(typ[1:]),'maxItems':int(typ[1:])} if typ.startswith('v') else scalar
+  alternatives.append({'type':'object','properties':{'id':{'type':'string','pattern':'^[a-z][a-z0-9_]{0,23}$'},'type':{'type':'string','enum':[kind]},'params':{'type':'object','properties':properties,'additionalProperties':False}},'required':['id','type','params'],'additionalProperties':False})
+ return {'type':'object','properties':{'delivery':{'type':'string','enum':['hip_bgeo_obj','hip_bgeo','hip_bgeo_glb'],'default':'hip_bgeo_obj'},'nodes':{'type':'array','items':{'oneOf':alternatives},'minItems':1,'maxItems':16},'connections':{'type':'array','maxItems':24,'items':{'type':'object','properties':{'src':{'type':'string'},'dst':{'type':'string'},'input':{'type':'integer','minimum':0,'maximum':7}},'required':['src','dst','input'],'additionalProperties':False}},'output':{'type':'string'}},'required':['nodes','connections','output'],'additionalProperties':False}
+def material_input_schema():
+ rgb={'type':'array','items':{'type':'number','minimum':0,'maximum':1},'minItems':3,'maxItems':3}
+ import copy
+ return {'type':'object','properties':{'recipe':{'type':'string','enum':['dry_soil_v1']},'size':{'type':'integer','enum':[128]},'seed':{'type':'integer','minimum':0,'maximum':65535},'frequency':{'type':'number','minimum':1,'maximum':20},'color_low':copy.deepcopy(rgb),'color_high':copy.deepcopy(rgb),'normal_strength':{'type':'number','minimum':0,'maximum':3},'roughness':{'type':'number','minimum':.5,'maximum':.92}},'required':['recipe','size'],'additionalProperties':False}
+def tools():
+ return [{'name':name,'description':description,'inputSchema':schema,'annotations':{'readOnlyHint':False,'destructiveHint':False,'idempotentHint':False,'openWorldHint':False}} for name,description,schema in (
+ ('sop_graph_job','NEW isolated Core job: up to16 approved standard SOPs, forward-only in-job edges, literal typed params, <=20000 projected points. UV texture: fixed orthographic-Y vertex uv; uvunwrap: <=2048 input points, spacing fraction. A normal SOP requires matching explicit OBJ normals on every returned corner. Default hip_bgeo_obj verifies HIP/BGEO/OBJ. hip_bgeo_glb adds a verified static GLB of the final SOP. Explicit hip_bgeo writes and verifies only HIP/BGEO; never edits current GUI. No arbitrary paths/code. Not a finished character/terrain pipeline.',input_schema()),
+ ('cop2_soil_job','NEW isolated128-square standard COP2 soil. Optional typed seed/frequency, linear RGB color_low/high, normal_strength and central roughness. Colors must be componentwise ordered and differ. No code/paths. COP2 plus Python auxiliary; own source HIP is reloaded and recooked, not COP-only regeneration.',material_input_schema()),
+ ('textured_soil_job','NEW fixed UV box/ground with internally generated COP2 soil and built-in PrincipledShader2.0, saved as one HIP with known relative PNG references. No arbitrary paths, shader types or render request.',{'type':'object','properties':{'shape':{'type':'string','enum':['box','ground']},'material':material_input_schema()},'required':['shape','material'],'additionalProperties':False}))]
+class ProductionServer(Server):
+ server_name = 'houdini175-isolated-production-spike'
+ job_budget = 6
+ tool_catalog = staticmethod(tools)
+ validate_job = staticmethod(validate_call)
+ validation_error = 'Only bounded SOP/COP2 jobs with literal approved inputs'
+ def __init__(self, runner):
+  super().__init__()
+  self.runner = runner
+  self.jobs = 0
+  self.request_ids = set()
+
+ def handle(self, message):
+  if not isinstance(message, list):
+   return self._handle_one(message)
+  if not message:
+   return self._invalid_request(None, 'Empty request batch')
+  responses = []
+  for item in message:
+   response = self._handle_one(item, in_batch=True)
+   if response is not None:
+    responses.append(response)
+  return responses or None
+
+ @staticmethod
+ def _invalid_request(ident, reason):
+  return {'jsonrpc': '2.0', 'id': ident, 'error': {'code': -32600, 'message': reason}}
+
+ def _handle_one(self, message, in_batch=False):
+  if not isinstance(message, dict):
+   return self._invalid_request(None, 'Invalid request')
+  if message.get('jsonrpc') != '2.0' or not isinstance(message.get('method'), str):
+   return self._invalid_request(None, 'Invalid request')
+  if 'id' not in message:
+   # Let the protocol base advance a valid initialized notification. Notifications never receive replies.
+   super().handle(message)
+   return None
+  ident = message['id']
+  if type(ident) not in (str, int):
+   return self._invalid_request(None, 'A string or integer request ID is required')
+  if ident in self.request_ids:
+   return self._invalid_request(ident, 'Request ID already used in this session')
+  self.request_ids.add(ident)
+  if in_batch and message['method'] == 'initialize':
+   return self._invalid_request(ident, 'Initialization requires a standalone request')
+  response=super().handle(message)
+  if not isinstance(message,dict) or response is None:return response
+  method=message.get('method');params=message.get('params',{})
+  if method=='initialize' and 'result' in response:response['result']['serverInfo']={'name':self.server_name,'version':'0.5.0'}
+  if method=='tools/list' and 'result' in response:response['result']['tools']=self.tool_catalog()
+  if method=='tools/call' and response.get('error',{}).get('message')=='Only the fixed argument-free read tools are allowed':
+   try:
+    if set(params)-{'name','arguments','_meta'}:raise ValueError()
+    name=params.get('name');args=params.get('arguments',{});self.validate_job(name,args)
+   except (ValueError,TypeError,OverflowError):return {'jsonrpc':'2.0','id':message['id'],'error':{'code':-32602,'message':self.validation_error}}
+   try:
+    if self.jobs>=self.job_budget:raise RuntimeError('Job budget exhausted')
+    self.jobs+=1;value=self.runner(name,args);result={'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}
+   except (WorkerBusy, WorkerDirectoryTooLong, WorkerDirectoryEncodingError) as busy:
+    self.jobs -= 1
+    result = {'content': [{'type': 'text', 'text': failure_text(busy)}], 'isError': True}
+   except Exception as failure:
+    result = {'content': [{'type': 'text', 'text': failure_text(failure)}], 'isError': True}
+   return {'jsonrpc':'2.0','id':message['id'],'result':result}
+  return response
+
+def main(server=None):
+ if len(sys.argv)!=1:raise SystemExit('No arguments supported')
+ from job_runner import run_job
+ if server is None:server=ProductionServer(run_job)
+ incoming=queue.Queue(maxsize=1);stream=os.fdopen(sys.stdin.fileno(),'rb',buffering=0,closefd=False)
+ def read():
+  while True:
+   raw=stream.readline(32769);incoming.put(raw)
+   if not raw or len(raw)>32768:break
+ threading.Thread(target=read,daemon=True).start();deadline=time.monotonic()+300
+ while time.monotonic()<deadline:
+  try:raw=incoming.get(timeout=.1)
+  except queue.Empty:continue
+  if not raw or len(raw)>32768:break
+  try:value=server.handle(json.loads(raw.decode('utf-8')))
+  except (ValueError,UnicodeError,RecursionError):value={'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Invalid JSON'}}
+  if value is not None:print(json.dumps(value,allow_nan=False),flush=True)
+if __name__=='__main__':main()

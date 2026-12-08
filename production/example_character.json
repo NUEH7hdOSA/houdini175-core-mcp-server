@@ -1,0 +1,144 @@
+{
+  "nodes": [
+    {
+      "id": "torso",
+      "type": "box",
+      "params": {
+        "size": [
+          1,
+          1.4,
+          0.5
+        ],
+        "center": [
+          0,
+          2,
+          0
+        ]
+      }
+    },
+    {
+      "id": "head",
+      "type": "sphere",
+      "params": {
+        "radius": 0.45,
+        "center": [
+          0,
+          3.2,
+          0
+        ]
+      }
+    },
+    {
+      "id": "left_arm",
+      "type": "box",
+      "params": {
+        "center": [
+          -0.7,
+          2,
+          0
+        ],
+        "size": [
+          0.3,
+          1.4,
+          0.35
+        ]
+      }
+    },
+    {
+      "id": "right_arm",
+      "type": "box",
+      "params": {
+        "center": [
+          0.7,
+          2,
+          0
+        ],
+        "size": [
+          0.3,
+          1.4,
+          0.35
+        ]
+      }
+    },
+    {
+      "id": "left_leg",
+      "type": "box",
+      "params": {
+        "center": [
+          -0.3,
+          0.7,
+          0
+        ],
+        "size": [
+          0.4,
+          1.4,
+          0.45
+        ]
+      }
+    },
+    {
+      "id": "right_leg",
+      "type": "box",
+      "params": {
+        "center": [
+          0.3,
+          0.7,
+          0
+        ],
+        "size": [
+          0.4,
+          1.4,
+          0.45
+        ]
+      }
+    },
+    {
+      "id": "assembly",
+      "type": "merge",
+      "params": {}
+    },
+    {
+      "id": "surface",
+      "type": "normal",
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "src": "torso",
+      "dst": "assembly",
+      "input": 0
+    },
+    {
+      "src": "head",
+      "dst": "assembly",
+      "input": 1
+    },
+    {
+      "src": "left_arm",
+      "dst": "assembly",
+      "input": 2
+    },
+    {
+      "src": "right_arm",
+      "dst": "assembly",
+      "input": 3
+    },
+    {
+      "src": "left_leg",
+      "dst": "assembly",
+      "input": 4
+    },
+    {
+      "src": "right_leg",
+      "dst": "assembly",
+      "input": 5
+    },
+    {
+      "src": "assembly",
+      "dst": "surface",
+      "input": 0
+    }
+  ],
+  "output": "surface"
+}

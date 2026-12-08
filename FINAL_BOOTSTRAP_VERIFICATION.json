@@ -1,0 +1,43 @@
+{
+  "utc": "2026-11-07T15:29:58.456805+00:00",
+  "old_regressions": [
+    {
+      "suite": "houdini-mcp-readonly-spike-20261107",
+      "exit": 0,
+      "summary": "..........\n----------------------------------------------------------------------\nRan 10 tests in 0.001s\n\nOK\n"
+    },
+    {
+      "suite": "houdini-mcp-box-job-20261107",
+      "exit": 0,
+      "summary": ".....\n----------------------------------------------------------------------\nRan 5 tests in 0.019s\n\nOK\n"
+    },
+    {
+      "suite": "houdini-mcp-uv-job-20261107",
+      "exit": 0,
+      "summary": "....\n----------------------------------------------------------------------\nRan 4 tests in 0.007s\n\nOK\n"
+    },
+    {
+      "suite": "houdini-mcp-uv-job-r2-20261107",
+      "exit": 0,
+      "summary": "......\n----------------------------------------------------------------------\nRan 6 tests in 0.011s\n\nOK\n"
+    }
+  ],
+  "protected_files": 36,
+  "baseline_unchanged": true,
+  "approval_utf8_valid": true,
+  "production_gate_enabled": false,
+  "real_gui_callback_registered": false,
+  "production_secret_generated": false,
+  "compiled_python_files": 35,
+  "historical_intermittent_failures_resolved": false,
+  "independent_review_final": "No additional major or required pre-approval fix identified; static only",
+  "local_suite": {
+    "command": "py -3.12 -m unittest discover",
+    "tests": 72,
+    "exit": 0
+  },
+  "real_codex_isolated_hom_bootstrap": "BOOTSTRAP_RESULT.json",
+  "fixed_dummy_stress": "BOOTSTRAP_STRESS.json",
+  "git_remote_configured": false,
+  "commit_created": false
+}

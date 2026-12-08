@@ -1,0 +1,48 @@
+{
+  "jsonrpc": "2.0",
+  "method": "tools/call",
+  "id": 4,
+  "params": {
+    "name": "sop_graph_job",
+    "arguments": {
+      "nodes": [
+        {
+          "id": "box",
+          "type": "box",
+          "params": {
+            "size": [
+              2,
+              3,
+              4
+            ]
+          }
+        },
+        {
+          "id": "atlas",
+          "type": "uvunwrap",
+          "params": {
+            "spacing": 0.02
+          }
+        },
+        {
+          "id": "surface",
+          "type": "normal",
+          "params": {}
+        }
+      ],
+      "connections": [
+        {
+          "src": "box",
+          "dst": "atlas",
+          "input": 0
+        },
+        {
+          "src": "atlas",
+          "dst": "surface",
+          "input": 0
+        }
+      ],
+      "output": "surface"
+    }
+  }
+}

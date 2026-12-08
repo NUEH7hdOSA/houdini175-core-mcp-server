@@ -1,0 +1,131 @@
+{
+  "retained_cases": [
+    {
+      "area": "original_spike",
+      "requests": 4,
+      "responses": 4,
+      "operations": [
+        "create_preview_box",
+        "status",
+        "status",
+        "stop"
+      ],
+      "has_success_result": true,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 0
+    },
+    {
+      "area": "original_spike",
+      "requests": 2,
+      "responses": 1,
+      "operations": [
+        "create_preview_box",
+        "status"
+      ],
+      "has_success_result": false,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 1
+    },
+    {
+      "area": "local_repository",
+      "requests": 4,
+      "responses": 4,
+      "operations": [
+        "create_preview_box",
+        "status",
+        "status",
+        "stop"
+      ],
+      "has_success_result": true,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 0
+    },
+    {
+      "area": "local_repository",
+      "requests": 0,
+      "responses": 0,
+      "operations": [],
+      "has_success_result": false,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 0
+    },
+    {
+      "area": "local_repository",
+      "requests": 2,
+      "responses": 1,
+      "operations": [
+        "create_preview_box",
+        "status"
+      ],
+      "has_success_result": false,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 1
+    },
+    {
+      "area": "local_repository",
+      "requests": 4,
+      "responses": 4,
+      "operations": [
+        "create_preview_box",
+        "status",
+        "status",
+        "stop"
+      ],
+      "has_success_result": true,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 0
+    },
+    {
+      "area": "local_repository",
+      "requests": 0,
+      "responses": 0,
+      "operations": [],
+      "has_success_result": false,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 0
+    },
+    {
+      "area": "local_repository",
+      "requests": 4,
+      "responses": 4,
+      "operations": [
+        "create_preview_box",
+        "status",
+        "status",
+        "stop"
+      ],
+      "has_success_result": true,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 0
+    },
+    {
+      "area": "local_repository",
+      "requests": 4,
+      "responses": 4,
+      "operations": [
+        "create_preview_box",
+        "status",
+        "status",
+        "stop"
+      ],
+      "has_success_result": true,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 0
+    },
+    {
+      "area": "local_repository",
+      "requests": 4,
+      "responses": 4,
+      "operations": [
+        "create_preview_box",
+        "status",
+        "status",
+        "stop"
+      ],
+      "has_success_result": true,
+      "invalid_mac_or_format": 0,
+      "incomplete_requests": 0
+    }
+  ],
+  "finding": "Incomplete create requests and generic worker stop were recorded. Missing per-attempt reason/exit records prevent conclusive attribution. Lock-marker race is separately reproduced and repaired; earlier failures remain unresolved. No old queue replay or GUI operation performed."
+}

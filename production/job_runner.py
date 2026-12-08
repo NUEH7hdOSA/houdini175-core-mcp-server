@@ -1,0 +1,285 @@
+"""Trusted local launcher, no caller paths, native job code or persistent state."""
+import json,os,uuid,pathlib,threading
+from written_obj import retained_load_return, verify_saved_mesh, replay_returned_mesh, require_returned_replay, retained_rule_lookup, retained_export, retained_load_exception, worker_request_identity
+from native_readback import retained_readbacks, verified_sop_result, required_uv_status, required_normal_status, verified_native_delivery
+from windows_worker import CleanupUnconfirmed, installation_job, run_worker, worker_base_path
+from worker_logs import WorkerLogs
+from schema import validate_call, validate_sop_request
+from sop_controls import require_matches
+from file_security import SecurityError, check_path
+from worker_boundary import obj_exception_status, OBJ_BEFORE, OBJ_RAISED, OBJ_HOM_ERROR, OBJ_PYTHON_ERROR, RequestedNormalsFailed, SopResultUnverified, WorkerTimedOut, SopObjReadbackFailed, SopWorkerAbnormalExit, read_obj_checkpoint
+BASE=pathlib.Path(__file__).resolve().parent
+HFS=pathlib.Path(os.environ['ProgramFiles'])/'Side Effects Software'/'Houdini 17.5.460'
+CLEANUP_UNCONFIRMED = threading.Event()
+def run_job(name,args):
+ validate_call(name,args)
+ with installation_job(HFS) as job:
+  return run_admitted_job(name, args, job)
+
+def record_process_end(run, info, timed_out, checkpoint=None):
+ if timed_out:
+  info.update(job_id=run.name, timeout_seconds=45, timed_out=True)
+  with (run/'TIMEOUT.json').open('x',encoding='utf-8') as out:
+   json.dump(info,out,indent=2)
+  raise WorkerTimedOut(run.name, checkpoint)
+ (run/'PROCESS.json').write_text(json.dumps(info,indent=2),encoding='utf-8')
+
+def worker_environment(run):
+    """Resolve the installed worker's tools and libraries in its own environment."""
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith(('HOUDINI_', 'PYTHON'))}
+    install_bin = str(HFS / 'bin')
+    inherited_path = env.get('PATH', '')
+    first = inherited_path.split(os.pathsep, 1)[0].strip('"')
+    if not first or os.path.normcase(os.path.normpath(first)) != os.path.normcase(install_bin):
+        env['PATH'] = install_bin + (os.pathsep + inherited_path if inherited_path else '')
+    env.update(HOUDINI_USER_PREF_DIR=str(run / 'prefs' / '__HVER__'),
+               HOUDINI_PATH=(HFS / 'houdini').as_posix(),
+               HOUDINI_SCRIPT_LICENSE='hescape', PYTHONHOME='', PYTHONPATH='',
+               HOUDINI_OCL_DEVICETYPE='CPU')
+    for key in ('TEMP', 'TMP', 'TMPDIR', 'HOUDINI_TEMP_DIR'):
+        env[key] = str(run / 'temp')
+    return env
+
+
+def run_admitted_job(name, args, job):
+ verified_files = {}
+ written_geometry = None
+ rule_lookup = None
+ return_receipt = None
+ exception_receipt = None
+ exception_status = 'absent'
+ try:
+  if CLEANUP_UNCONFIRMED.is_set():
+   raise RuntimeError('Previous worker cleanup unconfirmed')
+  job_id = uuid.uuid4().hex
+  worker_base = worker_base_path(BASE, job_id)
+  runs = worker_base / 'runs'
+  runs.mkdir(exist_ok=True)
+  check_path(str(worker_base), str(runs))
+  run = runs / job_id
+  run.mkdir()
+  check_path(str(runs), str(run))
+  prefs = run / 'prefs' / '17.5'
+  prefs.mkdir(parents=True)
+  check_path(str(run), str(prefs))
+  temp = run / 'temp'
+  temp.mkdir()
+  check_path(str(run), str(temp))
+  env = worker_environment(run)
+  worker={'sop_graph_job':'native_worker.py','cop2_soil_job':'cop2_worker.py','textured_soil_job':'binding_worker.py','verify_uv_box_via_bgeo':'named_bgeo_worker.py'}[name]
+  native_only = name == 'sop_graph_job' and args.get('delivery') in ('hip_bgeo','hip_bgeo_glb')
+  standard_obj = name == 'sop_graph_job' and not native_only
+  request = json.dumps(args,allow_nan=False)
+  logs = WorkerLogs()
+  try:
+   completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
+                          env=env, request=request, timeout=45, job=job, capture=logs)
+  except CleanupUnconfirmed:
+   CLEANUP_UNCONFIRMED.set()
+   with (run/'CLEANUP-UNCONFIRMED.json').open('x',encoding='utf-8') as out:
+    json.dump({'job_id':run.name,'verified':False},out)
+   raise
+  info={'exit':completed.returncode,'process_tree':completed.tree,
+        'stderr':completed.stderr.replace(str(worker_base),'[SPIKE_ROOT]').replace(str(BASE),'[SPIKE_ROOT]').replace(str(pathlib.Path.home()),'[USER_HOME]')}
+  info['worker_io'] = logs.save(run, completed.tree['root_pid'])
+  request_identified = True
+  if standard_obj:
+   identity = worker_request_identity(str(run), completed.tree['root_pid'], request)
+   info['standard_obj_request'] = identity
+   request_identified = identity['status'] == 'match'
+   if identity['status'] == 'different' or (not request_identified and not completed.returncode and not completed.timed_out):
+    info['sop_readback_verified'] = False
+    record_process_end(run, info, completed.timed_out)
+    failure = RuntimeError('Standard OBJ worker input could not be verified')
+    failure.job_id = run.name
+    failure.sop_input_status = identity['status']
+    failure.exit_code = completed.returncode
+    raise failure
+   if request_identified:
+    rule_lookup = retained_rule_lookup(str(run), completed.tree['root_pid'], str(HFS / 'houdini' / 'GEOio.json'))
+    info['obj_rule_lookup'] = rule_lookup
+    info['returned_mesh_replay'] = replay_returned_mesh(str(run), completed.tree['root_pid'])
+    kinds = {node['type'] for node in args['nodes']}
+    layer_names = []
+    if kinds.intersection(('texture', 'uvunwrap')):
+     layer_names.append('uv')
+    if 'normal' in kinds:
+     layer_names.append('normals')
+    found = info['returned_mesh_replay']
+    if layer_names and found['status'] == 'matched' and rule_lookup.get('obj', {}).get('sha256') == found['obj_sha256']:
+     from returned_layers import replay_layers
+     try:
+      info['returned_obj_layers'] = replay_layers(str(run), completed.tree['root_pid'], found, layer_names)
+     except (OSError, ValueError, TypeError, KeyError, RecursionError, SecurityError) as error:
+      info['returned_layers_error'] = str(error)
+      info['returned_obj_layers'] = {layer: {'status': 'unverified'} for layer in layer_names}
+  checkpoint = None
+  if standard_obj:
+   reported_checkpoint = read_obj_checkpoint(logs.markers.text(), run.name)
+   if request_identified:
+    checkpoint = reported_checkpoint
+   elif reported_checkpoint is not None:
+    info['obj_checkpoint_status'] = 'unverified_request'
+  exception_stages = (OBJ_RAISED, OBJ_HOM_ERROR, OBJ_PYTHON_ERROR)
+  if rule_lookup is not None:
+   pid = completed.tree['root_pid']
+   return_receipt = retained_load_return(str(run), pid, rule_lookup.get('obj'))
+   replay = info['returned_mesh_replay']
+   if (replay['status'] == 'matched' and rule_lookup.get('obj')
+       and replay['obj_sha256'] == rule_lookup['obj']['sha256']):
+    if return_receipt['status'] != 'recorded':
+     return_receipt = {'status': 'matched_mesh_only', 'return_record_status': return_receipt['status']}
+    return_receipt['matched_mesh'] = replay['measurement']
+    return_receipt['mesh_receipt_sha256'] = replay['receipt_sha256']
+   error_record = retained_load_exception(str(run), pid)
+   exception_status = obj_exception_status(error_record, checkpoint, logs.markers.text(), return_receipt['status'])
+   if exception_status == 'conflicting_return' or (return_receipt['status'] in ('recorded', 'matched_mesh_only') and checkpoint in exception_stages):
+    return_receipt['status'] = 'conflicting_records'
+    if error_record:
+     return_receipt['exception_record_sha256'] = error_record['sha256']
+   info['standard_obj_return'] = return_receipt
+   if exception_status != 'absent':
+    info['obj_exception_evidence'] = {'status': exception_status, 'receipt_sha256': error_record['sha256']}
+    if exception_status in ('matches_checkpoint', 'receipt_only'):
+     exception_receipt = error_record
+     info['obj_load_error_record'] = exception_receipt
+     if exception_status == 'receipt_only':
+      info['obj_stdout_checkpoint'] = checkpoint
+      info['obj_checkpoint_source'] = 'verified_exception_record'
+      checkpoint = exception_receipt['checkpoint']
+  if checkpoint is not None:
+   info['obj_checkpoint'] = checkpoint
+  if name == 'sop_graph_job' and not completed.returncode and not completed.timed_out:
+   try:
+    if native_only:
+     report = verified_native_delivery(str(run), completed.tree['root_pid'], request)
+    else:
+     if not identity['startup_verified']:
+      raise ValueError('Standard OBJ worker runtime or isolation not verified')
+     if return_receipt['status'] == 'conflicting_records':
+      raise ValueError('Conflicting records for the same standard OBJ call')
+     if error_record is not None:
+      raise ValueError('A standard OBJ load exception was recorded in this job')
+     report = verified_sop_result(str(run), completed.tree['root_pid'])
+     report['standard_obj_return'] = return_receipt
+     require_returned_replay(str(run), report, info['returned_mesh_replay'])
+     if 'uv' in layer_names:
+      info['required_obj_uv'] = required_uv_status(report)
+     if 'normals' in layer_names:
+      info['required_obj_normals'] = required_normal_status(report)
+     requested = [layer for layer in ('uv', 'normals') if info.get('required_obj_' + layer) == 'match']
+     info['saved_mesh_replay'] = verify_saved_mesh(str(run), completed.tree['root_pid'], report, requested)
+     if layer_names:
+      if info['returned_mesh_replay']['status'] == 'outside_replay_limit':
+       info['returned_obj_layers'] = {layer: {'status':'outside_replay_limit'} for layer in layer_names}
+      layers = info.get('returned_obj_layers', {})
+      if any(layers.get(layer, {}).get('status') not in ('match', 'outside_replay_limit') for layer in requested):
+       raise ValueError('Saved OBJ and returned corner attributes could not be matched')
+      if ('normals' in requested and layers['normals']['status'] == 'match'
+          and layers['normals']['returned_owner'] != report['obj_normals']['returned_owner']):
+       layers['normals']['status'] = 'reported_owner_differs'
+       raise ValueError('Returned normal ownership differs from the worker report')
+      report['returned_obj_layers'] = layers
+     report['saved_mesh_replay'] = info['saved_mesh_replay']
+     report['returned_mesh_replay'] = info['returned_mesh_replay']
+    request_graph, _ = validate_sop_request(args)
+    require_matches(request_graph, report.get('saved_sop_graph'))
+   except (OSError, SecurityError, ValueError, RecursionError) as error:
+    info['sop_readback_verified'] = False
+    info['verification_error'] = str(error)
+   else:
+    info['sop_readback_verified'] = True
+    if not native_only:
+     info['sop_geometry_verified'] = True
+     if rule_lookup.get('obj') is not None and rule_lookup['obj'] != report['files']['geometry.obj']:
+      rule_lookup['status'] = 'different_obj'
+     info['sop_readback_verified'] = rule_lookup['status'] == 'fixed_install_only'
+  if request_identified and name == 'sop_graph_job' and (not info.get('sop_readback_verified')
+                                  or info.get('required_obj_uv', 'match') != 'match'
+                                  or info.get('required_obj_normals', 'match') != 'match'):
+   if not native_only:
+    written_geometry = retained_export(str(run), completed.tree['root_pid'])
+   if written_geometry is not None:
+    info['written_obj_geometry'] = written_geometry
+   verified_files = retained_readbacks(str(run), completed.tree['root_pid'])
+   if verified_files:
+    info['verified_native_artifacts'] = verified_files
+  if name == 'verify_uv_box_via_bgeo' and not completed.timed_out:
+   from named_bgeo_proof import verify, last_stage
+   info['named_readback_verified'] = False
+   if completed.returncode:
+    info['named_stage'] = last_stage(str(run))
+   else:
+    try:
+     report = verify(str(run), completed.tree['root_pid'])
+    except (OSError, ValueError, TypeError, KeyError, SecurityError) as error:
+     info['verification_error'] = str(error)
+     info['named_stage'] = 'evidence_unverified'
+    else:
+     info['named_readback_verified'] = True
+     info['named_stage'] = 'verified'
+  if name in ('cop2_soil_job', 'textured_soil_job') and not completed.returncode and not completed.timed_out:
+   import zlib
+   from material_results import verify
+   try:
+    report = verify(run, name, args, completed.tree['root_pid'])
+   except (OSError, SecurityError, ValueError, TypeError, KeyError, OverflowError, RecursionError, zlib.error) as error:
+    info['material_delivery_verified'] = False
+    info['verification_error'] = str(error)
+   else:
+    info['material_delivery_verified'] = True
+  record_process_end(run, info, completed.timed_out, checkpoint)
+  if native_only and not info.get('sop_readback_verified'):
+   failure = RuntimeError('Native delivery failed')
+   failure.job_id, failure.native_delivery_failed = run.name, True
+   failure.glb_requested = args.get('delivery') == 'hip_bgeo_glb'
+   raise failure
+  if name == 'verify_uv_box_via_bgeo' and not info['named_readback_verified']:
+   failure = RuntimeError('Named-file diagnostic failed')
+   failure.job_id, failure.named_stage = run.name, info['named_stage']
+   raise failure
+  if completed.returncode:
+   if name == 'sop_graph_job' and checkpoint and (completed.returncode == 1 or
+      (exception_receipt and 0 < completed.returncode < 0x80000000)):
+    raise SopObjReadbackFailed(run.name, completed.returncode, checkpoint)
+   if name == 'sop_graph_job' and 0x80000000 <= completed.returncode <= 0xffffffff:
+    raise SopWorkerAbnormalExit(run.name, completed.returncode, checkpoint)
+   raise RuntimeError('Native job failed; private PROCESS.json retained; no retry')
+  if name == 'sop_graph_job':
+   if not info['sop_readback_verified']:
+    failure = SopResultUnverified(run.name)
+    failure.geometry_verified = info.get('sop_geometry_verified', False)
+    failure.returned_layers = info.get('returned_obj_layers', {})
+    raise failure
+   if info.get('required_obj_uv', 'match') != 'match':
+    failure = RuntimeError('Requested OBJ UV verification failed')
+    failure.job_id, failure.required_obj_uv = run.name, info['required_obj_uv']
+    raise failure
+   if info.get('required_obj_normals', 'match') != 'match':
+    raise RequestedNormalsFailed(run.name, info['required_obj_normals'])
+  elif name in ('cop2_soil_job','textured_soil_job') and not info['material_delivery_verified']:
+   failure = RuntimeError('Material delivery verification failed')
+   failure.job_id = run.name
+   failure.material_delivery_failed = True
+   raise failure
+  if rule_lookup is not None:
+   report['obj_rule_lookup'] = rule_lookup
+  report['job_id']=run.name;report['artifact_directory']=str(BASE/'runs'/run.name/'artifacts');return report
+ except RuntimeError as failure:
+  if exception_receipt is not None:
+   failure.exception_receipt = exception_receipt
+  if exception_status in ('different_exception', 'invalid_markers'):
+   failure.exception_status = exception_status
+  if return_receipt is not None:
+   failure.standard_obj_return = return_receipt
+  if rule_lookup is not None:
+   failure.obj_rule_lookup = rule_lookup
+  if written_geometry is not None:
+   failure.job_id = run.name
+   failure.written_obj_geometry = written_geometry
+  if verified_files:
+   failure.job_id = run.name
+   failure.verified_native_artifacts = verified_files
+  raise
+

@@ -1,0 +1,38 @@
+{
+  "trials": [
+    {
+      "owner_tick_delay_seconds": 0.003,
+      "success": true,
+      "created": 8,
+      "io_reason": "lease_ended",
+      "client_finished": true,
+      "io_finished": true,
+      "own_callbacks_removed": true,
+      "native_gui": false
+    },
+    {
+      "owner_tick_delay_seconds": 0.015,
+      "success": true,
+      "created": 8,
+      "io_reason": "lease_ended",
+      "client_finished": true,
+      "io_finished": true,
+      "own_callbacks_removed": true,
+      "native_gui": false
+    },
+    {
+      "owner_tick_delay_seconds": 0.05,
+      "success": true,
+      "created": 8,
+      "io_reason": "lease_ended",
+      "client_finished": true,
+      "io_finished": true,
+      "own_callbacks_removed": true,
+      "native_gui": false
+    }
+  ],
+  "fresh_queues": true,
+  "fixed_public_dummy_entropy_only": true,
+  "real_gui_used": false,
+  "historical_failure_cause_resolved": false
+}

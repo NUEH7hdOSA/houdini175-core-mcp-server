@@ -1,0 +1,250 @@
+"""Tie completed native geometry readbacks to the bytes retained by this job."""
+from __future__ import print_function
+
+import hashlib
+import json
+import os
+import stat
+
+from file_security import SecurityError, check_path
+from obj_shape import TOLERANCE
+
+NATIVE_FILES = ('geometry.hip', 'geometry.bgeo.sc')
+OBJ = 'geometry.obj'
+SOP_FILES = NATIVE_FILES + (OBJ,)
+MAX_BYTES = 8000000
+
+
+def fingerprint(job, name):
+    if name not in SOP_FILES + ('geometry.glb',):
+        raise ValueError('Unexpected native artifact')
+    path = os.path.join(job, 'artifacts', name)
+    check_path(job, path)
+    with open(path, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= MAX_BYTES:
+            raise ValueError('Invalid native artifact size or type')
+        remaining = info.st_size
+        digest = hashlib.sha256()
+        while remaining:
+            block = stream.read(min(65536, remaining))
+            if not block:
+                raise ValueError('Native artifact was truncated')
+            digest.update(block)
+            remaining -= len(block)
+        if stream.read(1):
+            raise ValueError('Native artifact grew during verification')
+    return {'bytes': info.st_size, 'sha256': digest.hexdigest()}
+
+
+def receipt_path(job, name):
+    return os.path.join(job, 'readback-' + name + '.json')
+
+
+def record_readback(job, name, before, result_bytes=None):
+    """Called only after reopening this file and comparing its in-memory geometry."""
+    if fingerprint(job, name) != before:
+        raise ValueError('Native artifact changed during readback')
+    receipt = dict(before, schema=1, file=name,
+                   job=os.path.basename(job), worker_pid=os.getpid())
+    if name == OBJ or result_bytes is not None:
+        receipt['report_sha256'] = hashlib.sha256(result_bytes).hexdigest()
+    payload = (json.dumps(receipt, sort_keys=True) + '\n').encode('ascii')
+    fd = os.open(receipt_path(job, name), os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_BINARY, 0o600)
+    with os.fdopen(fd, 'wb') as out:
+        out.write(payload)
+
+
+def retained_readbacks(job, worker_pid, result_bytes=None, native_only=False):
+    """Parent-side check after the worker tree has stopped. Inspect each file independently."""
+    retained = {}
+    final_file = 'geometry.bgeo.sc' if native_only else OBJ
+    for name in (NATIVE_FILES if native_only or result_bytes is None else SOP_FILES):
+        path = receipt_path(job, name)
+        try:
+            check_path(job, path)
+            if os.stat(path).st_nlink != 1 or os.lstat(os.path.join(job, 'artifacts', name)).st_nlink != 1:
+                continue
+            with open(path, 'rb') as receipt_file:
+                raw = receipt_file.read(1025)
+            if len(raw) > 1024:
+                continue
+            data = json.loads(raw.decode('ascii'))
+            actual = fingerprint(job, name)
+            expected = dict(actual, schema=1, file=name, job=os.path.basename(job), worker_pid=worker_pid)
+            if result_bytes is not None and name == final_file:
+                expected['report_sha256'] = hashlib.sha256(result_bytes).hexdigest()
+            if data == expected and type(data['schema']) is int and type(data['bytes']) is int and type(data['worker_pid']) is int:
+                retained[name] = actual
+        except (IOError, OSError, SecurityError, ValueError):
+            continue
+    return retained
+
+
+def read_result_bytes(job):
+    path = os.path.join(job, 'artifacts', 'RESULT.json')
+    check_path(job, path)
+    with open(path, 'rb') as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 32768:
+            raise ValueError('Invalid SOP result file')
+        raw = stream.read(32769)
+        if len(raw) != info.st_size:
+            raise ValueError('SOP result changed')
+    return raw
+
+
+def verified_native_delivery(job, worker_pid, request):
+    """Verify the final report against this request, the retained native files and their receipts."""
+    from written_obj import worker_request_identity
+
+    identity = worker_request_identity(job, worker_pid, request)
+    if identity['status'] != 'match':
+        raise ValueError('Native worker input evidence differs')
+    if not identity['startup_verified']:
+        raise ValueError('Native worker runtime or isolation not verified')
+    raw = read_result_bytes(job)
+    files = retained_readbacks(job, worker_pid, raw, native_only=True)
+    report = json.loads(raw.decode('utf8'))
+    names = set(os.listdir(os.path.join(job, 'artifacts')))
+    delivery = json.loads(request).get('delivery')
+    expected = set(NATIVE_FILES)
+    if delivery == 'hip_bgeo_glb':
+        expected.add('geometry.glb')
+        files['geometry.glb'] = fingerprint(job, 'geometry.glb')
+    if (set(files) != expected or names != expected | {'RESULT.json'}
+            or not isinstance(report, dict) or report.get('files') != files
+            or report.get('delivery') != delivery or delivery not in ('hip_bgeo','hip_bgeo_glb') or report.get('own_obj_reloaded') is not False
+            or report.get('request_sha256') != hashlib.sha256(request.encode('ascii')).hexdigest()
+            or any(report.get(k) is not True for k in ('own_hip_reloaded','own_bgeo_reloaded','existing_sentinel_preserved'))
+            or any(type(report.get(k)) is not int or report[k] < 1 for k in ('points','primitives','corners'))):
+        raise ValueError('Native delivery evidence is missing or inconsistent')
+    if delivery == 'hip_bgeo_glb':
+        from glb_proof import verify
+        report['glb_geometry'] = verify(job, worker_pid, report)
+    return report
+
+
+def verified_sop_result(job, worker_pid):
+    """Verify the full standard OBJ result after the worker exits."""
+    raw = read_result_bytes(job)
+    retained = retained_readbacks(job, worker_pid, raw)
+    if set(retained) != set(SOP_FILES):
+        raise ValueError('Incomplete or inconsistent native readback receipts')
+    report = json.loads(raw.decode('utf-8'))
+    if (not isinstance(report, dict) or report.get('files') != retained
+            or any(report.get(key) is not True for key in ('own_hip_reloaded', 'own_bgeo_reloaded', 'own_obj_reloaded'))):
+        raise ValueError('Native result file verification failed')
+    shape = report.get('obj_geometry')
+    if (not isinstance(shape, dict) or shape.get('verified') is not True
+            or shape.get('shared_point_indices_and_directed_faces') is not True
+            or shape.get('position_tolerance') != TOLERANCE
+            or type(shape.get('max_position_error')) not in (float, int)
+            or not 0 <= shape['max_position_error'] <= TOLERANCE
+            or shape.get('points') != report.get('points') or shape.get('polygons') != report.get('primitives')
+            or any(type(shape.get(k)) is not int or shape[k] <= 0 for k in ('points', 'polygons', 'corners'))):
+        raise ValueError('OBJ geometry verification missing or inconsistent')
+    written = report.get('written_obj_geometry')
+    if not isinstance(written, dict) or written.get('verified') is not True:
+        raise ValueError('Saved OBJ coordinates or directed faces could not be verified')
+    if (written.get('sha256') != retained[OBJ]['sha256']
+            or written.get('shared_point_indices_and_directed_faces') is not True
+            or any(type(written.get(k)) is not int or written[k] != shape[k]
+                   for k in ('points', 'polygons', 'corners'))
+            or written.get('position_tolerance') != TOLERANCE
+            or type(written.get('max_position_error')) not in (float, int)
+            or not 0 <= written['max_position_error'] <= TOLERANCE):
+        raise ValueError('Saved OBJ geometry evidence does not match the retained file or returned mesh')
+    return report
+
+
+def required_uv_status(report):
+    """Check both the reopened UV corners and those referenced by the output file."""
+    uv = report.get('uv')
+    total = report['obj_geometry']['corners']
+    if not isinstance(uv, dict) or type(uv.get('corner_count')) is not int or uv['corner_count'] != total:
+        return 'returned_unverified'
+
+    def complete(data):
+        if not isinstance(data, dict) or type(data.get('corners')) is not int or data['corners'] != total:
+            return False
+        explicit = data.get('explicit_w_pairs')
+        return (type(explicit) is int and 0 <= explicit <= total
+                and all(type(data.get(k)) in (float, int) and 0 <= data[k] <= TOLERANCE
+                        for k in ('max_position_error', 'max_uv_error', 'max_w_error')))
+
+    returned = uv.get('obj_roundtrip')
+    if (not complete(returned) or returned.get('matched_by') != 'directed_point_rings'
+            or uv.get('hip_bgeo_topology_positions_uv_equal') is not True):
+        return 'returned_unverified'
+    written = uv.get('written_obj')
+    if not isinstance(written, dict) or written.get('sha256') != report['files'][OBJ]['sha256']:
+        return 'written_unverified'
+    status = written.get('status')
+    present = written.get('referenced_corners')
+    if (type(written.get('corners')) is not int or written['corners'] != total
+            or type(present) is not int or not 0 <= present <= total):
+        return 'written_unverified'
+    if (status == 'missing' and present == 0) or (status == 'partial' and 0 < present < total):
+        return 'written_' + status
+    if present == total:
+        if status == 'matched' and complete(written):
+            return 'match'
+        if status in ('uv_changed', 'w_missing', 'w_changed'):
+            return 'written_' + status
+    return 'written_unverified'
+
+
+def required_normal_status(report):
+    """Decide whether the explicit Normal SOP survived the standard OBJ read."""
+    data = report.get('obj_normals')
+    if not isinstance(data, dict):
+        return 'unverified'
+    source = data.get('source_owner')
+    returned = data.get('returned_owner')
+    if source == 'absent':
+        return 'source_missing'
+    if source not in ('point', 'vertex'):
+        return 'unverified'
+    status = data.get('status')
+    if returned == 'absent' and status == 'missing':
+        return 'missing'
+    if returned not in ('point', 'vertex'):
+        return 'unverified'
+    if status in ('invalid_vector', 'correspondence_unverified'):
+        return status
+    total = report['obj_geometry']['corners']
+    returned_status = normal_measurement(data, total)
+    if returned_status != 'match':
+        return returned_status
+    written = report.get('written_obj_normals')
+    if (not isinstance(written, dict) or written.get('sha256') != report['files'][OBJ]['sha256']
+            or written.get('source_owner') != source or type(written.get('corners')) is not int
+            or written['corners'] != total or type(written.get('referenced_corners')) is not int):
+        return 'written_unverified'
+    count = written['referenced_corners']
+    if written.get('status') == 'missing' and count == 0:
+        return 'written_missing'
+    if written.get('status') == 'partial' and 0 < count < total:
+        return 'written_partial'
+    if count != total:
+        return 'written_unverified'
+    measured = normal_measurement(written, total)
+    return 'match' if measured == 'match' else 'written_' + measured
+
+
+def normal_measurement(data, total):
+    status = data.get('status')
+    compared = data.get('corners_compared')
+    outside = data.get('corners_outside_tolerance')
+    worst = data.get('max_component_error')
+    if (type(compared) is not int or compared != total
+            or type(outside) is not int or not 0 <= outside <= total
+            or data.get('component_tolerance') != TOLERANCE
+            or type(worst) not in (int, float) or not 0 <= worst < float('inf')):
+        return 'unverified'
+    if status == 'match' and outside == 0 and worst <= TOLERANCE:
+        return 'match'
+    if status == 'changed' and outside > 0 and worst > TOLERANCE:
+        return 'changed'
+    return 'unverified'
