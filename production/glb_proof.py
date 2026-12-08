@@ -38,7 +38,27 @@ def verify_bounds(accessor, rows, required, index_stream):
             require(value == extreme(row[axis] for row in rows), 'incorrect accessor ' + key)
 
 
-def decode(raw):
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+
+
+def verify_materials(doc, blob, materials):
+    """Each embedded material is a requested job fabric with one embedded PNG base-colour texture."""
+    names = []
+    for material in doc['materials']:
+        name = material.get('name')
+        require(name in materials and name not in names, 'unrequested or duplicate material')
+        names.append(name)
+        texture = item(doc['textures'], material['pbrMetallicRoughness']['baseColorTexture']['index'])
+        image = item(doc['images'], texture['source'])
+        require(image.get('mimeType') == 'image/png' and 'uri' not in image, 'embedded PNG texture')
+        view = item(doc['bufferViews'], image['bufferView'])
+        start = view.get('byteOffset', 0)
+        require(view['buffer'] == 0 and 0 <= start and start + view['byteLength'] <= len(blob)
+                and bytes(blob[start:start+8]) == PNG_SIGNATURE, 'embedded PNG texture')
+    return names
+
+
+def decode(raw, materials=None):
     require(len(raw) >= 28 and struct.unpack_from('<4sII', raw) == (b'glTF', 2, len(raw)), 'header')
     size, tag = struct.unpack_from('<I4s', raw, 12)
     require(tag == b'JSON' and size % 4 == 0 and 28 + size <= len(raw), 'JSON chunk')
@@ -49,7 +69,11 @@ def decode(raw):
     require(doc['asset']['version'] == '2.0' and len(doc['buffers']) == 1, 'asset')
     buffer = doc['buffers'][0]
     require('uri' not in buffer and 0 <= length-buffer['byteLength'] <= 3, 'embedded buffer')
-    require(not any(doc.get(k) for k in ('extensionsRequired','extensionsUsed','images','textures','materials','animations','skins','cameras')), 'unexpected scene resources')
+    forbidden = ('extensionsRequired','extensionsUsed','animations','skins','cameras')
+    if not materials:
+        forbidden += ('images','textures','materials')
+    require(not any(doc.get(k) for k in forbidden), 'unexpected scene resources')
+    material_names = verify_materials(doc, blob, materials) if materials and doc.get('materials') else []
     require(doc.get('scene', 0) == 0 and doc['scenes'] == [{'nodes': [0]}] and len(doc['nodes']) == len(doc['meshes']) == 1, 'single SOP scene')
     node = doc['nodes'][0]
     require(node.get('mesh') == 0 and set(node) <= {'name','mesh'}, 'single identity node')
@@ -89,7 +113,8 @@ def decode(raw):
     count = 0
     for primitive in doc['meshes'][0]['primitives']:
         require(primitive.get('mode',4) == 4 and 'targets' not in primitive, 'triangle mode')
-        require('material' not in primitive, 'unexpected primitive material')
+        require('material' not in primitive or material_names, 'unexpected primitive material')
+        material = item(material_names, primitive['material']) if 'material' in primitive else None
         attr = primitive['attributes']
         require(set(attr) <= {'POSITION','NORMAL','TEXCOORD_0','COLOR_0'}, 'unexpected SOP attributes')
         pos = values(attr['POSITION'],3,positions=True)
@@ -105,7 +130,7 @@ def decode(raw):
         ids = [x[0] for x in values(primitive['indices'],1,True)] if 'indices' in primitive else list(range(len(pos)))
         require(len(ids)%3 == 0 and all(0 <= i < len(pos) for i in ids), 'triangle indices')
         for i in range(0,len(ids),3):
-            tri = [(pos[k],uv[k],normals[k],colors[k]) for k in ids[i:i+3]]
+            tri = [(pos[k],uv[k],normals[k],colors[k],material) for k in ids[i:i+3]]
             bins[triangle_key(tri)].append(tri)
         count += len(ids)//3
     return bins, count
@@ -116,12 +141,20 @@ def triangle_key(tri):
     return min(xyz[i:]+xyz[:i] for i in range(3))
 
 
+def same_layer(x, y):
+    if x is None:
+        return True
+    if isinstance(x, str):
+        return x == y
+    return (y is not None and not isinstance(y, str) and len(x) == len(y)
+            and all(abs(i-j) <= 1e-5 for i,j in zip(x,y)))
+
+
 def agrees(source, actual):
     for offset in range(3):
         row = actual[offset:] + actual[:offset]
-        if all(tuple(a[0]) == b[0] and all(x is None or
-               (y is not None and len(x) == len(y) and all(abs(i-j) <= 1e-5 for i,j in zip(x,y)))
-               for x,y in zip(a[1:],b[1:])) for a,b in zip(source,row)):
+        if all(tuple(a[0]) == b[0] and all(same_layer(x, y) for x,y in zip(a[1:],b[1:]))
+               for a,b in zip(source,row)):
             return True
     return False
 
@@ -187,7 +220,8 @@ def compare(faces, bins, count):
     return {'triangles':count,'source_faces':len(faces),'verified':True,
             'source_uv_corners':sum(c[1] is not None for f in faces for c in f),
             'source_normal_corners':sum(c[2] is not None for f in faces for c in f),
-            'source_color_corners':sum(len(c) > 3 and c[3] is not None for f in faces for c in f)}
+            'source_color_corners':sum(len(c) > 3 and c[3] is not None for f in faces for c in f),
+            'source_material_corners':sum(len(c) > 4 and c[4] is not None for f in faces for c in f)}
 
 
 def verify(job, pid, report):
@@ -199,6 +233,6 @@ def verify(job, pid, report):
         source = json.loads(ref.decode('ascii'))
         require(source['schema']==1 and source['job']==os.path.basename(job) and type(source['pid']) is int and source['pid']==pid, 'source identity')
         require(len(source['faces'])==report['primitives'] and sum(map(len,source['faces']))==report['corners'], 'source counts')
-        return compare(source['faces'], *decode(raw))
+        return compare(source['faces'], *decode(raw, materials=set(report.get('fabrics', {}))))
     except (KeyError,IndexError,TypeError,OverflowError,struct.error) as exc:
         raise ValueError('Invalid GLB mesh evidence') from exc
