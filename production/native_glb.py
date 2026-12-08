@@ -4,7 +4,7 @@ import json
 import os
 
 
-def export_glb(hou, node, job, geometry):
+def export_glb(hou, node, job, geometry, materials=False):
     from file_security import check_path
 
     path = os.path.join(job, 'artifacts', 'geometry.glb')
@@ -17,7 +17,7 @@ def export_glb(hou, node, job, geometry):
     driver.parm('usesoppath').set(1)
     driver.parm('soppath').set(node.path())
     driver.parm('file').set(path)
-    driver.parm('exportmaterials').set(0)
+    driver.parm('exportmaterials').set(1 if materials else 0)
     menu = driver.parm('exporttype')
     menu.set(list(menu.menuItems()).index('glb'))
     driver.render()
@@ -31,16 +31,18 @@ def export_glb(hou, node, job, geometry):
     uv_attr, vertex_uv = layer('uv')
     normal_attr, vertex_normal = layer('N')
     color_attr, vertex_color = layer('Cd')
+    material_attr = geometry.findPrimAttrib('shop_materialpath') if materials else None
     faces = []
     for face in geometry.prims():
         corners = []
+        material = face.attribValue(material_attr).rsplit('/', 1)[-1] if material_attr is not None else None
         for vertex in face.vertices():
             point = vertex.point()
             uv = (vertex if vertex_uv else point).attribValue(uv_attr) if uv_attr is not None else None
             normal = (vertex if vertex_normal else point).attribValue(normal_attr) if normal_attr is not None else None
             color = (vertex if vertex_color else point).attribValue(color_attr) if color_attr is not None else None
             corners.append([list(point.position()), [uv[0], 1.0-uv[1]] if uv is not None else None, normal,
-                            list(color) if color is not None else None])
+                            list(color) if color is not None else None, material or None])
         faces.append(corners)
     record = {'schema': 1, 'job': os.path.basename(job), 'pid': os.getpid(), 'faces': faces}
     raw = json.dumps(record, separators=(',', ':'), allow_nan=False).encode('ascii')
