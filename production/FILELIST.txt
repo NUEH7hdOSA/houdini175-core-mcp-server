@@ -13,6 +13,7 @@ corner_compare.py
 example_character.json
 example_extrude.json
 example_field.json
+example_modeling.json
 example_uv_box.json
 example_uv_ground.json
 file_conversion.py
@@ -45,6 +46,7 @@ test_binding.py
 test_cli.py
 test_glb_proof.py
 test_material_parameters.py
+test_modeling_schema.py
 test_obj_shape.py
 test_polyextrude.py
 test_production_only.py

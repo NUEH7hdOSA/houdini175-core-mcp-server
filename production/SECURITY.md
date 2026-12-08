@@ -6,7 +6,7 @@
 
 - **通信はローカル stdio だけです。** TCP などの待受はありません。MCP クライアントが `production_adapter.py` を子プロセスとして起動します。
 - **ツールは固定の3件だけです**（`sop_graph_job`、`cop2_soil_job`、`textured_soil_job`）。任意の Python・HScript・式・HDA の読込・ノード型・ファイルパスは受け付けません。
-- **SOP は許可した型だけです**（`box`、`sphere`、`grid`、`xform`、`copyxform`、`merge`、`normal`、`texture`、`uvunwrap`、`polyextrude`）。`polyextrude` は全ポリゴンを連結成分として押し出す固定モードだけで、グループ・式・カーブ指定はできません。各パラメーターは型と範囲を決めたリテラル値だけで、1ジョブ最大16ノード・24接続、投影点数20,000以下です。
+- **SOP は許可した型だけです**（`box`、`sphere`、`grid`、`xform`、`copyxform`、`merge`、`normal`、`texture`、`uvunwrap`、`tube`、`mirror`、`subdivide`、`color`、`polyextrude`）。`polyextrude` は全ポリゴンを連結成分として押し出す固定モードだけで、グループ・式・カーブ指定はできません。各パラメーターは型と範囲を決めたリテラル値だけで、1ジョブ最大64ノード・96接続、各ノードの投影点数20,000以下、合計400,000以下です。`subdivide` は2回まで、`mirror` の方向にゼロベクトルは使えません。
 - **1要求ごとに新しい隔離ジョブを作ります。** Houdini Core 17.5.460 の `hython` を別プロセスで起動し、出力は候補フォルダ内の `runs/<ジョブID>/` だけに書きます。起動中の Houdini GUI、既存のシーン、ユーザーの設定は変更しません。
 - **ワーカーの環境を固定します。** 設定先（`HOUDINI_USER_PREF_DIR`）と一時先はジョブ専用フォルダです。親の `HOUDINI_*` と `PYTHON*` 変数は引き継ぎません。ライセンスは `HOUDINI_SCRIPT_LICENSE=hescape` を要求します。
 - **ワーカーの寿命は45秒です。** 超えたらジョブ単位で停止し、`TIMEOUT.json` を残します。標準出力と標準エラーは片側544 KiBまで保存します。
