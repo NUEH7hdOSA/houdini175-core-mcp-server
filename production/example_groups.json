@@ -1,0 +1,154 @@
+{
+ "nodes": [
+  {
+   "id": "box",
+   "type": "box",
+   "params": {
+    "size": [
+     2.0,
+     1.0,
+     2.0
+    ]
+   }
+  },
+  {
+   "id": "div",
+   "type": "subdivide",
+   "params": {
+    "iterations": 2
+   }
+  },
+  {
+   "id": "top",
+   "type": "group_normal",
+   "params": {
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "angle": 10.0
+   }
+  },
+  {
+   "id": "ex",
+   "type": "extrude_faces",
+   "params": {
+    "group": "top",
+    "distance": 0.3,
+    "inset": 0.05
+   }
+  },
+  {
+   "id": "cut",
+   "type": "group_box",
+   "params": {
+    "center": [
+     1.0,
+     0.0,
+     1.0
+    ],
+    "size": [
+     1.0,
+     3.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "id": "bl",
+   "type": "blast",
+   "params": {
+    "group": "cut"
+   }
+  },
+  {
+   "id": "sm",
+   "type": "smooth",
+   "params": {
+    "strength": 3.0
+   }
+  },
+  {
+   "id": "mt",
+   "type": "mountain",
+   "params": {
+    "height": 0.05,
+    "group": "top"
+   }
+  },
+  {
+   "id": "cut2",
+   "type": "group_box",
+   "params": {
+    "element": "point",
+    "center": [
+     -1.0,
+     0.0,
+     -1.0
+    ],
+    "size": [
+     1.0,
+     3.0,
+     1.0
+    ]
+   }
+  },
+  {
+   "id": "pk",
+   "type": "peak",
+   "params": {
+    "distance": 0.01,
+    "group": "cut2"
+   }
+  }
+ ],
+ "connections": [
+  {
+   "src": "box",
+   "dst": "div",
+   "input": 0
+  },
+  {
+   "src": "div",
+   "dst": "top",
+   "input": 0
+  },
+  {
+   "src": "top",
+   "dst": "ex",
+   "input": 0
+  },
+  {
+   "src": "ex",
+   "dst": "cut",
+   "input": 0
+  },
+  {
+   "src": "cut",
+   "dst": "bl",
+   "input": 0
+  },
+  {
+   "src": "bl",
+   "dst": "sm",
+   "input": 0
+  },
+  {
+   "src": "sm",
+   "dst": "mt",
+   "input": 0
+  },
+  {
+   "src": "mt",
+   "dst": "cut2",
+   "input": 0
+  },
+  {
+   "src": "cut2",
+   "dst": "pk",
+   "input": 0
+  }
+ ],
+ "output": "pk"
+}

@@ -6,11 +6,11 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 31種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 48種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
-SOPの例は [平面と小物](example_field.json)、[プリミティブの人型](example_character.json)、[平面UV](example_uv_ground.json)、[箱UV](example_uv_box.json)、[押し出し](example_extrude.json)、[円柱のミラーと細分化](example_modeling.json)、[標準SOPカタログ](example_catalog.json)、[Labs SOP](example_labs.json) です。ファイルのJSON全体を `sop_graph_job` の `arguments` に渡します。人型例は静的な形状で、リグ・アニメーションは未検証です。
+SOPの例は [平面と小物](example_field.json)、[プリミティブの人型](example_character.json)、[平面UV](example_uv_ground.json)、[箱UV](example_uv_box.json)、[押し出し](example_extrude.json)、[円柱のミラーと細分化](example_modeling.json)、[標準SOPカタログ](example_catalog.json)、[Labs SOP](example_labs.json)、[グループ選択と部分編集](example_groups.json)、[破壊とランダム化](example_fracture.json) です。ファイルのJSON全体を `sop_graph_job` の `arguments` に渡します。人型例は静的な形状で、リグ・アニメーションは未検証です。
 
 ## ローカルで試す
 
@@ -130,43 +130,62 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 31種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・VEX・Python・式・任意パス・任意の属性名は受け付けず、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 48種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・VEX・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
-点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
+点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
+
+**名前付きグループ。** `group_box`（中心と大きさの箱に入るプリミティブまたは点）と `group_normal`（法線が `dir` から `angle` 度以内のプリミティブ）は、自分のノードidと同じ名前のグループを作ります。`blast`、`extrude_faces`、`smooth`、`mountain`、`peak`、`uvtransform`、`uvflatten` の `group` には、そのノードより上流にある `group_box`/`group_normal` のidだけを書けます。並列の枝・下流・存在しないid・グループ式（`0-3`、`@P.y>0` など）は実行前に拒否されます。`group` を省略すると入力全体が対象です。`test_squab` は medium/hard が1ノード20,000点を超えるため easy だけです。
 
 | 種類 | Houdini 17.5 の演算子 | 入力数 | パラメータ（範囲またはメニュー値） |
 |---|---|---|---|
 | `attribnoise` | `attribnoise` | 1 | `amplitude` 0〜10, `attribute` Cd/P, `element_size` 0.01〜100, `offset` -100〜100 |
+| `attribrandomize` | `attribrandomize` | 1 | `max` 0〜1, `min` 0〜1, `seed` 0〜9999 |
 | `bend` | `bend` | 1 | `angle` -360〜360, `capture_dir` -1〜1, `capture_length` 0.01〜100, `capture_origin` -50〜50, `taper` 0〜10, `twist` -360〜360 |
+| `blast` | `blast` | 1 | `group` group_box/group_normal の id（必須）, `keep_selected` 0〜1 |
 | `boolean` | `boolean::2.0` | 2 | `operation` union/intersect/subtract |
 | `circle` | `circle` | 0 | `center` -50〜50, `divisions` 3〜512, `orient` xy/yz/zx, `radius` 0.005〜50 |
 | `clean` | `clean` | 1 | `delete_unused_points` 0〜1, `fuse_points` 0〜1 |
 | `clip` | `clip` | 1 | `dir` -1〜1, `distance` -50〜50, `keep` above/below/both, `origin` -50〜50 |
+| `connectivity` | `connectivity` | 1 | `by` point/prim |
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
 | `edgecusp` | `edgecusp` | 1 | — |
+| `extrude_faces` | `polyextrude::2.0` | 1 | `distance` -10〜10, `divisions` 1〜8, `group` group_box/group_normal の id（必須）, `inset` 0〜5, `mode` components/elements |
 | `facet` | `facet` | 1 | `post_normals` 0〜1, `unique_points` 0〜1 |
 | `fuse` | `fuse::2.0` | 1 | `distance` 0〜10 |
+| `group_box` | `groupcreate` | 1 | `center` -50〜50, `element` primitive/point, `partial` 0〜1, `size` 0.001〜100 |
+| `group_normal` | `groupcreate` | 1 | `angle` 0〜180, `dir` -1〜1 |
 | `line` | `line` | 0 | `dir` -1〜1, `length` 0.01〜100, `origin` -50〜50, `points` 2〜1024 |
 | `matchsize` | `matchsize` | 1 | `center` -50〜50, `justify_y` none/min/center/max, `scale_to_size` 0〜1, `size` 0.005〜100 |
-| `mountain` | `mountain::2.0` | 1 | `element_size` 0.01〜100, `height` -10〜10, `offset` -100〜100 |
+| `measure` | `measure::2.0` | 1 | `measure` perimeter/area |
+| `mountain` | `mountain::2.0` | 1 | `element_size` 0.01〜100, `group` group_box/group_normal の id（省略で全体）, `height` -10〜10, `offset` -100〜100 |
 | `null` | `null` | 1 | — |
-| `peak` | `peak` | 1 | `distance` -10〜10 |
+| `peak` | `peak` | 1 | `distance` -10〜10, `group` group_box/group_normal の id（省略で全体） |
 | `platonic` | `platonic` | 0 | `center` -50〜50, `radius` 0.005〜20, `solid` cube/dodecahedron/icosahedron/octahedron/soccerball/tetrahedron |
+| `pointjitter` | `pointjitter` | 1 | `axis_scale` 0〜1, `scale` 0〜10, `seed` 0〜9999 |
 | `polybevel` | `polybevel::2.0` | 1 | `divisions` 1〜6, `offset` 0〜5, `shape` solid/crease/chamfer/round |
 | `polyfill` | `polyfill` | 1 | `mode` none/tris/trifan/quadfan/quads |
 | `polyreduce` | `polyreduce::2.0` | 1 | `percentage` 1〜100 |
 | `polywire` | `polywire` | 1 | `radius` 0.0005〜5, `segments` 1〜8, `sides` 3〜16 |
+| `ray` | `ray` | 2 | `dir` -1〜1, `lift` -10〜10, `method` minimum/project |
 | `resample` | `resample` | 1 | `max_segments` 1〜256, `segment_length` 0.001〜100 |
 | `reverse` | `reverse` | 1 | — |
 | `revolve` | `revolve` | 1 | `arc` closed/openarc, `dir` -1〜1, `divisions` 3〜128, `origin` -50〜50, `sweep` 1〜360 |
 | `scatter` | `scatter::2.0` | 1 | `count` 1〜4096, `relax` 0〜1, `seed` 0〜9999 |
-| `smooth` | `smooth::2.0` | 1 | `filter_quality` 1〜5, `method` uniform/scaledominant/curvaturedominant, `strength` 0〜100 |
+| `skin` | `skin` | 1 | `close` nonewv/wv |
+| `smooth` | `smooth::2.0` | 1 | `filter_quality` 1〜5, `group` group_box/group_normal の id（省略で全体）, `method` uniform/scaledominant/curvaturedominant, `strength` 0〜100 |
+| `sort` | `sort` | 1 | `points` none/byx/byy/byz/rev/seed, `prims` none/byx/byy/byz/rev/seed, `seed` 0〜9999 |
+| `sweep` | `sweep` | 2 | `roll` -360〜360, `scale` 0.01〜100, `skin` off/on/auto, `twist` -3600〜3600 |
+| `test_pighead` | `testgeometry_pighead` | 0 | `difficulty` easy/medium/hard, `scale` 0.01〜20, `t` -50〜50 |
+| `test_rubbertoy` | `testgeometry_rubbertoy` | 0 | `scale` 0.01〜20, `t` -50〜50 |
+| `test_shaderball` | `testgeometry_shaderball` | 0 | `pedestal` 0〜1, `scale` 0.01〜20, `t` -50〜50 |
+| `test_squab` | `testgeometry_squab` | 0 | `difficulty` easy, `scale` 0.01〜20, `t` -50〜50 |
 | `torus` | `torus` | 0 | `center` -50〜50, `cols` 3〜64, `radius` 0.005〜20, `rows` 3〜64 |
 | `triangulate` | `divide` | 1 | — |
 | `twist` | `twist` | 1 | `axis` x/y/z, `operation` twist/bend/shear/taper/ltaper/squash, `pivot` -50〜50, `strength` -720〜720 |
-| `uvflatten` | `uvflatten::3.0` | 1 | `method` scp/abf |
+| `uvflatten` | `uvflatten::3.0` | 1 | `group` group_box/group_normal の id（省略で全体）, `method` scp/abf |
 | `uvlayout` | `uvlayout::3.0` | 1 | `padding` 0〜64, `rotations` none/PI/PI2/PI4/PI8 |
-| `uvtransform` | `uvtransform::2.0` | 1 | `rotate` -360〜360, `scale` 0.01〜100, `translate` -10〜10 |
+| `uvtransform` | `uvtransform::2.0` | 1 | `group` group_box/group_normal の id（省略で全体）, `rotate` -360〜360, `scale` 0.01〜100, `translate` -10〜10 |
+| `voronoifracture` | `voronoifracture::2.0` | 2 | `inside_faces` 0〜1 |
 | `labs_axis_align` | `gamedev::sop_axis_align` | 1 | `unit_size` 0〜1, `x` 0/1/2/3, `y` 0/1/2/3, `z` 0/1/2/3 |
 | `labs_calculate_slope` | `gamedev::sop_calculate_slope` | 1 | — |
 | `labs_delete_small_parts` | `gamedev::sop_delete_small_parts` | 1 | `mode` perimeter/area, `threshold` 0〜1000 |

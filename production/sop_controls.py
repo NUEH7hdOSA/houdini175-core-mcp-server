@@ -22,7 +22,7 @@ def houdini_type(kind):
 def settings(item):
     kind, p = item['type'], item['params']
     if kind in CATALOG:
-        return catalog_controls(kind, p)
+        return catalog_controls(kind, p, item['id'])
     if kind == 'box':
         return [('type', 'menu', 'poly'), ('size', 'tuple', p['size']), ('t', 'tuple', p['center'])]
     if kind == 'sphere':
@@ -77,6 +77,8 @@ def settings(item):
 def apply_settings(node, item):
     for name, mode, value in settings(item):
         parm = node.parmTuple(name) if mode == 'tuple' else node.parm(name)
+        # Some defaults are expressions (ray's dir is @N); a literal request replaces them.
+        parm.deleteAllKeyframes()
         if mode == 'menu':
             value = parm.parmTemplate().menuItems().index(value)
         parm.set(value)

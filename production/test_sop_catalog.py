@@ -19,9 +19,23 @@ def source_for(kind):
     return [{'id': 'src', 'type': 'grid', 'params': {'rows': 4, 'cols': 4}}]
 
 
+def needs_group(kind):
+    return any(spec[0] == 'groupref' and spec[2] == 'required' for spec in PARAMS[kind].values())
+
+
 def job(kind, params=None):
-    nodes = source_for(kind) + [{'id': 'n', 'type': kind, 'params': params or {}}]
-    links = [] if kind in GENERATORS else [{'src': 'src', 'dst': 'n', 'input': 0}]
+    params = dict(params or {})
+    nodes = source_for(kind)
+    links = []
+    feed = 'src'
+    if needs_group(kind):
+        nodes.append({'id': 'sel', 'type': 'group_box', 'params': {}})
+        links.append({'src': 'src', 'dst': 'sel', 'input': 0})
+        params.setdefault('group', 'sel')
+        feed = 'sel'
+    nodes.append({'id': 'n', 'type': kind, 'params': params})
+    if kind not in GENERATORS:
+        links.append({'src': feed, 'dst': 'n', 'input': 0})
     if CATALOG.get(kind, {}).get('inputs') == 2:
         nodes.insert(1, {'id': 'b', 'type': 'box', 'params': {}})
         links.append({'src': 'b', 'dst': 'n', 'input': 1})
@@ -58,7 +72,8 @@ class CatalogMatchesHoudiniTests(unittest.TestCase):
         for kind, entry in sorted(CATALOG.items()):
             parms = HOUDINI[entry['op']]['parms']
             for name, mode, value in entry['controls']:
-                if is_ref(value) and value[2] is None and entry['params'][value[1]][0] == 'enum' and mode == 'menu':
+                if (is_ref(value) and value[2] is None and value[1] in entry['params']
+                        and entry['params'][value[1]][0] == 'enum' and mode == 'menu'):
                     with self.subTest(kind=kind, parm=name):
                         self.assertTrue(set(entry['params'][value[1]][1]) <= set(parms[name]['menu']))
 
@@ -174,6 +189,50 @@ class CatalogControlTests(unittest.TestCase):
         self.assertTrue(set(CATALOG) <= set(kinds))
         self.assertEqual(kinds['boolean']['properties']['params']['properties']['operation'],
                          {'type': 'string', 'enum': ['union', 'intersect', 'subtract']})
+
+
+class GroupReferenceTests(unittest.TestCase):
+    def test_group_nodes_are_named_after_their_own_id(self):
+        graph = validate_graph(job('blast'))
+        maker = [n for n in graph['nodes'] if n['id'] == 'sel'][0]
+        self.assertIn(('groupname', 'text', 'sel'), settings(maker))
+        self.assertIn(('group', 'text', 'sel'), settings(graph['nodes'][-1]))
+
+    def test_optional_group_defaults_to_whole_input(self):
+        self.assertIn(('group', 'text', ''), settings(validate_graph(job('smooth'))['nodes'][-1]))
+
+    def test_group_must_be_an_upstream_group_node(self):
+        for ref in ('', 'src', 'nosuch', 'n', '0-3', '*', '@P.y>0', 'Sel'):
+            with self.subTest(ref=ref), self.assertRaisesRegex(ValueError, 'Group reference'):
+                validate_graph(job('blast', {'group': ref}))
+
+    def test_group_from_a_parallel_branch_is_refused(self):
+        graph = {'nodes': [{'id': 'a', 'type': 'grid', 'params': {}},
+                           {'id': 'sel', 'type': 'group_box', 'params': {}},
+                           {'id': 'b', 'type': 'box', 'params': {}},
+                           {'id': 'cut', 'type': 'blast', 'params': {'group': 'sel'}},
+                           {'id': 'm', 'type': 'merge', 'params': {}}],
+                 'connections': [{'src': 'a', 'dst': 'sel', 'input': 0}, {'src': 'b', 'dst': 'cut', 'input': 0},
+                                 {'src': 'sel', 'dst': 'm', 'input': 0}, {'src': 'cut', 'dst': 'm', 'input': 1}],
+                 'output': 'm'}
+        with self.assertRaisesRegex(ValueError, 'Group reference'):
+            validate_graph(graph)
+
+    def test_group_through_intermediate_nodes_is_accepted(self):
+        graph = {'nodes': [{'id': 'a', 'type': 'grid', 'params': {}},
+                           {'id': 'top', 'type': 'group_normal', 'params': {'dir': [0., 1., 0.]}},
+                           {'id': 'pk', 'type': 'peak', 'params': {'distance': .1}},
+                           {'id': 'ex', 'type': 'extrude_faces', 'params': {'group': 'top', 'distance': .5}}],
+                 'connections': [{'src': 'a', 'dst': 'top', 'input': 0}, {'src': 'top', 'dst': 'pk', 'input': 0},
+                                 {'src': 'pk', 'dst': 'ex', 'input': 0}],
+                 'output': 'ex'}
+        self.assertEqual(validate_graph(graph)['projected_points'], 256 * 3)
+
+    def test_mcp_schema_describes_group_references(self):
+        kinds = {alt['properties']['type']['enum'][0]: alt
+                 for alt in input_schema()['properties']['nodes']['items']['oneOf']}
+        group = kinds['blast']['properties']['params']['properties']['group']
+        self.assertEqual(group['pattern'], '^[a-z][a-z0-9_]{0,23}$')
 
 
 class LabsLibraryTests(unittest.TestCase):
