@@ -1,0 +1,152 @@
+{
+ "nodes": [
+  {
+   "id": "lin",
+   "type": "line",
+   "params": {
+    "origin": [
+     0.5,
+     0.0,
+     0.0
+    ],
+    "dir": [
+     0.3,
+     1.0,
+     0.0
+    ],
+    "length": 1.5,
+    "points": 4
+   }
+  },
+  {
+   "id": "rsm",
+   "type": "resample",
+   "params": {
+    "segment_length": 0.1,
+    "max_segments": 8
+   }
+  },
+  {
+   "id": "rvl",
+   "type": "revolve",
+   "params": {
+    "divisions": 24
+   }
+  },
+  {
+   "id": "cir",
+   "type": "circle",
+   "params": {
+    "divisions": 8,
+    "radius": [
+     0.3,
+     0.3
+    ]
+   }
+  },
+  {
+   "id": "grd",
+   "type": "grid",
+   "params": {
+    "rows": 4,
+    "cols": 4,
+    "size": [
+     2.0,
+     2.0
+    ]
+   }
+  },
+  {
+   "id": "wir",
+   "type": "polywire",
+   "params": {
+    "radius": 0.02,
+    "sides": 6
+   }
+  },
+  {
+   "id": "pts",
+   "type": "grid",
+   "params": {
+    "rows": 3,
+    "cols": 3
+   }
+  },
+  {
+   "id": "sca",
+   "type": "scatter",
+   "params": {
+    "count": 12,
+    "seed": 3
+   }
+  },
+  {
+   "id": "cp",
+   "type": "copytopoints",
+   "params": {}
+  },
+  {
+   "id": "mrg",
+   "type": "merge",
+   "params": {}
+  },
+  {
+   "id": "out",
+   "type": "null",
+   "params": {}
+  }
+ ],
+ "connections": [
+  {
+   "src": "lin",
+   "dst": "rsm",
+   "input": 0
+  },
+  {
+   "src": "rsm",
+   "dst": "rvl",
+   "input": 0
+  },
+  {
+   "src": "grd",
+   "dst": "wir",
+   "input": 0
+  },
+  {
+   "src": "pts",
+   "dst": "sca",
+   "input": 0
+  },
+  {
+   "src": "cir",
+   "dst": "cp",
+   "input": 0
+  },
+  {
+   "src": "sca",
+   "dst": "cp",
+   "input": 1
+  },
+  {
+   "src": "rvl",
+   "dst": "mrg",
+   "input": 0
+  },
+  {
+   "src": "wir",
+   "dst": "mrg",
+   "input": 1
+  },
+  {
+   "src": "cp",
+   "dst": "mrg",
+   "input": 2
+  },
+  {
+   "src": "mrg",
+   "dst": "out",
+   "input": 0
+  }
+ ],
+ "output": "out"
+}

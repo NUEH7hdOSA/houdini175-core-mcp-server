@@ -15,8 +15,17 @@ PARAMS={
  'color':{'color':('v3',0,1,[1.,1.,1.])},
  'polyextrude':{'distance':('float',-10,10,.25),'inset':('float',0,5,0.),'divisions':('int',1,8,1),'output_back':('int',0,1,0)}}
 MAX_NODES=64;MAX_LINKS=96;MAX_NODE_POINTS=20000;MAX_TOTAL_POINTS=400000
-PARAMS['fabric']={'recipe':('int',0,3,0),'tint':('v3',0,1,[.8,.8,.8])}
-GENERATORS=('box','sphere','grid','tube');ONE_INPUT=('xform','copyxform','normal','texture','uvunwrap','mirror','subdivide','color','polyextrude','fabric')
+PARAMS['noise_material']={'tint':('v3',0,1,[.8,.8,.8]),'frequency':('v2',.5,64,[8.,8.]),'turbulence':('int',1,6,3),'seed':('int',0,9999,0),
+ 'contrast':('float',0,1,.3),'weave':('int',0,32,0),'roughness':('float',0,1,.6),'metallic':('float',0,1,0.)}
+GENERATORS=('box','sphere','grid','tube');ONE_INPUT=('xform','copyxform','normal','texture','uvunwrap','mirror','subdivide','color','polyextrude','noise_material')
+# Curated standard Core 17.5 and Labs 17.5 SOPs: same literal rules, data-driven controls and costs.
+from sop_catalog import CATALOG,check_params,project_points
+for _kind in sorted(CATALOG):
+ if _kind in PARAMS:raise RuntimeError('Catalog SOP collides with a hand-written SOP: '+_kind)
+ PARAMS[_kind]=CATALOG[_kind]['params']
+GENERATORS+=tuple(k for k in sorted(CATALOG) if CATALOG[k]['inputs']==0)
+ONE_INPUT+=tuple(k for k in sorted(CATALOG) if CATALOG[k]['inputs']==1)
+TWO_INPUT=tuple(k for k in sorted(CATALOG) if CATALOG[k]['inputs']==2)
 def number(v,kind,lo,hi):
  if type(v) not in ((int,) if kind=='int' else (int,float)) or not lo<=v<=hi:raise ValueError('Bounded literal number required')
  return int(v) if kind=='int' else float(v)
@@ -33,23 +42,28 @@ def validate_graph(v):
   normalized={}
   for key,(typ,lo,hi,default) in spec.items():
    value=params.get(key,copy.deepcopy(default))
-   if typ.startswith('v'):
+   if typ=='enum':
+    if not isinstance(value,STRING) or value not in lo:raise ValueError('Approved menu token required')
+    normalized[key]=str(value)
+   elif typ.startswith('v'):
     if type(value) is not list or len(value)!=int(typ[1:]):raise ValueError('Fixed vector required')
     normalized[key]=[number(x,'float',lo,hi) for x in value]
    else:normalized[key]=number(value,typ,lo,hi)
   if kind=='mirror' and sum(c*c for c in normalized['dir'])<1e-6:raise ValueError('Mirror direction must be nonzero')
+  if kind in CATALOG:check_params(kind,normalized)
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
  for link in links:
   if type(link) is not dict or set(link)!=set(('src','dst','input')) or not ident(link['src']) or not ident(link['dst']) or link['src'] not in indices or link['dst'] not in indices or indices[link['src']]>=indices[link['dst']] or type(link['input']) is not int:raise ValueError('Only forward in-job edges permitted')
-  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 0
+  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 1 if kind in TWO_INPUT else 0
   if kind in GENERATORS or not 0<=slot<=limit or slot in incoming[link['dst']]:raise ValueError('Invalid or duplicate input')
   incoming[link['dst']][slot]=link['src']
  if not ident(v['output']) or v['output'] not in indices:raise ValueError('Output node not in job')
  for node in result:
   name=node['id'];kind=node['type'];p=node['params'];ins=incoming[name]
   if kind in ONE_INPUT and set(ins)!=set((0,)):raise ValueError('Exactly one input required')
+  if kind in TWO_INPUT and set(ins)!=set((0,1)):raise ValueError('Exactly two inputs required')
   if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise ValueError('Contiguous merge inputs required')
-  cost=8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else sum(projected[src] for src in ins.values())
+  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']

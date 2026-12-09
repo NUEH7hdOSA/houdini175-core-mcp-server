@@ -42,7 +42,7 @@ PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
 
 
 def verify_materials(doc, blob, materials):
-    """Each embedded material is a requested job fabric with one embedded PNG base-colour texture."""
+    """Each embedded material is a requested job noise_material with one embedded PNG base-colour texture."""
     names = []
     for material in doc['materials']:
         name = material.get('name')
@@ -233,6 +233,6 @@ def verify(job, pid, report):
         source = json.loads(ref.decode('ascii'))
         require(source['schema']==1 and source['job']==os.path.basename(job) and type(source['pid']) is int and source['pid']==pid, 'source identity')
         require(len(source['faces'])==report['primitives'] and sum(map(len,source['faces']))==report['corners'], 'source counts')
-        return compare(source['faces'], *decode(raw, materials=set(report.get('fabrics', {}))))
+        return compare(source['faces'], *decode(raw, materials=set(report.get('noise_materials', {}))))
     except (KeyError,IndexError,TypeError,OverflowError,struct.error) as exc:
         raise ValueError('Invalid GLB mesh evidence') from exc

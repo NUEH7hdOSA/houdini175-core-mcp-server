@@ -12,7 +12,11 @@ BASE=pathlib.Path(__file__).resolve().parent
 HFS=pathlib.Path(os.environ['ProgramFiles'])/'Side Effects Software'/'Houdini 17.5.460'
 CLEANUP_UNCONFIRMED = threading.Event()
 def run_job(name,args):
- validate_call(name,args)
+ graph=validate_call(name,args)
+ if name=='sop_graph_job':
+  from labs_library import LABS_ENV, labs_kinds
+  if labs_kinds(graph) and not os.environ.get(LABS_ENV):
+   raise ValueError('Labs SOPs need the pinned SideFX Labs 17.5 library; set '+LABS_ENV+' on the server')
  with installation_job(HFS) as job:
   return run_admitted_job(name, args, job)
 

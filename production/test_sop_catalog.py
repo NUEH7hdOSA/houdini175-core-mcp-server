@@ -1,0 +1,209 @@
+import copy
+import json
+import os
+import unittest
+
+from production_adapter import input_schema
+from schema import PARAMS, validate_graph
+from sop_catalog import CATALOG, GENERATORS, LABS_KINDS, is_ref
+from sop_controls import houdini_type, require_matches, settings
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(HERE, 'sop_catalog_parms_175.json')) as fixture:
+    HOUDINI = json.load(fixture)['types']
+
+
+def source_for(kind):
+    if kind in GENERATORS:
+        return []
+    return [{'id': 'src', 'type': 'grid', 'params': {'rows': 4, 'cols': 4}}]
+
+
+def job(kind, params=None):
+    nodes = source_for(kind) + [{'id': 'n', 'type': kind, 'params': params or {}}]
+    links = [] if kind in GENERATORS else [{'src': 'src', 'dst': 'n', 'input': 0}]
+    if CATALOG.get(kind, {}).get('inputs') == 2:
+        nodes.insert(1, {'id': 'b', 'type': 'box', 'params': {}})
+        links.append({'src': 'b', 'dst': 'n', 'input': 1})
+    return {'nodes': nodes, 'connections': links, 'output': 'n'}
+
+
+class CatalogMatchesHoudiniTests(unittest.TestCase):
+    """Every control the catalog sets exists in Houdini 17.5.460 with the right shape."""
+
+    def test_every_control_names_a_real_parameter_of_the_pinned_operator(self):
+        for kind, entry in sorted(CATALOG.items()):
+            node = validate_graph(job(kind))['nodes'][-1]
+            parms = HOUDINI[entry['op']]['parms']
+            for name, mode, value in settings(node):
+                with self.subTest(kind=kind, parm=name):
+                    self.assertIn(name, parms)
+                    parm = parms[name]
+                    if mode == 'menu':
+                        self.assertEqual(parm['type'], 'Menu')
+                        self.assertIn(value, parm['menu'])
+                    elif mode == 'text':
+                        self.assertEqual(parm['type'], 'String')
+                        if 'menu' in parm:
+                            self.assertIn(value, parm['menu'])
+                    elif mode == 'tuple':
+                        self.assertEqual(parm['n'], len(value))
+                        self.assertIn(parm['type'], ('Float', 'Int'))
+                    else:
+                        self.assertEqual(parm['n'], 1)
+                        expected = {'Float': float, 'Int': int, 'Toggle': int}[parm['type']]
+                        self.assertIs(type(value), expected)
+
+    def test_every_enum_token_is_a_houdini_menu_token(self):
+        for kind, entry in sorted(CATALOG.items()):
+            parms = HOUDINI[entry['op']]['parms']
+            for name, mode, value in entry['controls']:
+                if is_ref(value) and value[2] is None and entry['params'][value[1]][0] == 'enum' and mode == 'menu':
+                    with self.subTest(kind=kind, parm=name):
+                        self.assertTrue(set(entry['params'][value[1]][1]) <= set(parms[name]['menu']))
+
+    def test_input_count_fits_the_operator(self):
+        for kind, entry in sorted(CATALOG.items()):
+            low, high = HOUDINI[entry['op']]['inputs']
+            with self.subTest(kind=kind):
+                self.assertTrue(low <= entry['inputs'] <= high or (entry['inputs'] == 1 and high >= 1 and low == 0))
+
+    def test_houdini_type_is_the_pinned_operator(self):
+        self.assertEqual(houdini_type('polybevel'), 'polybevel::2.0')
+        self.assertEqual(houdini_type('boolean'), 'boolean::2.0')
+        self.assertEqual(houdini_type('triangulate'), 'divide')
+        self.assertEqual(houdini_type('labs_thicken'), 'gamedev::sop_thicken')
+        self.assertEqual(houdini_type('box'), 'box')
+
+
+class CatalogValidationTests(unittest.TestCase):
+    def test_catalog_kinds_are_registered_without_collisions(self):
+        for kind in CATALOG:
+            self.assertIs(PARAMS[kind], CATALOG[kind]['params'])
+        self.assertIn('labs_thicken', LABS_KINDS)
+        self.assertNotIn('bend', LABS_KINDS)
+
+    def test_defaults_validate_for_every_catalog_sop(self):
+        for kind in sorted(CATALOG):
+            with self.subTest(kind=kind):
+                graph = validate_graph(job(kind))
+                self.assertGreater(graph['projected_points'], 0)
+
+    def test_menu_tokens_must_be_approved_strings(self):
+        for params in ({'operation': 'shatter'}, {'operation': 'custom'}, {'operation': 1}, {'operation': ['union']}):
+            with self.subTest(params=params), self.assertRaisesRegex(ValueError, 'menu token'):
+                validate_graph(job('boolean', params))
+        self.assertEqual(validate_graph(job('boolean', {'operation': 'subtract'}))['nodes'][-1]['params'],
+                         {'operation': 'subtract'})
+
+    def test_free_text_groups_paths_and_unknown_parameters_are_refused(self):
+        for kind, params in (('bend', {'group': '0-3'}), ('boolean', {'agroup': '*'}), ('clip', {'group': '@P.y>0'}),
+                             ('scatter', {'densityattrib': 'x'}), ('labs_thicken', {'reduction_percentage': 10.})):
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, 'Unapproved parameter'):
+                validate_graph(job(kind, params))
+
+    def test_bounds_and_directions_are_enforced(self):
+        for kind, params in (('torus', {'rows': 65}), ('polybevel', {'divisions': 7}), ('scatter', {'count': 4097}),
+                             ('line', {'dir': [0., 0., 0.]}), ('clip', {'dir': [0., 0., 0.]}),
+                             ('labs_disc', {'inner_radius': 2., 'outer_radius': 1.}),
+                             ('labs_sphere', {'subdivisions': 6}), ('smooth', {'strength': float('nan')})):
+            with self.subTest(kind=kind), self.assertRaises(ValueError):
+                validate_graph(job(kind, params))
+
+    def test_two_input_sops_need_both_inputs(self):
+        graph = job('boolean')
+        graph['connections'].pop()
+        with self.assertRaisesRegex(ValueError, 'two inputs'):
+            validate_graph(graph)
+        graph = job('bend')
+        graph['connections'].append({'src': 'src', 'dst': 'n', 'input': 1})
+        with self.assertRaises(ValueError):
+            validate_graph(graph)
+
+    def test_generators_refuse_inputs(self):
+        graph = job('torus')
+        graph['nodes'].insert(0, {'id': 'g', 'type': 'grid', 'params': {}})
+        graph['connections'].append({'src': 'g', 'dst': 'n', 'input': 0})
+        with self.assertRaises(ValueError):
+            validate_graph(graph)
+
+
+class ProjectedPointTests(unittest.TestCase):
+    def test_generators_and_multipliers(self):
+        self.assertEqual(validate_graph(job('torus', {'rows': 10, 'cols': 20}))['projected_points'], 200)
+        self.assertEqual(validate_graph(job('labs_sphere', {'subdivisions': 2}))['projected_points'], 162)
+        self.assertEqual(validate_graph(job('labs_disc', {'u_segments': 4, 'v_segments': 2}))['projected_points'], 15)
+        self.assertEqual(validate_graph(job('polybevel', {'divisions': 1}))['projected_points'], 16 * 12)
+        self.assertEqual(validate_graph(job('revolve', {'divisions': 4}))['projected_points'], 16 * 5)
+        self.assertEqual(validate_graph(job('boolean'))['projected_points'], (16 + 8) * 3)
+        self.assertEqual(validate_graph(job('copytopoints'))['projected_points'], 16 * 8)
+
+    def test_budget_is_enforced_for_expanding_sops(self):
+        for kind, params in (('polywire', {'sides': 16, 'segments': 8}), ('resample', {'max_segments': 256}),
+                             ('polybevel', {'divisions': 6})):
+            graph = job(kind, params)
+            graph['nodes'][0]['params'] = {'rows': 32, 'cols': 32}
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, 'point budget'):
+                validate_graph(graph)
+
+
+class CatalogControlTests(unittest.TestCase):
+    def test_literals_map_to_houdini_values(self):
+        node = validate_graph(job('platonic', {'solid': 'icosahedron'}))['nodes'][-1]
+        self.assertIn(('type', 'scalar', 3), settings(node))
+        node = validate_graph(job('revolve', {'sweep': 90.}))['nodes'][-1]
+        self.assertIn(('angle', 'tuple', [0., 90.]), settings(node))
+        node = validate_graph(job('scatter', {'seed': 7}))['nodes'][-1]
+        self.assertIn(('seed', 'scalar', 7.), settings(node))
+
+    def test_saved_hip_must_keep_requested_catalog_controls(self):
+        graph = validate_graph(job('boolean', {'operation': 'subtract'}))
+        observed = {'nodes': {n['id']: {'type': n['type'], 'controls': {k: v for k, _, v in settings(n)}}
+                              for n in graph['nodes']},
+                    'links': sorted([l['dst'], l['input'], l['src']] for l in graph['connections']),
+                    'display': 'n', 'render': 'n', 'literal_controls_unlocked': True, 'active_sops_unlocked': True}
+        require_matches(graph, observed)
+        changed = copy.deepcopy(observed)
+        changed['nodes']['n']['controls']['booleanop'] = 'union'
+        with self.assertRaisesRegex(ValueError, 'control differs'):
+            require_matches(graph, changed)
+
+    def test_mcp_schema_lists_catalog_kinds_and_menus(self):
+        schema = input_schema()
+        kinds = {alt['properties']['type']['enum'][0]: alt for alt in schema['properties']['nodes']['items']['oneOf']}
+        self.assertTrue(set(CATALOG) <= set(kinds))
+        self.assertEqual(kinds['boolean']['properties']['params']['properties']['operation'],
+                         {'type': 'string', 'enum': ['union', 'intersect', 'subtract']})
+
+
+class LabsLibraryTests(unittest.TestCase):
+    def test_only_graphs_with_labs_sops_need_the_library(self):
+        import labs_library
+        self.assertEqual(labs_library.labs_kinds(validate_graph(job('bend'))), [])
+        self.assertEqual(labs_library.labs_kinds(validate_graph(job('labs_thicken'))), ['labs_thicken'])
+        self.assertIsNone(labs_library.install_labs(None, validate_graph(job('bend')), HERE))
+
+    def test_unpinned_library_bytes_are_refused(self):
+        import tempfile
+        import labs_library
+        with tempfile.TemporaryDirectory() as folder:
+            source = os.path.join(folder, 'fake.hda')
+            with open(source, 'wb') as out:
+                out.write(b'not the pinned release')
+            with self.assertRaisesRegex(ValueError, 'pinned'):
+                labs_library.copy_verified(source, os.path.join(folder, 'copy.hda'))
+
+    def test_runner_refuses_labs_jobs_without_a_configured_library(self):
+        import job_runner
+        from labs_library import LABS_ENV
+        saved = os.environ.pop(LABS_ENV, None)
+        try:
+            with self.assertRaisesRegex(ValueError, LABS_ENV):
+                job_runner.run_job('sop_graph_job', job('labs_thicken'))
+        finally:
+            if saved is not None:
+                os.environ[LABS_ENV] = saved
+
+
+if __name__ == '__main__':
+    unittest.main()
