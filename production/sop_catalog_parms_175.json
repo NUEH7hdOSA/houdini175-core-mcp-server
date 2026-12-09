@@ -46,6 +46,77 @@
     }
    }
   },
+  "attribrandomize": {
+   "inputs": [
+    0,
+    1
+   ],
+   "parms": {
+    "class": {
+     "menu": [
+      "detail",
+      "primitive",
+      "point",
+      "vertex"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "dimensions": {
+     "n": 1,
+     "type": "Int"
+    },
+    "distribution": {
+     "menu": [
+      "constant",
+      "bernoulli",
+      "uniform",
+      "uniformdiscrete",
+      "uniformorient",
+      "uniformball",
+      "normal",
+      "exponential",
+      "lognormal",
+      "cauchy",
+      "ramp",
+      "discrete"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "max": {
+     "n": 4,
+     "type": "Float"
+    },
+    "min": {
+     "n": 4,
+     "type": "Float"
+    },
+    "name": {
+     "n": 1,
+     "type": "String"
+    },
+    "operation": {
+     "menu": [
+      "set",
+      "add",
+      "min",
+      "max",
+      "mult"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "bend": {
    "inputs": [
     1,
@@ -79,6 +150,37 @@
     "twist": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "blast": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype": {
+     "menu": [
+      "guess",
+      "breakpoints",
+      "edges",
+      "points",
+      "prims"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "negate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "removegrp": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -234,6 +336,26 @@
     "origin": {
      "n": 3,
      "type": "Float"
+    }
+   }
+  },
+  "connectivity": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "attribname": {
+     "n": 1,
+     "type": "String"
+    },
+    "connecttype": {
+     "menu": [
+      "point",
+      "prim"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
@@ -615,6 +737,84 @@
     }
    }
   },
+  "groupcreate": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "angle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "boundtype": {
+     "menu": [
+      "usebbox",
+      "usebsphere",
+      "usebobject",
+      "usebvolume"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "groupbase": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "groupbounding": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "groupedges": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "groupname": {
+     "n": 1,
+     "type": "String"
+    },
+    "groupnormal": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "grouptype": {
+     "menu": [
+      "primitive",
+      "point",
+      "edge",
+      "vertex"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "includenotwhollycontained": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "mergeop": {
+     "menu": [
+      "replace",
+      "union",
+      "intersect",
+      "subtract"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "size": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
   "line": {
    "inputs": [
     0,
@@ -707,6 +907,41 @@
     }
    }
   },
+  "measure::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype": {
+     "menu": [
+      "points",
+      "prims"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "measure": {
+     "menu": [
+      "perimeter",
+      "area",
+      "volume",
+      "centroid",
+      "curvature",
+      "gradient",
+      "laplacian",
+      "boundaryintegral",
+      "surfaceintegral"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "mountain::2.0": {
    "inputs": [
     1,
@@ -783,6 +1018,30 @@
     }
    }
   },
+  "pointjitter": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "axisscale": {
+     "n": 3,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "polybevel::2.0": {
    "inputs": [
     1,
@@ -822,6 +1081,58 @@
     "offset": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "polyextrude::2.0": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "divs": {
+     "n": 1,
+     "type": "Int"
+    },
+    "extrusionmode": {
+     "menu": [
+      "primnormal",
+      "pointnormal"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "inset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "outputback": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputfront": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputside": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "splittype": {
+     "menu": [
+      "elements",
+      "components"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
@@ -900,6 +1211,63 @@
     "segs": {
      "n": 1,
      "type": "Int"
+    }
+   }
+  },
+  "ray": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "collision": {
+     "n": 1,
+     "type": "String"
+    },
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "dirmethod": {
+     "menu": [
+      "vector",
+      "normal",
+      "attribute"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "dotrans": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "entity": {
+     "menu": [
+      "primitive",
+      "point"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "lift": {
+     "n": 1,
+     "type": "Float"
+    },
+    "method": {
+     "menu": [
+      "minimum",
+      "project"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "newgrp": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -1050,6 +1418,53 @@
     }
    }
   },
+  "skin": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "closev": {
+     "menu": [
+      "nonewv",
+      "wv",
+      "ifprimwv"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "polys": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "skinops": {
+     "menu": [
+      "all",
+      "group",
+      "skip"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "uprims": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "smooth::2.0": {
    "inputs": [
     1,
@@ -1074,6 +1489,225 @@
      "type": "Menu"
     },
     "strength": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "sort": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "pointseed": {
+     "n": 1,
+     "type": "Int"
+    },
+    "primseed": {
+     "n": 1,
+     "type": "Int"
+    },
+    "primsort": {
+     "menu": [
+      "none",
+      "byx",
+      "byy",
+      "byz",
+      "rev",
+      "seed",
+      "shif",
+      "prox",
+      "vector",
+      "expression",
+      "spatial",
+      "attribute"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "ptsort": {
+     "menu": [
+      "none",
+      "vtxord",
+      "byx",
+      "byy",
+      "byz",
+      "rev",
+      "seed",
+      "shif",
+      "prox",
+      "vector",
+      "expression",
+      "spatial",
+      "attribute"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "sweep": {
+   "inputs": [
+    2,
+    3
+   ],
+   "parms": {
+    "cycle": {
+     "menu": [
+      "all",
+      "each",
+      "cycle"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "newg": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pathgrp": {
+     "n": 1,
+     "type": "String"
+    },
+    "polyout": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refgrp": {
+     "n": 1,
+     "type": "String"
+    },
+    "roll": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "skin": {
+     "menu": [
+      "off",
+      "on",
+      "auto",
+      "onpreserve",
+      "autopreserve"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "twist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "xgrp": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "testgeometry_pighead": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "addshader": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "difficulty": {
+     "menu": [
+      "easy",
+      "medium",
+      "hard"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "uniformscale": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "testgeometry_rubbertoy": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "addshader": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "uniformscale": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "testgeometry_shaderball": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "shop_materialpath_pedestal": {
+     "n": 1,
+     "type": "String"
+    },
+    "shop_materialpath_shell": {
+     "n": 1,
+     "type": "String"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "use_pedestal": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "testgeometry_squab": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "addshader": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "difficulty": {
+     "menu": [
+      "easy",
+      "medium",
+      "hard"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "uniformscale": {
      "n": 1,
      "type": "Float"
     }
@@ -1258,6 +1892,30 @@
      "type": "Float"
     },
     "uvattrib": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "voronoifracture::2.0": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "createinteriorsurfaces": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "outputpieceattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pieceattrib": {
      "n": 1,
      "type": "String"
     }

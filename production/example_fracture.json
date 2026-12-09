@@ -1,0 +1,113 @@
+{
+ "nodes": [
+  {
+   "id": "box",
+   "type": "box",
+   "params": {}
+  },
+  {
+   "id": "pts",
+   "type": "box",
+   "params": {
+    "size": [
+     0.8,
+     0.8,
+     0.8
+    ]
+   }
+  },
+  {
+   "id": "sc",
+   "type": "scatter",
+   "params": {
+    "count": 8,
+    "seed": 2
+   }
+  },
+  {
+   "id": "vf",
+   "type": "voronoifracture",
+   "params": {}
+  },
+  {
+   "id": "con",
+   "type": "connectivity",
+   "params": {
+    "by": "prim"
+   }
+  },
+  {
+   "id": "ar",
+   "type": "attribrandomize",
+   "params": {
+    "seed": 4
+   }
+  },
+  {
+   "id": "pj",
+   "type": "pointjitter",
+   "params": {
+    "scale": 0.02
+   }
+  },
+  {
+   "id": "so",
+   "type": "sort",
+   "params": {
+    "points": "seed",
+    "prims": "byy",
+    "seed": 3
+   }
+  },
+  {
+   "id": "me",
+   "type": "measure",
+   "params": {
+    "measure": "area"
+   }
+  }
+ ],
+ "connections": [
+  {
+   "src": "box",
+   "dst": "vf",
+   "input": 0
+  },
+  {
+   "src": "pts",
+   "dst": "sc",
+   "input": 0
+  },
+  {
+   "src": "sc",
+   "dst": "vf",
+   "input": 1
+  },
+  {
+   "src": "vf",
+   "dst": "con",
+   "input": 0
+  },
+  {
+   "src": "con",
+   "dst": "ar",
+   "input": 0
+  },
+  {
+   "src": "ar",
+   "dst": "pj",
+   "input": 0
+  },
+  {
+   "src": "pj",
+   "dst": "so",
+   "input": 0
+  },
+  {
+   "src": "so",
+   "dst": "me",
+   "input": 0
+  }
+ ],
+ "output": "me"
+}

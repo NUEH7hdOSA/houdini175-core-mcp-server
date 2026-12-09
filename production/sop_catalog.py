@@ -39,6 +39,23 @@ def ENUM(tokens, default):
     return ('enum', tuple(tokens), None, default)
 
 
+# Named groups: only group_* nodes create them, named after their own validated node id.
+# A consumer's 'group' parameter is '' (whole input) or the id of an upstream group_* node.
+GROUP_MAKERS = ('group_box', 'group_normal')
+
+
+def GROUPREF(required=False):
+    return ('groupref', GROUP_MAKERS, 'required' if required else 'optional', '')
+
+
+NODE_ID = P('@id')
+
+
+def pad4(vector):
+    """Houdini float4 controls whose fourth component the request never sets."""
+    return list(vector) + [0.]
+
+
 PLATONIC = {'tetrahedron': 0, 'cube': 1, 'octahedron': 2, 'icosahedron': 3, 'dodecahedron': 4,
             'soccerball': 5}
 AXIS_MENU = ('0', '1', '2', '3')
@@ -85,26 +102,26 @@ CATALOG = {
               'controls': [('group', 'text', ''), ('op', 'menu', P('operation')), ('paxis', 'menu', P('axis')),
                            ('strength', 'scalar', P('strength')), ('p', 'tuple', P('pivot'))]},
     'smooth': {'op': 'smooth::2.0', 'inputs': 1, 'cost': ('scale', 1),
-               'params': {'strength': FLOAT(0, 100, 10.), 'filter_quality': INT(1, 5, 2),
+               'params': {'strength': FLOAT(0, 100, 10.), 'filter_quality': INT(1, 5, 2), 'group': GROUPREF(),
                           'method': ENUM(('uniform', 'scaledominant', 'curvaturedominant'), 'uniform')},
-               'controls': [('group', 'text', ''), ('method', 'menu', P('method')),
+               'controls': [('group', 'text', P('group')), ('method', 'menu', P('method')),
                             ('strength', 'scalar', P('strength')), ('filterquality', 'scalar', P('filter_quality'))]},
     'mountain': {'op': 'mountain::2.0', 'inputs': 1, 'cost': ('scale', 1),
                  'params': {'height': FLOAT(-10, 10, 1.), 'element_size': FLOAT(.01, 100, 1.),
-                            'offset': V3([0., 0., 0.], -100, 100)},
-                 'controls': [('group', 'text', ''), ('height', 'scalar', P('height')),
+                            'offset': V3([0., 0., 0.], -100, 100), 'group': GROUPREF()},
+                 'controls': [('group', 'text', P('group')), ('height', 'scalar', P('height')),
                               ('elementsize', 'scalar', P('element_size')), ('offset', 'tuple', P('offset'))]},
     'peak': {'op': 'peak', 'inputs': 1, 'cost': ('scale', 1),
-             'params': {'distance': FLOAT(-10, 10, 0.)},
-             'controls': [('group', 'text', ''), ('dist', 'scalar', P('distance'))]},
+             'params': {'distance': FLOAT(-10, 10, 0.), 'group': GROUPREF()},
+             'controls': [('group', 'text', P('group')), ('dist', 'scalar', P('distance'))]},
     'uvtransform': {'op': 'uvtransform::2.0', 'inputs': 1, 'cost': ('scale', 1),
                     'params': {'translate': V3([0., 0., 0.], -10, 10), 'rotate': V3([0., 0., 0.], -360, 360),
-                               'scale': V3([1., 1., 1.], .01, 100)},
-                    'controls': [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('t', 'tuple', P('translate')),
+                               'scale': V3([1., 1., 1.], .01, 100), 'group': GROUPREF()},
+                    'controls': [('group', 'text', P('group')), ('uvattrib', 'text', 'uv'), ('t', 'tuple', P('translate')),
                                  ('r', 'tuple', P('rotate')), ('s', 'tuple', P('scale'))]},
     'uvflatten': {'op': 'uvflatten::3.0', 'inputs': 1, 'cost': ('scale', 1),
-                  'params': {'method': ENUM(('scp', 'abf'), 'scp')},
-                  'controls': [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('method', 'menu', P('method'))]},
+                  'params': {'method': ENUM(('scp', 'abf'), 'scp'), 'group': GROUPREF()},
+                  'controls': [('group', 'text', P('group')), ('uvattrib', 'text', 'uv'), ('method', 'menu', P('method'))]},
     'uvlayout': {'op': 'uvlayout::3.0', 'inputs': 1, 'cost': ('scale', 1),
                  'params': {'padding': INT(0, 64, 1), 'rotations': ENUM(('none', 'PI', 'PI2', 'PI4', 'PI8'), 'PI2')},
                  'controls': [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('padding', 'scalar', P('padding')),
@@ -252,23 +269,126 @@ CATALOG = {
                              'controls': [('vUp', 'tuple', [0., 1., 0.]), ('bSlopeCd', 'scalar', 1)]},
 }
 
+# ---- second batch: named groups, sweeps, projection, fracture, randomness, test geometry ----
+TEST_SHAPE = {'t': V3([0., 0., 0.]), 'scale': FLOAT(.01, 20, 1.)}
+CATALOG.update({
+    'group_box': {'op': 'groupcreate', 'inputs': 1, 'cost': ('scale', 1),
+                  'params': {'element': ENUM(('primitive', 'point'), 'primitive'), 'center': V3([0., 0., 0.]),
+                             'size': V3([1., 1., 1.], .001, 100), 'partial': TOGGLE(1)},
+                  'controls': [('groupname', 'text', NODE_ID), ('grouptype', 'menu', P('element')),
+                               ('mergeop', 'menu', 'replace'), ('groupbase', 'scalar', 0),
+                               ('groupbounding', 'scalar', 1), ('boundtype', 'menu', 'usebbox'),
+                               ('size', 'tuple', P('size')), ('t', 'tuple', P('center')),
+                               ('includenotwhollycontained', 'scalar', P('partial')),
+                               ('groupnormal', 'scalar', 0), ('groupedges', 'scalar', 0)]},
+    'group_normal': {'op': 'groupcreate', 'inputs': 1, 'cost': ('scale', 1), 'nonzero': ('dir',),
+                     'params': {'dir': ('v3', -1, 1, [0., 1., 0.]), 'angle': FLOAT(0, 180, 30.)},
+                     'controls': [('groupname', 'text', NODE_ID), ('grouptype', 'menu', 'primitive'),
+                                  ('mergeop', 'menu', 'replace'), ('groupbase', 'scalar', 0),
+                                  ('groupbounding', 'scalar', 0), ('groupnormal', 'scalar', 1),
+                                  ('dir', 'tuple', P('dir')), ('angle', 'scalar', P('angle')),
+                                  ('groupedges', 'scalar', 0)]},
+    'blast': {'op': 'blast', 'inputs': 1, 'cost': ('scale', 1),
+              'params': {'group': GROUPREF(required=True), 'keep_selected': TOGGLE(0)},
+              'controls': [('group', 'text', P('group')), ('grouptype', 'menu', 'guess'),
+                           ('negate', 'scalar', P('keep_selected')), ('removegrp', 'scalar', 0)]},
+    'extrude_faces': {'op': 'polyextrude::2.0', 'inputs': 1, 'cost': ('scale_param', 'divisions', 2, 1),
+                      'params': {'group': GROUPREF(required=True), 'distance': FLOAT(-10, 10, .25),
+                                 'inset': FLOAT(0, 5, 0.), 'divisions': INT(1, 8, 1),
+                                 'mode': ENUM(('components', 'elements'), 'components')},
+                      'controls': [('group', 'text', P('group')), ('splittype', 'menu', P('mode')),
+                                   ('extrusionmode', 'menu', 'primnormal'), ('dist', 'scalar', P('distance')),
+                                   ('inset', 'scalar', P('inset')), ('divs', 'scalar', P('divisions')),
+                                   ('outputfront', 'scalar', 1), ('outputback', 'scalar', 0),
+                                   ('outputside', 'scalar', 1)]},
+    'sweep': {'op': 'sweep', 'inputs': 2, 'cost': ('product',),
+              'params': {'scale': FLOAT(.01, 100, 1.), 'twist': FLOAT(-3600, 3600, 0.), 'roll': FLOAT(-360, 360, 0.),
+                         'skin': ENUM(('off', 'on', 'auto'), 'auto')},
+              'controls': [('xgrp', 'text', ''), ('pathgrp', 'text', ''), ('refgrp', 'text', ''),
+                           ('cycle', 'menu', 'all'), ('scale', 'scalar', P('scale')), ('twist', 'scalar', P('twist')),
+                           ('roll', 'scalar', P('roll')), ('skin', 'menu', P('skin')), ('polyout', 'scalar', 1),
+                           ('newg', 'scalar', 0)]},
+    'skin': {'op': 'skin', 'inputs': 1, 'cost': ('scale', 1),
+             'params': {'close': ENUM(('nonewv', 'wv'), 'nonewv')},
+             'controls': [('uprims', 'text', ''), ('surftype', 'menu', 'quads'), ('closev', 'menu', P('close')),
+                          ('skinops', 'menu', 'all'), ('polys', 'scalar', 1)]},
+    'ray': {'op': 'ray', 'inputs': 2, 'cost': ('first', 1),
+            'params': {'method': ENUM(('minimum', 'project'), 'minimum'), 'dir': ('v3', -1, 1, [0., -1., 0.]),
+                       'lift': FLOAT(-10, 10, 0.)},
+            'controls': [('group', 'text', ''), ('entity', 'menu', 'point'), ('collision', 'text', ''),
+                         ('method', 'menu', P('method')), ('dirmethod', 'menu', 'vector'), ('dir', 'tuple', P('dir')),
+                         ('dotrans', 'scalar', 1), ('lift', 'scalar', P('lift')), ('newgrp', 'scalar', 0)]},
+    'voronoifracture': {'op': 'voronoifracture::2.0', 'inputs': 2, 'cost': ('voronoi',),
+                        'params': {'inside_faces': TOGGLE(1)},
+                        'controls': [('group', 'text', ''), ('createinteriorsurfaces', 'scalar', P('inside_faces')),
+                                     ('outputpieceattrib', 'scalar', 1), ('pieceattrib', 'text', 'name')]},
+    'attribrandomize': {'op': 'attribrandomize', 'inputs': 1, 'cost': ('scale', 1),
+                        'params': {'min': ('v3', 0, 1, [0., 0., 0.]), 'max': ('v3', 0, 1, [1., 1., 1.]),
+                                   'seed': INT(0, 9999, 0)},
+                        'controls': [('group', 'text', ''), ('class', 'menu', 'point'), ('name', 'text', 'Cd'),
+                                     ('operation', 'text', 'set'), ('distribution', 'text', 'uniform'),
+                                     ('dimensions', 'scalar', 3),
+                                     ('min', 'tuple', P('min', pad4)), ('max', 'tuple', P('max', pad4)),
+                                     ('seed', 'scalar', P('seed', float))]},
+    'pointjitter': {'op': 'pointjitter', 'inputs': 1, 'cost': ('scale', 1),
+                    'params': {'scale': FLOAT(0, 10, .1), 'axis_scale': ('v3', 0, 1, [1., 1., 1.]),
+                               'seed': INT(0, 9999, 1)},
+                    'controls': [('group', 'text', ''), ('scale', 'scalar', P('scale')),
+                                 ('axisscale', 'tuple', P('axis_scale')), ('seed', 'scalar', P('seed', float))]},
+    'sort': {'op': 'sort', 'inputs': 1, 'cost': ('scale', 1),
+             'params': {'points': ENUM(('none', 'byx', 'byy', 'byz', 'rev', 'seed'), 'none'),
+                        'prims': ENUM(('none', 'byx', 'byy', 'byz', 'rev', 'seed'), 'none'),
+                        'seed': INT(0, 9999, 0)},
+             'controls': [('ptsort', 'menu', P('points')), ('pointseed', 'scalar', P('seed')),
+                          ('primsort', 'menu', P('prims')), ('primseed', 'scalar', P('seed'))]},
+    'measure': {'op': 'measure::2.0', 'inputs': 1, 'cost': ('scale', 1),
+                'params': {'measure': ENUM(('perimeter', 'area'), 'area')},
+                'controls': [('group', 'text', ''), ('grouptype', 'menu', 'prims'),
+                             ('measure', 'menu', P('measure'))]},
+    'connectivity': {'op': 'connectivity', 'inputs': 1, 'cost': ('scale', 1),
+                     'params': {'by': ENUM(('point', 'prim'), 'prim')},
+                     'controls': [('connecttype', 'menu', P('by')), ('attribname', 'text', 'class')]},
+})
+# Squab's medium/hard levels exceed the 20000 point node limit, so only 'easy' is offered.
+for _name, _levels in (('testgeometry_rubbertoy', ()), ('testgeometry_pighead', ('easy', 'medium', 'hard')),
+                       ('testgeometry_squab', ('easy',))):
+    _params = dict(TEST_SHAPE)
+    _controls = [('t', 'tuple', P('t')), ('uniformscale', 'scalar', P('scale')), ('addshader', 'scalar', 0)]
+    if _levels:
+        _params['difficulty'] = ENUM(_levels, _levels[min(1, len(_levels) - 1)])
+        _controls.append(('difficulty', 'menu', P('difficulty')))
+    CATALOG[_name.replace('testgeometry_', 'test_')] = {'op': _name, 'inputs': 0, 'cost': ('test_shape', _name),
+                                                        'params': _params, 'controls': _controls}
+CATALOG['test_shaderball'] = {'op': 'testgeometry_shaderball', 'inputs': 0,
+                              'cost': ('test_shape', 'testgeometry_shaderball'),
+                              'params': dict(TEST_SHAPE, pedestal=TOGGLE(1)),
+                              'controls': [('t', 'tuple', P('t')), ('scale', 'scalar', P('scale')),
+                                           ('use_pedestal', 'scalar', P('pedestal')),
+                                           ('shop_materialpath_shell', 'text', ''),
+                                           ('shop_materialpath_pedestal', 'text', '')]}
+# Measured point counts in Houdini 17.5.460 (largest offered difficulty; scale does not change them).
+TEST_SHAPE_POINTS = {'testgeometry_rubbertoy': 12874, 'testgeometry_pighead': 2886,
+                     'testgeometry_squab': 5015, 'testgeometry_shaderball': 5418}
+
 GENERATORS = tuple(sorted(k for k, v in CATALOG.items() if v['inputs'] == 0))
 LABS_KINDS = tuple(sorted(k for k, v in CATALOG.items() if v.get('labs')))
 
 
-def resolve(value, params):
+def resolve(value, params, node_id=None):
     if is_ref(value):
         _, key, table = value
+        if key == '@id':
+            return node_id
         if table is None:
             return params[key]
         return table(params[key]) if callable(table) else table[params[key]]
     if isinstance(value, list):
-        return [resolve(v, params) for v in value]
+        return [resolve(v, params, node_id) for v in value]
     return value
 
 
-def controls(kind, params):
-    return [(name, mode, resolve(value, params)) for name, mode, value in CATALOG[kind]['controls']]
+def controls(kind, params, node_id=None):
+    return [(name, mode, resolve(value, params, node_id)) for name, mode, value in CATALOG[kind]['controls']]
 
 
 def check_params(kind, params):
@@ -301,6 +421,13 @@ def project_points(kind, params, inputs):
         return total * (rule[2] + rule[3] * params[rule[1]])
     if name == 'product':
         return inputs[0] * inputs[1]
+    if name == 'test_shape':
+        return TEST_SHAPE_POINTS[rule[1]]
+    if name == 'first':
+        return inputs[0] * rule[1]
+    if name == 'voronoi':
+        # Each cell is a convex piece (<= 40 points) and cut surfaces duplicate input points.
+        return (inputs[0] + 40 * inputs[1]) * 2
     if name == 'bevel':
         divisions = params['divisions']
         return total * 2 * (divisions + 1) * (divisions + 2)

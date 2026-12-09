@@ -42,7 +42,10 @@ def validate_graph(v):
   normalized={}
   for key,(typ,lo,hi,default) in spec.items():
    value=params.get(key,copy.deepcopy(default))
-   if typ=='enum':
+   if typ=='groupref':
+    if not isinstance(value,STRING) or (value!='' and not ident(value)) or (value=='' and hi=='required'):raise ValueError('Group reference must name an upstream group node')
+    normalized[key]=str(value)
+   elif typ=='enum':
     if not isinstance(value,STRING) or value not in lo:raise ValueError('Approved menu token required')
     normalized[key]=str(value)
    elif typ.startswith('v'):
@@ -58,6 +61,7 @@ def validate_graph(v):
   if kind in GENERATORS or not 0<=slot<=limit or slot in incoming[link['dst']]:raise ValueError('Invalid or duplicate input')
   incoming[link['dst']][slot]=link['src']
  if not ident(v['output']) or v['output'] not in indices:raise ValueError('Output node not in job')
+ check_group_refs(result,indices,incoming)
  for node in result:
   name=node['id'];kind=node['type'];p=node['params'];ins=incoming[name]
   if kind in ONE_INPUT and set(ins)!=set((0,)):raise ValueError('Exactly one input required')
@@ -79,6 +83,21 @@ def validate_graph(v):
   seen.add(name);todo.extend(incoming[name].values())
  if seen!=set(indices):raise ValueError('Disconnected or unused nodes refused')
  return {'nodes':result,'connections':copy.deepcopy(links),'output':v['output'],'projected_points':projected[v['output']]}
+
+def upstream(name,incoming):
+ seen=set();todo=list(incoming[name].values())
+ while todo:
+  node=todo.pop()
+  if node not in seen:seen.add(node);todo.extend(incoming[node].values())
+ return seen
+
+def check_group_refs(result,indices,incoming):
+ """A group name must come from an upstream group_* node, so it always exists when cooked."""
+ for node in result:
+  for key,(typ,lo,hi,default) in PARAMS[node['type']].items():
+   ref=node['params'][key] if typ=='groupref' else ''
+   if ref and (ref not in indices or result[indices[ref]]['type'] not in lo or ref not in upstream(node['id'],incoming)):
+    raise ValueError('Group reference must name an upstream group node')
 
 def validate_sop_request(arguments):
     """The output choice belongs to the request; the SOP graph keeps its existing vocabulary."""

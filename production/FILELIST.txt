@@ -13,6 +13,8 @@ corner_compare.py
 example_character.json
 example_extrude.json
 example_field.json
+example_fracture.json
+example_groups.json
 example_modeling.json
 example_catalog.json
 example_labs.json
