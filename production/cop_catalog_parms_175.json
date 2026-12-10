@@ -1329,6 +1329,227 @@
     }
    }
   },
+  "colorwheel": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "addplaneop": {
+     "menu": [
+      "replace",
+      "rename",
+      "add",
+      "screen",
+      "subtract",
+      "multiply",
+      "min",
+      "max",
+      "avg"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "addplanes": {
+     "menu": [
+      "rgba",
+      "rgba3",
+      "rgb",
+      "a",
+      "a3",
+      "m",
+      "m3",
+      "z",
+      "l",
+      "b",
+      "p",
+      "n",
+      "v",
+      "terrain_height",
+      "none"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "aspect": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bwpoints": {
+     "n": 2,
+     "type": "Int"
+    },
+    "customplanes": {
+     "n": 1,
+     "type": "String"
+    },
+    "depth": {
+     "menu": [
+      "int8",
+      "int16",
+      "int32",
+      "float16",
+      "float32",
+      "default"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "depthglobal": {
+     "n": 1,
+     "type": "Int"
+    },
+    "depthmenu": {
+     "menu": [],
+     "n": 1,
+     "type": "Menu"
+    },
+    "effectamount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "idominance": {
+     "menu": [
+      "odd",
+      "even",
+      "oddonly",
+      "evenonly"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "interlace": {
+     "menu": [
+      "none",
+      "inthalf",
+      "intblack",
+      "intdouble"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "length": {
+     "n": 1,
+     "type": "Int"
+    },
+    "maskinvert": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskplane": {
+     "n": 1,
+     "type": "String"
+    },
+    "maskresize": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "overrideaspect": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "overriderange": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "overridesize": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "planes": {
+     "menu": [
+      "rgba",
+      "rgba3",
+      "rgb",
+      "a",
+      "a3",
+      "m",
+      "m3",
+      "z",
+      "l",
+      "b",
+      "p",
+      "n",
+      "v",
+      "terrain_height",
+      "none"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "postextend": {
+     "menu": [
+      "black",
+      "cycle",
+      "mirror",
+      "hold",
+      "holdn"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "posthold": {
+     "n": 1,
+     "type": "Int"
+    },
+    "preextend": {
+     "menu": [
+      "black",
+      "cycle",
+      "mirror",
+      "hold",
+      "holdn"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "prehold": {
+     "n": 1,
+     "type": "Int"
+    },
+    "satCenter": {
+     "n": 1,
+     "type": "Float"
+    },
+    "satEdge": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "singleimage": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "size": {
+     "n": 2,
+     "type": "Int"
+    },
+    "sizemenu": {
+     "menu": [],
+     "n": 1,
+     "type": "Menu"
+    },
+    "start": {
+     "n": 1,
+     "type": "Int"
+    },
+    "usebwpoints": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "valCenter": {
+     "n": 1,
+     "type": "Float"
+    },
+    "valEdge": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "contrast": {
    "inputs": [
     1,
@@ -2372,6 +2593,151 @@
     }
    }
   },
+  "emboss": {
+   "inputs": [
+    1,
+    3
+   ],
+   "parms": {
+    "bumpplane": {
+     "n": 1,
+     "type": "String"
+    },
+    "bumpscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "currange": {
+     "n": 1,
+     "type": "Int"
+    },
+    "diff": {
+     "n": 4,
+     "type": "Float"
+    },
+    "diffdimmer": {
+     "n": 1,
+     "type": "Float"
+    },
+    "effectamount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fautoadjust": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fdropfunc": {
+     "menu": [
+      "linear",
+      "easein",
+      "easeout",
+      "easeinout"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "fdropoff": {
+     "n": 2,
+     "type": "Float"
+    },
+    "flist": {
+     "n": 1,
+     "type": "String"
+    },
+    "fmenu": {
+     "menu": [
+      "scopeall",
+      "scopecur",
+      "scopetocur",
+      "scopefromcur",
+      "unscopeall",
+      "unscopecur",
+      "unscopetocur",
+      "unscopefromcur"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "foutside": {
+     "n": 1,
+     "type": "Float"
+    },
+    "frange": {
+     "n": 2,
+     "type": "Float"
+    },
+    "fscope": {
+     "menu": [
+      "all",
+      "inside",
+      "outside",
+      "even",
+      "odd",
+      "specific"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "lightpos": {
+     "n": 3,
+     "type": "Float"
+    },
+    "maskinput": {
+     "menu": [
+      "first",
+      "mask",
+      "off"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "maskinvert": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskplane": {
+     "n": 1,
+     "type": "String"
+    },
+    "maskresize": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pscope": {
+     "n": 1,
+     "type": "String"
+    },
+    "scopergba": {
+     "n": 1,
+     "type": "Int"
+    },
+    "spec": {
+     "n": 4,
+     "type": "Float"
+    },
+    "specdimmer": {
+     "n": 1,
+     "type": "Float"
+    },
+    "specexp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "specmodel": {
+     "menu": [
+      "0",
+      "1"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "specrough": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "equalize": {
    "inputs": [
     1,
@@ -3275,6 +3641,143 @@
      "type": "Button"
     },
     "usecomp": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "grain": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bias": {
+     "n": 1,
+     "type": "Float"
+    },
+    "compvary": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "currange": {
+     "n": 1,
+     "type": "Int"
+    },
+    "effectamount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fautoadjust": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fdropfunc": {
+     "menu": [
+      "linear",
+      "easein",
+      "easeout",
+      "easeinout"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "fdropoff": {
+     "n": 2,
+     "type": "Float"
+    },
+    "flist": {
+     "n": 1,
+     "type": "String"
+    },
+    "fmenu": {
+     "menu": [
+      "scopeall",
+      "scopecur",
+      "scopetocur",
+      "scopefromcur",
+      "unscopeall",
+      "unscopecur",
+      "unscopetocur",
+      "unscopefromcur"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "foutside": {
+     "n": 1,
+     "type": "Float"
+    },
+    "frange": {
+     "n": 2,
+     "type": "Float"
+    },
+    "fscope": {
+     "menu": [
+      "all",
+      "inside",
+      "outside",
+      "even",
+      "odd",
+      "specific"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "gamma": {
+     "n": 1,
+     "type": "Float"
+    },
+    "gcolor": {
+     "n": 4,
+     "type": "Float"
+    },
+    "gsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "lumrel": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskinput": {
+     "menu": [
+      "first",
+      "mask",
+      "off"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "maskinvert": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskplane": {
+     "n": 1,
+     "type": "String"
+    },
+    "maskresize": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pscope": {
+     "n": 1,
+     "type": "String"
+    },
+    "scopergba": {
+     "n": 1,
+     "type": "Int"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Int"
+    },
+    "timevary": {
      "n": 1,
      "type": "Toggle"
     }
@@ -5865,6 +6368,168 @@
      "type": "Button"
     },
     "step": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "radialblur": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "angularblur": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bias": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bquality": {
+     "n": 1,
+     "type": "Float"
+    },
+    "center": {
+     "n": 3,
+     "type": "Float"
+    },
+    "correctaspect": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "currange": {
+     "n": 1,
+     "type": "Int"
+    },
+    "dropoff": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "effectamount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "endscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fautoadjust": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fdropfunc": {
+     "menu": [
+      "linear",
+      "easein",
+      "easeout",
+      "easeinout"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "fdropoff": {
+     "n": 2,
+     "type": "Float"
+    },
+    "filtered": {
+     "menu": [
+      "0",
+      "1",
+      "2"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "flist": {
+     "n": 1,
+     "type": "String"
+    },
+    "fmenu": {
+     "menu": [
+      "scopeall",
+      "scopecur",
+      "scopetocur",
+      "scopefromcur",
+      "unscopeall",
+      "unscopecur",
+      "unscopetocur",
+      "unscopefromcur"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "foutside": {
+     "n": 1,
+     "type": "Float"
+    },
+    "frange": {
+     "n": 2,
+     "type": "Float"
+    },
+    "fscope": {
+     "menu": [
+      "all",
+      "inside",
+      "outside",
+      "even",
+      "odd",
+      "specific"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "maskinput": {
+     "menu": [
+      "first",
+      "mask",
+      "off"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "maskinvert": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskplane": {
+     "n": 1,
+     "type": "String"
+    },
+    "maskresize": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outside": {
+     "menu": [
+      "decal",
+      "clamp",
+      "repeat"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "pscope": {
+     "n": 1,
+     "type": "String"
+    },
+    "radialblur": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scopergba": {
+     "n": 1,
+     "type": "Int"
+    },
+    "startscale": {
      "n": 1,
      "type": "Float"
     }
