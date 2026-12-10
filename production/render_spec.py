@@ -17,7 +17,7 @@ SPEC = {
     'environment': ('float', 0, 2, .3),
     'resolution': ('v2i', 16, 640, [320, 240]),
     'samples': ('int', 1, 4, 3),
-    'engine': ('enum', ('raytrace', 'pbrraytrace'), None, 'raytrace'),
+    'engine': ('enum', ('raytrace', 'pbrraytrace', 'opengl'), None, 'raytrace'),
 }
 MAX_HEIGHT = 480
 MAX_EXTRA_LIGHTS = 3
@@ -25,6 +25,9 @@ LIGHT_TYPES = {'point': 'point', 'distant': 'distant', 'area': 'grid', 'spot': '
 NODES = {'camera': ('Object', 'cam', 'job_camera'), 'light': ('Object', 'hlight::2.0', 'job_light'),
          'environment': ('Object', 'envlight', 'job_environment'), 'render': ('Driver', 'ifd', 'job_render')}
 PICTURE = '$HIP/render.png'
+# engine 'opengl' swaps the Mantra driver for an OpenGL ROP (viewport-quality image, fast); samples are unused.
+OPENGL = ('Driver', 'opengl', 'job_render')
+SCRIPTS = ('prerender', 'preframe', 'postframe', 'postrender')
 
 
 def _number(value, typ, lo, hi):
@@ -113,6 +116,12 @@ def render_controls(render):
                      ('environment', 'light_color', 'tuple', [1., 1., 1.]),
                      ('environment', 'light_intensity', 'scalar', render['environment']),
                      ('environment', 'shadow_type', 'menu', 'raytrace')]
+    if render['engine'] == 'opengl':
+        return controls + [('render', 'trange', 'menu', 'off'), ('render', 'camera', 'text', '/obj/job_camera'),
+                           ('render', 'tres', 'scalar', 0), ('render', 'picture', 'text', PICTURE),
+                           ('render', 'mkpath', 'scalar', 1), ('render', 'aamode', 'menu', 'aa4'),
+                           ('render', 'vobjects', 'text', '*'), ('render', 'alights', 'text', '*'),
+                           ('render', 'bgimage', 'text', '')] + [('render', name, 'text', '') for name in SCRIPTS]
     controls += [('render', 'trange', 'menu', 'off'), ('render', 'camera', 'text', '/obj/job_camera'),
                  ('render', 'override_camerares', 'scalar', 0), ('render', 'vm_picture', 'text', PICTURE),
                  ('render', 'vm_renderengine', 'text', render['engine']),
@@ -126,7 +135,7 @@ def render_nodes(render):
     nodes = [('camera',) + NODES['camera']]
     nodes += [(key, 'Object', 'hlight::2.0', 'job_' + key) for key in light_keys(render)]
     nodes += [('environment',) + NODES['environment']] if render['environment'] > 0 else []
-    return nodes + [('render',) + NODES['render']]
+    return nodes + [('render',) + (OPENGL if render['engine'] == 'opengl' else NODES['render'])]
 
 
 def render_schema():
