@@ -13,7 +13,9 @@ except NameError:
 HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material'}
 
 
-def houdini_type(kind):
+def houdini_type(kind, params=None):
+    if kind in ('user_hda0', 'user_hda1', 'user_hda2'):
+        return params['asset']
     if kind in CATALOG:
         return CATALOG[kind]['op']
     return HOUDINI_TYPES.get(kind, kind)
@@ -23,6 +25,9 @@ def settings(item):
     kind, p = item['type'], item['params']
     if kind in CATALOG:
         return catalog_controls(kind, p, item['id'])
+    if kind in ('user_hda0', 'user_hda1', 'user_hda2'):
+        from hda_library import hda_controls
+        return hda_controls(item)
     if kind == 'box':
         return [('type', 'menu', 'poly'), ('size', 'tuple', p['size']), ('t', 'tuple', p['center'])]
     if kind == 'sphere':
@@ -92,7 +97,7 @@ def observe(root, graph):
     nodes, links = {}, []
     for node in root.children():
         name = node.name()
-        if name not in specs or node.type().name() != houdini_type(specs[name]['type']):
+        if name not in specs or node.type().name() != houdini_type(specs[name]['type'], specs[name]['params']):
             raise ValueError('Unexpected saved SOP: ' + name)
         if (node.isHardLocked() and name not in ops.get('lock', ())) or node.isSoftLocked() \
                 or (node.isBypassed() and name not in ops.get('bypass', ())):

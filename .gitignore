@@ -30,3 +30,7 @@ session-runs/
 
 # Production job outputs
 runs/
+
+# Written by hda_library_job from the local HDA library.
+production/hda_manifest.json
+production/hda_manifest.json.tmp

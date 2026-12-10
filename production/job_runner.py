@@ -17,6 +17,11 @@ def run_job(name,args):
   from labs_library import LABS_ENV, labs_kinds
   if labs_kinds(graph) and not os.environ.get(LABS_ENV):
    raise ValueError('Labs SOPs need the pinned SideFX Labs 17.5 library; set '+LABS_ENV+' on the server')
+  from hda_library import check_library_unchanged
+  check_library_unchanged(graph)
+ if name=='hda_library_job':
+  from hda_library import library_dir, library_files
+  library_files(library_dir())
  with installation_job(HFS) as job:
   return run_admitted_job(name, args, job)
 
@@ -72,7 +77,7 @@ def run_admitted_job(name, args, job):
   temp.mkdir()
   check_path(str(run), str(temp))
   env = worker_environment(run)
-  worker={'sop_graph_job':'native_worker.py','cop2_soil_job':'cop2_worker.py','textured_soil_job':'binding_worker.py','verify_uv_box_via_bgeo':'named_bgeo_worker.py'}[name]
+  worker={'sop_graph_job':'native_worker.py','cop2_soil_job':'cop2_worker.py','textured_soil_job':'binding_worker.py','verify_uv_box_via_bgeo':'named_bgeo_worker.py','hda_library_job':'hda_inspect_worker.py'}[name]
   native_only = name == 'sop_graph_job' and args.get('delivery') in ('hip_bgeo','hip_bgeo_glb')
   standard_obj = name == 'sop_graph_job' and not native_only
   request = json.dumps(args,allow_nan=False)
@@ -230,6 +235,15 @@ def run_admitted_job(name, args, job):
     else:
      info['named_readback_verified'] = True
      info['named_stage'] = 'verified'
+  if name == 'hda_library_job' and not completed.returncode and not completed.timed_out:
+   from hda_library import finish_inspection
+   try:
+    report = finish_inspection(run)
+   except (OSError, SecurityError, ValueError, TypeError, KeyError, RecursionError) as error:
+    info['hda_inspection_verified'] = False
+    info['verification_error'] = str(error)
+   else:
+    info['hda_inspection_verified'] = True
   if name in ('cop2_soil_job', 'textured_soil_job') and not completed.returncode and not completed.timed_out:
    import zlib
    from material_results import verify
@@ -269,6 +283,10 @@ def run_admitted_job(name, args, job):
     raise failure
    if info.get('required_obj_normals', 'match') != 'match':
     raise RequestedNormalsFailed(run.name, info['required_obj_normals'])
+  elif name == 'hda_library_job' and not info.get('hda_inspection_verified'):
+   failure = RuntimeError('HDA library inspection failed: ' + info.get('verification_error', 'no report'))
+   failure.job_id = run.name
+   raise failure
   elif name in ('cop2_soil_job','textured_soil_job') and not info['material_delivery_verified']:
    failure = RuntimeError('Material delivery verification failed')
    failure.job_id = run.name

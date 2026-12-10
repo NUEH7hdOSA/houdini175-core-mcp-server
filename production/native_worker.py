@@ -122,6 +122,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['animation'] = animation_info
     if node_ops_info is not None:
         report['node_ops'] = node_ops_info
+    if graph.get('user_hdas'):
+        report['user_hdas'] = [{'asset': u['asset'], 'file': u['file'], 'sha256': u['sha256']} for u in graph['user_hdas']]
     encoded = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
     record_readback(cwd, 'geometry.bgeo.sc', bgeo_before, encoded)
     path = os.path.join(cwd, 'artifacts', 'RESULT.json')
@@ -161,9 +163,11 @@ def main():
  sentinel=hou.node('/obj').createNode('geo','protected_sentinel',run_init_scripts=False);sentinel.parmTuple('t').set((7,8,9));initial_scene=hou.hipFile.path()
  from labs_library import install_labs
  install_labs(hou, graph, cwd)
+ from hda_library import install_user_hdas, check_hda_budgets
+ user_hda_info=install_user_hdas(hou, graph, cwd)
  root=hou.node('/obj').createNode('geo','job_geometry',run_init_scripts=False);nodes={}
  for item in graph['nodes']:
-  kind=houdini_type(item['type']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
+  kind=houdini_type(item['type'],item['params']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
   assert n.type().name()==kind
   apply_settings(n, item)
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
@@ -176,6 +180,7 @@ def main():
  assert not noise_materials or delivery=='hip_bgeo_glb', 'noise_material requires hip_bgeo_glb delivery'
  check_voxel_counts(graph, nodes)
  check_vex_budgets(graph, nodes)
+ check_hda_budgets(graph, nodes)
  output=nodes[graph['output']];output.setDisplayFlag(True);output.setRenderFlag(True);output.cook(force=True);geo=output.geometry()
  points=len(geo.points());prims=len(geo.prims());bounds=list(geo.boundingBox().sizevec())
  assert 0<points<=20000 and 0<prims<=40000 and points<=graph['projected_points']
@@ -326,6 +331,8 @@ def main():
   report['animation'] = animation_info
  if node_ops_info is not None:
   report['node_ops'] = node_ops_info
+ if user_hda_info is not None:
+  report['user_hdas'] = user_hda_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000
  result_bytes = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
  record_readback(cwd, 'geometry.obj', obj_before, result_bytes)
