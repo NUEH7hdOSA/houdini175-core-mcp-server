@@ -22,6 +22,7 @@ example_render.json
 example_scene.json
 example_animation.json
 example_materials.json
+example_node_ops.json
 example_textures.json
 example_vex.json
 example_terrain.json
@@ -106,3 +107,5 @@ anim_build.py
 anim_spec.py
 chop_catalog_parms_175.json
 test_anim.py
+node_ops.py
+test_node_ops.py

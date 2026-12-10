@@ -85,20 +85,24 @@ def apply_settings(node, item):
 
 
 def observe(root, graph):
+    from node_ops import channel_rules, observe_channel
     specs = {n['id']: n for n in graph['nodes']}
+    rules = channel_rules(graph)
+    ops = graph.get('node_ops') or {}
     nodes, links = {}, []
     for node in root.children():
         name = node.name()
         if name not in specs or node.type().name() != houdini_type(specs[name]['type']):
             raise ValueError('Unexpected saved SOP: ' + name)
-        if node.isHardLocked() or node.isSoftLocked() or node.isBypassed():
+        if (node.isHardLocked() and name not in ops.get('lock', ())) or node.isSoftLocked() \
+                or (node.isBypassed() and name not in ops.get('bypass', ())):
             raise ValueError('Saved SOP is locked or bypassed: ' + name)
         controls = {}
         for key, mode, _ in settings(specs[name]):
             parm = node.parmTuple(key) if mode == 'tuple' else node.parm(key)
             channels = list(parm) if mode == 'tuple' else [parm]
-            if any(p.isLocked() or p.keyframes() for p in channels):
-                raise ValueError('Saved SOP control is locked or animated: ' + name + '/' + key)
+            for channel in channels:
+                observe_channel(channel, rules.get((name, channel.name())), name + '/' + key)
             if mode == 'tuple':
                 value = list(parm.eval())
             elif mode == 'menu':

@@ -59,3 +59,37 @@ def worker_vex_error(stderr):
     if not match:
         return None
     return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900]
+
+
+# HScript expressions (node_ops.expressions) follow the same rules with their own start-up setting.
+HSCRIPT_AUTO_APPROVE_ENV = 'BOUNDED_MCP_HSCRIPT_AUTO_APPROVE'
+HSCRIPT_SCHEMA = {'type': 'object', 'required': ['approve'],
+                  'properties': {'approve': {'type': 'boolean', 'title': 'Use these HScript expressions',
+                                             'description': 'Check only after reading the expressions shown above.'}}}
+
+
+def hscript_auto_approve_setting(environ=None):
+    return (os.environ if environ is None else environ).get(HSCRIPT_AUTO_APPROVE_ENV) == '1'
+
+
+def approve_hscript(graph, auto, can_elicit, ask):
+    """Return an approval record for the job's HScript expressions, or raise VexNotApproved."""
+    from node_ops import expressions_to_approve, hscript_approval_message, hscript_digest
+    if not expressions_to_approve(graph):
+        return None
+    digest = hscript_digest(graph)
+    if auto:
+        return {'mode': 'auto_approved_by_server_setting', 'hscript_sha256': digest}
+    if not can_elicit or ask is None:
+        raise VexNotApproved('This MCP client cannot show an approval prompt (no elicitation support), so the HScript '
+                             'expressions were not used. The user can allow them without prompts by starting the server '
+                             'with ' + HSCRIPT_AUTO_APPROVE_ENV + '=1.')
+    reply = ask('elicitation/create', {'message': hscript_approval_message(graph), 'requestedSchema': HSCRIPT_SCHEMA})
+    result = reply.get('result') if isinstance(reply, dict) else None
+    content = result.get('content') if isinstance(result, dict) else None
+    if (isinstance(result, dict) and result.get('action') == 'accept' and isinstance(content, dict)
+            and content.get('approve') is True):
+        return {'mode': 'approved_by_user', 'hscript_sha256': digest}
+    if reply is None:
+        raise VexNotApproved('No approval arrived in time, so the HScript expressions were not used.')
+    raise VexNotApproved('The user did not approve the HScript expressions, so nothing was cooked.')

@@ -91,7 +91,7 @@ def validate_graph(v):
   if name in seen:continue
   seen.add(name);todo.extend(incoming[name].values())
  if seen!=set(indices):raise ValueError('Disconnected or unused nodes refused')
- return {'nodes':result,'connections':copy.deepcopy(links),'output':v['output'],'projected_points':projected[v['output']]}
+ return {'nodes':result,'connections':copy.deepcopy(links),'output':v['output'],'projected_points':projected[v['output']],'node_points':dict(projected)}
 
 def upstream(name,incoming):
  seen=set();todo=list(incoming[name].values())
@@ -133,6 +133,7 @@ def validate_sop_request(arguments):
     output_material = graph.pop('output_material', '')
     textures = graph.pop('textures', None)
     animation = graph.pop('animation', None)
+    node_ops = graph.pop('node_ops', None)
     result = validate_graph(graph)
     ids = ()
     texture_ids = ()
@@ -157,6 +158,9 @@ def validate_sop_request(arguments):
         from anim_spec import validate_animation
         objects = tuple(o['id'] for o in result['scene']['objects']) if result.get('scene') else ()
         result['animation'] = validate_animation(animation, objects)
+    if node_ops is not None:
+        from node_ops import validate_node_ops
+        result['node_ops'] = validate_node_ops(node_ops, result, geometry_class)
     return result, delivery
 
 

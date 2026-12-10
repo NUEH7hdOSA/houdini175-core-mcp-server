@@ -1,0 +1,149 @@
+{
+  "nodes": [
+    {
+      "id": "a",
+      "type": "box",
+      "params": {
+        "size": [
+          2.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "id": "b",
+      "type": "box",
+      "params": {
+        "size": [
+          2.0,
+          1.0,
+          1.0
+        ],
+        "center": [
+          3.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "id": "m",
+      "type": "merge",
+      "params": {}
+    },
+    {
+      "id": "s",
+      "type": "smooth",
+      "params": {
+        "strength": 5.0
+      }
+    },
+    {
+      "id": "t",
+      "type": "twist",
+      "params": {
+        "strength": 5.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "src": "a",
+      "dst": "m",
+      "input": 0
+    },
+    {
+      "src": "b",
+      "dst": "m",
+      "input": 1
+    },
+    {
+      "src": "m",
+      "dst": "s",
+      "input": 0
+    },
+    {
+      "src": "s",
+      "dst": "t",
+      "input": 0
+    }
+  ],
+  "output": "t",
+  "node_ops": {
+    "spare_parms": [
+      {
+        "node": "a",
+        "name": "width",
+        "type": "float",
+        "value": 2.0,
+        "min": 0.1,
+        "max": 10.0
+      },
+      {
+        "node": "a",
+        "name": "on",
+        "type": "toggle",
+        "value": 1
+      },
+      {
+        "node": "b",
+        "name": "count",
+        "type": "int",
+        "value": 3,
+        "min": 0,
+        "max": 10
+      }
+    ],
+    "expressions": [
+      {
+        "node": "a",
+        "parm": "sizex",
+        "expression": "ch(\"width\")"
+      },
+      {
+        "node": "b",
+        "parm": "sizey",
+        "expression": "ch(\"../a/width\") / 2 * ch(\"../a/on\")"
+      },
+      {
+        "node": "b",
+        "parm": "tx",
+        "expression": "ch(\"count\") + 0"
+      }
+    ],
+    "references": [
+      {
+        "node": "b",
+        "parm": "sizex",
+        "source": "a",
+        "source_parm": "width"
+      },
+      {
+        "node": "t",
+        "parm": "strength",
+        "source": "s",
+        "source_parm": "strength"
+      }
+    ],
+    "keys": [
+      {
+        "node": "a",
+        "parm": "sizez",
+        "frame": 1
+      },
+      {
+        "node": "a",
+        "parm": "sizez",
+        "frame": 24
+      }
+    ],
+    "bypass": [
+      "s"
+    ],
+    "lock": [
+      "b"
+    ]
+  },
+  "delivery": "hip_bgeo"
+}
