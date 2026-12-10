@@ -17,6 +17,7 @@ example_fracture.json
 example_groups.json
 example_modeling.json
 example_pieces.json
+example_terrain.json
 example_sdf.json
 example_text.json
 example_attributes.json

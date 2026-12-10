@@ -1,0 +1,92 @@
+{
+  "delivery": "hip_bgeo",
+  "nodes": [
+    {
+      "id": "land",
+      "type": "hf_create",
+      "params": {
+        "size": [
+          20,
+          20
+        ],
+        "grid_spacing": 0.2
+      }
+    },
+    {
+      "id": "hills",
+      "type": "hf_noise",
+      "params": {
+        "amplitude": 8,
+        "element_size": 4
+      }
+    },
+    {
+      "id": "warp",
+      "type": "hf_distort",
+      "params": {
+        "amplitude": 0.5
+      }
+    },
+    {
+      "id": "weather",
+      "type": "hf_erode_thermal",
+      "params": {
+        "iterations": 60,
+        "cut_angle": 20
+      }
+    },
+    {
+      "id": "settle",
+      "type": "hf_slump",
+      "params": {
+        "iterations": 20
+      }
+    },
+    {
+      "id": "soften",
+      "type": "hf_blur",
+      "params": {
+        "radius": 0.5,
+        "iterations": 2
+      }
+    },
+    {
+      "id": "terrain",
+      "type": "hf_to_mesh",
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "src": "land",
+      "dst": "hills",
+      "input": 0
+    },
+    {
+      "src": "hills",
+      "dst": "warp",
+      "input": 0
+    },
+    {
+      "src": "warp",
+      "dst": "weather",
+      "input": 0
+    },
+    {
+      "src": "weather",
+      "dst": "settle",
+      "input": 0
+    },
+    {
+      "src": "settle",
+      "dst": "soften",
+      "input": 0
+    },
+    {
+      "src": "soften",
+      "dst": "terrain",
+      "input": 0
+    }
+  ],
+  "output": "terrain"
+}

@@ -636,6 +636,48 @@
     }
    }
   },
+  "convertheightfield": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "conversion": {
+     "menu": [
+      "poly",
+      "polysoup",
+      "vdb"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "doextrude": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "layer": {
+     "n": 1,
+     "type": "String"
+    },
+    "lod": {
+     "n": 1,
+     "type": "Float"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "convertvdb": {
    "inputs": [
     1,
@@ -1464,6 +1506,628 @@
     "start1": {
      "n": 1,
      "type": "Int"
+    }
+   }
+  },
+  "heightfield": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "divisionmode": {
+     "menu": [
+      "maxaxis",
+      "size"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "gridspacing": {
+     "n": 1,
+     "type": "Float"
+    },
+    "initialheight": {
+     "n": 1,
+     "type": "Float"
+    },
+    "initialmask": {
+     "n": 1,
+     "type": "Float"
+    },
+    "orient": {
+     "menu": [
+      "xy",
+      "yz",
+      "zx"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "sampling": {
+     "menu": [
+      "center",
+      "corner"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "size": {
+     "n": 2,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_blur": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "layer": {
+     "n": 1,
+     "type": "String"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "method": {
+     "menu": [
+      "blur",
+      "boxblur",
+      "expand",
+      "shrink"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "radius": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_clip": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "domaxclip": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dominclip": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dosoftclip": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "heightlayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "maskoutput": {
+     "menu": [
+      "clip",
+      "edge"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "maxclip": {
+     "n": 1,
+     "type": "Float"
+    },
+    "minclip": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_distort": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "element_size": {
+     "n": 1,
+     "type": "Float"
+    },
+    "layer": {
+     "n": 1,
+     "type": "String"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxoctave": {
+     "n": 1,
+     "type": "Int"
+    },
+    "noisetype": {
+     "menu": [
+      "simplex",
+      "curl"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "steps": {
+     "n": 1,
+     "type": "Int"
+    }
+   }
+  },
+  "heightfield_erode_thermal": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "cutangle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "erosionrate": {
+     "n": 1,
+     "type": "Float"
+    },
+    "globalerosionrate": {
+     "n": 1,
+     "type": "Float"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_layer": {
+   "inputs": [
+    2,
+    3
+   ],
+   "parms": {
+    "blend": {
+     "n": 1,
+     "type": "Float"
+    },
+    "layer": {
+     "n": 1,
+     "type": "String"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "mode": {
+     "menu": [
+      "replace",
+      "add",
+      "subtract",
+      "diff",
+      "multiply",
+      "max",
+      "min",
+      "blend"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "heightfield_maskbyfeature": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "combine": {
+     "menu": [
+      "replace",
+      "add",
+      "subtract",
+      "diff",
+      "multiply",
+      "max",
+      "min",
+      "blend"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "heightlayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "invertmask": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskbycurvature": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskbydir": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskbyheight": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskbyocclusion": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskbyslope": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "max_slopeangle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "maxheight": {
+     "n": 1,
+     "type": "Float"
+    },
+    "min_slopeangle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "minheight": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_maskbyocclusion": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "combine": {
+     "menu": [
+      "replace",
+      "add",
+      "subtract",
+      "diff",
+      "multiply",
+      "max",
+      "min",
+      "blend"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "heightlayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "numsearches": {
+     "n": 1,
+     "type": "Int"
+    },
+    "viewdistance": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_noise": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "basis": {
+     "menu": [
+      "sine",
+      "perlin",
+      "pperlin",
+      "simplex",
+      "sparse",
+      "flow",
+      "pflow",
+      "worleyFA",
+      "worleyFB",
+      "mworleyFA",
+      "mworleyFB",
+      "cworleyFA",
+      "cworleyFB",
+      "alligator"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "combine": {
+     "menu": [
+      "replace",
+      "add",
+      "subtract",
+      "diff",
+      "multiply",
+      "max",
+      "min",
+      "blend"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "elementsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fractal": {
+     "menu": [
+      "none",
+      "fBm",
+      "mfT",
+      "hmfT"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "layer": {
+     "n": 1,
+     "type": "String"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "oct": {
+     "n": 1,
+     "type": "Float"
+    },
+    "offset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_pattern": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "combine": {
+     "menu": [
+      "replace",
+      "add",
+      "subtract",
+      "diff",
+      "multiply",
+      "max",
+      "min",
+      "blend"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "height": {
+     "n": 1,
+     "type": "Float"
+    },
+    "layer": {
+     "n": 1,
+     "type": "String"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "pattern": {
+     "menu": [
+      "ramp",
+      "expramp",
+      "steps",
+      "stripes",
+      "stars",
+      "cells"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rotate": {
+     "n": 1,
+     "type": "Float"
+    },
+    "size": {
+     "n": 1,
+     "type": "Float"
+    },
+    "t": {
+     "n": 2,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_project": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "combine": {
+     "menu": [
+      "replace",
+      "add",
+      "multiply",
+      "max",
+      "min"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "hitfarthest": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "layer": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxraydist": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_slump": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "doerosion": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "repose_angle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "slumpmode": {
+     "menu": [
+      "smooth",
+      "granular"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "spread_rate": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_terrace": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "heightlayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxheight": {
+     "n": 1,
+     "type": "Float"
+    },
+    "minheight": {
+     "n": 1,
+     "type": "Float"
+    },
+    "smoothedges": {
+     "n": 1,
+     "type": "Float"
+    },
+    "terraceoffset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "terracestepsize": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_xform": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "gridscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "heightoffset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "heightscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "ry": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "tx": {
+     "n": 1,
+     "type": "Float"
+    },
+    "tz": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },

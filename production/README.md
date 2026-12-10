@@ -6,7 +6,7 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 83種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 98種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
@@ -130,7 +130,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 83種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・VEX・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 98種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・VEX・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
 点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数、`vdb_to_mesh` は1ノード上限の20,000、`font` は1文字400点、`edgedivide` は入力×(1+3×分割)、`polybridge` は入力×(2+分割)、`polyexpand2d` は入力×(2+2×分割)、`knife` は入力×2、`starburst` は入力×3）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
 
@@ -175,6 +175,21 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `group_combine` | `groupcombine` | 1 | `a` group_box/group_normal の id（必須）, `b` group_box/group_normal の id（必須）, `operation` or/and/xor/sub |
 | `group_every` | `grouprange` | 1 | `element` prims/points, `every` 2〜100, `offset` 0〜99, `take` 1〜99 |
 | `group_normal` | `groupcreate` | 1 | `angle` 0〜180, `dir` -1〜1 |
+| `hf_blur` | `heightfield_blur` | 1 | `iterations` 1〜50, `method` blur/boxblur/expand/shrink, `radius` 0〜50 |
+| `hf_clip` | `heightfield_clip` | 1 | `clip_max` 0〜1, `clip_min` 0〜1, `max_height` -100〜100, `min_height` -100〜100, `soft` 0〜1 |
+| `hf_create` | `heightfield` | 0 | `center` -50〜50, `grid_spacing` 0.02〜10, `initial_height` -50〜50, `size` 1〜200 |
+| `hf_distort` | `heightfield_distort` | 1 | `amplitude` 0〜50, `element_size` 0.01〜200, `noise` simplex/curl, `octaves` 1〜10, `roughness` 0〜1, `steps` 1〜10 |
+| `hf_erode_thermal` | `heightfield_erode_thermal` | 1 | `cut_angle` 0〜90, `erosion_rate` 0〜1, `global_rate` 0〜20, `iterations` 1〜200, `seed` 0〜1000 |
+| `hf_layer` | `heightfield_layer` | 2 | `blend` 0〜1, `mode` replace/add/subtract/diff/multiply/max/min/blend |
+| `hf_mask_feature` | `heightfield_maskbyfeature` | 1 | `by_height` 0〜1, `by_slope` 0〜1, `combine` replace/add/subtract/multiply/max/min, `invert` 0〜1, `max_height` -100〜100, `max_slope` 0〜90, `min_height` -100〜100, `min_slope` 0〜90 |
+| `hf_mask_occlusion` | `heightfield_maskbyocclusion` | 1 | `combine` replace/add/subtract/multiply/max/min, `searches` 4〜64, `view_distance` 0.1〜200 |
+| `hf_noise` | `heightfield_noise` | 1 | `amplitude` -50〜50, `basis` perlin/simplex/sparse/worleyFA/alligator, `combine` replace/add/subtract/multiply/max/min, `element_size` 0.01〜200, `fractal` none/fBm/mfT/hmfT, `octaves` 1〜10, `offset` -50〜50, `roughness` 0〜1 |
+| `hf_pattern` | `heightfield_pattern` | 1 | `combine` replace/add/subtract/multiply/max/min, `height` -50〜50, `offset` -100〜100, `pattern` ramp/expramp/steps/stripes/stars/cells, `rotate` -360〜360, `size` 0.01〜200 |
+| `hf_project` | `heightfield_project` | 2 | `combine` replace/add/multiply/max/min, `farthest` 0〜1, `max_distance` 0.1〜1000 |
+| `hf_slump` | `heightfield_slump` | 1 | `iterations` 1〜200, `mode` smooth/granular, `repose_angle` 0〜90, `spread_rate` 0〜10 |
+| `hf_terrace` | `heightfield_terrace` | 1 | `max_height` -50〜50, `min_height` -50〜50, `offset` -50〜50, `smooth_edges` 0〜50, `step_size` 0.01〜50 |
+| `hf_to_mesh` | `convertheightfield` | 1 | `lod` 0.05〜1, `surface` quads/triangles/alttriangles |
+| `hf_xform` | `heightfield_xform` | 1 | `height_offset` -50〜50, `height_scale` -10〜10, `rotate` -360〜360, `translate` -100〜100 |
 | `knife` | `knife` | 1 | `dir` -1〜1, `keep` above/below/both, `origin` -50〜50 |
 | `line` | `line` | 0 | `dir` -1〜1, `length` 0.01〜100, `origin` -50〜50, `points` 2〜1024 |
 | `magnet` | `magnet` | 2 | `scale` 0.01〜10, `translate` -10〜10 |
@@ -241,6 +256,17 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `labs_uv_unitize` | `gamedev::sop_uv_unitize` | 1 | — |
 
 `labs_` で始まる種類は SideFX Labs for Houdini 17.5（旧 Game Development Toolset、リリース 1.232 の `SideFX_GameDevelopmentToolset.hda`）のSOPです。サーバーを起動する環境変数 `BOUNDED_MCP_LABS_HDA` にそのHDAの絶対パスを設定したときだけ使えます。ワーカーはジョブごとにファイルを作業フォルダへ複製しながら SHA-256 を照合し、固定したリリースと一致した複製だけをインストールします。設定がない場合や別の版の場合、`labs_` を含むジョブは実行前に拒否されます。保存したHIPを別のHoudiniで開くときも Labs 17.5 が必要です。Labs のうち外部ツール・ファイル入出力・Python処理を伴うノード（写真測量、ベイク、エクスポートなど）は対象外です。
+
+### 地形（ハイトフィールド）
+
+`hf_` で始まる15種は Houdini のハイトフィールド（2次元の高さボリューム）を扱います。`hf_create` で作り、ノイズ・歪み・段丘・ぼかし・クリップ・崩落・熱侵食・模様・変形・マスクを重ね、最後に `hf_to_mesh` でポリゴンにします。ハイトフィールドは `hf_` ノードの間だけを流れ、ジョブの出力はポリゴンでなければなりません。`hf_project` だけは2つ目の入力にポリゴンを取り、その形を高さとして写します（既定は上面を写す `max`）。`hf_layer` は2つのハイトフィールドを合成します。
+
+- 解像度は `size`（各辺1〜200）÷ `grid_spacing`（0.02〜10）で決まり、ボクセル数を点数の見積もりに使います。1ノードあたり20000ボクセル（例：28×28を0.2間隔）までです。`hf_to_mesh` の点数は同じかそれ以下（`lod` で減らせます）です。
+- マスク系（`hf_mask_feature`・`hf_mask_occlusion`）は `mask` 層を書き、後に続くノードはその層で効き方が変わります。
+- 層の名前は `height` と `mask` に固定です。
+- 水による侵食（`heightfield_erode_hydro`）は、Core 17.5.460 で単体では内部の層が足りずに失敗するため外しました。フレームを進めて解く `heightfield_erode` も、1フレームで評価するジョブでは何も起きないので外しています。
+
+Core 17.5.460 では、約2万ボクセルに熱侵食200回・崩落200回・ぼかし50回などを重ねた最大級のジョブで約14秒でした。例は [example_terrain.json](example_terrain.json) です。
 
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 
