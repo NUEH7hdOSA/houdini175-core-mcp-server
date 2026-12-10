@@ -114,3 +114,5 @@ hda_inspect_worker.py
 test_hda_library.py
 make_hda.py
 test_make_hda.py
+file_io.py
+test_file_io.py

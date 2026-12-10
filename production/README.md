@@ -381,6 +381,21 @@ Core 17.5.460 で8件を確認しました。RBD破壊が一番重く、ブタ�
 
 Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRでレンダーし（約15秒）、ラバートイに発光マテリアルを付けると画像の明るさが上がることを確かめました。例は [example_materials.json](example_materials.json) です。
 
+### ファイルを読み込む（list_import_files と file_import・alembic_import）
+
+決めたフォルダにあるジオメトリのファイルを、ジョブの中で読み込めます。フォルダはサーバーを起動するときに環境変数 `BOUNDED_MCP_IMPORT_DIR` で指定します。AI が指定できるのは、そのフォルダの直下にあるファイルの名前だけです。
+
+- `list_import_files`（引数なし）：フォルダの中の読めるファイルの名前と大きさを返します。Houdini は起動しません。
+- `file_import`：File SOP で bgeo・bgeo.sc・obj・ply・stl を読みます。
+- `alembic_import`：Alembic SOP で abc を、Houdini のポリゴンとして `frame` のフレームで読みます。
+- どちらも `max_points` に点数の上限を書きます。読んだ点数がこれを超えるとジョブが止まります。
+
+ファイルは、ハッシュを取りながら `artifacts/imports` にコピーしてから読みます。ノードには `$HIP/imports/<名前>` が入るので、保存した HIP とその入力はまとまったまま持ち運べます。1ファイルの上限は 256MB です。Core 17.5.460 で次の動きを確認しました。
+- obj・bgeo.sc・ply・stl・abc をそれぞれ読む
+- 2つのファイルをマージする
+- 上限を超えた点数でジョブを止める
+- フォルダに無いファイルを断る
+
 ### 自分の HDA を使う（hda_library_job と user_hda）
 
 自分で作った SOP の HDA（.hda・.otl）を、決めたフォルダから読み込んで使えます。フォルダはサーバーを起動するときに環境変数 `BOUNDED_MCP_HDA_DIR` で指定します。AI からフォルダやファイルの場所を指定することはできません。

@@ -10,7 +10,8 @@ except NameError:
 
 
 # Request vocabulary -> versioned Houdini 17.5 operator name, where they differ.
-HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material'}
+HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material', 'file_import': 'file',
+                 'alembic_import': 'alembic'}
 
 
 def houdini_type(kind, params=None):
@@ -28,6 +29,9 @@ def settings(item):
     if kind in ('user_hda0', 'user_hda1', 'user_hda2'):
         from hda_library import hda_controls
         return hda_controls(item)
+    if kind in ('file_import', 'alembic_import'):
+        from file_io import import_controls
+        return import_controls(item)
     if kind == 'box':
         return [('type', 'menu', 'poly'), ('size', 'tuple', p['size']), ('t', 'tuple', p['center'])]
     if kind == 'sphere':

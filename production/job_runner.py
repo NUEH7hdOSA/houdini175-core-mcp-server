@@ -19,6 +19,11 @@ def run_job(name,args):
    raise ValueError('Labs SOPs need the pinned SideFX Labs 17.5 library; set '+LABS_ENV+' on the server')
   from hda_library import check_library_unchanged
   check_library_unchanged(graph)
+  from file_io import check_imports_exist
+  check_imports_exist(graph)
+ if name=='list_import_files':
+  from file_io import import_listing
+  return import_listing()
  if name=='hda_library_job':
   from hda_library import library_dir, library_files
   library_files(library_dir())
@@ -198,6 +203,10 @@ def run_admitted_job(name, args, job):
     rendered = verified_render(str(run), request, report)
     if rendered is not None:
      info['render'] = report['render'] = rendered
+    from file_io import verified_imports
+    copied = verified_imports(str(run), request, report)
+    if copied is not None:
+     info['imports'] = copied
     from make_hda import verified_make_hda
     made = verified_make_hda(str(run), request, report)
     if made is not None:
