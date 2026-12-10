@@ -214,6 +214,13 @@ def run_admitted_job(name, args, job):
     textures = verified_textures(str(run), request, report)
     if textures is not None:
      info['textures'] = report['textures'] = textures
+    from file_export import verified_exports, deliver_exports
+    exported = verified_exports(str(run), request, report)
+    if exported is not None:
+     info['exports'] = exported
+     delivered = deliver_exports(str(run), run.name)
+     if delivered is not None:
+      info['exports_delivered_to'] = report['exports_delivered_to'] = delivered
    except (OSError, SecurityError, ValueError, RecursionError) as error:
     info['sop_readback_verified'] = False
     info['verification_error'] = str(error)
