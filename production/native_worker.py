@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -120,6 +120,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['textures'] = texture_info
     if animation_info is not None:
         report['animation'] = animation_info
+    if node_ops_info is not None:
+        report['node_ops'] = node_ops_info
     encoded = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
     record_readback(cwd, 'geometry.bgeo.sc', bgeo_before, encoded)
     path = os.path.join(cwd, 'artifacts', 'RESULT.json')
@@ -165,6 +167,10 @@ def main():
   assert n.type().name()==kind
   apply_settings(n, item)
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
+ node_ops_info=None
+ if graph.get('node_ops'):
+  from node_ops import apply_node_ops, verify_node_ops
+  node_ops_info=apply_node_ops(hou, root, graph)
  from noise_materials import build_noise_materials
  noise_materials=build_noise_materials(hou, graph, out)
  assert not noise_materials or delivery=='hip_bgeo_glb', 'noise_material requires hip_bgeo_glb delivery'
@@ -220,9 +226,13 @@ def main():
  material_info = verify_materials(hou, graph) if graph.get('materials') else None
  if graph.get('textures'):
   texture_info = verify_textures(hou, graph['textures'], texture_info)
+ if graph.get('node_ops'):
+  node_ops_info = verify_node_ops(hou, hou.node('/obj/job_geometry'), graph)
  if graph.get('animation'):
   animation_info = verify_animation(hou, graph['animation'], animation_info)
   hou.setFrame(graph['animation']['render_frame'])
+  if graph.get('node_ops'):
+   verify_node_ops(hou, hou.node('/obj/job_geometry'), graph)
  if render:
   render_info = run_render(hou, render, verify_render_scene(hou, render), out)
   render_info['file'] = fingerprint(cwd, 'render.png')
@@ -236,7 +246,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -314,6 +324,8 @@ def main():
   report['textures'] = texture_info
  if animation_info is not None:
   report['animation'] = animation_info
+ if node_ops_info is not None:
+  report['node_ops'] = node_ops_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000
  result_bytes = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
  record_readback(cwd, 'geometry.obj', obj_before, result_bytes)
