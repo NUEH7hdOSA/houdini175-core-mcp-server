@@ -56,7 +56,7 @@ def _value(kind, value, lo, hi):
 def validate_materials(materials, texture_ids=()):
     if type(materials) is not list or not 1 <= len(materials) <= MAX_MATERIALS:
         raise ValueError('materials needs 1-%d entries' % MAX_MATERIALS)
-    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id', 'vop'}
+    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id', 'vop', 'kind', 'params'}
     seen, result = set(), []
     for item in materials:
         if not isinstance(item, dict) or set(item) - keys or 'id' not in item:
@@ -64,6 +64,12 @@ def validate_materials(materials, texture_ids=()):
         if not isinstance(item['id'], STRING) or not IDENT.match(item['id']) or item['id'] in seen:
             raise ValueError('Material ids must be unique lowercase names')
         seen.add(item['id'])
+        if item.get('kind', 'principled') != 'principled':
+            from mat_standard import check_standard
+            result.append(check_standard(item, texture_ids))
+            continue
+        if 'params' in item:
+            raise ValueError('params is for non-principled kinds; principled uses the named fields')
         entry = {'id': str(item['id'])}
         for key, _, kind, lo, hi, default in FIELDS:
             entry[key] = _value(kind, item[key], lo, hi) if key in item else (list(default) if kind == 'color' else default)
@@ -116,7 +122,9 @@ def material_schema():
     for key, _ in TEXTURES:
         props[key] = {'type': 'string', 'pattern': '^$|^[a-z][a-z0-9_]{0,23}$', 'description': 'id of a textures output'}
     from vop_graph import vop_schema
+    from mat_standard import standard_schema_properties
     props['vop'] = vop_schema('shader')
+    props.update(standard_schema_properties())
     return {'type': 'array', 'minItems': 1, 'maxItems': MAX_MATERIALS,
             'items': {'type': 'object', 'additionalProperties': False, 'required': ['id'], 'properties': props},
             'description': 'Optional Principled Shader 2.0 materials (linear colors). Assign with output_material '
