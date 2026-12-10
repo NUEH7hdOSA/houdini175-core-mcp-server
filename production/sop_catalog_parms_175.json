@@ -306,6 +306,41 @@
     }
    }
   },
+  "attribwrangle": {
+   "inputs": [
+    0,
+    4
+   ],
+   "parms": {
+    "class": {
+     "menu": [
+      "detail",
+      "primitive",
+      "point",
+      "vertex",
+      "number"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "exportlist": {
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "snippet": {
+     "n": 1,
+     "type": "String"
+    },
+    "vex_cwdpath": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "bend": {
    "inputs": [
     1,

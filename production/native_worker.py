@@ -133,6 +133,14 @@ def check_voxel_counts(graph, nodes):
    size=max(nodes[item['id']].inputs()[0].geometry().boundingBox().sizevec())
    if size/item['params'][key]>VOXEL_LIMIT:raise ValueError('Volume too fine: input is %.1f voxels across (limit %d); raise voxel_size' % (size/item['params'][key], VOXEL_LIMIT))
 
+def check_vex_budgets(graph, nodes):
+ """Cook each approved VEX node and hold it to the point budget the request declared."""
+ from vex_policy import vex_nodes
+ for item in vex_nodes(graph):
+  node=nodes[item['id']];geo=node.geometry()
+  if geo is None:raise ValueError('VEX node %s failed to cook: %s' % (item['id'], ' | '.join(' '.join(e.split()) for e in node.errors())[:800]))
+  if len(geo.points())>item['params']['max_points']:raise ValueError('VEX node %s made %d points (declared max_points %d)' % (item['id'], len(geo.points()), item['params']['max_points']))
+
 def main():
  raw=sys.stdin.read(32769)
  if len(raw)>32768:raise ValueError('Input limit')
@@ -155,6 +163,7 @@ def main():
  noise_materials=build_noise_materials(hou, graph, out)
  assert not noise_materials or delivery=='hip_bgeo_glb', 'noise_material requires hip_bgeo_glb delivery'
  check_voxel_counts(graph, nodes)
+ check_vex_budgets(graph, nodes)
  output=nodes[graph['output']];output.setDisplayFlag(True);output.setRenderFlag(True);output.cook(force=True);geo=output.geometry()
  points=len(geo.points());prims=len(geo.prims());bounds=list(geo.boundingBox().sizevec())
  assert 0<points<=20000 and 0<prims<=40000 and points<=graph['projected_points']

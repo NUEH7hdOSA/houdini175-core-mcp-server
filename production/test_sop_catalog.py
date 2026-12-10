@@ -38,6 +38,8 @@ def job(kind, params=None):
         links.append({'src': feed, 'dst': gid, 'input': 0})
         params.setdefault(key, gid)
         feed = gid
+    if any(spec[0] == 'vex' for spec in CATALOG.get(kind, {}).get('params', {}).values()):
+        params.setdefault('code', '@P.y += 0.1;')
     nodes.append({'id': 'n', 'type': kind, 'params': params})
     if kind not in GENERATORS:
         links.append({'src': feed, 'dst': 'n', 'input': 0})

@@ -48,6 +48,9 @@ def validate_graph(v):
    elif typ=='text':
     if not isinstance(value,STRING) or not re.match(hi,value):raise ValueError('Text must be 1-32 plain characters')
     normalized[key]=str(value)
+   elif typ=='vex':
+    from vex_policy import check_vex
+    normalized[key]=check_vex(value)
    elif typ=='enum':
     if not isinstance(value,STRING) or value not in lo:raise ValueError('Approved menu token required')
     normalized[key]=str(value)
@@ -64,6 +67,8 @@ def validate_graph(v):
   if kind in GENERATORS or not 0<=slot<=limit or slot in incoming[link['dst']]:raise ValueError('Invalid or duplicate input')
   incoming[link['dst']][slot]=link['src']
  if not ident(v['output']) or v['output'] not in indices:raise ValueError('Output node not in job')
+ from vex_policy import check_vex_totals
+ check_vex_totals({'nodes':result})
  check_group_refs(result,indices,incoming)
  check_volume_flow(result,indices,links,v['output'])
  for node in result:

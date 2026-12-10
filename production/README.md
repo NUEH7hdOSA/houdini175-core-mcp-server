@@ -6,7 +6,7 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 83種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 85種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
@@ -130,7 +130,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 83種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・VEX・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 85種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
 点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数、`vdb_to_mesh` は1ノード上限の20,000、`font` は1文字400点、`edgedivide` は入力×(1+3×分割)、`polybridge` は入力×(2+分割)、`polyexpand2d` は入力×(2+2×分割)、`knife` は入力×2、`starburst` は入力×3）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
 
@@ -225,6 +225,8 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `vdb_reshape_sdf` | `vdbreshapesdf` | 1 | `operation` dilate/erode/open/close, `voxel_offset` 0〜10 |
 | `vdb_smooth_sdf` | `vdbsmoothsdf` | 1 | `iterations` 1〜10, `operation` meanvalue/gaussian/medianvalue/meancurvature/laplacianflow, `radius` 1〜5 |
 | `vdb_to_mesh` | `convertvdb` | 1 | `adaptivity` 0〜1, `isovalue` -5〜5 |
+| `vex_wrangle` | `attribwrangle` | 1 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
+| `vex_wrangle2` | `attribwrangle` | 2 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `voronoifracture` | `voronoifracture::2.0` | 2 | `inside_faces` 0〜1 |
 | `xformaxis` | `xformaxis` | 1 | `dir` -1〜1, `origin` -50〜50, `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
 | `labs_axis_align` | `gamedev::sop_axis_align` | 1 | `unit_size` 0〜1, `x` 0/1/2/3, `y` 0/1/2/3, `z` 0/1/2/3 |
@@ -268,6 +270,25 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 各オブジェクトの中身は、ワーカーが作る Object Merge で `/obj/job_geometry/<source>` を読むだけです。パスは要求からは指定できません。`scene` があるときは `job_geometry` を非表示にするので、`render` を付けると配置したオブジェクトだけが写ります。BGEO・OBJ などの納品物は今までどおり `output` ノードの形です。
 
 保存したHIPを開き直し、オブジェクト・親子・変換・読み込み元が要求どおりかを確かめます。応答の `scene` に、各オブジェクトの点数と、ワールド座標での外接箱（親の変換を含む）が入ります。例は [example_scene.json](example_scene.json) です（車体1つに車輪4つを親子付け）。
+
+### AIが書いたVEXを使う（vex_wrangle）
+
+`vex_wrangle`（1入力）と `vex_wrangle2`（2入力、2つ目は `point(1, ...)` などで読む）は Attribute Wrangle SOP です。AIが `code` にVEXを書けます。そのかわり、**cook の前に必ずMCPの使用者が承認します**。
+
+- `code`：VEX（1〜4000文字のASCII。1ジョブで合計8000文字、VEXノードは4つまで）
+- `run_over`：`point`（既定）・`primitive`・`vertex`・`detail`
+- `max_points`：このノードが出してよい点数の上限（1〜20000、既定5000）。cook後に実際の点数を確かめ、超えたら止めます。下流の点数の見積もりにもこの値を使います。
+
+承認の流れ：
+1. MCPクライアントがエリシテーション（MCP 2025-06-18 以降）に対応している場合、サーバーはワーカーを起動する前に、VEXの全文とSHA-256をクライアントの承認画面に出します。使用者が「Run this VEX」に印を付けて承認したときだけジョブを始めます。拒否・取り消し・240秒の無応答では何も実行しません。待っている間に来た他の要求には「承認待ち」のエラーを返します。
+2. 自動承認：使用者がサーバーを起動するとき環境変数 `BOUNDED_MCP_VEX_AUTO_APPROVE=1` を設定すると、承認画面を出さずに実行します。値は起動時に1回だけ読み、MCPのツール呼び出しからは変えられません。
+3. どちらでもない場合（承認画面に対応していないクライアントで、自動承認も無し）は、ワーカーを起動せずに理由を返します。
+
+応答の `vex_approval` に、承認の種類（`approved_by_user` または `auto_approved_by_server_setting`）とVEXのSHA-256が入ります。
+
+承認とは別に、VEXから外へ出る道は検査で先に断ります。Houdini の文字列パラメータでは `` ` `` が HScript として実行されることを Core 17.5.460 で確かめたため、`` ` `` と `$` は使えません。`#include` は `<math.h>` と `<voplib.h>` だけ、`#pragma` は不可、ファイルを書く `pcwrite` は不可です。文字列に `/` `\` `:` を含めることもできないので、ファイルや他のノードのパスは指定できません。それでもVEXは形を自由に変えられ、重いループはメモリを使うので、承認画面では中身を読んでから承認してください。ジョブは時間上限（45秒）で止まります。
+
+VEXのコンパイルエラーと点数超過は、応答の文面にそのまま返るので、AIはVEXを直して送り直せます。例は [example_vex.json](example_vex.json) です。
 
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 
