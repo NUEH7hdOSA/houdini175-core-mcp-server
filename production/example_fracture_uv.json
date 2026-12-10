@@ -1,0 +1,57 @@
+{
+  "delivery": "hip_bgeo",
+  "nodes": [
+    {
+      "id": "toy",
+      "type": "test_rubbertoy",
+      "params": {}
+    },
+    {
+      "id": "seams",
+      "type": "uv_autoseam",
+      "params": {}
+    },
+    {
+      "id": "unfold",
+      "type": "uvflatten",
+      "params": {
+        "seams": "seams"
+      }
+    },
+    {
+      "id": "weld",
+      "type": "uv_fuse",
+      "params": {}
+    },
+    {
+      "id": "pack",
+      "type": "uvlayout",
+      "params": {
+        "padding": 2
+      }
+    }
+  ],
+  "connections": [
+    {
+      "src": "toy",
+      "dst": "seams",
+      "input": 0
+    },
+    {
+      "src": "seams",
+      "dst": "unfold",
+      "input": 0
+    },
+    {
+      "src": "unfold",
+      "dst": "weld",
+      "input": 0
+    },
+    {
+      "src": "weld",
+      "dst": "pack",
+      "input": 0
+    }
+  ],
+  "output": "pack"
+}

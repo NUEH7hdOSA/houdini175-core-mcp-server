@@ -128,8 +128,10 @@ CATALOG = {
                     'controls': [('group', 'text', P('group')), ('uvattrib', 'text', 'uv'), ('t', 'tuple', P('translate')),
                                  ('r', 'tuple', P('rotate')), ('s', 'tuple', P('scale'))]},
     'uvflatten': {'op': 'uvflatten::3.0', 'inputs': 1, 'cost': ('scale', 1),
-                  'params': {'method': ENUM(('scp', 'abf'), 'scp'), 'group': GROUPREF()},
-                  'controls': [('group', 'text', P('group')), ('uvattrib', 'text', 'uv'), ('method', 'menu', P('method'))]},
+                  'params': {'method': ENUM(('scp', 'abf'), 'scp'), 'group': GROUPREF(),
+                             'seams': ('groupref', ('uv_autoseam',), 'optional', '')},
+                  'controls': [('group', 'text', P('group')), ('uvattrib', 'text', 'uv'), ('method', 'menu', P('method')),
+                               ('seamgroup', 'text', P('seams'))]},
     'uvlayout': {'op': 'uvlayout::3.0', 'inputs': 1, 'cost': ('scale', 1),
                  'params': {'padding': INT(0, 64, 1), 'rotations': ENUM(('none', 'PI', 'PI2', 'PI4', 'PI8'), 'PI2')},
                  'controls': [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('padding', 'scalar', P('padding')),
@@ -575,6 +577,50 @@ CATALOG.update({
                                    ('refine', 'scalar', 0)]},
 })
 
+# Fracture and UV additions.
+CATALOG.update({
+    'boolean_fracture': {'op': 'booleanfracture', 'inputs': 2, 'cost': ('scale', 3),
+                         'params': {'detriangulate': ENUM(('none', 'unchanged', 'all'), 'unchanged')},
+                         'controls': [('group', 'text', ''), ('inputsurface', 'menu', 'solid'),
+                                      ('detriangulate', 'menu', P('detriangulate')), ('outputpieceattrib', 'scalar', 1),
+                                      ('pieceattrib', 'text', 'name')]},
+    'fracture_points': {'op': 'voronoifracturepoints', 'inputs': 1, 'cost': ('param_scale', 'count', 4),
+                        'params': {'count': INT(1, 200, 25), 'seed': INT(0, 9999, 0)},
+                        'controls': [('ptsperarea', 'scalar', 0), ('npts', 'scalar', P('count')), ('seed', 'scalar', P('seed')),
+                                     ('volumeres', 'scalar', 30), ('visualize', 'scalar', 0)]},
+    'rbd_fracture': {'op': 'rbdmaterialfracture::2.0', 'inputs': 1, 'cost': ('rbd', 'pieces'),
+                     'params': {'pieces': INT(2, 30, 5), 'seed': FLOAT(0, 1000, 0.)},
+                     'controls': [('materialtype', 'menu', 'concrete'), ('dosinglepass', 'scalar', 0),
+                                  ('concrete_enablefracture1', 'scalar', 1), ('concrete_scatterfrom1', 'menu', 'volume'),
+                                  ('concrete_scatterpts1', 'scalar', P('pieces')), ('concrete_scatterseed1', 'scalar', P('seed')),
+                                  ('concrete_enablechipping', 'scalar', 0), ('concrete_edgedetail', 'scalar', 0),
+                                  ('concrete_interiordetail', 'scalar', 0), ('concrete_applyconstraints', 'scalar', 0)]},
+    'fractal': {'op': 'fractal', 'inputs': 1, 'cost': ('pow4', 'divisions'),
+                'params': {'divisions': INT(1, 4, 2), 'smooth': FLOAT(0, 1, .6), 'scale': FLOAT(0, 10, 1.),
+                           'seed': INT(0, 9999, 1), 'direction': V3([0., 1., 0.], -1, 1), 'fixed_boundary': TOGGLE(1)},
+                'nonzero': ('direction',),
+                'controls': [('group', 'text', ''), ('divs', 'scalar', P('divisions')), ('smooth', 'scalar', P('smooth')),
+                             ('scale', 'scalar', P('scale')), ('seed', 'scalar', P('seed')), ('fixed', 'scalar', P('fixed_boundary')),
+                             ('vtxnms', 'scalar', 0), ('dir', 'tuple', P('direction'))]},
+    'uv_project': {'op': 'uvproject', 'inputs': 1, 'cost': ('scale', 1),
+                   'params': {'projection': ENUM(('planar', 'spherical', 'cylindrical'), 'planar'),
+                              'translate': V3([0., 0., 0.]), 'rotate': V3([0., 0., 0.], -360, 360),
+                              'scale': V3([1., 1., 1.], .001, 100)},
+                   'controls': [('uvattrib', 'text', 'uv'), ('group', 'text', ''), ('grouptype', 'menu', 'vertices'),
+                                ('projtype', 'menu', P('projection', {'planar': 'texture', 'spherical': 'polar',
+                                                                      'cylindrical': 'cylin'})),
+                                ('t', 'tuple', P('translate')), ('r', 'tuple', P('rotate')), ('s', 'tuple', P('scale'))]},
+    'uv_autoseam': {'op': 'uvautoseam', 'inputs': 1, 'cost': ('scale', 1),
+                    'params': {'merge_threshold': FLOAT(0, 1, .5)},
+                    'controls': [('group', 'text', ''), ('basesplit', 'menu', 'curvature'),
+                                 ('mergethreshold', 'scalar', P('merge_threshold')), ('seamsgroupname', 'text', NODE_ID),
+                                 ('useoutputislandattr', 'scalar', 0)]},
+    'uv_fuse': {'op': 'uvfuse', 'inputs': 1, 'cost': ('scale', 1),
+                'params': {'distance': FLOAT(0, 1, .001)},
+                'controls': [('uvattrib', 'text', 'uv'), ('group', 'text', ''), ('usedist', 'scalar', 1),
+                             ('dist', 'scalar', P('distance'))]},
+})
+
 # Squab's medium/hard levels exceed the 20000 point node limit, so only 'easy' is offered.
 for _name, _levels in (('testgeometry_rubbertoy', ()), ('testgeometry_pighead', ('easy', 'medium', 'hard')),
                        ('testgeometry_squab', ('easy',))):
@@ -657,6 +703,14 @@ def project_points(kind, params, inputs):
         return TEST_SHAPE_POINTS[rule[1]]
     if name == 'text':
         return len(params[rule[1]]) * rule[2]
+    if name == 'param_scale':
+        return params[rule[1]] * rule[2]
+    if name == 'pow4':
+        return total * 4 ** params[rule[1]]
+    if name == 'rbd':
+        # Measured on 17.5.460: each scatter point yields about five cells of <= 70 points; cut faces duplicate input
+        # points.  Chipping is left off because its detail size is absolute, so its point count grows with object size.
+        return (inputs[0] + 120 * params[rule[1]]) * 2
     if name == 'first':
         return inputs[0] * rule[1]
     if name == 'voronoi':

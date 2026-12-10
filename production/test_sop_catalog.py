@@ -384,3 +384,39 @@ class LabsLibraryTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FractureUvTests(unittest.TestCase):
+    def chain(self, *nodes):
+        ids = [n['id'] for n in nodes]
+        return {'nodes': list(nodes), 'connections': [{'src': a, 'dst': b, 'input': 0} for a, b in zip(ids, ids[1:])],
+                'output': ids[-1]}
+
+    def test_flatten_seams_must_come_from_an_upstream_autoseam(self):
+        sphere = {'id': 's', 'type': 'sphere', 'params': {}}
+        good = self.chain(sphere, {'id': 'seam', 'type': 'uv_autoseam', 'params': {}},
+                          {'id': 'f', 'type': 'uvflatten', 'params': {'seams': 'seam'}})
+        flatten = validate_graph(good)['nodes'][-1]
+        self.assertIn(('seamgroup', 'text', 'seam'), settings(flatten))
+        autoseam = validate_graph(good)['nodes'][1]
+        self.assertIn(('seamsgroupname', 'text', 'seam'), settings(autoseam))
+        wrong = self.chain(sphere, {'id': 'seam', 'type': 'group_box', 'params': {}},
+                           {'id': 'f', 'type': 'uvflatten', 'params': {'seams': 'seam'}})
+        with self.assertRaisesRegex(ValueError, 'upstream group'):
+            validate_graph(wrong)
+
+    def test_costs(self):
+        grid = {'id': 'g', 'type': 'grid', 'params': {'rows': 10, 'cols': 10}}
+        self.assertEqual(validate_graph(self.chain(grid, {'id': 'f', 'type': 'fractal', 'params': {'divisions': 3}}))
+                         ['projected_points'], 100 * 64)
+        box = {'id': 'b', 'type': 'box', 'params': {}}
+        self.assertEqual(validate_graph(self.chain(box, {'id': 'r', 'type': 'rbd_fracture', 'params': {'pieces': 30}}))
+                         ['projected_points'], (8 + 120 * 30) * 2)
+        with self.assertRaisesRegex(ValueError, 'point budget'):
+            validate_graph(self.chain(grid, {'id': 'f', 'type': 'fractal', 'params': {'divisions': 4}},
+                                      {'id': 'r', 'type': 'rbd_fracture', 'params': {}}))
+
+    def test_projection_names_map_to_houdini_tokens(self):
+        graph = validate_graph(self.chain({'id': 'b', 'type': 'box', 'params': {}},
+                                          {'id': 'p', 'type': 'uv_project', 'params': {'projection': 'cylindrical'}}))
+        self.assertIn(('projtype', 'menu', 'cylin'), settings(graph['nodes'][-1]))
