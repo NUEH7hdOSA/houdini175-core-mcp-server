@@ -15,7 +15,7 @@ except NameError:
 MAX_OBJECTS = 16
 NUMBER = (int, float)
 IDENT = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
-FIELDS = {'id', 'source', 'translate', 'rotate', 'scale', 'parent', 'visible'}
+FIELDS = {'id', 'source', 'translate', 'rotate', 'scale', 'parent', 'visible', 'material'}
 
 
 def _vector(value, lo, hi, default):
@@ -36,7 +36,7 @@ def object_node_name(object_id):
     return 'scene_' + object_id
 
 
-def validate_scene(scene, graph, geometry_class):
+def validate_scene(scene, graph, geometry_class, material_ids=()):
     """graph is the validated SOP graph; geometry_class(kind) returns the class the node yields."""
     if not isinstance(scene, dict) or set(scene) - {'objects'}:
         raise ValueError('Scene takes only objects')
@@ -59,7 +59,9 @@ def validate_scene(scene, graph, geometry_class):
         if visible not in (0, 1) or type(visible) is bool:
             raise ValueError('Scene visible is 0 or 1')
         seen.add(object_id)
+        from material_spec import material_ref
         result.append({'id': str(object_id), 'source': str(source), 'parent': str(parent), 'visible': visible,
+                       'material': material_ref(item.get('material', ''), material_ids),
                        'translate': _vector(item.get('translate'), -1000, 1000, [0., 0., 0.]),
                        'rotate': _vector(item.get('rotate'), -360, 360, [0., 0., 0.]),
                        'scale': _vector(item.get('scale'), .001, 1000, [1., 1., 1.])})
@@ -84,7 +86,9 @@ def scene_schema():
                            'parent': dict(ident, pattern='^$|^[a-z][a-z0-9_]{0,23}$',
                                           description='id of an earlier object; empty for none'),
                            'translate': vector, 'rotate': vector, 'scale': vector,
-                           'visible': {'type': 'integer', 'enum': [0, 1], 'default': 1}}}
+                           'visible': {'type': 'integer', 'enum': [0, 1], 'default': 1},
+                           'material': dict(ident, pattern='^$|^[a-z][a-z0-9_]{0,23}$',
+                                            description='id of a job material; empty for none')}}
     return {'type': 'object', 'additionalProperties': False, 'required': ['objects'],
             'properties': {'objects': {'type': 'array', 'items': item, 'minItems': 1, 'maxItems': MAX_OBJECTS}},
             'description': 'Optional OBJ-level scene: each object is a new geo object showing one SOP node of this job, '

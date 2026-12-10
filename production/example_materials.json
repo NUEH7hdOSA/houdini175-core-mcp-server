@@ -1,0 +1,162 @@
+{
+  "delivery": "hip_bgeo",
+  "nodes": [
+    {
+      "id": "body",
+      "type": "box",
+      "params": {
+        "size": [
+          2,
+          0.6,
+          1
+        ]
+      }
+    },
+    {
+      "id": "wheel",
+      "type": "tube",
+      "params": {
+        "radius": [
+          0.3,
+          0.3
+        ],
+        "height": 0.2,
+        "cols": 16
+      }
+    },
+    {
+      "id": "all",
+      "type": "merge",
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "src": "body",
+      "dst": "all",
+      "input": 0
+    },
+    {
+      "src": "wheel",
+      "dst": "all",
+      "input": 1
+    }
+  ],
+  "output": "all",
+  "scene": {
+    "objects": [
+      {
+        "id": "car",
+        "source": "body",
+        "translate": [
+          0,
+          0.6,
+          0
+        ],
+        "material": "gold"
+      },
+      {
+        "id": "wheel_fl",
+        "source": "wheel",
+        "parent": "car",
+        "translate": [
+          0.8,
+          -0.3,
+          0.55
+        ],
+        "rotate": [
+          90,
+          0,
+          0
+        ],
+        "material": "rubber"
+      },
+      {
+        "id": "wheel_fr",
+        "source": "wheel",
+        "parent": "car",
+        "translate": [
+          0.8,
+          -0.3,
+          -0.55
+        ],
+        "rotate": [
+          90,
+          0,
+          0
+        ],
+        "material": "rubber"
+      },
+      {
+        "id": "wheel_bl",
+        "source": "wheel",
+        "parent": "car",
+        "translate": [
+          -0.8,
+          -0.3,
+          0.55
+        ],
+        "rotate": [
+          90,
+          0,
+          0
+        ],
+        "material": "rubber"
+      },
+      {
+        "id": "wheel_br",
+        "source": "wheel",
+        "parent": "car",
+        "translate": [
+          -0.8,
+          -0.3,
+          -0.55
+        ],
+        "rotate": [
+          90,
+          0,
+          0
+        ],
+        "material": "rubber"
+      }
+    ]
+  },
+  "render": {
+    "camera": {
+      "position": [
+        4,
+        2.5,
+        4
+      ],
+      "look_at": [
+        0,
+        0.4,
+        0
+      ]
+    },
+    "engine": "pbrraytrace"
+  },
+  "materials": [
+    {
+      "id": "gold",
+      "base_color": [
+        1,
+        0.66,
+        0.2
+      ],
+      "metallic": 1,
+      "roughness": 0.25,
+      "use_point_color": 0
+    },
+    {
+      "id": "rubber",
+      "base_color": [
+        0.05,
+        0.05,
+        0.05
+      ],
+      "roughness": 0.9,
+      "use_point_color": 0
+    }
+  ]
+}

@@ -335,6 +335,28 @@ Core 17.5.460 では、約2万ボクセルに熱侵食200回・崩落200回・�
 
 Core 17.5.460 で8件を確認しました。RBD破壊が一番重く、ブタの頭（2886点）を30指定で割って約23秒でした。例は [example_fracture_uv.json](example_fracture_uv.json) です。
 
+### マテリアル（materials）
+
+`sop_graph_job` に任意の `materials`（最大8個）を付けると、`/mat/job_mat_<id>` に Principled Shader 2.0 を作ります。指定できるのは次の数値だけで、テクスチャのパスやシェーダーの種類は受け付けません。色はリニアの0〜1です。
+
+| キー | 意味 | 範囲（既定） |
+|---|---|---|
+| `base_color` | 基本色 | 各0〜1（0.2, 0.2, 0.2） |
+| `use_point_color` | 形の `Cd` 属性を基本色に掛ける | 0/1（1） |
+| `roughness` | 粗さ | 0〜1（0.3） |
+| `metallic` | 金属感 | 0〜1（0） |
+| `reflectivity` | 反射の強さ | 0〜1（1） |
+| `ior` | 屈折率 | 1〜3（1.5） |
+| `coat`・`coat_roughness` | クリアコートとその粗さ | 0〜1（0） |
+| `sheen` | 布のような光沢 | 0〜1（0） |
+| `transparency` | 透過（ガラスなど） | 0〜1（0） |
+| `opacity` | 不透明度 | 0〜1（1） |
+| `emission_color`・`emission_intensity` | 発光色と強さ | 各0〜1（黒）、0〜10（1） |
+
+割り当て方は2つです。`output_material` にマテリアルのIDを入れると `job_geometry` オブジェクトに、`scene` の各オブジェクトの `material` に入れるとそのオブジェクトに付きます。保存したHIPを開き直し、全マテリアルの値と割り当てが要求どおりかを確かめます。`render` を付けるとマテリアルの付いた姿をレンダーできます。BGEO・OBJ・GLB にはマテリアルを書き出しません（HIPにだけ入ります）。
+
+Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRでレンダーし（約15秒）、ラバートイに発光マテリアルを付けると画像の明るさが上がることを確かめました。例は [example_materials.json](example_materials.json) です。
+
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 
 `noise_material` は入力の全ポリゴンに、ジョブ内で作る材質を1つ割り当てます（Houdiniの Material SOP）。ワーカーはCOP2ノイズから128×128の灰色の細部模様PNGを `artifacts/textures/<ノードID>.png` に保存し、同じ名前の PrincipledShader 2.0 をその画像と基本色で作ります。パスやシェーダー種類は指定できません。UVは前段の `uvunwrap` などで付けてください。指定できる値はすべて範囲付きです。

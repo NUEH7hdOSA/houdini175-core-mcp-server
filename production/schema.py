@@ -129,10 +129,20 @@ def validate_sop_request(arguments):
         raise ValueError('Unsupported SOP delivery')
     render = graph.pop('render', None)
     scene = graph.pop('scene', None)
+    materials = graph.pop('materials', None)
+    output_material = graph.pop('output_material', '')
     result = validate_graph(graph)
+    ids = ()
+    if materials is not None:
+        from material_spec import validate_materials
+        result['materials'] = validate_materials(materials)
+        ids = tuple(m['id'] for m in result['materials'])
+    if output_material != '':
+        from material_spec import material_ref
+        result['output_material'] = material_ref(output_material, ids)
     if scene is not None:
         from scene_spec import validate_scene
-        result['scene'] = validate_scene(scene, result, lambda kind: geometry_class(kind, 'yields'))
+        result['scene'] = validate_scene(scene, result, lambda kind: geometry_class(kind, 'yields'), ids)
     if render is not None:
         from render_spec import validate_render
         result['render'] = validate_render(render)
