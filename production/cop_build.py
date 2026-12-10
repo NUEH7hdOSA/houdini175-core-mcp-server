@@ -1,0 +1,97 @@
+"""Worker side of the optional COP2 textures block (Python 2.7, runs inside hython 17.5)."""
+import hashlib
+import os
+
+from cop_catalog import CATALOG, controls
+from cop_spec import FOLDER
+from scene_build import _apply, _check
+
+NETWORK = '/img/job_textures'
+LUT_SIZE = 4096
+
+
+def _srgb_lut():
+    table = []
+    for i in range(LUT_SIZE + 1):
+        v = float(i) / LUT_SIZE
+        v = 12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055
+        table.append(int(round(255 * v)))
+    return table
+
+
+def _node_controls(node, resolution):
+    extra = [('overridesize', 'scalar', 1), ('size', 'tuple', [resolution, resolution])] \
+        if CATALOG[node['type']]['inputs'] == 0 else []
+    return extra + controls(node['type'], node['params'])
+
+
+def _pixels(node, resolution):
+    """8-bit RGBA, COP row order (bottom-up), sRGB-encoded color and linear alpha."""
+    node.cook(force=True)
+    if node.xRes() != resolution or node.yRes() != resolution:
+        raise ValueError('Texture node changed resolution: ' + node.name())
+    color = node.allPixels('C')
+    alpha = node.allPixels('A') if 'A' in node.planes() else None
+    lut = _srgb_lut()
+    rgba = []
+    for i in range(resolution * resolution):
+        for c in color[i * 3:i * 3 + 3]:
+            rgba.append(lut[int(min(max(c, 0.), 1.) * LUT_SIZE)] if c == c else 0)  # NaN -> 0
+        a = alpha[i] if alpha is not None else 1.
+        rgba.append(int(round(255 * min(max(a, 0.), 1.))) if a == a else 0)
+    return rgba
+
+
+def build_textures(hou, textures):
+    network = hou.node('/img').createNode('img', 'job_textures', run_init_scripts=False)
+    made = {}
+    for node in textures['nodes']:
+        cop = network.createNode(CATALOG[node['type']]['op'], node['id'], run_init_scripts=False)
+        if cop.type().name() != CATALOG[node['type']]['op']:
+            raise ValueError('Unexpected COP2 type: ' + cop.type().name())
+        _apply(cop, _node_controls(node, textures['resolution']))
+        made[node['id']] = cop
+    for link in textures['connections']:
+        made[link['dst']].setInput(link['input'], made[link['src']])
+    return made
+
+
+def write_textures(hou, textures, out):
+    """Cook every output and write artifacts/cop/<id>.png; return digests of the pixels and files."""
+    from file_security import check_path
+    from material_pack import write_png
+    folder = os.path.join(out, FOLDER)
+    os.mkdir(folder)
+    check_path(os.path.dirname(out), folder)
+    report = {}
+    for output in textures['outputs']:
+        rgba = _pixels(hou.node(NETWORK + '/' + output), textures['resolution'])
+        path = os.path.join(folder, output + '.png')
+        write_png(path, rgba, textures['resolution'], True)
+        with open(path, 'rb') as stream:
+            data = stream.read()
+        report[output] = {'file': FOLDER + '/' + output + '.png', 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
+                          'pixels_sha256': hashlib.sha256(bytearray(rgba)).hexdigest(),
+                          'resolution': textures['resolution'], 'mean': sum(rgba) / (255. * len(rgba))}
+    return report
+
+
+def verify_textures(hou, textures, written):
+    """After reopening the saved HIP: same nodes, controls and wiring, and recooked outputs give the same pixels."""
+    network = hou.node(NETWORK)
+    if network is None or set(c.name() for c in network.children()) != set(n['id'] for n in textures['nodes']):
+        raise ValueError('Saved texture network changed')
+    for node in textures['nodes']:
+        cop = network.node(node['id'])
+        if cop.type().name() != CATALOG[node['type']]['op']:
+            raise ValueError('Saved texture node type changed: ' + node['id'])
+        _check(cop, _node_controls(node, textures['resolution']), node['id'])
+        wired = dict((i, n.name()) for i, n in enumerate(cop.inputs()) if n is not None)
+        expected = dict((l['input'], l['src']) for l in textures['connections'] if l['dst'] == node['id'])
+        if wired != expected:
+            raise ValueError('Saved texture wiring changed: ' + node['id'])
+    for output in textures['outputs']:
+        rgba = _pixels(network.node(output), textures['resolution'])
+        if hashlib.sha256(bytearray(rgba)).hexdigest() != written[output]['pixels_sha256']:
+            raise ValueError('Reopened texture differs: ' + output)
+    return written

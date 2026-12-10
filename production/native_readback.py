@@ -137,6 +137,8 @@ def verified_native_delivery(job, worker_pid, request):
     listed = names - {'textures'} if material_ids else names
     if 'render' in json.loads(request):
         listed = listed - {'render.png'}
+    if 'textures' in json.loads(request):
+        listed = listed - {'cop'}
     if material_ids:
         verify_noise_materials(job, report, material_ids)
     if (set(files) != expected or listed != expected | {'RESULT.json'}
@@ -275,6 +277,39 @@ def normal_measurement(data, total):
     if status == 'changed' and outside > 0 and worst > TOLERANCE:
         return 'changed'
     return 'unverified'
+
+
+def verified_textures(job, request, report):
+    """Re-read every artifacts/cop/<id>.png outside Houdini and tie it to the report and the request."""
+    from render_png import read_png
+    from schema import validate_sop_request
+    textures = validate_sop_request(json.loads(request))[0].get('textures')
+    folder = os.path.join(job, 'artifacts', 'cop')
+    claimed = report.get('textures')
+    if textures is None:
+        if os.path.exists(folder) or claimed is not None:
+            raise ValueError('Unrequested texture output')
+        return None
+    outputs = textures['outputs']
+    if not isinstance(claimed, dict) or set(claimed) != set(outputs) or set(os.listdir(folder)) != {o + '.png' for o in outputs}:
+        raise ValueError('Texture evidence is missing or inconsistent')
+    result = {}
+    for output in outputs:
+        path = os.path.join(folder, output + '.png')
+        check_path(job, path)
+        info = os.lstat(path)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= MAX_BYTES:
+            raise ValueError('Invalid texture file')
+        with open(path, 'rb') as stream:
+            data = stream.read()
+        entry = claimed[output]
+        png = read_png(data)
+        if (not isinstance(entry, dict) or entry.get('bytes') != len(data) or entry.get('sha256') != hashlib.sha256(data).hexdigest()
+                or entry.get('file') != 'cop/' + output + '.png'
+                or [png['width'], png['height']] != [textures['resolution']] * 2 or png['channels'] != 4 or png['bit_depth'] != 8):
+            raise ValueError('Texture evidence differs from ' + output + '.png')
+        result[output] = dict(entry, width=png['width'], height=png['height'], mean=png['mean'], verified_outside_houdini=True)
+    return result
 
 
 def verified_render(job, request, report):
