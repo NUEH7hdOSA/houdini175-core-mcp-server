@@ -381,6 +381,23 @@ Core 17.5.460 で8件を確認しました。RBD破壊が一番重く、ブタ�
 
 Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRでレンダーし（約15秒）、ラバートイに発光マテリアルを付けると画像の明るさが上がることを確かめました。例は [example_materials.json](example_materials.json) です。
 
+### 自分の HDA を使う（hda_library_job と user_hda）
+
+自分で作った SOP の HDA（.hda・.otl）を、決めたフォルダから読み込んで使えます。フォルダはサーバーを起動するときに環境変数 `BOUNDED_MCP_HDA_DIR` で指定します。AI からフォルダやファイルの場所を指定することはできません。
+
+1. `hda_library_job`（引数なし）でフォルダを調べます。HDA ごとに、名前、入力の数、AI が変えてよいパラメータ（Float・Int・Toggle・Menu、範囲とメニューの選択肢つき）、`needs_approval` とその理由が返ります。
+2. `sop_graph_job` のノードとして `user_hda0`・`user_hda1`・`user_hda2`（つなぐ入力の数で選ぶ）を置き、`asset` に HDA の名前、`parms` に値、`max_points` に点数の上限を書きます。値は一覧の範囲内だけ受け付けます。実際の点数が `max_points` を超えるとジョブが止まります。
+
+中に次のものを含む HDA は、使う前に MCP の利用者の承認が必要です。
+- Python（Python モジュール、イベントスクリプト、Python の式、Python ノード）
+- パラメータのコールバック、メニューのスクリプト
+- コマンドを動かす HScript 関数（`system` など）、VEX の `pcwrite`
+- ファイルの参照
+
+承認の仕方は VEX と同じです。サーバーを `BOUNDED_MCP_HDA_AUTO_APPROVE=1` で起動すると、承認なしで使えます。インストール時のスクリプトや Python モジュールを持つ HDA は、調べるときにもインストールせず、中身を見ずに「承認が必要」とします。ボタンを押す操作はまだありません。
+
+調べた結果は、サーバーのフォルダの `hda_manifest.json` に保存されます。ジョブのたびにファイルのハッシュを確かめるので、HDA を作り直したら `hda_library_job` をもう一度実行してください。Core 17.5.460 で、テスト用の HDA を調べる、置く、Subdivide につなぐ、範囲外の値を断る、点数の上限で止める、Python を含む HDA を見分ける、の動きを確認しました。
+
 ### 右クリック相当の操作とチャンネル（node_ops）
 
 Houdini のパラメータやノードの右クリックメニューでよく使う操作を、`node_ops` でジョブのノードに対して行えます。

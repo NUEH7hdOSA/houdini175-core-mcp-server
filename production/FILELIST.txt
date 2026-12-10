@@ -109,3 +109,6 @@ chop_catalog_parms_175.json
 test_anim.py
 node_ops.py
 test_node_ops.py
+hda_library.py
+hda_inspect_worker.py
+test_hda_library.py
