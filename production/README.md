@@ -595,17 +595,17 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 ### COP2で画像を作る（textures）
 
-`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。使えるのは次の35種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
+`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。使えるのは次の42種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
 
-- 生成（入力0）：`cop_color`、`cop_font`、`cop_noise`、`cop_ramp`、`cop_shape`
-- フィルタ（入力1）：`cop_blur`、`cop_bright`、`cop_clamp`、`cop_contrast`、`cop_edge`、`cop_expand`、`cop_flip`、`cop_gamma`、`cop_hsv`、`cop_invert`、`cop_median`、`cop_mono`、`cop_quantize`、`cop_sharpen`、`cop_streak`、`cop_transform`
+- 生成（入力0）：`cop_color`、`cop_colorwheel`、`cop_font`、`cop_noise`、`cop_ramp`、`cop_shape`
+- フィルタ（入力1）：`cop_blur`、`cop_bright`、`cop_clamp`、`cop_colorcorrect`、`cop_contrast`、`cop_defocus`、`cop_edge`、`cop_emboss`、`cop_expand`、`cop_flip`、`cop_gamma`、`cop_grain`、`cop_hsv`、`cop_invert`、`cop_levels`、`cop_median`、`cop_mono`、`cop_quantize`、`cop_radialblur`、`cop_sharpen`、`cop_streak`、`cop_transform`
 - 合成（入力2、入力0が前景A・入力1が背景B）：`cop_add`、`cop_atop`、`cop_blend`、`cop_diff`、`cop_inside`、`cop_max`、`cop_min`、`cop_multiply`、`cop_outside`、`cop_over`、`cop_screen`、`cop_subtract`、`cop_under`、`cop_xor`
 
 `resolution` は 64・128・256・512・1024 のどれか（正方形、既定256）。ノードは24個まで、出力は4枚までで、ノード数×画素数は 24×512×512 までです（1024なら6ノード）。`cop_font` の文字は32文字までの記号つき英数字だけで、`$` や `` ` `` は使えません。COP2 の Tile は画像の大きさを変えるので入れていません。繰り返し模様は `cop_transform` の `scale` を1未満にし `wrap` を `repeat` にして作ります。
 
 作った画像はマテリアルのテクスチャにできます。`materials` の各項目に `base_color_texture`・`roughness_texture`・`metallic_texture`・`emission_texture` として出力IDを入れると、`$HIP/cop/<id>.png` を読みます（値は各項目の数値に掛かります）。形には `uv` が必要です（`uv_project` など）。
 
-保存したHIPを開き直し、全ノードの値と接続が要求どおりで、出力を計算し直すと画素が同じになることを確かめます。親プロセスはPNGを Houdini の外で読み直し、大きさとSHA-256を照合します。Core 17.5.460 で35種すべてを「作る→保存→開き直し→同じ画素か」で確かめ、COPのテクスチャを貼った球をレンダーして無地のときと画像が変わること、1024px の出力4枚で約39秒かかることを確認しました。`textures` を含むジョブの時間上限は105秒です。例は [example_textures.json](example_textures.json) です。
+保存したHIPを開き直し、全ノードの値と接続が要求どおりで、出力を計算し直すと画素が同じになることを確かめます。親プロセスはPNGを Houdini の外で読み直し、大きさとSHA-256を照合します。Core 17.5.460 で最初の35種すべて（あとから足した7種も同じ流れで）を「作る→保存→開き直し→同じ画素か」で確かめ、COPのテクスチャを貼った球をレンダーして無地のときと画像が変わること、1024px の出力4枚で約39秒かかることを確認しました。`textures` を含むジョブの時間上限は105秒です。例は [example_textures.json](example_textures.json) です。
 
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 
