@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -122,6 +122,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['animation'] = animation_info
     if node_ops_info is not None:
         report['node_ops'] = node_ops_info
+    if make_hda_info is not None:
+        report['make_hda'] = make_hda_info
     if graph.get('user_hdas'):
         report['user_hdas'] = [{'asset': u['asset'], 'file': u['file'], 'sha256': u['sha256']} for u in graph['user_hdas']]
     encoded = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
@@ -181,6 +183,10 @@ def main():
  check_voxel_counts(graph, nodes)
  check_vex_budgets(graph, nodes)
  check_hda_budgets(graph, nodes)
+ make_hda_path=None
+ if graph.get('make_hda'):
+  from make_hda import build_hda, verify_hda
+  make_hda_path=build_hda(hou, root, graph['make_hda'], out)
  output=nodes[graph['output']];output.setDisplayFlag(True);output.setRenderFlag(True);output.cook(force=True);geo=output.geometry()
  points=len(geo.points());prims=len(geo.prims());bounds=list(geo.boundingBox().sizevec())
  assert 0<points<=20000 and 0<prims<=40000 and points<=graph['projected_points']
@@ -238,6 +244,7 @@ def main():
   hou.setFrame(graph['animation']['render_frame'])
   if graph.get('node_ops'):
    verify_node_ops(hou, hou.node('/obj/job_geometry'), graph)
+ make_hda_info = verify_hda(hou, hou.node('/obj/job_geometry'), graph['make_hda'], make_hda_path) if make_hda_path else None
  if render:
   render_info = run_render(hou, render, verify_render_scene(hou, render), out)
   render_info['file'] = fingerprint(cwd, 'render.png')
@@ -251,7 +258,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -317,7 +324,7 @@ def main():
  report['written_obj_geometry'] = written_layers['geometry']
  report['obj_normals'] = compare_normals(source_normals, returned_normals,
                                          obj_reference[1], returned_shape[1], point_map)
- for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop'])):
+ for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop', 'hda'])):
   path=os.path.join(out,name);report['files'][name]={'bytes':os.path.getsize(path),'sha256':hashlib.sha256(open(path,'rb').read()).hexdigest()}
  if render_info is not None:
   report['render'] = render_info
@@ -331,6 +338,8 @@ def main():
   report['animation'] = animation_info
  if node_ops_info is not None:
   report['node_ops'] = node_ops_info
+ if make_hda_info is not None:
+  report['make_hda'] = make_hda_info
  if user_hda_info is not None:
   report['user_hdas'] = user_hda_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000

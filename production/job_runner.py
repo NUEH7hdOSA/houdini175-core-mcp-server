@@ -198,6 +198,10 @@ def run_admitted_job(name, args, job):
     rendered = verified_render(str(run), request, report)
     if rendered is not None:
      info['render'] = report['render'] = rendered
+    from make_hda import verified_make_hda
+    made = verified_make_hda(str(run), request, report)
+    if made is not None:
+     info['make_hda'] = made
     textures = verified_textures(str(run), request, report)
     if textures is not None:
      info['textures'] = report['textures'] = textures
