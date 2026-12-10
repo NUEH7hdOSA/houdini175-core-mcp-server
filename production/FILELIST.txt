@@ -17,6 +17,7 @@ example_fracture.json
 example_groups.json
 example_modeling.json
 example_pieces.json
+example_vex.json
 example_sdf.json
 example_text.json
 example_attributes.json
@@ -76,3 +77,6 @@ windows_worker.py
 worker_boundary.py
 worker_logs.py
 written_obj.py
+test_vex.py
+vex_approval.py
+vex_policy.py

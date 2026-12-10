@@ -53,6 +53,7 @@ def run_admitted_job(name, args, job):
  return_receipt = None
  exception_receipt = None
  exception_status = 'absent'
+ completed = None
  try:
   if CLEANUP_UNCONFIRMED.is_set():
    raise RuntimeError('Previous worker cleanup unconfirmed')
@@ -271,6 +272,11 @@ def run_admitted_job(name, args, job):
    report['obj_rule_lookup'] = rule_lookup
   report['job_id']=run.name;report['artifact_directory']=str(BASE/'runs'/run.name/'artifacts');return report
  except RuntimeError as failure:
+  if name == 'sop_graph_job' and completed is not None:
+   from vex_approval import worker_vex_error
+   vex_error = worker_vex_error(completed.stderr)
+   if vex_error:
+    failure.job_id, failure.vex_error = run.name, vex_error
   if exception_receipt is not None:
    failure.exception_receipt = exception_receipt
   if exception_status in ('different_exception', 'invalid_markers'):

@@ -52,6 +52,15 @@ NODE_ID = P('@id')
 
 # Literal text for the Font SOP.  Houdini expands $variables, `backticks` and \escapes in string
 # parameters, so the vocabulary excludes those characters entirely.
+def VEX_WRANGLE(inputs):
+    """Attribute Wrangle with user-approved VEX; max_points is the declared point budget checked after cook."""
+    return {'op': 'attribwrangle', 'inputs': inputs, 'cost': ('declared', 'max_points'),
+            'params': {'code': ('vex', 4000, None, ''), 'run_over': ENUM(('point', 'primitive', 'vertex', 'detail'), 'point'),
+                       'max_points': INT(1, 20000, 5000)},
+            'controls': [('group', 'text', ''), ('class', 'menu', P('run_over')), ('snippet', 'text', P('code')),
+                         ('exportlist', 'text', '*'), ('vex_cwdpath', 'text', '.')]}
+
+
 TEXT_PATTERN = r'^[A-Za-z0-9 .,!?:;()+=*/_-]{1,32}$'
 
 
@@ -414,6 +423,8 @@ CATALOG.update({
              'controls': [('type', 'menu', 'poly'), ('text', 'text', P('text')),
                           ('halign', 'menu', P('align')), ('valign', 'menu', 'middle'), ('t', 'tuple', P('center')),
                           ('fontsize', 'scalar', P('size')), ('hole', 'scalar', 1), ('addattrib', 'scalar', 0)]},
+    'vex_wrangle': VEX_WRANGLE(1),
+    'vex_wrangle2': VEX_WRANGLE(2),
     'edgedivide': {'op': 'edgedivide', 'inputs': 1, 'cost': ('scale_param', 'divisions', 1, 3),
                    'params': {'divisions': INT(2, 8, 2)},
                    'controls': [('group', 'text', ''), ('numdivs', 'scalar', P('divisions')),
@@ -657,6 +668,8 @@ def project_points(kind, params, inputs):
         return TEST_SHAPE_POINTS[rule[1]]
     if name == 'text':
         return len(params[rule[1]]) * rule[2]
+    if name == 'declared':
+        return params[rule[1]]
     if name == 'first':
         return inputs[0] * rule[1]
     if name == 'voronoi':

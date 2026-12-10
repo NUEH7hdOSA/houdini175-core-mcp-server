@@ -8,6 +8,8 @@ from worker_boundary import RequestedNormalsFailed, SopResultUnverified, WorkerB
 JOB_FAILURE = 'Isolated job unavailable/failed; partial files retained, do not automatically retry.'
 
 def failure_text(failure):
+    if getattr(failure, 'vex_error', None):
+        return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.vex_error}. Nothing was delivered; fix the VEX and send a new job.'
     if isinstance(failure, WorkerDirectoryEncodingError):
         return 'Houdini Core and its bundled Python use incompatible encodings for this folder. No usable short path was found. No worker was started.'
     if isinstance(failure, WorkerDirectoryTooLong):
@@ -150,6 +152,8 @@ def input_schema():
     properties[key]={'type':'string','enum':list(lo)};continue
    if typ=='text':
     properties[key]={'type':'string','pattern':hi,'maxLength':lo};continue
+   if typ=='vex':
+    properties[key]={'type':'string','minLength':1,'maxLength':lo,'description':'VEX snippet; the MCP user must approve it before cook. No ` $ file/node path strings, #include other than <math.h>/<voplib.h>, or pcwrite.'};continue
    if typ=='groupref':
     properties[key]={'type':'string','pattern':'^[a-z][a-z0-9_]{0,23}$' if hi=='required' else '^$|^[a-z][a-z0-9_]{0,23}$','description':'id of an upstream group_box/group_normal node'+('' if hi=='required' else '; empty means all')};continue
    scalar={'type':'integer' if typ=='int' else 'number','minimum':lo,'maximum':hi}
@@ -162,7 +166,7 @@ def material_input_schema():
  return {'type':'object','properties':{'recipe':{'type':'string','enum':['dry_soil_v1']},'size':{'type':'integer','enum':[128]},'seed':{'type':'integer','minimum':0,'maximum':65535},'frequency':{'type':'number','minimum':1,'maximum':20},'color_low':copy.deepcopy(rgb),'color_high':copy.deepcopy(rgb),'normal_strength':{'type':'number','minimum':0,'maximum':3},'roughness':{'type':'number','minimum':.5,'maximum':.92}},'required':['recipe','size'],'additionalProperties':False}
 def tools():
  return [{'name':name,'description':description,'inputSchema':schema,'annotations':{'readOnlyHint':False,'destructiveHint':False,'idempotentHint':False,'openWorldHint':False}} for name,description,schema in (
- ('sop_graph_job','NEW isolated Core job: up to 64 approved standard SOPs (incl. tapered tube, mirror, subdivide, point color, procedural noise-texture material) plus a curated catalog of Core 17.5 SOPs (torus, circle, line, platonic, bend, twist, smooth, mountain, peak, polybevel, boolean, copytopoints, scatter, revolve, polywire, resample, clip, polyfill, polyreduce, fuse, clean, facet, triangulate, uvflatten, uvlayout, uvtransform, attribnoise, matchsize, group_box, group_normal, blast, extrude_faces, sweep, skin, ray, voronoifracture, attribrandomize, pointjitter, sort, measure, connectivity, test_rubbertoy/pighead/squab/shaderball, vdb_from_mesh, vdb_combine, vdb_smooth_sdf, vdb_reshape_sdf, vdb_to_mesh, superquad, font (plain text only), edgedivide, polybridge, knife, starburst, dissolve, polyexpand2d, bulge, magnet, ripple, softxform, deltamush, shrinkwrap, relax, matchaxis, xformaxis, group_combine, group_every, attribblur, attribtransfer, attribpromote, enumerate, cluster, bound, pack, unpack, assemble, explodedview, triangulate2d; packed pieces may only flow from pack to unpack; VDB volumes may only flow between vdb_* nodes and the output must be polygons, <=100 voxels across, ...) and labs_* SideFX Labs 17.5 SOPs when the server has the pinned Labs library; menu params take only the listed tokens; groups only as ids of upstream group_box/group_normal nodes, no group patterns/expressions, forward-only in-job edges, literal typed params, <=20000 projected points per node. UV texture: fixed orthographic-Y vertex uv; uvunwrap: <=2048 input points, spacing fraction. polyextrude: PolyExtrude 2.0 on all faces as connected components (distance, inset, divisions, output_back). A normal SOP requires matching explicit OBJ normals on every returned corner. Default hip_bgeo_obj verifies HIP/BGEO/OBJ. hip_bgeo_glb adds a verified static GLB of the final SOP. Explicit hip_bgeo writes and verifies only HIP/BGEO; never edits current GUI. No arbitrary paths/code. Not a finished character/terrain pipeline.',input_schema()),
+ ('sop_graph_job','NEW isolated Core job: up to 64 approved standard SOPs (incl. tapered tube, mirror, subdivide, point color, procedural noise-texture material) plus a curated catalog of Core 17.5 SOPs (torus, circle, line, platonic, bend, twist, smooth, mountain, peak, polybevel, boolean, copytopoints, scatter, revolve, polywire, resample, clip, polyfill, polyreduce, fuse, clean, facet, triangulate, uvflatten, uvlayout, uvtransform, attribnoise, matchsize, group_box, group_normal, blast, extrude_faces, sweep, skin, ray, voronoifracture, attribrandomize, pointjitter, sort, measure, connectivity, test_rubbertoy/pighead/squab/shaderball, vdb_from_mesh, vdb_combine, vdb_smooth_sdf, vdb_reshape_sdf, vdb_to_mesh, superquad, font (plain text only), edgedivide, polybridge, knife, starburst, dissolve, polyexpand2d, bulge, magnet, ripple, softxform, deltamush, shrinkwrap, relax, matchaxis, xformaxis, group_combine, group_every, attribblur, attribtransfer, attribpromote, enumerate, cluster, bound, pack, unpack, assemble, explodedview, triangulate2d, vex_wrangle/vex_wrangle2 (AI-written VEX; the MCP user must approve the code before any worker starts, via an elicitation prompt or a server-start auto-approve setting; declare max_points); packed pieces may only flow from pack to unpack; VDB volumes may only flow between vdb_* nodes and the output must be polygons, <=100 voxels across, ...) and labs_* SideFX Labs 17.5 SOPs when the server has the pinned Labs library; menu params take only the listed tokens; groups only as ids of upstream group_box/group_normal nodes, no group patterns/expressions, forward-only in-job edges, literal typed params, <=20000 projected points per node. UV texture: fixed orthographic-Y vertex uv; uvunwrap: <=2048 input points, spacing fraction. polyextrude: PolyExtrude 2.0 on all faces as connected components (distance, inset, divisions, output_back). A normal SOP requires matching explicit OBJ normals on every returned corner. Default hip_bgeo_obj verifies HIP/BGEO/OBJ. hip_bgeo_glb adds a verified static GLB of the final SOP. Explicit hip_bgeo writes and verifies only HIP/BGEO; never edits current GUI. No arbitrary paths, Python or HScript. Not a finished character/terrain pipeline.',input_schema()),
  ('cop2_soil_job','NEW isolated128-square standard COP2 soil. Optional typed seed/frequency, linear RGB color_low/high, normal_strength and central roughness. Colors must be componentwise ordered and differ. No code/paths. COP2 plus Python auxiliary; own source HIP is reloaded and recooked, not COP-only regeneration.',material_input_schema()),
  ('textured_soil_job','NEW fixed UV box/ground with internally generated COP2 soil and built-in PrincipledShader2.0, saved as one HIP with known relative PNG references. No arbitrary paths, shader types or render request.',{'type':'object','properties':{'shape':{'type':'string','enum':['box','ground']},'material':material_input_schema()},'required':['shape','material'],'additionalProperties':False}))]
 class ProductionServer(Server):
@@ -176,6 +180,11 @@ class ProductionServer(Server):
   self.runner = runner
   self.jobs = 0
   self.request_ids = set()
+  from vex_approval import auto_approve_setting
+  # Read once at start: the user sets it when launching the server; no tool call can change it.
+  self.vex_auto_approve = auto_approve_setting()
+  self.client_elicitation = False
+  self.ask = None
 
  def handle(self, message):
   if not isinstance(message, list):
@@ -213,7 +222,11 @@ class ProductionServer(Server):
   response=super().handle(message)
   if not isinstance(message,dict) or response is None:return response
   method=message.get('method');params=message.get('params',{})
-  if method=='initialize' and 'result' in response:response['result']['serverInfo']={'name':self.server_name,'version':'0.5.0'}
+  if method=='initialize' and 'result' in response:
+   from vex_approval import ELICITATION_VERSIONS, client_can_elicit
+   response['result']['serverInfo']={'name':self.server_name,'version':'0.5.0'}
+   if params.get('protocolVersion') in ELICITATION_VERSIONS:response['result']['protocolVersion']=params['protocolVersion']
+   self.client_elicitation=response['result']['protocolVersion'] in ELICITATION_VERSIONS and client_can_elicit(params)
   if method=='tools/list' and 'result' in response:response['result']['tools']=self.tool_catalog()
   if method=='tools/call' and response.get('error',{}).get('message')=='Only the fixed argument-free read tools are allowed':
    try:
@@ -221,8 +234,14 @@ class ProductionServer(Server):
     name=params.get('name');args=params.get('arguments',{});self.validate_job(name,args)
    except (ValueError,TypeError,OverflowError):return {'jsonrpc':'2.0','id':message['id'],'error':{'code':-32602,'message':self.validation_error}}
    try:
+    approval=self.approve(name,args)
+   except Exception as refused:
+    return {'jsonrpc':'2.0','id':message['id'],'result':{'content':[{'type':'text','text':str(refused)}],'isError':True}}
+   try:
     if self.jobs>=self.job_budget:raise RuntimeError('Job budget exhausted')
-    self.jobs+=1;value=self.runner(name,args);result={'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}
+    self.jobs+=1;value=self.runner(name,args)
+    if approval is not None:value['vex_approval']=approval
+    result={'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}
    except (WorkerBusy, WorkerDirectoryTooLong, WorkerDirectoryEncodingError) as busy:
     self.jobs -= 1
     result = {'content': [{'type': 'text', 'text': failure_text(busy)}], 'isError': True}
@@ -230,6 +249,36 @@ class ProductionServer(Server):
     result = {'content': [{'type': 'text', 'text': failure_text(failure)}], 'isError': True}
    return {'jsonrpc':'2.0','id':message['id'],'result':result}
   return response
+
+def _approve(self, name, args):
+ if name!='sop_graph_job':return None
+ from schema import validate_sop_request
+ from vex_approval import approve_vex
+ return approve_vex(validate_sop_request(args)[0], self.vex_auto_approve, self.client_elicitation, self.ask)
+ProductionServer.approve=_approve
+
+def make_ask(incoming, deadline, write):
+ """Send one request to the client and wait for its reply; other traffic meanwhile gets a busy error."""
+ counter=[0]
+ def ask(method, params):
+  counter[0]+=1;ident='bounded-mcp-approval-%d' % counter[0]
+  write({'jsonrpc':'2.0','id':ident,'method':method,'params':params})
+  limit=min(deadline[0], time.monotonic()+240)
+  while time.monotonic()<limit:
+   try:raw=incoming.get(timeout=.1)
+   except queue.Empty:continue
+   if not raw or len(raw)>32768:return None
+   try:message=json.loads(raw.decode('utf-8'))
+   except (ValueError,UnicodeError,RecursionError):continue
+   if not isinstance(message,dict):continue
+   if message.get('id')==ident and 'method' not in message:return message
+   if message.get('method')=='ping' and 'id' in message:
+    write({'jsonrpc':'2.0','id':message['id'],'result':{}})
+   elif 'method' in message and 'id' in message:
+    write({'jsonrpc':'2.0','id':message['id'],'error':{'code':-32000,'message':'Waiting for the user to approve VEX'}})
+   elif message.get('method')=='notifications/cancelled':return None
+  return None
+ return ask
 
 def main(server=None):
  if len(sys.argv)!=1:raise SystemExit('No arguments supported')
@@ -240,8 +289,9 @@ def main(server=None):
   while True:
    raw=stream.readline(32769);incoming.put(raw)
    if not raw or len(raw)>32768:break
- threading.Thread(target=read,daemon=True).start();deadline=time.monotonic()+300
- while time.monotonic()<deadline:
+ threading.Thread(target=read,daemon=True).start();deadline=[time.monotonic()+300]
+ server.ask=make_ask(incoming,deadline,lambda value:print(json.dumps(value,allow_nan=False),flush=True))
+ while time.monotonic()<deadline[0]:
   try:raw=incoming.get(timeout=.1)
   except queue.Empty:continue
   if not raw or len(raw)>32768:break
