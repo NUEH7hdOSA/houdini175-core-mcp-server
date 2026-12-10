@@ -465,6 +465,43 @@
     }
    }
   },
+  "booleanfracture": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "detriangulate": {
+     "menu": [
+      "none",
+      "unchanged",
+      "all"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "inputsurface": {
+     "menu": [
+      "solid",
+      "surface"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "outputpieceattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pieceattrib": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "bound": {
    "inputs": [
     1,
@@ -1045,6 +1082,46 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "fractal": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "divs": {
+     "n": 1,
+     "type": "Int"
+    },
+    "fixed": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Int"
+    },
+    "smooth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "vtxnms": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -2831,6 +2908,63 @@
     }
    }
   },
+  "rbdmaterialfracture::2.0": {
+   "inputs": [
+    1,
+    4
+   ],
+   "parms": {
+    "concrete_applyconstraints": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "concrete_edgedetail": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "concrete_enablechipping": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "concrete_enablefracture1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "concrete_interiordetail": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "concrete_scatterfrom1": {
+     "menu": [
+      "volume",
+      "attribute"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "concrete_scatterpts1": {
+     "n": 1,
+     "type": "Int"
+    },
+    "concrete_scatterseed1": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dosinglepass": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "materialtype": {
+     "menu": [
+      "concrete",
+      "glass",
+      "wood"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "relax": {
    "inputs": [
     1,
@@ -3657,6 +3791,38 @@
     }
    }
   },
+  "uvautoseam": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "basesplit": {
+     "menu": [
+      "curvature",
+      "existing"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "mergethreshold": {
+     "n": 1,
+     "type": "Float"
+    },
+    "seamsgroupname": {
+     "n": 1,
+     "type": "String"
+    },
+    "useoutputislandattr": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "uvflatten::3.0": {
    "inputs": [
     1,
@@ -3674,6 +3840,34 @@
      ],
      "n": 1,
      "type": "Menu"
+    },
+    "seamgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "uvattrib": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "uvfuse": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "usedist": {
+     "n": 1,
+     "type": "Toggle"
     },
     "uvattrib": {
      "n": 1,
@@ -3708,6 +3902,53 @@
      ],
      "n": 1,
      "type": "Menu"
+    },
+    "uvattrib": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "uvproject": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype": {
+     "menu": [
+      "vertices",
+      "points"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "projtype": {
+     "menu": [
+      "texture",
+      "polar",
+      "cylin",
+      "torus",
+      "wrap"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "r": {
+     "n": 3,
+     "type": "Float"
+    },
+    "s": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
     },
     "uvattrib": {
      "n": 1,
@@ -3943,6 +4184,34 @@
     "pieceattrib": {
      "n": 1,
      "type": "String"
+    }
+   }
+  },
+  "voronoifracturepoints": {
+   "inputs": [
+    1,
+    3
+   ],
+   "parms": {
+    "npts": {
+     "n": 1,
+     "type": "Int"
+    },
+    "ptsperarea": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Int"
+    },
+    "visualize": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "volumeres": {
+     "n": 1,
+     "type": "Int"
     }
    }
   },

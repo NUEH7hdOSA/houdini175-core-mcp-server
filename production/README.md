@@ -6,7 +6,7 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 100種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 107種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
@@ -130,7 +130,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 100種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 107種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
 点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数、`vdb_to_mesh` は1ノード上限の20,000、`font` は1文字400点、`edgedivide` は入力×(1+3×分割)、`polybridge` は入力×(2+分割)、`polyexpand2d` は入力×(2+2×分割)、`knife` は入力×2、`starburst` は入力×3）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
 
@@ -153,6 +153,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `bend` | `bend` | 1 | `angle` -360〜360, `capture_dir` -1〜1, `capture_length` 0.01〜100, `capture_origin` -50〜50, `taper` 0〜10, `twist` -360〜360 |
 | `blast` | `blast` | 1 | `group` group_box/group_normal の id（必須）, `keep_selected` 0〜1 |
 | `boolean` | `boolean::2.0` | 2 | `operation` union/intersect/subtract |
+| `boolean_fracture` | `booleanfracture` | 2 | `detriangulate` none/unchanged/all |
 | `bound` | `bound` | 1 | `oriented` 0〜1, `padding` 0〜10 |
 | `bulge` | `bulge` | 2 | `magnitude` -10〜10 |
 | `circle` | `circle` | 0 | `center` -50〜50, `divisions` 3〜512, `orient` xy/yz/zx, `radius` 0.005〜50 |
@@ -170,6 +171,8 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `extrude_faces` | `polyextrude::2.0` | 1 | `distance` -10〜10, `divisions` 1〜8, `group` group_box/group_normal の id（必須）, `inset` 0〜5, `mode` components/elements |
 | `facet` | `facet` | 1 | `post_normals` 0〜1, `unique_points` 0〜1 |
 | `font` | `font` | 0 | `align` left/center/right, `center` -50〜50, `size` 0.01〜20, `text` 英数字と . , ! ? : ; ( ) + = * / _ - と空白、1〜32文字 |
+| `fractal` | `fractal` | 1 | `direction` -1〜1, `divisions` 1〜4, `fixed_boundary` 0〜1, `scale` 0〜10, `seed` 0〜9999, `smooth` 0〜1 |
+| `fracture_points` | `voronoifracturepoints` | 1 | `count` 1〜200, `seed` 0〜9999 |
 | `fuse` | `fuse::2.0` | 1 | `distance` 0〜10 |
 | `group_box` | `groupcreate` | 1 | `center` -50〜50, `element` primitive/point, `partial` 0〜1, `size` 0.001〜100 |
 | `group_combine` | `groupcombine` | 1 | `a` group_box/group_normal の id（必須）, `b` group_box/group_normal の id（必須）, `operation` or/and/xor/sub |
@@ -209,6 +212,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `polyreduce` | `polyreduce::2.0` | 1 | `percentage` 1〜100 |
 | `polywire` | `polywire` | 1 | `radius` 0.0005〜5, `segments` 1〜8, `sides` 3〜16 |
 | `ray` | `ray` | 2 | `dir` -1〜1, `lift` -10〜10, `method` minimum/project |
+| `rbd_fracture` | `rbdmaterialfracture::2.0` | 1 | `pieces` 2〜30, `seed` 0〜1000 |
 | `relax` | `relax` | 1 | `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `radius` 0.001〜100 |
 | `resample` | `resample` | 1 | `max_segments` 1〜256, `segment_length` 0.001〜100 |
 | `reverse` | `reverse` | 1 | — |
@@ -232,7 +236,10 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `triangulate2d` | `triangulate2d::3.0` | 1 | — |
 | `twist` | `twist` | 1 | `axis` x/y/z, `operation` twist/bend/shear/taper/ltaper/squash, `pivot` -50〜50, `strength` -720〜720 |
 | `unpack` | `unpack` | 1 | — |
-| `uvflatten` | `uvflatten::3.0` | 1 | `group` group_box/group_normal の id（省略で全体）, `method` scp/abf |
+| `uv_autoseam` | `uvautoseam` | 1 | `merge_threshold` 0〜1 |
+| `uv_fuse` | `uvfuse` | 1 | `distance` 0〜1 |
+| `uv_project` | `uvproject` | 1 | `projection` planar/spherical/cylindrical, `rotate` -360〜360, `scale` 0.001〜100, `translate` -50〜50 |
+| `uvflatten` | `uvflatten::3.0` | 1 | `group` group_box/group_normal の id（省略で全体）, `method` scp/abf, `seams` group_box/group_normal の id（省略で全体） |
 | `uvlayout` | `uvlayout::3.0` | 1 | `padding` 0〜64, `rotations` none/PI/PI2/PI4/PI8 |
 | `uvtransform` | `uvtransform::2.0` | 1 | `group` group_box/group_normal の id（省略で全体）, `rotate` -360〜360, `scale` 0.01〜100, `translate` -10〜10 |
 | `vdb_combine` | `vdbcombine` | 2 | `operation` sdfunion/sdfintersect/sdfdifference |
@@ -315,6 +322,18 @@ VEXのコンパイルエラーと点数超過は、応答の文面にそのま�
 - 水による侵食（`heightfield_erode_hydro`）は、Core 17.5.460 で単体では内部の層が足りずに失敗するため外しました。フレームを進めて解く `heightfield_erode` も、1フレームで評価するジョブでは何も起きないので外しています。
 
 Core 17.5.460 では、約2万ボクセルに熱侵食200回・崩落200回・ぼかし50回などを重ねた最大級のジョブで約14秒でした。例は [example_terrain.json](example_terrain.json) です。
+
+### 破壊とUVの追加
+
+- `boolean_fracture`：1つ目の入力（閉じた形）を、2つ目の入力の面で切り分けます。破片には `name` 属性が付きます。
+- `fracture_points` と `voronoifracture`：`fracture_points` が形の中に破壊用の点（`count` 1〜200）を作り、それを `voronoifracture` の2つ目の入力に渡します。
+- `rbd_fracture`：RBD Material Fracture 2.0（コンクリート）で、`pieces`（2〜30）と `seed` を指定します。Core 17.5.460 で測ると、指定1つにつき破片が約5個でき、大きさを変えても数はほぼ同じでした。欠け（chipping）は細かさが絶対寸法で決まり、大きな物ほど点が増えて見積もれないため使いません。内部の補強材（拘束）も出しません。
+- `fractal`：細分化しながら凹凸を付けます（`divisions` 1〜4、点数は4の `divisions` 乗倍まで）。
+- `uv_project`：`planar`・`spherical`・`cylindrical` の投影でUVを付けます（位置・回転・拡大で投影の向きを決めます）。
+- `uv_autoseam` と `uvflatten` の `seams`：`uv_autoseam` は自分のノードIDの名前でシーム（辺グループ）を作ります。`uvflatten` の `seams` にそのIDを入れると、そのシームで切り開いて展開します。`seams` に指定できるのは上流の `uv_autoseam` だけです。
+- `uv_fuse`：近いUVをつなぎます（`distance`）。
+
+Core 17.5.460 で8件を確認しました。RBD破壊が一番重く、ブタの頭（2886点）を30指定で割って約23秒でした。例は [example_fracture_uv.json](example_fracture_uv.json) です。
 
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 
