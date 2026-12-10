@@ -462,6 +462,30 @@ Core 17.5.460 で、Mantra のレンダーまで確かめました（どちら�
 - 球の色と粗さをノイズで変える
 - COP で作ったテクスチャに赤みを掛ける
 
+### Principled 以外の標準マテリアル（materials の kind）
+
+`materials` の項目に `kind` と `params` を書くと、Principled 以外の /mat の標準シェーダーを使えます。
+
+| kind | 作られるもの |
+| --- | --- |
+| `classic` | Classic Shader |
+| `toon` | Toon Color Shader |
+| `glass` | Material Builder の中の Glass Shader Core |
+| `carpaint` | Material Builder の中の Car Paint Shader Core |
+| `brushedmetal` | Material Builder の中の Brushed Metal Shader Core |
+
+Material Builder の中では、コアの layer を Compute Lighting に通してサーフェス出力につなぎます。
+
+`params` には Houdini 17.5 のパラメータ名で値を書きます（例：`diff_color`、`spec_rough`、`colorhigh`、`ior`、`refrcolor`、`basecolor`）。
+
+- 値は数値、0/1、メニューの値のどれかです。名前と型は `mat_parms_175.json` にあります。
+- テクスチャのパラメータ（名前が `Texture` や `_texture` で終わるもの）には、`textures` ブロックの出力 id だけを書けます。そのジョブの PNG を読みます。
+- ほかの文字列パラメータ（シェーダーのファイル、反射モデル名など）は書けません。
+
+HIP を開き直したあと、値と Material Builder の中身・つながりを確かめます。
+
+Core 17.5.460 で、5種すべてを球に付けて Mantra でレンダーしました（約9〜19秒）。Classic はジョブのテクスチャを使う場合も確かめました。
+
 ### 値を振って書き出す・レンダーする（wedge、最小限の TOP）
 
 `wedge` で、ジョブのノードの小数のパラメータ1つを `start` から `end` まで等間隔に振り、2〜6通りの結果を作れます。

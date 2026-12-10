@@ -1,0 +1,2261 @@
+{
+ "houdini": "17.5.460",
+ "source": "/mat node parmTemplates",
+ "types": {
+  "brushedmetalshadercore": {
+   "op": "brushedmetalshadercore",
+   "outputs": [
+    "layer",
+    "F"
+   ],
+   "parms": {
+    "amount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "amountrand": {
+     "n": 1,
+     "type": "Float"
+    },
+    "aniso": {
+     "n": 1,
+     "type": "Float"
+    },
+    "basecolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "brushtrackfreq": {
+     "n": 1,
+     "type": "Float"
+    },
+    "brushtrackoffset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "brushtracks": {
+     "n": 1,
+     "type": "Float"
+    },
+    "freq": {
+     "n": 2,
+     "type": "Float"
+    },
+    "jitter": {
+     "n": 1,
+     "type": "Float"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "soverlap": {
+     "n": 1,
+     "type": "Int"
+    },
+    "stagger": {
+     "n": 1,
+     "type": "Float"
+    },
+    "toverlap": {
+     "n": 1,
+     "type": "Int"
+    }
+   }
+  },
+  "carpaintshadercore": {
+   "op": "carpaintshadercore",
+   "outputs": [
+    "layer",
+    "F"
+   ],
+   "parms": {
+    "basecolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "basereflect": {
+     "n": 1,
+     "type": "Float"
+    },
+    "baserough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "coatcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "coatreflect": {
+     "n": 1,
+     "type": "Float"
+    },
+    "coatrough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "flakecolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "flakefalloff": {
+     "n": 1,
+     "type": "Float"
+    },
+    "flakefreq": {
+     "n": 1,
+     "type": "Float"
+    },
+    "flakerandomnormal": {
+     "n": 1,
+     "type": "Float"
+    },
+    "flakereflect": {
+     "n": 1,
+     "type": "Float"
+    },
+    "flakerough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "flakesize": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "classicshader": {
+   "op": "classicshader",
+   "outputs": [
+    "surface",
+    "displacement",
+    "layer"
+   ],
+   "parms": {
+    "Ab": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Alpha": {
+     "n": 1,
+     "type": "Float"
+    },
+    "Cd": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Ce": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Cu": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Cv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Ds": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Dt": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Nt": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Oc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Th": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Vd": {
+     "n": 3,
+     "type": "Float"
+    },
+    "Vdt": {
+     "n": 3,
+     "type": "Float"
+    },
+    "absorption": {
+     "n": 3,
+     "type": "Float"
+    },
+    "all": {
+     "n": 3,
+     "type": "Float"
+    },
+    "all_emission": {
+     "n": 3,
+     "type": "Float"
+    },
+    "baseBumpAndNormal_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "baseBumpAndNormal_type": {
+     "menu": [
+      "bump",
+      "normal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "baseBump_channel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "baseBump_colorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "baseBump_filter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "baseBump_filterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "baseBump_imagePlane": {
+     "n": 1,
+     "type": "String"
+    },
+    "baseBump_scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "baseBump_texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "baseBump_useTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "baseBump_wrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "baseN": {
+     "n": 3,
+     "type": "Float"
+    },
+    "baseNormal_channel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "baseNormal_colorspace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "baseNormal_filter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "baseNormal_filterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "baseNormal_flipX": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "baseNormal_flipY": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "baseNormal_imagePlane": {
+     "n": 1,
+     "type": "String"
+    },
+    "baseNormal_scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "baseNormal_space": {
+     "menu": [
+      "0",
+      "1"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "baseNormal_texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "baseNormal_useTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "baseNormal_vectorSpace": {
+     "menu": [
+      "uvtangent",
+      "object",
+      "world"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "baseNormal_wrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "coatBumpAndNormal_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "coatBumpAndNormal_type": {
+     "menu": [
+      "bump",
+      "normal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "coatBump_channel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "coatBump_colorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "coatBump_filter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "coatBump_filterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "coatBump_imagePlane": {
+     "n": 1,
+     "type": "String"
+    },
+    "coatBump_scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "coatBump_texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "coatBump_wrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "coatN": {
+     "n": 3,
+     "type": "Float"
+    },
+    "coatNormal_channel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "coatNormal_colorspace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "coatNormal_filter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "coatNormal_filterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "coatNormal_flipX": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "coatNormal_flipY": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "coatNormal_imagePlane": {
+     "n": 1,
+     "type": "String"
+    },
+    "coatNormal_scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "coatNormal_space": {
+     "menu": [
+      "0",
+      "1"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "coatNormal_texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "coatNormal_vectorSpace": {
+     "menu": [
+      "uvtangent",
+      "object",
+      "world"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "coatNormal_wrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "conserveenergy": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "diff_color": {
+     "n": 3,
+     "type": "Float"
+    },
+    "diff_colorTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "diff_colorTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "diff_colorTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "diff_colorTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "diff_colorTextureIntensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "diff_colorTextureUseAlpha": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "diff_colorTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "diff_colorUseBaseColor": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "diff_colorUsePackedColor": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "diff_colorUsePointColor": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "diff_colorUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "diff_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "diff_int": {
+     "n": 1,
+     "type": "Float"
+    },
+    "diff_min": {
+     "n": 1,
+     "type": "Float"
+    },
+    "diff_rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "diffuse_color_noshading": {
+     "n": 3,
+     "type": "Float"
+    },
+    "diffuselevel": {
+     "n": 1,
+     "type": "Float"
+    },
+    "direct": {
+     "n": 3,
+     "type": "Float"
+    },
+    "direct_emission": {
+     "n": 3,
+     "type": "Float"
+    },
+    "direct_noshadow": {
+     "n": 3,
+     "type": "Float"
+    },
+    "direct_reflectivity": {
+     "n": 3,
+     "type": "Float"
+    },
+    "direct_samples": {
+     "n": 1,
+     "type": "Float"
+    },
+    "direct_shadow": {
+     "n": 3,
+     "type": "Float"
+    },
+    "dispNoise_amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dispNoise_atten": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dispNoise_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dispNoise_freq": {
+     "n": 3,
+     "type": "Float"
+    },
+    "dispNoise_offset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "dispNoise_rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dispNoise_turb": {
+     "n": 1,
+     "type": "Int"
+    },
+    "dispNoise_type": {
+     "menu": [
+      "pnoise",
+      "onoise",
+      "xnoise",
+      "snoise",
+      "anoise"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "dispTex_channel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "dispTex_channelOrder": {
+     "menu": [
+      "xyz",
+      "xzy"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "dispTex_colorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "dispTex_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dispTex_filter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "dispTex_filterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dispTex_offset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dispTex_scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dispTex_texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "dispTex_type": {
+     "menu": [
+      "disp",
+      "vectordisp"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "dispTex_vectorSpace": {
+     "menu": [
+      "uvtangent",
+      "object",
+      "world"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "dispTex_wrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "emission_color": {
+     "n": 3,
+     "type": "Float"
+    },
+    "emission_texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "emission_textureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "emission_textureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "emission_textureIntensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "emission_useTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "emit_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "emit_illum": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "emit_int": {
+     "n": 1,
+     "type": "Float"
+    },
+    "facefwd": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fake_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fake_shadow": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fake_shadow_opacity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fake_transmit": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fres_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "indirect": {
+     "n": 3,
+     "type": "Float"
+    },
+    "indirect_emission": {
+     "n": 3,
+     "type": "Float"
+    },
+    "indirect_noshadow": {
+     "n": 3,
+     "type": "Float"
+    },
+    "indirect_samples": {
+     "n": 1,
+     "type": "Float"
+    },
+    "indirect_shadow": {
+     "n": 3,
+     "type": "Float"
+    },
+    "ior_in": {
+     "n": 1,
+     "type": "Float"
+    },
+    "ior_out": {
+     "n": 1,
+     "type": "Float"
+    },
+    "level": {
+     "n": 1,
+     "type": "Float"
+    },
+    "multiglobclr": {
+     "n": 3,
+     "type": "Float"
+    },
+    "nddispersion": {
+     "n": 1,
+     "type": "Float"
+    },
+    "ndior": {
+     "n": 1,
+     "type": "Float"
+    },
+    "ndpriority": {
+     "n": 1,
+     "type": "Float"
+    },
+    "nlights": {
+     "n": 1,
+     "type": "Float"
+    },
+    "opac_falloff": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "opac_int": {
+     "n": 1,
+     "type": "Float"
+    },
+    "opac_para": {
+     "n": 1,
+     "type": "Float"
+    },
+    "opac_perp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "opac_rolloff": {
+     "n": 1,
+     "type": "Float"
+    },
+    "opacity_color": {
+     "n": 3,
+     "type": "Float"
+    },
+    "opacity_colorTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "opacity_colorTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "opacity_colorTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "opacity_colorTextureIntensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "opacity_colorTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "opacity_colorUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pre_disp_N": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pre_disp_P": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pre_disp_utan": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pre_disp_vtan": {
+     "n": 3,
+     "type": "Float"
+    },
+    "refl_color": {
+     "n": 3,
+     "type": "Float"
+    },
+    "refl_color2": {
+     "n": 3,
+     "type": "Float"
+    },
+    "refl_colorTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "refl_colorTexture2": {
+     "n": 1,
+     "type": "String"
+    },
+    "refl_colorTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_colorTextureColorSpace2": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_colorTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_colorTextureFilter2": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_colorTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_colorTextureFilterWidth2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_colorTextureIntensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_colorTextureIntensity2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_colorTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_colorTextureWrap2": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_colorUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_colorUseTexture2": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_edgeTintTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "refl_edgeTintTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_edgeTintTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_edgeTintTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_edgeTintTextureIntensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_edgeTintTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_edgeTintUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_edgetint": {
+     "n": 3,
+     "type": "Float"
+    },
+    "refl_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_enable2": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_int": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_int2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_lights": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_lights2": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_maskMonoChannel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "refl_maskMonoChannel2": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "refl_maskTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "refl_maskTexture2": {
+     "n": 1,
+     "type": "String"
+    },
+    "refl_maskTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_maskTextureColorSpace2": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_maskTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_maskTextureFilter2": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_maskTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_maskTextureFilterWidth2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_maskTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_maskTextureWrap2": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_maskUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_maskUseTexture2": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_metallicMonoChannel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "refl_metallicTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "refl_metallicTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_metallicTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_metallicTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_metallicTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_metallicUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_objs": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_objs2": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_rough2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_roughMonoChannel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "refl_roughMonoChannel2": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "refl_roughTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "refl_roughTexture2": {
+     "n": 1,
+     "type": "String"
+    },
+    "refl_roughTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_roughTextureColorSpace2": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_roughTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_roughTextureFilter2": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_roughTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_roughTextureFilterWidth2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refl_roughTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_roughTextureWrap2": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refl_roughUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_roughUseTexture2": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_sep": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refl_sep2": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refr_aniso": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_anisodir": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_colorBaseColor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "refr_colorTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "refr_colorTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_colorTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_colorTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_colorTextureIntensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_colorTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_colorUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refr_disp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refr_int": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_lights": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refr_maskMonoChannel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "refr_maskTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "refr_maskTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_maskTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_maskTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_maskTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_maskUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refr_min": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_model": {
+     "menu": [
+      "phong",
+      "cone",
+      "diffuse",
+      "ggx"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_objs": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refr_rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_roughMonoChannel": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "refr_roughTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "refr_roughTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_roughTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_roughTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "refr_roughTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "refr_roughUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refr_surfpriority": {
+     "n": 1,
+     "type": "Int"
+    },
+    "refr_thin": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "refr_transcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "refr_transdist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "roundedEdge_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "roundedEdge_mode": {
+     "menu": [
+      "both",
+      "concave",
+      "convex"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "roundedEdge_radius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "separateCoatNormals": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "shop_disable_displace_shader": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "spec_aniso": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_aniso2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_anisodir": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_anisodir2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_color": {
+     "n": 3,
+     "type": "Float"
+    },
+    "spec_color2": {
+     "n": 3,
+     "type": "Float"
+    },
+    "spec_edgetint": {
+     "n": 3,
+     "type": "Float"
+    },
+    "spec_int": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_int2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_metallic": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_min": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_min2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_model": {
+     "menu": [
+      "phong",
+      "blinn",
+      "cone",
+      "ggx"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "spec_model2": {
+     "menu": [
+      "phong",
+      "blinn",
+      "cone",
+      "ggx"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "spec_rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_rough2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spec_tint": {
+     "n": 1,
+     "type": "Float"
+    },
+    "specularlevel": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_1enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "sss_1intensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_1quality": {
+     "n": 1,
+     "type": "Int"
+    },
+    "sss_2enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "sss_2intensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_2model": {
+     "menu": [
+      "raytraced",
+      "fullraytraced",
+      "local",
+      "global",
+      "hybrid",
+      "pathtraced"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "sss_2quality": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_albedoint": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_atten": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_color": {
+     "n": 3,
+     "type": "Float"
+    },
+    "sss_colorTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "sss_colorTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "sss_colorTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "sss_colorTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_colorTextureIntensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_colorTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "sss_colorUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "sss_diffColor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "sss_diffColorTexture": {
+     "n": 1,
+     "type": "String"
+    },
+    "sss_diffColorTextureColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "sss_diffColorTextureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "sss_diffColorTextureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_diffColorTextureIntensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_diffColorTextureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "sss_diffColorUseTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "sss_dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_enable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "sss_int": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_min": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_model": {
+     "menu": [
+      "physicalsss",
+      "approxsss",
+      "single"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "sss_pcmode": {
+     "menu": [
+      "0",
+      "1",
+      "2"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "sss_pcname": {
+     "n": 1,
+     "type": "String"
+    },
+    "sss_phase": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sss_reducediff": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "textureSourceColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "usePackedAlpha": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usePointAlpha": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vm_bumpraydisplace": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vm_displacebound": {
+     "n": 1,
+     "type": "Float"
+    },
+    "vm_truedisplace": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "volumelevel": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "glassshader": {
+   "op": "glassshader",
+   "outputs": [
+    "layer",
+    "F"
+   ],
+   "parms": {
+    "attencolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "attendensity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "attenenable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fakecausticenable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fakecausticshadow": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fakecaustictransmit": {
+     "n": 1,
+     "type": "Float"
+    },
+    "ior": {
+     "n": 1,
+     "type": "Float"
+    },
+    "reflcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "refrcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "tooncolorshader": {
+   "op": "tooncolorshader",
+   "outputs": [
+    "surface"
+   ],
+   "parms": {
+    "Alpha": {
+     "n": 1,
+     "type": "Float"
+    },
+    "Cdbias": {
+     "n": 1,
+     "type": "Float"
+    },
+    "colorhigh": {
+     "n": 3,
+     "type": "Float"
+    },
+    "colorhigh_texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "colorhigh_textureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell",
+      "point"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "colorhigh_textureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "colorhigh_textureSourceColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "colorhigh_textureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "colorhigh_useTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "colorlow": {
+     "n": 3,
+     "type": "Float"
+    },
+    "colorlow_texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "colorlow_textureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell",
+      "point"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "colorlow_textureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "colorlow_textureSourceColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "colorlow_textureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "colorlow_useTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "colormid": {
+     "n": 3,
+     "type": "Float"
+    },
+    "colormid_texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "colormid_textureFilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell",
+      "point"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "colormid_textureFilterWidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "colormid_textureSourceColorSpace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "colormid_textureWrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "colormid_useTexture": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "highamount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "lightcolorbias": {
+     "n": 1,
+     "type": "Float"
+    },
+    "midamount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "offset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "ogl_amb": {
+     "n": 3,
+     "type": "Float"
+    },
+    "ogl_glsl_shader": {
+     "n": 1,
+     "type": "String"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "texcolorspace": {
+     "menu": [
+      "auto",
+      "linear"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "texfilter": {
+     "menu": [
+      "box",
+      "gauss",
+      "bartlett",
+      "sinc",
+      "hanning",
+      "blackman",
+      "catrom",
+      "mitchell"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "texfilterwidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "texture": {
+     "n": 1,
+     "type": "String"
+    },
+    "texwrap": {
+     "menu": [
+      "repeat",
+      "streak",
+      "decal"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "type": {
+     "menu": [
+      "bump",
+      "normal"
+     ],
+     "n": 1,
+     "type": "String"
+    }
+   }
+  }
+ }
+}

@@ -124,3 +124,6 @@ vop_graph.py
 vop_catalog_parms_175.json
 test_vop_graph.py
 vop_shader_parms_175.json
+mat_standard.py
+mat_parms_175.json
+test_mat_standard.py
