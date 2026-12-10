@@ -36,6 +36,13 @@ def build_scene(hou, scene):
     hou.node('/obj/job_geometry').setDisplayFlag(False)
     made = {}
     for obj in scene['objects']:
+        if not obj['source']:
+            node = hou.node('/obj').createNode('null', object_node_name(obj['id']), run_init_scripts=False)
+            _apply(node, scene_controls(obj)[0])
+            if obj['parent']:
+                node.setFirstInput(made[obj['parent']])
+            made[obj['id']] = node
+            continue
         node = hou.node('/obj').createNode('geo', object_node_name(obj['id']), run_init_scripts=False)
         merge = node.createNode('object_merge', 'source', run_init_scripts=False)
         merge.setDisplayFlag(True)
@@ -60,6 +67,24 @@ def _static_controls(controls, animated):
     return result
 
 
+def _verify_parent(node, obj):
+    parent = node.inputs()[0] if node.inputs() else None
+    expected_parent = object_node_name(obj['parent']) if obj['parent'] else None
+    if (parent.name() if parent is not None else None) != expected_parent:
+        raise ValueError('Saved scene parent changed: ' + obj['id'])
+
+
+def _verify_null(node, obj, animated):
+    if node is None or node.type().name() != 'null' or node.children():
+        raise ValueError('Saved null object missing: ' + obj['id'])
+    _verify_parent(node, obj)
+    owned = set(channel for object_id, channel in animated if object_id == obj['id'])
+    _check(node, _static_controls(scene_controls(obj)[0], owned), obj['id'])
+    origin = list(node.worldTransform().extractTranslates())
+    return {'id': obj['id'], 'node': node.path(), 'points': 0, 'primitives': 0, 'parent': obj['parent'], 'null': True,
+            'world_bounds_min': origin, 'world_bounds_max': origin}
+
+
 def verify_scene(hou, scene, animated=()):
     """After reopening the saved HIP: same objects, parents, transforms and sources; report world bounds.
 
@@ -69,6 +94,9 @@ def verify_scene(hou, scene, animated=()):
         raise ValueError('job_geometry must stay hidden in a scene job')
     for obj in scene['objects']:
         node = hou.node('/obj/' + object_node_name(obj['id']))
+        if not obj['source']:
+            report.append(_verify_null(node, obj, animated))
+            continue
         merge = node.node('source') if node is not None else None
         if node is None or merge is None or node.type().name() != 'geo' or merge.type().name() != 'object_merge':
             raise ValueError('Saved scene object missing: ' + obj['id'])

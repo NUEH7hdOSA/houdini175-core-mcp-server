@@ -24,8 +24,15 @@ class SceneTests(unittest.TestCase):
         self.assertIn(('objpath1', 'text', '/obj/job_geometry/wheel'), merge)
         self.assertIn(('r', 'tuple', [0., 0., 90.]), node)
 
+    def test_null_objects(self):
+        graph, _ = validate_sop_request(request([{'id': 'rig', 'rotate': [0, 90, 0]},
+                                                 {'id': 'car', 'source': 'body', 'parent': 'rig'}]))
+        rig = graph['scene']['objects'][0]
+        self.assertEqual(rig['source'], '')
+        self.assertEqual(scene_controls(rig)[1], [])
+
     def test_bad_scenes_are_refused(self):
-        for objects in ([], [{'id': 'a'}], [{'id': 'a', 'source': 'nope'}], [{'id': 'A', 'source': 'body'}],
+        for objects in ([], [{'id': 'a', 'material': 'm'}], [{'id': 'a', 'source': 'nope'}], [{'id': 'A', 'source': 'body'}],
                         [{'id': 'a', 'source': 'body', 'parent': 'b'}, {'id': 'b', 'source': 'body'}],
                         [{'id': 'a', 'source': 'body'}, {'id': 'a', 'source': 'wheel'}],
                         [{'id': 'a', 'source': 'body', 'translate': [0, 0]}], [{'id': 'a', 'source': 'body', 'scale': [0, 1, 1]}],

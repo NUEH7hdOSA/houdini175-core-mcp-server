@@ -11,7 +11,7 @@ SPEC = {
     'camera': {'position': ('v3', -200, 200, [0., 2., 6.]), 'look_at': ('v3', -200, 200, [0., 0., 0.]),
                'focal': ('float', 10, 200, 50.), 'projection': ('enum', ('perspective', 'ortho'), None, 'perspective'),
                'ortho_width': ('float', .1, 400, 10.)},
-    'light': {'type': ('enum', ('point', 'distant', 'area'), None, 'distant'),
+    'light': {'type': ('enum', ('point', 'distant', 'area', 'spot'), None, 'distant'), 'cone_angle': ('float', 1, 170, 45.),
               'position': ('v3', -200, 200, [4., 6., 4.]), 'look_at': ('v3', -200, 200, [0., 0., 0.]),
               'intensity': ('float', 0, 200, 1.), 'color': ('v3', 0, 1, [1., 1., 1.])},
     'environment': ('float', 0, 2, .3),
@@ -21,7 +21,7 @@ SPEC = {
 }
 MAX_HEIGHT = 480
 MAX_EXTRA_LIGHTS = 3
-LIGHT_TYPES = {'point': 'point', 'distant': 'distant', 'area': 'grid'}
+LIGHT_TYPES = {'point': 'point', 'distant': 'distant', 'area': 'grid', 'spot': 'point'}
 NODES = {'camera': ('Object', 'cam', 'job_camera'), 'light': ('Object', 'hlight::2.0', 'job_light'),
          'environment': ('Object', 'envlight', 'job_environment'), 'render': ('Driver', 'ifd', 'job_render')}
 PICTURE = '$HIP/render.png'
@@ -105,7 +105,9 @@ def render_controls(render):
                      (key, 't', 'tuple', light['position']), (key, 'r', 'tuple', light['rotate']),
                      (key, 'light_color', 'tuple', light['color']),
                      (key, 'light_intensity', 'scalar', light['intensity']), (key, 'light_exposure', 'scalar', 0.),
-                     (key, 'shadow_type', 'menu', 'raytrace')]
+                     (key, 'shadow_type', 'menu', 'raytrace'), (key, 'coneenable', 'scalar', int(light['type'] == 'spot'))]
+        if light['type'] == 'spot':
+            controls += [(key, 'coneangle', 'scalar', light['cone_angle'])]
     if render['environment'] > 0:
         controls += [('environment', 'light_enable', 'scalar', 1), ('environment', 'env_map', 'text', ''),
                      ('environment', 'light_color', 'tuple', [1., 1., 1.]),

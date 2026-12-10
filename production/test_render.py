@@ -74,7 +74,7 @@ class RenderLightsTests(unittest.TestCase):
         self.assertEqual(render_schema()['properties']['extra_lights']['maxItems'], 3)
 
     def test_bad_extra_lights(self):
-        for extra in ([{}] * 4, [{'type': 'spot'}], [3], {'type': 'point'}, [{'intensity': 500}]):
+        for extra in ([{}] * 4, [{'type': 'sun'}], [{'type': 'spot', 'cone_angle': 200}], [3], {'type': 'point'}, [{'intensity': 500}]):
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 validate_render({'extra_lights': extra})
         with self.assertRaises(ValueError):
