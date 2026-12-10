@@ -143,6 +143,8 @@ def verified_native_delivery(job, worker_pid, request):
         listed = listed - {'hda'}
     if any(n.get('type') in ('file_import', 'alembic_import') for n in json.loads(request).get('nodes', [])):
         listed = listed - {'imports'}
+    if 'exports' in json.loads(request):
+        listed = listed - {'exports'}
     if material_ids:
         verify_noise_materials(job, report, material_ids)
     if (set(files) != expected or listed != expected | {'RESULT.json'}
