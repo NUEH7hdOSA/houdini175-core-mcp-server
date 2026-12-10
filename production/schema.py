@@ -37,6 +37,7 @@ PARAMS['file_import']={'file':('text',96,IMPORT_FILE,''),'max_points':('int',1,2
 PARAMS['alembic_import']={'file':('text',96,IMPORT_FILE,''),'frame':('int',1,240,1),'max_points':('int',1,20000,5000)}
 GENERATORS+=('file_import','alembic_import')
 DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import')
+PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 def number(v,kind,lo,hi):
  if type(v) not in ((int,) if kind=='int' else (int,float)) or not lo<=v<=hi:raise ValueError('Bounded literal number required')
  return int(v) if kind=='int' else float(v)
@@ -62,6 +63,9 @@ def validate_graph(v):
    elif typ=='hdaparms':
     from hda_library import check_hda_params
     normalized[key]=check_hda_params(value)
+   elif typ=='vopnet':
+    from vop_graph import check_vop
+    normalized[key]=check_vop(value)
    elif typ=='vex':
     from vex_policy import check_vex
     normalized[key]=check_vex(value)

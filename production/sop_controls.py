@@ -11,7 +11,8 @@ except NameError:
 
 # Request vocabulary -> versioned Houdini 17.5 operator name, where they differ.
 HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material', 'file_import': 'file',
-                 'alembic_import': 'alembic'}
+                 'alembic_import': 'alembic', 'attrib_vop': 'attribvop'}
+VOP_COMPILER = 'vcc -q $VOP_INCLUDEPATH -o $VOP_OBJECTFILE -e $VOP_ERRORFILE $VOP_SOURCEFILE'
 
 
 def houdini_type(kind, params=None):
@@ -80,6 +81,8 @@ def settings(item):
         return [('type', 'menu', 'typevertex')]
     if kind == 'merge':
         return []
+    if kind == 'attrib_vop':
+        return [('bindclass', 'menu', p['run_over']), ('vexsrc', 'menu', 'myself'), ('vop_compiler', 'text', VOP_COMPILER)]
     raise ValueError('Unsupported SOP node type')
 
 
@@ -108,6 +111,9 @@ def observe(root, graph):
         if (node.isHardLocked() and name not in ops.get('lock', ())) or node.isSoftLocked() \
                 or (node.isBypassed() and name not in ops.get('bypass', ())):
             raise ValueError('Saved SOP is locked or bypassed: ' + name)
+        if specs[name]['type'] == 'attrib_vop':
+            from vop_graph import observe_vop
+            observe_vop(node, specs[name]['params']['vop'])
         controls = {}
         for key, mode, _ in settings(specs[name]):
             parm = node.parmTuple(key) if mode == 'tuple' else node.parm(key)

@@ -1,0 +1,2103 @@
+{
+ "houdini": "17.5.460",
+ "source": "Attribute VOP children: inputNames/outputNames and parmTemplates",
+ "types": {
+  "aanoise": {
+   "inputs": [
+    "pos",
+    "freq",
+    "offset",
+    "amp",
+    "rough",
+    "maxoctave",
+    "noisetype"
+   ],
+   "outputs": [
+    "noise"
+   ],
+   "parms": {
+    "amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "freq": {
+     "n": 3,
+     "type": "Float"
+    },
+    "freq_ff": {
+     "n": 1,
+     "type": "Float"
+    },
+    "freq_fp": {
+     "n": 4,
+     "type": "Float"
+    },
+    "maxoctave": {
+     "n": 1,
+     "type": "Int"
+    },
+    "noisetype": {
+     "menu": [
+      "noise",
+      "xnoise"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "offset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "offset_ff": {
+     "n": 1,
+     "type": "Float"
+    },
+    "offset_fp": {
+     "n": 4,
+     "type": "Float"
+    },
+    "pos": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_ff": {
+     "n": 1,
+     "type": "Float"
+    },
+    "pos_fp": {
+     "n": 4,
+     "type": "Float"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "abs": {
+   "inputs": [
+    "val"
+   ],
+   "outputs": [
+    "abs"
+   ],
+   "parms": {
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "val": {
+     "n": 1,
+     "type": "Float"
+    },
+    "val_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_i": {
+     "n": 1,
+     "type": "Int"
+    },
+    "val_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "val_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "val_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_v4": {
+     "n": 4,
+     "type": "Float"
+    }
+   }
+  },
+  "add": {
+   "inputs": [
+    "input1"
+   ],
+   "outputs": [
+    "sum"
+   ],
+   "parms": {}
+  },
+  "bind": {
+   "inputs": [],
+   "outputs": [
+    "parm",
+    "bound_parm"
+   ],
+   "parms": {
+    "angledef": {
+     "n": 1,
+     "type": "Float"
+    },
+    "color4def": {
+     "n": 4,
+     "type": "Float"
+    },
+    "colordef": {
+     "n": 3,
+     "type": "Float"
+    },
+    "coshaderadef": {
+     "n": 1,
+     "type": "String"
+    },
+    "coshaderdef": {
+     "n": 1,
+     "type": "String"
+    },
+    "directiondef": {
+     "n": 3,
+     "type": "Float"
+    },
+    "exportcontext": {
+     "n": 1,
+     "type": "String"
+    },
+    "exportparm": {
+     "n": 1,
+     "type": "Menu"
+    },
+    "filedef": {
+     "n": 1,
+     "type": "String"
+    },
+    "float16def": {
+     "n": 16,
+     "type": "Float"
+    },
+    "float2def": {
+     "n": 2,
+     "type": "Float"
+    },
+    "float3def": {
+     "n": 3,
+     "type": "Float"
+    },
+    "float4def": {
+     "n": 4,
+     "type": "Float"
+    },
+    "float9def": {
+     "n": 9,
+     "type": "Float"
+    },
+    "floatdef": {
+     "n": 1,
+     "type": "Float"
+    },
+    "floatm2def": {
+     "n": 4,
+     "type": "Float"
+    },
+    "geometrydef": {
+     "n": 1,
+     "type": "String"
+    },
+    "imagedef": {
+     "n": 1,
+     "type": "String"
+    },
+    "intdef": {
+     "n": 1,
+     "type": "Int"
+    },
+    "logfloatdef": {
+     "n": 1,
+     "type": "Float"
+    },
+    "normaldef": {
+     "n": 3,
+     "type": "Float"
+    },
+    "overridetype": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "parmname": {
+     "n": 1,
+     "type": "String"
+    },
+    "parmtype": {
+     "menu": [
+      "float",
+      "int",
+      "toggle",
+      "angle",
+      "logfloat",
+      "float2",
+      "float3",
+      "vector",
+      "normal",
+      "point",
+      "direction",
+      "float4",
+      "floatm2",
+      "float9",
+      "float16",
+      "string",
+      "file",
+      "image",
+      "geometry",
+      "color",
+      "coloralpha",
+      "bsdf",
+      "coshader",
+      "floata",
+      "inta",
+      "vector2a",
+      "vectora",
+      "pointa",
+      "normala",
+      "colora",
+      "float4a",
+      "floatm2a",
+      "float9a",
+      "float16a",
+      "stringa",
+      "coshadera",
+      "struct"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "parmtypename": {
+     "n": 1,
+     "type": "String"
+    },
+    "parmuniform": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pointdef": {
+     "n": 3,
+     "type": "Float"
+    },
+    "stringdef": {
+     "n": 1,
+     "type": "String"
+    },
+    "toggledef": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useasparmdefiner": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usebound": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useownexportcontext": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vectordef": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "clamp": {
+   "inputs": [
+    "val",
+    "min",
+    "max"
+   ],
+   "outputs": [
+    "clamp"
+   ],
+   "parms": {
+    "max": {
+     "n": 1,
+     "type": "Float"
+    },
+    "max_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "max_i": {
+     "n": 1,
+     "type": "Int"
+    },
+    "max_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "max_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "max_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "max_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "max_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "max_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "max_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "max_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "max_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "max_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "min": {
+     "n": 1,
+     "type": "Float"
+    },
+    "min_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "min_i": {
+     "n": 1,
+     "type": "Int"
+    },
+    "min_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "min_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "min_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "min_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "min_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "min_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "min_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "min_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "min_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "min_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "compare": {
+   "inputs": [
+    "input1",
+    "input2"
+   ],
+   "outputs": [
+    "bool"
+   ],
+   "parms": {
+    "cmp": {
+     "menu": [
+      "eq",
+      "lt",
+      "gt",
+      "lte",
+      "gte",
+      "neq"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "input2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "input2_i": {
+     "n": 1,
+     "type": "Int"
+    },
+    "input2_s": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "constant": {
+   "inputs": [],
+   "outputs": [
+    "Value"
+   ],
+   "parms": {
+    "angledef": {
+     "n": 1,
+     "type": "Float"
+    },
+    "color4def": {
+     "n": 4,
+     "type": "Float"
+    },
+    "colordef": {
+     "n": 3,
+     "type": "Float"
+    },
+    "constlabel": {
+     "n": 1,
+     "type": "String"
+    },
+    "constname": {
+     "n": 1,
+     "type": "String"
+    },
+    "consttype": {
+     "menu": [
+      "float",
+      "int",
+      "toggle",
+      "angle",
+      "logfloat",
+      "float2",
+      "float3",
+      "vector",
+      "normal",
+      "point",
+      "direction",
+      "float4",
+      "floatm2",
+      "float9",
+      "float16",
+      "string",
+      "file",
+      "image",
+      "geometry",
+      "color",
+      "coloralpha",
+      "bsdf",
+      "coshader",
+      "floata",
+      "inta",
+      "vector2a",
+      "vectora",
+      "pointa",
+      "normala",
+      "colora",
+      "float4a",
+      "floatm2a",
+      "float9a",
+      "float16a",
+      "stringa",
+      "coshadera",
+      "struct"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "coshaderadef": {
+     "n": 1,
+     "type": "String"
+    },
+    "coshaderdef": {
+     "n": 1,
+     "type": "String"
+    },
+    "directiondef": {
+     "n": 3,
+     "type": "Float"
+    },
+    "filedef": {
+     "n": 1,
+     "type": "String"
+    },
+    "float16def": {
+     "n": 16,
+     "type": "Float"
+    },
+    "float2def": {
+     "n": 2,
+     "type": "Float"
+    },
+    "float3def": {
+     "n": 3,
+     "type": "Float"
+    },
+    "float4def": {
+     "n": 4,
+     "type": "Float"
+    },
+    "float9def": {
+     "n": 9,
+     "type": "Float"
+    },
+    "floatdef": {
+     "n": 1,
+     "type": "Float"
+    },
+    "floatm2def": {
+     "n": 4,
+     "type": "Float"
+    },
+    "geometrydef": {
+     "n": 1,
+     "type": "String"
+    },
+    "imagedef": {
+     "n": 1,
+     "type": "String"
+    },
+    "intdef": {
+     "n": 1,
+     "type": "Int"
+    },
+    "logfloatdef": {
+     "n": 1,
+     "type": "Float"
+    },
+    "normaldef": {
+     "n": 3,
+     "type": "Float"
+    },
+    "parmuniform": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pointdef": {
+     "n": 3,
+     "type": "Float"
+    },
+    "stringdef": {
+     "n": 1,
+     "type": "String"
+    },
+    "toggledef": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vectordef": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "cross": {
+   "inputs": [
+    "vec1",
+    "vec2"
+   ],
+   "outputs": [
+    "crossprod"
+   ],
+   "parms": {
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "vec1": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec2": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "curlnoise": {
+   "inputs": [
+    "type",
+    "pos",
+    "freq",
+    "offset",
+    "amp",
+    "rough",
+    "atten",
+    "turb",
+    "h",
+    "radius",
+    "dist",
+    "normal",
+    "sdf",
+    "bounce"
+   ],
+   "outputs": [
+    "noise"
+   ],
+   "parms": {
+    "amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "atten": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bounce": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "freq": {
+     "n": 3,
+     "type": "Float"
+    },
+    "freq_vp": {
+     "n": 4,
+     "type": "Float"
+    },
+    "h": {
+     "n": 1,
+     "type": "Float"
+    },
+    "normal": {
+     "n": 3,
+     "type": "Float"
+    },
+    "offset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "offset_vp": {
+     "n": 4,
+     "type": "Float"
+    },
+    "pos": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_vp": {
+     "n": 4,
+     "type": "Float"
+    },
+    "radius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sdf": {
+     "n": 1,
+     "type": "String"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "turb": {
+     "n": 1,
+     "type": "Int"
+    },
+    "type": {
+     "menu": [
+      "pnoise",
+      "onoise",
+      "snoise",
+      "anoise",
+      "xnoise",
+      "exact_pnoise",
+      "exact_xnoise"
+     ],
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "distance": {
+   "inputs": [
+    "p1",
+    "p2"
+   ],
+   "outputs": [
+    "dist"
+   ],
+   "parms": {
+    "p1": {
+     "n": 3,
+     "type": "Float"
+    },
+    "p1_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "p1_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "p2": {
+     "n": 3,
+     "type": "Float"
+    },
+    "p2_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "p2_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "divide": {
+   "inputs": [
+    "input1"
+   ],
+   "outputs": [
+    "div"
+   ],
+   "parms": {}
+  },
+  "dot": {
+   "inputs": [
+    "vec1",
+    "vec2"
+   ],
+   "outputs": [
+    "dotprod"
+   ],
+   "parms": {
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "vec1": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec1_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec1_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec1_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec2": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec2_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec2_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec2_uv": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "fit": {
+   "inputs": [
+    "val",
+    "srcmin",
+    "srcmax",
+    "destmin",
+    "destmax"
+   ],
+   "outputs": [
+    "shift"
+   ],
+   "parms": {
+    "destmax": {
+     "n": 1,
+     "type": "Float"
+    },
+    "destmax_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmax_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmax_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmax_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmax_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "destmax_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmax_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmax_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmax_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmax_v2": {
+     "n": 2,
+     "type": "Float"
+    },
+    "destmax_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "destmin": {
+     "n": 1,
+     "type": "Float"
+    },
+    "destmin_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmin_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmin_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmin_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmin_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "destmin_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmin_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmin_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmin_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "destmin_v2": {
+     "n": 2,
+     "type": "Float"
+    },
+    "destmin_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "srcmax": {
+     "n": 1,
+     "type": "Float"
+    },
+    "srcmax_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmax_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmax_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmax_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmax_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "srcmax_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmax_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmax_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmax_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmax_v2": {
+     "n": 2,
+     "type": "Float"
+    },
+    "srcmax_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "srcmin": {
+     "n": 1,
+     "type": "Float"
+    },
+    "srcmin_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmin_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmin_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmin_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmin_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "srcmin_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmin_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmin_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmin_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "srcmin_v2": {
+     "n": 2,
+     "type": "Float"
+    },
+    "srcmin_v4": {
+     "n": 4,
+     "type": "Float"
+    }
+   }
+  },
+  "floattovec": {
+   "inputs": [
+    "fval1",
+    "fval2",
+    "fval3"
+   ],
+   "outputs": [
+    "vec"
+   ],
+   "parms": {
+    "fval1": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fval1_uv": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fval2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fval2_uv": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fval3": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fval3_uv": {
+     "n": 1,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "floor": {
+   "inputs": [
+    "val"
+   ],
+   "outputs": [
+    "floor"
+   ],
+   "parms": {
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "val": {
+     "n": 1,
+     "type": "Float"
+    },
+    "val_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "val_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "val_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_v4": {
+     "n": 4,
+     "type": "Float"
+    }
+   }
+  },
+  "geometryvopglobal::2.0": {
+   "inputs": [],
+   "outputs": [
+    "P",
+    "v",
+    "force",
+    "age",
+    "life",
+    "id",
+    "Cd",
+    "uv",
+    "N",
+    "Time",
+    "TimeInc",
+    "Frame",
+    "ptnum",
+    "primnum",
+    "vtxnum",
+    "numpt",
+    "numprim",
+    "numvtx",
+    "OpInput1",
+    "OpInput2",
+    "OpInput3",
+    "OpInput4"
+   ],
+   "parms": {}
+  },
+  "geometryvopoutput": {
+   "inputs": [
+    "P",
+    "v",
+    "force",
+    "Cd",
+    "N"
+   ],
+   "outputs": [],
+   "parms": {}
+  },
+  "hsvtorgb": {
+   "inputs": [
+    "hsv"
+   ],
+   "outputs": [
+    "rgb"
+   ],
+   "parms": {
+    "hsv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "hsv_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "length": {
+   "inputs": [
+    "vec"
+   ],
+   "outputs": [
+    "len"
+   ],
+   "parms": {
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "vec": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "vec_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_v4": {
+     "n": 4,
+     "type": "Float"
+    }
+   }
+  },
+  "luminance": {
+   "inputs": [
+    "rgb"
+   ],
+   "outputs": [
+    "lum"
+   ],
+   "parms": {
+    "rgb": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "max": {
+   "inputs": [
+    "input1"
+   ],
+   "outputs": [
+    "max"
+   ],
+   "parms": {}
+  },
+  "min": {
+   "inputs": [
+    "input1"
+   ],
+   "outputs": [
+    "min"
+   ],
+   "parms": {}
+  },
+  "mix": {
+   "inputs": [
+    "input1",
+    "input2",
+    "bias"
+   ],
+   "outputs": [
+    "blend"
+   ],
+   "parms": {
+    "bias": {
+     "n": 1,
+     "type": "Float"
+    },
+    "input1": {
+     "n": 1,
+     "type": "Float"
+    },
+    "input1_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input1_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input1_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input1_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "input1_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input1_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "input1_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input1_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input1_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input1_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input1_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "input2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "input2_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "input2_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "input2_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "multiply": {
+   "inputs": [
+    "input1"
+   ],
+   "outputs": [
+    "product"
+   ],
+   "parms": {}
+  },
+  "negate": {
+   "inputs": [
+    "val"
+   ],
+   "outputs": [
+    "negated"
+   ],
+   "parms": {
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "normalize": {
+   "inputs": [
+    "vec"
+   ],
+   "outputs": [
+    "nvec"
+   ],
+   "parms": {
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "vec": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "vec_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_v4": {
+     "n": 4,
+     "type": "Float"
+    }
+   }
+  },
+  "pow": {
+   "inputs": [
+    "val",
+    "exp"
+   ],
+   "outputs": [
+    "pow"
+   ],
+   "parms": {
+    "exp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "val": {
+     "n": 1,
+     "type": "Float"
+    },
+    "val_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "val_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "val_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "val_v4": {
+     "n": 4,
+     "type": "Float"
+    }
+   }
+  },
+  "random": {
+   "inputs": [
+    "pos"
+   ],
+   "outputs": [
+    "rand"
+   ],
+   "parms": {
+    "pos": {
+     "n": 1,
+     "type": "Float"
+    },
+    "pos_c1d": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_i": {
+     "n": 1,
+     "type": "Int"
+    },
+    "pos_n1d": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_p1d": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_uc1d": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_uf1d": {
+     "n": 1,
+     "type": "Float"
+    },
+    "pos_un1d": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_up1d": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_uv1d": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_v1d": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos_v41d": {
+     "n": 4,
+     "type": "Float"
+    },
+    "roundtoint": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "rgbtohsv": {
+   "inputs": [
+    "rgb"
+   ],
+   "outputs": [
+    "hsv"
+   ],
+   "parms": {
+    "rgb": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rgb_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "smooth": {
+   "inputs": [
+    "min",
+    "max",
+    "amount",
+    "rolloff"
+   ],
+   "outputs": [
+    "val"
+   ],
+   "parms": {
+    "amount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "amount_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "max": {
+     "n": 1,
+     "type": "Float"
+    },
+    "max_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "min": {
+     "n": 1,
+     "type": "Float"
+    },
+    "min_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "rolloff": {
+     "n": 1,
+     "type": "Float"
+    },
+    "rolloff_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "subtract": {
+   "inputs": [
+    "input1"
+   ],
+   "outputs": [
+    "diff"
+   ],
+   "parms": {}
+  },
+  "turbnoise": {
+   "inputs": [
+    "type",
+    "pos",
+    "freq",
+    "offset",
+    "amp",
+    "rough",
+    "atten",
+    "turb"
+   ],
+   "outputs": [
+    "noise"
+   ],
+   "parms": {
+    "amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "atten": {
+     "n": 1,
+     "type": "Float"
+    },
+    "freq": {
+     "n": 3,
+     "type": "Float"
+    },
+    "offset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pos": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "turb": {
+     "n": 1,
+     "type": "Int"
+    },
+    "type": {
+     "menu": [
+      "pnoise",
+      "onoise",
+      "snoise",
+      "anoise",
+      "xnoise",
+      "correctnoise"
+     ],
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "twoway": {
+   "inputs": [
+    "condition",
+    "input1",
+    "input2"
+   ],
+   "outputs": [
+    "result"
+   ],
+   "parms": {
+    "condtype": {
+     "menu": [
+      "true",
+      "false"
+     ],
+     "n": 1,
+     "type": "Int"
+    },
+    "input2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "input2_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_i": {
+     "n": 1,
+     "type": "Int"
+    },
+    "input2_m": {
+     "n": 16,
+     "type": "Float"
+    },
+    "input2_m2": {
+     "n": 4,
+     "type": "Float"
+    },
+    "input2_m3": {
+     "n": 9,
+     "type": "Float"
+    },
+    "input2_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_s": {
+     "n": 1,
+     "type": "String"
+    },
+    "input2_u": {
+     "n": 2,
+     "type": "Float"
+    },
+    "input2_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_uf": {
+     "n": 1,
+     "type": "Float"
+    },
+    "input2_um": {
+     "n": 16,
+     "type": "Float"
+    },
+    "input2_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_uv": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_v": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input2_v4": {
+     "n": 4,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "unifiednoise": {
+   "inputs": [
+    "pos",
+    "basis",
+    "freq",
+    "offset",
+    "period",
+    "fractal",
+    "oct",
+    "lac",
+    "dolwarp",
+    "accuml",
+    "disp",
+    "dispfreq",
+    "dogwarp",
+    "accumg",
+    "gflow",
+    "flowrot",
+    "rough",
+    "docc",
+    "cc_fold",
+    "cc_dobias",
+    "cc_bias",
+    "cc_dogain",
+    "cc_gain",
+    "cc_inv",
+    "cc_dorng",
+    "cc_rnglo",
+    "cc_rnghi",
+    "cc_amp",
+    "fw",
+    "fscale",
+    "signature",
+    "periodic"
+   ],
+   "outputs": [
+    "noise",
+    "x_avg",
+    "x_oct",
+    "x_off"
+   ],
+   "parms": {
+    "accumg": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "accuml": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "basis": {
+     "menu": [
+      "value_fast",
+      "sparse",
+      "alligator",
+      "perlin",
+      "flow",
+      "simplex",
+      "worleyFA",
+      "worleyFB",
+      "mworleyFA",
+      "mworleyFB",
+      "cworleyFA",
+      "cworleyFB"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "cc_amp": {
+     "n": 3,
+     "type": "Float"
+    },
+    "cc_bias": {
+     "n": 3,
+     "type": "Float"
+    },
+    "cc_dobias": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cc_dogain": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cc_dorng": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cc_fold": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cc_gain": {
+     "n": 3,
+     "type": "Float"
+    },
+    "cc_inv": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cc_rnghi": {
+     "n": 3,
+     "type": "Float"
+    },
+    "cc_rnglo": {
+     "n": 3,
+     "type": "Float"
+    },
+    "disp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dispfreq": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dogwarp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dolwarp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "flowrot": {
+     "n": 1,
+     "type": "Float"
+    },
+    "fractal": {
+     "menu": [
+      "none",
+      "fBm",
+      "mfT",
+      "hmfT"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "freq": {
+     "n": 4,
+     "type": "Float"
+    },
+    "fscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "gflow": {
+     "n": 1,
+     "type": "Float"
+    },
+    "lac": {
+     "n": 1,
+     "type": "Float"
+    },
+    "oct": {
+     "n": 1,
+     "type": "Float"
+    },
+    "offset": {
+     "n": 4,
+     "type": "Float"
+    },
+    "period": {
+     "n": 4,
+     "type": "Float"
+    },
+    "periodic": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "signature": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "vectofloat": {
+   "inputs": [
+    "vec"
+   ],
+   "outputs": [
+    "fval1",
+    "fval2",
+    "fval3"
+   ],
+   "parms": {
+    "signature": {
+     "n": 1,
+     "type": "String"
+    },
+    "vec": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_c": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_n": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_uc": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_un": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "vec_uv": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  }
+ }
+}
