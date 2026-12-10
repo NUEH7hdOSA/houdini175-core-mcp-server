@@ -1,11 +1,14 @@
-"""Attribute VOP (geometry VOP) networks built from fixed VOP nodes, without code.
+"""Attribute VOP (geometry) and Material Builder (shader) VOP networks built from fixed VOP nodes, without code.
 
 params.vop = {'nodes': [{'id', 'type', 'params'}], 'connections': [{'src', 'output', 'dst', 'input'}]}
 
 Node types and their connector and parm names come from vop_catalog_parms_175.json, read from Houdini 17.5.460.
 'globals' (Geometry VOP Global Parameters) and 'output' (Geometry VOP Output) are fixed.  Parms take literal
 numbers, 0/1 toggles or menu tokens; the signature follows the connections and free string parms (files, shader
-paths) are never set.  Bind reads (or, with exportparm, writes) a plain attribute name.  Python 2.7 and 3.
+paths) are never set.  Bind reads a plain attribute name.  In a Material Builder ('shader' context) 'globals' is the
+surface Global Variables VOP, 'output' is a fixed Principled Shader VOP whose listed inputs can be driven, and a
+Texture VOP may read a PNG of the job textures block through its 'texture' param (a textures output id).
+Python 2.7 and 3.
 """
 import json
 import os
@@ -19,9 +22,23 @@ DYNAMIC = ('add', 'subtract', 'multiply', 'divide', 'min', 'max')
 NUMERIC = ('float', 'int', 'toggle', 'angle', 'float2', 'float3', 'vector', 'normal', 'point', 'direction', 'float4', 'color')
 MAX_NODES, MAX_LINKS = 24, 64
 TOKENS_LIMITED = {('constant', 'consttype'): NUMERIC, ('bind', 'parmtype'): NUMERIC}
-with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vop_catalog_parms_175.json')) as _handle:
+_HERE = os.path.dirname(os.path.abspath(__file__))
+with open(os.path.join(_HERE, 'vop_catalog_parms_175.json')) as _handle:
     TYPES = json.load(_handle)['types']
 KINDS = sorted(k for k in TYPES if k not in FIXED.values())
+with open(os.path.join(_HERE, 'vop_shader_parms_175.json')) as _handle:
+    TYPES.update(json.load(_handle)['types'])
+SHADER_TARGETS = ('basecolor', 'ior', 'rough', 'aniso', 'metallic', 'reflect', 'reflecttint', 'coat', 'coatrough',
+                  'transparency', 'transcolor', 'sheen', 'sheentint', 'emitcolor', 'emitint', 'opac', 'opaccolor')
+# role -> (node name, type, allowed output-node inputs or None for all)
+CONTEXTS = {'geometry': {'globals': ('globals', FIXED['globals']), 'output': ('output', FIXED['output']),
+                         'kinds': KINDS, 'targets': None},
+            'shader': {'globals': ('surface_globals', 'global'), 'output': ('principled', 'principledshader::2.0'),
+                       'kinds': KINDS + ['texture'], 'targets': SHADER_TARGETS}}
+# Request type -> versioned Houdini 17.5 operator name, where they differ.
+VOP_OPS = {'texture': 'texture::2.0'}
+RESERVED = ('globals', 'output', 'surface_globals', 'displacement_globals', 'surface_output', 'displacement_output',
+            'output_collect', 'principled')
 
 
 def _parm_rule(kind, name):
@@ -33,7 +50,11 @@ def _parm_rule(kind, name):
     return entry
 
 
-def _value(kind, name, value):
+def _value(kind, name, value, texture_ids=()):
+    if kind == 'texture' and name == 'texture':
+        if not isinstance(value, TEXT) or value not in texture_ids:
+            raise ValueError('texture VOP texture names an output of the job textures block')
+        return str(value)
     entry = _parm_rule(kind, name)
     if entry is None:
         raise ValueError('VOP %s has no settable parm %s' % (kind, name))
@@ -75,19 +96,22 @@ def _outputs(node_id, kind, result, order):
     return TYPES[kind]['outputs']
 
 
-def check_vop(value):
+def check_vop(value, context='geometry', texture_ids=()):
+    roles = CONTEXTS[context]
     if not isinstance(value, dict) or set(value) != {'nodes', 'connections'}:
         raise ValueError('vop takes nodes and connections')
     nodes, links = value['nodes'], value['connections']
     if type(nodes) is not list or not 0 <= len(nodes) <= MAX_NODES or type(links) is not list or not 0 < len(links) <= MAX_LINKS:
         raise ValueError('vop has at most %d nodes and 1-%d connections' % (MAX_NODES, MAX_LINKS))
-    order, kinds, result = {'globals': -1}, {'globals': FIXED['globals'], 'output': FIXED['output']}, []
+    order, kinds, result = {'globals': -1}, {'globals': roles['globals'][1], 'output': roles['output'][1]}, []
     for item in nodes:
         if not isinstance(item, dict) or set(item) != {'id', 'type', 'params'} or not isinstance(item['id'], TEXT) \
-                or not IDENT.match(item['id']) or item['id'] in order or item['id'] == 'output' \
-                or item['type'] not in KINDS or not isinstance(item['params'], dict):
+                or not IDENT.match(item['id']) or item['id'] in order or item['id'] in RESERVED \
+                or item['type'] not in roles['kinds'] or not isinstance(item['params'], dict):
             raise ValueError('vop nodes take a new lowercase id, one of the listed types and params')
-        params = dict((str(k), _value(item['type'], k, v)) for k, v in sorted(item['params'].items()))
+        params = dict((str(k), _value(item['type'], k, v, texture_ids)) for k, v in sorted(item['params'].items()))
+        if item['type'] == 'texture' and 'texture' not in params:
+            raise ValueError('texture VOP needs texture (a textures output id); other image files are not read')
         order[item['id']] = len(result)
         kinds[item['id']] = item['type']
         result.append({'id': str(item['id']), 'type': str(item['type']), 'params': params})
@@ -99,7 +123,8 @@ def check_vop(value):
         src, dst, out, inp = link['src'], link['dst'], link['output'], link['input']
         if src not in order or dst not in order or src == 'output' or dst == 'globals' or order[src] >= order[dst]:
             raise ValueError('vop connections run forward from globals or an earlier node to a later node or output')
-        if out not in _outputs(src, kinds[src], result, order) or inp not in _inputs(kinds[dst]) or (dst, inp) in seen:
+        allowed = _inputs(kinds[dst]) if dst != 'output' or roles['targets'] is None else roles['targets']
+        if out not in _outputs(src, kinds[src], result, order) or inp not in allowed or (dst, inp) in seen:
             raise ValueError('vop connection names an unknown or already used connector: %s.%s -> %s.%s' % (src, out, dst, inp))
         seen.add((dst, inp))
         used.add(src)
@@ -114,25 +139,33 @@ def check_vop(value):
     return {'nodes': result, 'connections': edges}
 
 
-def _set(node, name, value):
+def _set(node, kind, name, value):
+    if kind == 'texture' and name == 'texture':
+        from cop_spec import texture_file
+        node.parm('map').deleteAllKeyframes()
+        node.parm('map').set('$HIP/' + texture_file(value))
+        return
     parm = node.parmTuple(name)
     for channel in parm:
         channel.deleteAllKeyframes()
-    entry = TYPES[node.type().name()]['parms'][name]
+    entry = TYPES[kind]['parms'][name]
     if entry['type'] == 'Menu':
         value = parm.parmTemplate().menuItems().index(value)
     parm.set(value if isinstance(value, list) else [value])
 
 
-def build_vop(vop_node, spec):
-    """Worker: fill an Attribute VOP created with run_init_scripts=False."""
-    made = {}
-    for name, kind in sorted(FIXED.items()):
-        made[name] = vop_node.createNode(kind, name, run_init_scripts=False)
+def build_vop(parent, spec, roles=None):
+    """Worker: fill a VOP network.  roles maps globals/output to existing nodes; by default the fixed Attribute VOP
+    nodes are created (the Attribute VOP itself is made with run_init_scripts=False)."""
+    if roles is None:
+        roles = dict((role, parent.createNode(kind, role, run_init_scripts=False)) for role, kind in sorted(FIXED.items()))
+    made = dict(roles)
     for item in spec['nodes']:
-        made[item['id']] = vop_node.createNode(item['type'], item['id'], run_init_scripts=False)
+        made[item['id']] = parent.createNode(VOP_OPS.get(item['type'], item['type']), item['id'], run_init_scripts=False)
+        if made[item['id']].type().name() != VOP_OPS.get(item['type'], item['type']):
+            raise ValueError('Unexpected VOP type for ' + item['id'])
         for name, value in sorted(item['params'].items()):
-            _set(made[item['id']], name, value)
+            _set(made[item['id']], item['type'], name, value)
     for edge in sorted(spec['connections'], key=lambda e: (e['dst'], e['input'])):
         src, dst = made[edge['src']], made[edge['dst']]
         index = int(edge['input'][5:]) - 1 if dst.type().name() in DYNAMIC else list(dst.inputNames()).index(edge['input'])
@@ -147,15 +180,33 @@ def check_vop_cook(node_id, node):
         raise ValueError('Attribute VOP %s failed to compile or cook: %s' % (node_id, ' | '.join(' '.join(e.split()) for e in errors)[:800]))
 
 
-def observe_vop(vop_node, spec):
-    """After reopening: the inner network holds exactly the requested nodes, parms and connections."""
-    expected = dict(FIXED, **dict((n['id'], n['type']) for n in spec['nodes']))
-    actual = dict((c.name(), c.type().name()) for c in vop_node.children())
+def vop_links(parent):
+    links = set()
+    for child in parent.children():
+        for connection in child.inputConnections():
+            # In 17.5 a VOP connection's inputName() is the upstream output and outputName() the downstream input.
+            links.add((connection.inputNode().name(), connection.inputName(), child.name(), connection.outputName()))
+    return links
+
+
+def observe_vop(parent, spec, context='geometry', extra_nodes=None, extra_links=()):
+    """After reopening: the network holds exactly the requested nodes, parms and connections."""
+    roles = CONTEXTS[context]
+    names = {'globals': roles['globals'][0], 'output': roles['output'][0]}
+    expected = dict((names[r], roles[r][1]) for r in names)
+    expected.update(extra_nodes or {})
+    expected.update((n['id'], VOP_OPS.get(n['type'], n['type'])) for n in spec['nodes'])
+    actual = dict((c.name(), c.type().name()) for c in parent.children())
     if actual != expected:
-        raise ValueError('Attribute VOP nodes differ from the request: ' + vop_node.name())
+        raise ValueError('VOP nodes differ from the request: ' + parent.name())
     for item in spec['nodes']:
-        node = vop_node.node(item['id'])
+        node = parent.node(item['id'])
         for name, value in item['params'].items():
+            if item['type'] == 'texture' and name == 'texture':
+                from cop_spec import texture_file
+                if node.parm('map').unexpandedString() != '$HIP/' + texture_file(value) or node.parm('map').keyframes():
+                    raise ValueError('Texture VOP map changed: ' + item['id'])
+                continue
             parm = node.parmTuple(name)
             if any(channel.keyframes() for channel in parm):
                 raise ValueError('VOP parm has keys: %s/%s' % (item['id'], name))
@@ -169,18 +220,27 @@ def observe_vop(vop_node, spec):
                 all(abs(a - b) < 1e-6 for a, b in zip(got if isinstance(got, list) else [got], value if isinstance(value, list) else [value]))
             if not same:
                 raise ValueError('VOP parm changed: %s/%s' % (item['id'], name))
-    links = set()
-    for child in vop_node.children():
-        for connection in child.inputConnections():
-            # In 17.5 a VOP connection's inputName() is the upstream output and outputName() the downstream input.
-            links.add((connection.inputNode().name(), connection.inputName(), child.name(), connection.outputName()))
-    wanted = set((e['src'], e['output'], e['dst'], e['input']) for e in spec['connections'])
+    for item in spec['nodes']:
+        if item['type'] == 'texture' and 'texture' not in item['params'] and parent.node(item['id']).parm('map').unexpandedString():
+            raise ValueError('Texture VOP map changed: ' + item['id'])
+    rename = lambda n: names.get(n, n)
+    wanted = set((rename(e['src']), e['output'], rename(e['dst']), e['input']) for e in spec['connections']) | set(extra_links)
+    links = vop_links(parent)
     if links != wanted:
-        raise ValueError('Attribute VOP connections differ from the request: %s extra %s missing %s'
-                         % (vop_node.name(), sorted(links - wanted)[:4], sorted(wanted - links)[:4]))
+        raise ValueError('VOP connections differ from the request: %s extra %s missing %s'
+                         % (parent.name(), sorted(links - wanted)[:4], sorted(wanted - links)[:4]))
 
 
-def vop_schema():
+def vop_schema(context='geometry'):
+    if context == 'shader':
+        schema = vop_schema()
+        schema['properties']['nodes']['items']['properties']['type']['enum'] = CONTEXTS['shader']['kinds']
+        schema['description'] = ('Shader VOP network inside a Material Builder, same node rules as attrib_vop plus texture '
+                                 '(params.texture = a textures output id; reads that job PNG, uv input from a bind of uv). '
+                                 'globals is the surface Global Variables VOP (P, N, I, s, t, Cf...). output is a Principled '
+                                 'Shader VOP whose inputs %s can be driven; its other values come from the material fields.'
+                                 % ', '.join(SHADER_TARGETS))
+        return schema
     return {'type': 'object', 'additionalProperties': False, 'required': ['nodes', 'connections'],
             'description': 'Attribute VOP network without code. nodes: up to %d of %s, params by Houdini 17.5 parm name '
                            '(numbers, 0/1 toggles or menu tokens; bind parmname is an attribute name). connections: '

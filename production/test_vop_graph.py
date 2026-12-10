@@ -58,6 +58,29 @@ class VopTests(unittest.TestCase):
             with self.subTest(vop=vop), self.assertRaises(ValueError):
                 check_vop(vop)
 
+    def test_shader_context(self):
+        tex = {'nodes': [V('uv', 'bind', parmname='uv', parmtype='vector'), V('tx', 'texture', texture='label', wrap='decal')],
+               'connections': [C('uv', 'uv', 'tx', 'uv'), C('tx', 'clr', 'output', 'basecolor')]}
+        spec = check_vop(tex, 'shader', ('label',))
+        self.assertEqual(spec['nodes'][1]['params'], {'texture': 'label', 'wrap': 'decal'})
+        bad = [(tex, ()),
+               ({'nodes': [V('tx', 'texture', map='C:/x.png')], 'connections': [C('tx', 'clr', 'output', 'basecolor')]}, ('label',)),
+               ({'nodes': [V('tx', 'texture')], 'connections': [C('tx', 'clr', 'output', 'basecolor')]}, ('label',)),
+               ({'nodes': [], 'connections': [C('globals', 'N', 'output', 'basecolor_texture')]}, ()),
+               ({'nodes': [V('principled', 'abs')], 'connections': [C('globals', 'P', 'principled', 'val')]}, ())]
+        for vop, ids in bad:
+            with self.subTest(vop=vop), self.assertRaises(ValueError):
+                check_vop(vop, 'shader', ids)
+        with self.assertRaises(ValueError):
+            check_vop(tex, 'geometry', ('label',))
+
+    def test_material_vop(self):
+        from material_spec import validate_materials
+        vop = {'nodes': [], 'connections': [C('globals', 'N', 'output', 'basecolor')]}
+        entry = validate_materials([{'id': 'm', 'vop': vop}])[0]
+        self.assertEqual(entry['vop']['connections'][0]['input'], 'basecolor')
+        self.assertNotIn('vop', validate_materials([{'id': 'm'}])[0])
+
     def test_schema(self):
         alternatives = input_schema()['properties']['nodes']['items']['anyOf'] \
             if 'anyOf' in input_schema()['properties']['nodes']['items'] else None

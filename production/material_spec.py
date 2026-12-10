@@ -56,7 +56,7 @@ def _value(kind, value, lo, hi):
 def validate_materials(materials, texture_ids=()):
     if type(materials) is not list or not 1 <= len(materials) <= MAX_MATERIALS:
         raise ValueError('materials needs 1-%d entries' % MAX_MATERIALS)
-    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id'}
+    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id', 'vop'}
     seen, result = set(), []
     for item in materials:
         if not isinstance(item, dict) or set(item) - keys or 'id' not in item:
@@ -72,6 +72,9 @@ def validate_materials(materials, texture_ids=()):
             if value != '' and (not isinstance(value, STRING) or value not in texture_ids):
                 raise ValueError('Material textures must name an output of the job textures block')
             entry[key] = str(value)
+        if 'vop' in item:
+            from vop_graph import check_vop
+            entry['vop'] = check_vop(item['vop'], 'shader', texture_ids)
         result.append(entry)
     return result
 
@@ -112,8 +115,11 @@ def material_schema():
             props[key] = {'type': 'number', 'minimum': lo, 'maximum': hi, 'default': default}
     for key, _ in TEXTURES:
         props[key] = {'type': 'string', 'pattern': '^$|^[a-z][a-z0-9_]{0,23}$', 'description': 'id of a textures output'}
+    from vop_graph import vop_schema
+    props['vop'] = vop_schema('shader')
     return {'type': 'array', 'minItems': 1, 'maxItems': MAX_MATERIALS,
             'items': {'type': 'object', 'additionalProperties': False, 'required': ['id'], 'properties': props},
             'description': 'Optional Principled Shader 2.0 materials (linear colors). Assign with output_material '
                            '(the job_geometry object) or a scene object\'s material. use_point_color multiplies '
-                           'base_color by the geometry Cd attribute (Houdini default 1).'}
+                           'base_color by the geometry Cd attribute (Houdini default 1). With vop the material is a Material Builder '
+                           'holding a Principled Shader VOP set from these fields, with listed inputs driven by the VOP network.'}
