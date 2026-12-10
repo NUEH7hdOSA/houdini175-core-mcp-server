@@ -6,7 +6,7 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 128種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 138種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
@@ -130,7 +130,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 128種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 138種と SideFX Labs SOP 25種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
 `point_generate` と `extract_centroid` は点だけ、`ends`・`carve`・`convertline` は開いた線を出すので、ジョブの最終出力にはできません（`copytopoints` や `polywire` などで面にしてから出力します）。`point_generate` は入力なしで原点に点を作ります（位置は `vex_wrangle` などで決めます）。Cap SOP はポリゴンの面ごとに蓋を作って点が最大8倍に増えるため入れていません。穴をふさぐには `polycap` を使います。`curve` も開いた線を出すので、`polywire` や `polyextrude`（`closed` 1 のとき）で面にしてから出力します。`polyspline`・`polypath` も線を出します。`hf_erode` は保存前と開き直し後の2回、指定フレームまで浸食を計算するので、最大10フレームにしています（140×140ボクセル・10フレームのジョブで約23秒）。
 
@@ -209,18 +209,31 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `hf_xform` | `heightfield_xform` | 1 | `height_offset` -50〜50, `height_scale` -10〜10, `rotate` -360〜360, `translate` -100〜100 |
 | `hole` | `hole` | 1 | `angle` 0〜180, `distance` 0〜10 |
 | `knife` | `knife` | 1 | `dir` -1〜1, `keep` above/below/both, `origin` -50〜50 |
+| `labs_align_distribute` | `gamedev::sop_align_and_distribute` | 1 | `sort_by` 0/1/2, `offset` 0〜10, `axis` 0/1/2, `alignment` 0/1/2（つながった部品ごとに並べる） |
 | `labs_axis_align` | `gamedev::sop_axis_align` | 1 | `unit_size` 0〜1, `x` 0/1/2/3, `y` 0/1/2/3, `z` 0/1/2/3 |
+| `labs_box_clip` | `gamedev::sop_box_clip` | 1 | `size` 0.01〜100, `center` -50〜50, `cap` 0〜1 |
 | `labs_calculate_slope` | `gamedev::sop_calculate_slope` | 1 | — |
+| `labs_color_gradient` | `gamedev::sop_color_gradient` | 1 | `axis` 0/1/2/3, `rotation` 0〜360 |
 | `labs_delete_small_parts` | `gamedev::sop_delete_small_parts` | 1 | `mode` perimeter/area, `threshold` 0〜1000 |
 | `labs_disc` | `gamedev::sop_disc_generator` | 0 | `arc_end` 1〜360, `inner_radius` 0〜50, `outer_radius` 0.01〜50, `u_segments` 3〜128, `v_segments` 1〜64 |
 | `labs_dissolve_flat_edges` | `gamedev::sop_dissolve_flat_edges` | 1 | `max_angle` 0〜90 |
+| `labs_distance_from_border` | `gamedev::sop_distance_from_border` | 1 | `metric` edge/global/surface, `reverse` 0〜1, `as_color` 0〜1 |
 | `labs_edge_color` | `gamedev::sop_edge_color` | 1 | `color` 0〜1 |
+| `labs_extract_borders` | `gamedev::sop_extract_borders` | 1 | `uv_borders` 0〜1（境界を線で出す） |
+| `labs_extract_silhouette` | `gamedev::sop_extract_silhouette::1.0` | 1 | `axis` 0/1/2（輪郭を線で出す） |
+| `labs_mesh_slice` | `gamedev::sop_mesh_slice` | 1 | `divisions` 1〜4, `cap` 0〜1 |
+| `labs_multi_bbox` | `gamedev::multi_bounding_box` | 1 | `divisions` 1〜4 |
+| `labs_occlusion` | `gamedev::sop_calculate_occlusion::2.0` | 1 | `rays` 1〜100, `max_distance` 0.01〜100, `as_color` 0〜1 |
 | `labs_quadrangulate` | `gamedev::sop_quadrangulate::2.0` | 1 | `normal_angle` 0〜180 |
+| `labs_remove_inside_faces` | `gamedev::sop_remove_inside_faces` | 1 | `precision` 0.001〜0.05 |
 | `labs_soften_normals` | `gamedev::sop_soften_normals` | 1 | `cusp_angle` 0〜180 |
 | `labs_sphere` | `gamedev::sphere_generator` | 0 | `scale` 0.005〜20, `subdivisions` 0〜5 |
+| `labs_spiral` | `gamedev::sop_spiral` | 0 | `radius` 0.01〜50, `height` 0〜50, `loops` 0.1〜50, `points` 2〜500, `helix_count` 1〜10（線を出す） |
 | `labs_symmetrize` | `gamedev::sop_symmetrize` | 1 | `dir` -1〜1, `origin` -50〜50 |
 | `labs_thicken` | `gamedev::sop_thicken` | 1 | `both_directions` 0〜1, `depth` -5〜5 |
+| `labs_uv_transfer` | `gamedev::sop_uv_transfer` | 2 | `tolerance` 0〜10（2つ目の入力の uv を1つ目に移す） |
 | `labs_uv_unitize` | `gamedev::sop_uv_unitize` | 1 | — |
+| `labs_voxel_mesh` | `gamedev::sop_voxelmesh` | 1 | `resolution` 0.02〜10, `smooth_iterations` 0〜10, `max_points` 1〜20000（点数の上限） |
 | `line` | `line` | 0 | `dir` -1〜1, `length` 0.01〜100, `origin` -50〜50, `points` 2〜1024 |
 | `magnet` | `magnet` | 2 | `scale` 0.01〜10, `translate` -10〜10 |
 | `matchaxis` | `matchaxis` | 1 | `from` -1〜1, `to` -1〜1 |
@@ -297,7 +310,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `windingnumber` | `windingnumber` | 2 | `mode` xyz/xy/yz/zx, `solid_angle` 0〜1（1つ目の入力の点に、2つ目のメッシュの winding_number 属性をつける） |
 | `xformaxis` | `xformaxis` | 1 | `dir` -1〜1, `origin` -50〜50, `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
 
-`labs_` で始まる種類は SideFX Labs for Houdini 17.5（旧 Game Development Toolset、リリース 1.232 の `SideFX_GameDevelopmentToolset.hda`）のSOPです。サーバーを起動する環境変数 `BOUNDED_MCP_LABS_HDA` にそのHDAの絶対パスを設定したときだけ使えます。ワーカーはジョブごとにファイルを作業フォルダへ複製しながら SHA-256 を照合し、固定したリリースと一致した複製だけをインストールします。設定がない場合や別の版の場合、`labs_` を含むジョブは実行前に拒否されます。保存したHIPを別のHoudiniで開くときも Labs 17.5 が必要です。Labs のうち外部ツール・ファイル入出力・Python処理を伴うノード（写真測量、ベイク、エクスポートなど）は対象外です。
+`labs_` で始まる種類は SideFX Labs for Houdini 17.5（旧 Game Development Toolset、リリース 1.232 の `SideFX_GameDevelopmentToolset.hda`）のSOPです。サーバーを起動する環境変数 `BOUNDED_MCP_LABS_HDA` にそのHDAの絶対パスを設定したときだけ使えます。ワーカーはジョブごとにファイルを作業フォルダへ複製しながら SHA-256 を照合し、固定したリリースと一致した複製だけをインストールします。設定がない場合や別の版の場合、`labs_` を含むジョブは実行前に拒否されます。保存したHIPを別のHoudiniで開くときも Labs 17.5 が必要です。Labs のうち外部ツール・ファイル入出力・Python処理を伴うノード（写真測量、ベイク、エクスポートなど）は対象外です。追加する Labs SOP は、HDA 調査機能（`hda_library.inspect_definition`）で中身を調べ、Python 式・Python ノード・シェル・ファイルの読み書きを含まないものだけを選んでいます（Labs の OnCreated はノードの色を変えるだけで、ジョブでは実行しません）。
 
 ### Mantra で1枚レンダーする（render）
 

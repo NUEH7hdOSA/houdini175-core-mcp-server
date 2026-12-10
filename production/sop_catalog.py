@@ -937,6 +937,76 @@ CATALOG.update({
                                    ('attrib', 'text', 'winding_number'), ('assolidangle', 'scalar', P('solid_angle')),
                                    ('negate', 'scalar', 0), ('fullaccuracy', 'scalar', 0), ('accuracyscale', 'scalar', 2.)]},
 })
+# Labs batch 2: SideFX Labs 17.5 (1.232) SOPs whose contents hold no Python, shell or file access
+# (checked with hda_library.inspect_definition; Labs OnCreated scripts only set node colours and are not run).
+def _three(value):
+    return [value, value, value]
+
+
+def _two(value):
+    return [value, value]
+
+
+CATALOG.update({
+    'labs_multi_bbox': {'op': 'gamedev::multi_bounding_box', 'inputs': 1, 'cost': ('cube', 'divisions', 8), 'labs': True,
+                        'params': {'divisions': INT(1, 4, 2)},
+                        'controls': [('divisions', 'tuple', P('divisions', _three)), ('isolate_index', 'scalar', 0)]},
+    'labs_align_distribute': {'op': 'gamedev::sop_align_and_distribute', 'inputs': 1, 'cost': ('scale', 1), 'labs': True,
+                              'params': {'sort_by': ENUM(('0', '1', '2'), '0'),
+                                         'offset': FLOAT(0, 10, 1.), 'axis': ENUM(('0', '1', '2'), '0'),
+                                         'alignment': ENUM(('0', '1', '2'), '0')},
+                              'controls': [('split_by', 'menu', '0'), ('sort_by', 'menu', P('sort_by')),
+                                           ('offset', 'scalar', P('offset')), ('axis', 'menu', P('axis')),
+                                           ('alignment', 'menu', P('alignment'))]},
+    'labs_box_clip': {'op': 'gamedev::sop_box_clip', 'inputs': 1, 'cost': ('scale', 2), 'labs': True,
+                      'params': {'size': V3((1., 1., 1.), .01, 100), 'center': V3((0., 0., 0.)), 'cap': TOGGLE(1)},
+                      'controls': [('size', 'tuple', P('size')), ('t', 'tuple', P('center')), ('scale', 'scalar', 1.),
+                                   ('neg_x', 'scalar', 1), ('pos_x', 'scalar', 1), ('neg_y', 'scalar', 1), ('pos_y', 'scalar', 1),
+                                   ('neg_z', 'scalar', 1), ('pos_z', 'scalar', 1), ('cap', 'scalar', P('cap'))]},
+    'labs_distance_from_border': {'op': 'gamedev::sop_distance_from_border', 'inputs': 1, 'cost': ('scale', 1), 'labs': True,
+                                  'params': {'metric': ENUM(('edge', 'global', 'surface'), 'edge'), 'reverse': TOGGLE(0),
+                                             'as_color': TOGGLE(1)},
+                                  'controls': [('outputtype', 'menu', 'normalized'), ('distmetric', 'menu', P('metric')),
+                                               ('reverse', 'scalar', P('reverse')), ('bDistanceAsColor', 'scalar', P('as_color')),
+                                               ('distattr', 'text', 'distancefromborder')]},
+    'labs_extract_borders': {'op': 'gamedev::sop_extract_borders', 'inputs': 1, 'cost': ('scale', 2), 'labs': True,
+                             'params': {'uv_borders': TOGGLE(0)},
+                             'controls': [('as_curves', 'scalar', 1), ('uv_borders', 'scalar', P('uv_borders')),
+                                          ('split_vertices', 'scalar', 0)]},
+    'labs_extract_silhouette': {'op': 'gamedev::sop_extract_silhouette::1.0', 'inputs': 1, 'cost': ('scale', 2), 'labs': True,
+                                'params': {'axis': ENUM(('0', '1', '2'), '1')},
+                                'controls': [('mTraceAxis', 'menu', P('axis'))]},
+    'labs_mesh_slice': {'op': 'gamedev::sop_mesh_slice', 'inputs': 1, 'cost': ('scale', 8), 'labs': True,
+                        'params': {'divisions': INT(1, 4, 2), 'cap': TOGGLE(1)},
+                        'controls': [('divisions', 'tuple', P('divisions', _three)), ('cap', 'scalar', P('cap')),
+                                     ('isolate_index', 'scalar', 0), ('visualize_pieces', 'scalar', 0)]},
+    'labs_remove_inside_faces': {'op': 'gamedev::sop_remove_inside_faces', 'inputs': 1, 'cost': ('scale', 1), 'labs': True,
+                                 'params': {'precision': FLOAT(.001, .05, .01)},
+                                 'controls': [('bRemoveInside', 'scalar', 1), ('fPrecision', 'scalar', P('precision'))]},
+    'labs_uv_transfer': {'op': 'gamedev::sop_uv_transfer', 'inputs': 2, 'cost': ('first', 1), 'labs': True,
+                         'params': {'tolerance': FLOAT(0, 10, .01)},
+                         'controls': [('uv_attribute', 'text', 'uv'), ('fuse_tolerance', 'scalar', P('tolerance'))]},
+    'labs_color_gradient': {'op': 'gamedev::sop_color_gradient', 'inputs': 1, 'cost': ('scale', 1), 'labs': True,
+                            'params': {'axis': ENUM(('0', '1', '2', '3'), '1'), 'rotation': FLOAT(0, 360, 0.)},
+                            'controls': [('group', 'text', ''), ('axis', 'menu', P('axis')), ('fRotationAngle', 'scalar', P('rotation')),
+                                         ('custom_attribute', 'scalar', 0)]},
+    'labs_spiral': {'op': 'gamedev::sop_spiral', 'inputs': 0, 'cost': ('params', 'points', 'helix_count'), 'labs': True,
+                    'params': {'radius': FLOAT(.01, 50, 1.), 'height': FLOAT(0, 50, 2.), 'loops': FLOAT(.1, 50, 3.),
+                               'points': INT(2, 500, 300), 'helix_count': INT(1, 10, 1)},
+                    'controls': [('radius', 'tuple', P('radius', _two)), ('height', 'scalar', P('height')),
+                                 ('loops', 'scalar', P('loops')), ('rotation', 'scalar', 0.), ('scale', 'tuple', [1., 1.]),
+                                 ('points', 'scalar', P('points')), ('helix_count', 'scalar', P('helix_count'))]},
+    'labs_voxel_mesh': {'op': 'gamedev::sop_voxelmesh', 'inputs': 1, 'cost': ('declared', 'max_points'), 'labs': True,
+                        'params': {'resolution': FLOAT(.02, 10, .1), 'smooth_iterations': FLOAT(0, 10, 0.),
+                                   'max_points': INT(1, 20000, 5000)},
+                        'controls': [('res_preset', 'menu', '3'), ('resolution', 'scalar', P('resolution')),
+                                     ('bounding_box_relative', 'scalar', 0), ('adaptivity', 'scalar', 0.),
+                                     ('smooth_iterations', 'scalar', P('smooth_iterations'))]},
+    'labs_occlusion': {'op': 'gamedev::sop_calculate_occlusion::2.0', 'inputs': 1, 'cost': ('scale', 1), 'labs': True,
+                       'params': {'rays': INT(1, 100, 20), 'max_distance': FLOAT(.01, 100, 2.), 'as_color': TOGGLE(1)},
+                       'controls': [('raycount', 'scalar', P('rays')), ('maxdist', 'scalar', P('max_distance')),
+                                    ('colorout', 'scalar', P('as_color')), ('occattr', 'text', 'occlusion')]},
+})
 # Measured point counts in Houdini 17.5.460 (largest offered difficulty; scale does not change them).
 TEST_SHAPE_POINTS = {'testgeometry_rubbertoy': 12874, 'testgeometry_pighead': 2886,
                      'testgeometry_squab': 5015, 'testgeometry_shaderball': 5418}
@@ -1010,6 +1080,8 @@ def project_points(kind, params, inputs):
         return TEST_SHAPE_POINTS[rule[1]]
     if name == 'text':
         return len(params[rule[1]]) * rule[2]
+    if name == 'cube':
+        return rule[2] * params[rule[1]] ** 3
     if name == 'words':
         return len(params[rule[1]].split())
     if name == 'declared':

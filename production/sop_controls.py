@@ -87,7 +87,9 @@ def apply_settings(node, item):
     for name, mode, value in settings(item):
         parm = node.parmTuple(name) if mode == 'tuple' else node.parm(name)
         # Some defaults are expressions (ray's dir is @N); a literal request replaces them.
-        parm.deleteAllKeyframes()
+        # ParmTuple.deleteAllKeyframes() raises TypeError on int tuples in 17.5.460, so clear each channel.
+        for channel in (parm if mode == 'tuple' else [parm]):
+            channel.deleteAllKeyframes()
         if mode == 'menu':
             value = parm.parmTemplate().menuItems().index(value)
         parm.set(value)

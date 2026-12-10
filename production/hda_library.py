@@ -240,7 +240,8 @@ def _scan_parm(hou, parm, reasons):
     template = parm.parmTemplate()
     if template.type().name() != 'String':
         return
-    raw = parm.unexpandedString()
+    # unexpandedString() raises on keyed string parms; their expression is the text to check.
+    raw = expression if expression is not None else parm.unexpandedString()
     if '`' in raw and _forbidden(raw):
         reasons.add('command_functions:' + ','.join(_forbidden(raw)))
     if 'pcwrite' in raw:
@@ -253,7 +254,11 @@ def _scan_contents(hou, type_name, reasons):
     """Create one instance without init scripts and look at every node inside it (nothing is cooked)."""
     holder = hou.node('/obj').createNode('geo', 'hda_probe', run_init_scripts=False)
     try:
-        instance = holder.createNode(type_name, 'probe', run_init_scripts=False)
+        try:
+            instance = holder.createNode(type_name, 'probe', run_init_scripts=False)
+        except hou.Error:  # e.g. an inner node type that is not installed; hou errors are not Exceptions in 17.5
+            reasons.add('contents_not_scanned')
+            return
         for node in [instance] + list(instance.allSubChildren()):
             if node != instance and 'python' in node.type().name().lower():
                 reasons.add('python_node')

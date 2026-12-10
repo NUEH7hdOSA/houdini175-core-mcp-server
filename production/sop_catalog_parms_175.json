@@ -1613,6 +1613,69 @@
     }
    }
   },
+  "gamedev::multi_bounding_box": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "divisions": {
+     "n": 3,
+     "type": "Int"
+    },
+    "isolate_index": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "gamedev::sop_align_and_distribute": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "alignment": {
+     "menu": [
+      "0",
+      "1",
+      "2"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "axis": {
+     "menu": [
+      "0",
+      "1",
+      "2"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "offset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sort_by": {
+     "menu": [
+      "0",
+      "1",
+      "2"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "split_by": {
+     "menu": [
+      "0",
+      "1"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "gamedev::sop_axis_align": {
    "inputs": [
     1,
@@ -1655,6 +1718,78 @@
     }
    }
   },
+  "gamedev::sop_box_clip": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "cap": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "neg_x": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "neg_y": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "neg_z": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pos_x": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pos_y": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pos_z": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "size": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_calculate_occlusion::2.0": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "colorout": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maxdist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "occattr": {
+     "n": 1,
+     "type": "String"
+    },
+    "raycount": {
+     "n": 1,
+     "type": "Int"
+    }
+   }
+  },
   "gamedev::sop_calculate_slope": {
    "inputs": [
     1,
@@ -1668,6 +1803,36 @@
     "vUp": {
      "n": 3,
      "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_color_gradient": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "axis": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "custom_attribute": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fRotationAngle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
     }
    }
   },
@@ -1751,6 +1916,44 @@
     }
    }
   },
+  "gamedev::sop_distance_from_border": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "bDistanceAsColor": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "distattr": {
+     "n": 1,
+     "type": "String"
+    },
+    "distmetric": {
+     "menu": [
+      "edge",
+      "global",
+      "surface"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "outputtype": {
+     "menu": [
+      "raw",
+      "normalized",
+      "unboundedraw"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "reverse": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "gamedev::sop_edge_color": {
    "inputs": [
     1,
@@ -1763,6 +1966,67 @@
     }
    }
   },
+  "gamedev::sop_extract_borders": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "as_curves": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "split_vertices": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "uv_borders": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "gamedev::sop_extract_silhouette::1.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "mTraceAxis": {
+     "menu": [
+      "0",
+      "1",
+      "2"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "gamedev::sop_mesh_slice": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "cap": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "divisions": {
+     "n": 3,
+     "type": "Int"
+    },
+    "isolate_index": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "visualize_pieces": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "gamedev::sop_quadrangulate::2.0": {
    "inputs": [
     1,
@@ -1770,6 +2034,22 @@
    ],
    "parms": {
     "normal_angle": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "gamedev::sop_remove_inside_faces": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "bRemoveInside": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fPrecision": {
      "n": 1,
      "type": "Float"
     }
@@ -1788,6 +2068,42 @@
     "harden_uv_seams": {
      "n": 1,
      "type": "Toggle"
+    }
+   }
+  },
+  "gamedev::sop_spiral": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "height": {
+     "n": 1,
+     "type": "Float"
+    },
+    "helix_count": {
+     "n": 1,
+     "type": "Int"
+    },
+    "loops": {
+     "n": 1,
+     "type": "Float"
+    },
+    "points": {
+     "n": 1,
+     "type": "Int"
+    },
+    "radius": {
+     "n": 2,
+     "type": "Float"
+    },
+    "rotation": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scale": {
+     "n": 2,
+     "type": "Float"
     }
    }
   },
@@ -1831,6 +2147,22 @@
     }
    }
   },
+  "gamedev::sop_uv_transfer": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "fuse_tolerance": {
+     "n": 1,
+     "type": "Float"
+    },
+    "uv_attribute": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "gamedev::sop_uv_unitize": {
    "inputs": [
     1,
@@ -1840,6 +2172,40 @@
     "group": {
      "n": 1,
      "type": "String"
+    }
+   }
+  },
+  "gamedev::sop_voxelmesh": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "adaptivity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bounding_box_relative": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "res_preset": {
+     "menu": [
+      "0",
+      "1",
+      "2",
+      "3"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "resolution": {
+     "n": 1,
+     "type": "Float"
+    },
+    "smooth_iterations": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
