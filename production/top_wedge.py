@@ -49,6 +49,8 @@ def validate_wedge(value, graph):
     render = value.get('render', False)
     if type(render) is not bool or (render and not graph.get('render')):
         raise ValueError('wedge render needs the job render block')
+    if render and graph['render']['engine'] == 'opengl':
+        raise ValueError('wedge render runs Mantra, not the opengl engine')
     processes = value.get('max_processes', 1)
     if type(processes) is not int or not 1 <= processes <= 2:
         raise ValueError('wedge max_processes is 1 or 2')

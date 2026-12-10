@@ -31,6 +31,15 @@ class RenderRequestTests(unittest.TestCase):
         self.assertEqual(controls[('render', 'camera')], '/obj/job_camera')
         self.assertEqual(controls[('light', 'light_type')], 'distant')
 
+    def test_opengl_engine_uses_the_opengl_rop(self):
+        graph, _ = validate_sop_request(dict(GRAPH, render={'engine': 'opengl'}))
+        render = graph['render']
+        self.assertEqual(render_nodes(render)[-1], ('render', 'Driver', 'opengl', 'job_render'))
+        controls = dict(((k, n), v) for k, n, m, v in render_controls(render))
+        self.assertEqual((controls[('render', 'picture')], controls[('render', 'tres')], controls[('render', 'prerender')]),
+                         ('$HIP/render.png', 0, ''))
+        self.assertNotIn(('render', 'vm_samples'), controls)
+
     def test_aim_points_minus_z_at_the_target(self):
         for position, target in (([0., 2., 6.], [0., 0., 0.]), ([3., -1., 2.], [1., 1., -4.]), ([0., 0., 0.], [0., -5., 0.001])):
             rx, ry, _ = [math.radians(a) for a in aim(position, target)]

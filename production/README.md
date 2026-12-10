@@ -322,7 +322,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 - `environment`：一様な環境光の強さ（0〜2、既定0.3、0で無し）。
 - `resolution`：[幅, 高さ]（幅16〜640、高さ16〜480、既定 [320, 240]）。
 - `samples`：画素あたりのサンプル数（1〜4、縦横同数、既定3）。
-- `engine`：`raytrace`（既定）または `pbrraytrace`。
+- `engine`：`raytrace`（既定）・`pbrraytrace`・`opengl`。`opengl` は Mantra の代わりに OpenGL ROP でビューポート品質の画を出します（速い下書き向け、`samples` は使いません、TOP の wedge ではレンダーできません）。
 
 ワーカーはカメラ・ライト・Mantra ROP をジョブのHIPに保存し、そのHIPを開き直して全設定が要求どおりであることを確かめてから、開き直したHIPでレンダーします。出力先は `$HIP/render.png` 固定です。親プロセスはPNGを Houdini の外で読み直し、解像度、SHA-256、真っ黒でないことを照合します。応答の `render` に、明るさの平均・最大と、形が写った画素の割合（`coverage`）が入ります。`coverage` が小さすぎるときはカメラを近づけてください。レンダーを含むジョブの時間上限は105秒です。Core 17.5.460 では、ラバートイを最大設定（640×480、4×4サンプル、PBR、面光源）でレンダーして約27秒でした。例は [example_render.json](example_render.json) です。
 
