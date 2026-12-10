@@ -1,0 +1,1042 @@
+{
+ "types": {
+  "filter": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "effect": {
+     "n": 1,
+     "type": "Float"
+    },
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "passes": {
+     "n": 1,
+     "type": "Int"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "spike": {
+     "n": 1,
+     "type": "Float"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "type": {
+     "menu": [
+      "gauss",
+      "halfgauss",
+      "box",
+      "halfbox",
+      "edge",
+      "sharpen",
+      "despike"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "width": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "lag": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "accel": {
+     "n": 2,
+     "type": "Float"
+    },
+    "aclamp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "clamp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "lag": {
+     "n": 2,
+     "type": "Float"
+    },
+    "lagmethod": {
+     "menu": [
+      "value",
+      "amp",
+      "mag"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "overshoot": {
+     "n": 2,
+     "type": "Float"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "slope": {
+     "n": 2,
+     "type": "Float"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "limit": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "ioffset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "istep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "max": {
+     "n": 1,
+     "type": "Float"
+    },
+    "min": {
+     "n": 1,
+     "type": "Float"
+    },
+    "norm": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "positive": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "quantindex": {
+     "menu": [
+      "off",
+      "relstart",
+      "relzero"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "quantvalue": {
+     "menu": [
+      "off",
+      "ceiling",
+      "floor",
+      "round"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "type": {
+     "menu": [
+      "off",
+      "clamp",
+      "loop",
+      "zigzag"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "voffset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "vstep": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "math": {
+   "inputs": [
+    1,
+    9999
+   ],
+   "parms": {
+    "align": {
+     "menu": [
+      "none",
+      "stretch",
+      "start",
+      "end",
+      "shift1",
+      "trim1",
+      "stretch1",
+      "trim",
+      "squash"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "chanop": {
+     "menu": [
+      "off",
+      "add",
+      "sub",
+      "mul",
+      "div",
+      "avg",
+      "min",
+      "max",
+      "len"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "chopop": {
+     "menu": [
+      "off",
+      "add",
+      "sub",
+      "mul",
+      "div",
+      "avg",
+      "min",
+      "max",
+      "len"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "fromrange": {
+     "n": 2,
+     "type": "Float"
+    },
+    "gain": {
+     "n": 1,
+     "type": "Float"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "match": {
+     "menu": [
+      "index",
+      "name"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "matchfailure": {
+     "menu": [
+      "error",
+      "warning",
+      "ignore"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "postoff": {
+     "n": 1,
+     "type": "Float"
+    },
+    "postop": {
+     "menu": [
+      "off",
+      "negate",
+      "pos",
+      "root",
+      "square",
+      "inverse"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "preoff": {
+     "n": 1,
+     "type": "Float"
+    },
+    "preop": {
+     "menu": [
+      "off",
+      "negate",
+      "pos",
+      "root",
+      "square",
+      "inverse"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "torange": {
+     "n": 2,
+     "type": "Float"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "merge": {
+   "inputs": [
+    1,
+    9999
+   ],
+   "parms": {
+    "align": {
+     "menu": [
+      "none",
+      "stretch",
+      "start",
+      "end",
+      "shift1",
+      "trim1",
+      "stretch1",
+      "trim",
+      "squash"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "duplicate": {
+     "menu": [
+      "unique",
+      "first",
+      "last",
+      "override"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "noise": {
+   "inputs": [
+    0,
+    1
+   ],
+   "parms": {
+    "amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "channelname": {
+     "n": 1,
+     "type": "String"
+    },
+    "constraint": {
+     "menu": [
+      "none",
+      "start",
+      "end",
+      "offset",
+      "endpoints"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "constrend": {
+     "n": 1,
+     "type": "Float"
+    },
+    "constrmean": {
+     "n": 1,
+     "type": "Float"
+    },
+    "constrstart": {
+     "n": 1,
+     "type": "Float"
+    },
+    "defval": {
+     "n": 1,
+     "type": "Float"
+    },
+    "end": {
+     "n": 1,
+     "type": "Float"
+    },
+    "exp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "function": {
+     "menu": [
+      "sparse",
+      "perlin",
+      "harmonic",
+      "brownian",
+      "int",
+      "alligator"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "harmon": {
+     "n": 1,
+     "type": "Int"
+    },
+    "left": {
+     "menu": [
+      "hold",
+      "slope",
+      "cycle",
+      "mirror",
+      "default",
+      "cyclestep"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "normal": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "numint": {
+     "n": 1,
+     "type": "Int"
+    },
+    "period": {
+     "n": 1,
+     "type": "Float"
+    },
+    "pivot": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rOrd": {
+     "menu": [
+      "xyz",
+      "xzy",
+      "yxz",
+      "yzx",
+      "zxy",
+      "zyx"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "range": {
+     "menu": [
+      "full",
+      "frame",
+      "user"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rate": {
+     "n": 1,
+     "type": "Float"
+    },
+    "right": {
+     "menu": [
+      "hold",
+      "slope",
+      "cycle",
+      "mirror",
+      "default",
+      "cyclestep"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rotate": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scale": {
+     "n": 3,
+     "type": "Float"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spread": {
+     "n": 1,
+     "type": "Float"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "start": {
+     "n": 1,
+     "type": "Float"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "trans": {
+     "n": 3,
+     "type": "Float"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "xOrd": {
+     "menu": [
+      "srt",
+      "str",
+      "rst",
+      "rts",
+      "tsr",
+      "trs"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "shift": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "end": {
+     "n": 1,
+     "type": "Float"
+    },
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "reference": {
+     "menu": [
+      "refstart",
+      "refend"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "relative": {
+     "menu": [
+      "abs",
+      "rel",
+      "cur"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "scroll": {
+     "n": 1,
+     "type": "Float"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "start": {
+     "n": 1,
+     "type": "Float"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "spring": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "condfromchan": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dampingk": {
+     "n": 1,
+     "type": "Float"
+    },
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "initpos": {
+     "n": 1,
+     "type": "Float"
+    },
+    "initspeed": {
+     "n": 1,
+     "type": "Float"
+    },
+    "mass": {
+     "n": 1,
+     "type": "Float"
+    },
+    "method": {
+     "menu": [
+      "disp",
+      "force"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "springk": {
+     "n": 1,
+     "type": "Float"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "wave": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bias": {
+     "n": 1,
+     "type": "Float"
+    },
+    "channelname": {
+     "n": 1,
+     "type": "String"
+    },
+    "decay": {
+     "n": 1,
+     "type": "Float"
+    },
+    "defval": {
+     "n": 1,
+     "type": "Float"
+    },
+    "end": {
+     "n": 1,
+     "type": "Float"
+    },
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "exprs": {
+     "n": 1,
+     "type": "Float"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "left": {
+     "menu": [
+      "hold",
+      "slope",
+      "cycle",
+      "mirror",
+      "default",
+      "cyclestep"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "offset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "period": {
+     "n": 1,
+     "type": "Float"
+    },
+    "phase": {
+     "n": 1,
+     "type": "Float"
+    },
+    "ramp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "range": {
+     "menu": [
+      "full",
+      "frame",
+      "user"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rate": {
+     "n": 1,
+     "type": "Float"
+    },
+    "right": {
+     "menu": [
+      "hold",
+      "slope",
+      "cycle",
+      "mirror",
+      "default",
+      "cyclestep"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "start": {
+     "n": 1,
+     "type": "Float"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "wavetype": {
+     "menu": [
+      "const",
+      "sin",
+      "normal",
+      "tri",
+      "ramp",
+      "square",
+      "pulse",
+      "expr"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  }
+ },
+ "version": "17.5.460"
+}

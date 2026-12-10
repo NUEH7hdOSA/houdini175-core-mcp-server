@@ -132,6 +132,7 @@ def validate_sop_request(arguments):
     materials = graph.pop('materials', None)
     output_material = graph.pop('output_material', '')
     textures = graph.pop('textures', None)
+    animation = graph.pop('animation', None)
     result = validate_graph(graph)
     ids = ()
     texture_ids = ()
@@ -152,6 +153,10 @@ def validate_sop_request(arguments):
     if render is not None:
         from render_spec import validate_render
         result['render'] = validate_render(render)
+    if animation is not None:
+        from anim_spec import validate_animation
+        objects = tuple(o['id'] for o in result['scene']['objects']) if result.get('scene') else ()
+        result['animation'] = validate_animation(animation, objects)
     return result, delivery
 
 

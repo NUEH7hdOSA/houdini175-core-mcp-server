@@ -358,6 +358,15 @@ Core 17.5.460 で8件を確認しました。RBD破壊が一番重く、ブタ�
 
 Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRでレンダーし（約15秒）、ラバートイに発光マテリアルを付けると画像の明るさが上がることを確かめました。例は [example_materials.json](example_materials.json) です。
 
+### アニメーション（animation）
+
+`scene` のオブジェクトの位置・回転・スケール（`tx` `ty` `tz` `rx` `ry` `rz` `sx` `sy` `sz`）を、キーフレームか CHOP で動かせます。24fps、フレームは1〜240で、`frame_range`（既定 [1, 48]）と、レンダーするフレーム `render_frame`（既定は開始フレーム）を指定します。
+
+- `keys`：チャンネルごとに `{frame, value}` を32個まで。補間は `constant`・`linear`・`bezier`（既定）・`ease`・`easein`・`easeout` から選びます。式は書けません。
+- `chops`：`/ch/job_motion` に CHOP のネットワークを作ります（24ノードまで）。`chop_wave`（形は sin・tri・square・ramp・pulse・normal・const、値は amplitude ×（波 + offset））と `chop_noise` が、動かすオブジェクトとチャンネルを名指しして値を作ります。`chop_lag`・`chop_filter`・`chop_spring`・`chop_limit`・`chop_shift`・`chop_math`（倍率と足し算）はその値を加工し、`chop_combine`（足す・引く・掛ける・平均・最小・最大、名前は入力0のもの）と `chop_merge`（別々のチャンネルをまとめる）は2つをつなぎます。`exports` に挙げたノードのチャンネルがオブジェクトに流し込まれます。
+
+1つのチャンネルはキーか CHOP のどちらか一方でしか動かせません。保存したHIPを開き直し、キーの値と補間、CHOPの値・接続・エクスポートの印が要求どおりで、範囲内の数フレームで評価した値が保存前と同じことを確かめ、その値を結果に入れます。Core 17.5.460 で補間6種と CHOP 10種すべてを動かし、`render_frame` を変えるとレンダー画像が変わることを確認しました。例は [example_animation.json](example_animation.json) です。
+
 ### COP2で画像を作る（textures）
 
 `sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。使えるのは次の35種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。

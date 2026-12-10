@@ -1,0 +1,179 @@
+{
+  "delivery": "hip_bgeo",
+  "nodes": [
+    {
+      "id": "ball",
+      "type": "sphere",
+      "params": {
+        "radius": 0.5
+      }
+    },
+    {
+      "id": "floor",
+      "type": "grid",
+      "params": {
+        "size": [
+          12,
+          12
+        ]
+      }
+    },
+    {
+      "id": "all",
+      "type": "merge",
+      "params": {}
+    }
+  ],
+  "connections": [
+    {
+      "src": "ball",
+      "dst": "all",
+      "input": 0
+    },
+    {
+      "src": "floor",
+      "dst": "all",
+      "input": 1
+    }
+  ],
+  "output": "all",
+  "scene": {
+    "objects": [
+      {
+        "id": "ball",
+        "source": "ball",
+        "translate": [
+          -4,
+          0.5,
+          0
+        ]
+      },
+      {
+        "id": "buoy",
+        "source": "ball",
+        "translate": [
+          2,
+          0.5,
+          0
+        ]
+      },
+      {
+        "id": "floor",
+        "source": "floor"
+      }
+    ]
+  },
+  "animation": {
+    "frame_range": [
+      1,
+      48
+    ],
+    "render_frame": 24,
+    "keys": [
+      {
+        "object": "ball",
+        "channel": "tx",
+        "interpolation": "bezier",
+        "keys": [
+          {
+            "frame": 1,
+            "value": -4
+          },
+          {
+            "frame": 48,
+            "value": 4
+          }
+        ]
+      },
+      {
+        "object": "ball",
+        "channel": "ty",
+        "interpolation": "ease",
+        "keys": [
+          {
+            "frame": 1,
+            "value": 0.5
+          },
+          {
+            "frame": 12,
+            "value": 2.5
+          },
+          {
+            "frame": 24,
+            "value": 0.5
+          },
+          {
+            "frame": 36,
+            "value": 1.5
+          },
+          {
+            "frame": 48,
+            "value": 0.5
+          }
+        ]
+      }
+    ],
+    "chops": {
+      "nodes": [
+        {
+          "id": "bob",
+          "type": "chop_wave",
+          "params": {
+            "object": "buoy",
+            "channel": "ty",
+            "period": 24,
+            "amplitude": 0.4,
+            "offset": 1.25
+          }
+        },
+        {
+          "id": "wobble",
+          "type": "chop_noise",
+          "params": {
+            "object": "buoy",
+            "channel": "rz",
+            "seed": 3,
+            "period": 12,
+            "amplitude": 15
+          }
+        },
+        {
+          "id": "soft",
+          "type": "chop_lag",
+          "params": {
+            "lag": 3
+          }
+        }
+      ],
+      "connections": [
+        {
+          "src": "wobble",
+          "dst": "soft",
+          "input": 0
+        }
+      ],
+      "exports": [
+        "bob",
+        "soft"
+      ]
+    }
+  },
+  "render": {
+    "camera": {
+      "position": [
+        0,
+        3,
+        12
+      ],
+      "look_at": [
+        0,
+        0.5,
+        0
+      ]
+    },
+    "resolution": [
+      320,
+      240
+    ]
+  }
+}

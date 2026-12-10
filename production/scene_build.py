@@ -49,8 +49,21 @@ def build_scene(hou, scene):
     return made
 
 
-def verify_scene(hou, scene):
-    """After reopening the saved HIP: same objects, parents, transforms and sources; report world bounds."""
+def _static_controls(controls, animated):
+    """Split t/r/s into per-channel controls and drop the channels the animation block owns."""
+    result = []
+    for name, mode, value in controls:
+        if name in ('t', 'r', 's') and animated:
+            result += [(name + axis, 'scalar', v) for axis, v in zip('xyz', value) if name + axis not in animated]
+        else:
+            result.append((name, mode, value))
+    return result
+
+
+def verify_scene(hou, scene, animated=()):
+    """After reopening the saved HIP: same objects, parents, transforms and sources; report world bounds.
+
+    animated holds [object id, channel] pairs checked by the animation block instead."""
     report = []
     if hou.node('/obj/job_geometry').isDisplayFlagSet():
         raise ValueError('job_geometry must stay hidden in a scene job')
@@ -64,7 +77,8 @@ def verify_scene(hou, scene):
         if (parent.name() if parent is not None else None) != expected_parent:
             raise ValueError('Saved scene parent changed: ' + obj['id'])
         node_controls, merge_controls = scene_controls(obj)
-        _check(node, node_controls, obj['id'])
+        owned = set(channel for object_id, channel in animated if object_id == obj['id'])
+        _check(node, _static_controls(node_controls, owned), obj['id'])
         _check(merge, merge_controls, obj['id'] + '/source')
         if node.displayNode() != merge:
             raise ValueError('Saved scene object displays another node: ' + obj['id'])
