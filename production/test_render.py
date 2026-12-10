@@ -59,6 +59,28 @@ class RenderRequestTests(unittest.TestCase):
         self.assertEqual(schema['properties']['resolution']['items']['maximum'], 640)
 
 
+class RenderLightsTests(unittest.TestCase):
+    def test_extra_lights_and_ortho_camera(self):
+        render = validate_render({'camera': {'projection': 'ortho', 'ortho_width': 8},
+                                  'extra_lights': [{'type': 'point', 'position': [-4, 3, 0], 'intensity': 20},
+                                                   {'color': [1, 0, 0]}]})
+        names = [n[3] for n in render_nodes(render)]
+        self.assertEqual(names, ['job_camera', 'job_light', 'job_light2', 'job_light3', 'job_environment', 'job_render'])
+        controls = render_controls(render)
+        self.assertIn(('camera', 'projection', 'menu', 'ortho'), controls)
+        self.assertIn(('camera', 'orthowidth', 'scalar', 8.), controls)
+        self.assertIn(('light2', 'light_type', 'menu', 'point'), controls)
+        self.assertIn(('light3', 'light_color', 'tuple', [1., 0., 0.]), controls)
+        self.assertEqual(render_schema()['properties']['extra_lights']['maxItems'], 3)
+
+    def test_bad_extra_lights(self):
+        for extra in ([{}] * 4, [{'type': 'spot'}], [3], {'type': 'point'}, [{'intensity': 500}]):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                validate_render({'extra_lights': extra})
+        with self.assertRaises(ValueError):
+            validate_render({'camera': {'projection': 'sphere'}})
+
+
 class RenderPngTests(unittest.TestCase):
     def test_reads_every_filter_type(self):
         rows = [[10, 20, 30, 40, 50, 60]] * 5

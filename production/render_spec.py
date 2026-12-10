@@ -1,4 +1,4 @@
-"""Bounded Mantra render request for sop_graph_job: literal camera, one light, optional ambient light.
+"""Bounded Mantra render request for sop_graph_job: literal camera, up to 4 lights, optional ambient light.
 
 Python 2.7 and 3 compatible, no Houdini imports.  The worker builds the nodes from render_controls()
 and checks the reopened HIP against the same list.
@@ -9,7 +9,8 @@ import math
 NUMBER = (int, float)
 SPEC = {
     'camera': {'position': ('v3', -200, 200, [0., 2., 6.]), 'look_at': ('v3', -200, 200, [0., 0., 0.]),
-               'focal': ('float', 10, 200, 50.)},
+               'focal': ('float', 10, 200, 50.), 'projection': ('enum', ('perspective', 'ortho'), None, 'perspective'),
+               'ortho_width': ('float', .1, 400, 10.)},
     'light': {'type': ('enum', ('point', 'distant', 'area'), None, 'distant'),
               'position': ('v3', -200, 200, [4., 6., 4.]), 'look_at': ('v3', -200, 200, [0., 0., 0.]),
               'intensity': ('float', 0, 200, 1.), 'color': ('v3', 0, 1, [1., 1., 1.])},
@@ -19,6 +20,7 @@ SPEC = {
     'engine': ('enum', ('raytrace', 'pbrraytrace'), None, 'raytrace'),
 }
 MAX_HEIGHT = 480
+MAX_EXTRA_LIGHTS = 3
 LIGHT_TYPES = {'point': 'point', 'distant': 'distant', 'area': 'grid'}
 NODES = {'camera': ('Object', 'cam', 'job_camera'), 'light': ('Object', 'hlight::2.0', 'job_light'),
          'environment': ('Object', 'envlight', 'job_environment'), 'render': ('Driver', 'ifd', 'job_render')}
@@ -66,30 +68,44 @@ def aim(position, target):
     return [math.degrees(math.atan2(dy, flat)), math.degrees(math.atan2(-dx, -dz)), 0.]
 
 
+def light_keys(render):
+    return ['light'] + ['light%d' % (i + 2) for i in range(len(render['extra_lights']))]
+
+
+def _light(render, key):
+    return render['light'] if key == 'light' else render['extra_lights'][int(key[5:]) - 2]
+
+
 def validate_render(value):
-    if not isinstance(value, dict) or set(value) - set(SPEC):
+    if not isinstance(value, dict) or set(value) - set(SPEC) - {'extra_lights'}:
         raise ValueError('Unknown render setting')
-    result = {}
+    extra = value.get('extra_lights', [])
+    if type(extra) is not list or len(extra) > MAX_EXTRA_LIGHTS:
+        raise ValueError('extra_lights takes up to %d lights' % MAX_EXTRA_LIGHTS)
+    result = {'extra_lights': [_section(SPEC['light'], item if isinstance(item, dict) else 0) for item in extra]}
     for key, spec in SPEC.items():
         result[key] = _section(spec, value.get(key)) if isinstance(spec, dict) else _value(spec, value.get(key))
     if result['resolution'][1] > MAX_HEIGHT:
         raise ValueError('Render height is limited to %d pixels' % MAX_HEIGHT)
-    for part in ('camera', 'light'):
-        result[part]['rotate'] = aim(result[part]['position'], result[part]['look_at'])
+    for part in [result['camera'], result['light']] + result['extra_lights']:
+        part['rotate'] = aim(part['position'], part['look_at'])
     return result
 
 
 def render_controls(render):
     """(node key, parm, mode, value) in the order the worker sets them."""
-    camera, light = render['camera'], render['light']
-    controls = [('camera', 'projection', 'menu', 'perspective'), ('camera', 't', 'tuple', camera['position']),
+    camera = render['camera']
+    controls = [('camera', 'projection', 'menu', camera['projection']), ('camera', 't', 'tuple', camera['position']),
                 ('camera', 'r', 'tuple', camera['rotate']), ('camera', 'res', 'tuple', render['resolution']),
-                ('camera', 'focal', 'scalar', camera['focal']), ('camera', 'aspect', 'scalar', 1.),
-                ('light', 'light_enable', 'scalar', 1), ('light', 'light_type', 'menu', LIGHT_TYPES[light['type']]),
-                ('light', 't', 'tuple', light['position']), ('light', 'r', 'tuple', light['rotate']),
-                ('light', 'light_color', 'tuple', light['color']),
-                ('light', 'light_intensity', 'scalar', light['intensity']), ('light', 'light_exposure', 'scalar', 0.),
-                ('light', 'shadow_type', 'menu', 'raytrace')]
+                ('camera', 'focal', 'scalar', camera['focal']), ('camera', 'orthowidth', 'scalar', camera['ortho_width']),
+                ('camera', 'aspect', 'scalar', 1.)]
+    for key in light_keys(render):
+        light = _light(render, key)
+        controls += [(key, 'light_enable', 'scalar', 1), (key, 'light_type', 'menu', LIGHT_TYPES[light['type']]),
+                     (key, 't', 'tuple', light['position']), (key, 'r', 'tuple', light['rotate']),
+                     (key, 'light_color', 'tuple', light['color']),
+                     (key, 'light_intensity', 'scalar', light['intensity']), (key, 'light_exposure', 'scalar', 0.),
+                     (key, 'shadow_type', 'menu', 'raytrace')]
     if render['environment'] > 0:
         controls += [('environment', 'light_enable', 'scalar', 1), ('environment', 'env_map', 'text', ''),
                      ('environment', 'light_color', 'tuple', [1., 1., 1.]),
@@ -105,8 +121,10 @@ def render_controls(render):
 
 
 def render_nodes(render):
-    keys = ['camera', 'light'] + (['environment'] if render['environment'] > 0 else []) + ['render']
-    return [(key,) + NODES[key] for key in keys]
+    nodes = [('camera',) + NODES['camera']]
+    nodes += [(key, 'Object', 'hlight::2.0', 'job_' + key) for key in light_keys(render)]
+    nodes += [('environment',) + NODES['environment']] if render['environment'] > 0 else []
+    return nodes + [('render',) + NODES['render']]
 
 
 def render_schema():
@@ -126,5 +144,7 @@ def render_schema():
                                'properties': dict((k, prop(s)) for k, s in spec.items())}
         else:
             properties[key] = prop(spec)
+    properties['extra_lights'] = {'type': 'array', 'maxItems': MAX_EXTRA_LIGHTS, 'items': properties['light'],
+                                  'description': 'Up to 3 more lights with the same fields as light'}
     return {'type': 'object', 'additionalProperties': False, 'properties': properties,
-            'description': 'Optional Mantra render of the job output to render.png (<=640x480, <=4x4 pixel samples). Camera and light aim at look_at. distant light has no falloff; point and area lights fade with distance squared, so raise intensity with distance. Result render.coverage is the share of pixels the geometry covers.'}
+            'description': 'Optional Mantra render of the job output to render.png (<=640x480, <=4x4 pixel samples). Camera and lights aim at look_at; camera projection perspective (focal mm) or ortho (ortho_width). distant light has no falloff; point and area lights fade with distance squared, so raise intensity with distance. Result render.coverage is the share of pixels the geometry covers.'}

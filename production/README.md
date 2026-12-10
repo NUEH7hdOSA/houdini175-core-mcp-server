@@ -270,8 +270,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 `sop_graph_job` に任意の `render` を付けると、ジョブの出力ジオメトリを Mantra で1枚レンダーし、`artifacts/render.png` に保存します。どの `delivery` とも組み合わせられます。指定できるのは次の数値と選択肢だけで、ファイルパス・シェーダー・任意のレンダー設定は受け付けません。
 
-- `camera`：`position`・`look_at`（各 -200〜200）、`focal`（10〜200 mm、既定50）。カメラは `look_at` の方向を向きます。
+- `camera`：`position`・`look_at`（各 -200〜200）、`focal`（10〜200 mm、既定50）、`projection`（`perspective` 既定・`ortho`）、`ortho_width`（平行投影の幅、0.1〜400、既定10）。カメラは `look_at` の方向を向きます。
 - `light`：`type`（`distant` 既定・`point`・`area`）、`position`・`look_at`、`intensity`（0〜200）、`color`（各0〜1）。`distant` は距離で暗くなりませんが、`point` と `area` は距離の2乗で暗くなるので、遠いときは強さを上げてください。
+- `extra_lights`：`light` と同じ項目のライトを最大3つ追加します（ライトは合計4つまで）。Core 17.5.460 で、点光源と面光源を足すと同じ構図の画像の平均の明るさが約2倍になることを確かめました。
 - `environment`：一様な環境光の強さ（0〜2、既定0.3、0で無し）。
 - `resolution`：[幅, 高さ]（幅16〜640、高さ16〜480、既定 [320, 240]）。
 - `samples`：画素あたりのサンプル数（1〜4、縦横同数、既定3）。
