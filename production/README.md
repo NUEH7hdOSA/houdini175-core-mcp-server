@@ -398,7 +398,7 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 `scene` のオブジェクトの位置・回転・スケール（`tx` `ty` `tz` `rx` `ry` `rz` `sx` `sy` `sz`）を、キーフレームか CHOP で動かせます。24fps、フレームは1〜240で、`frame_range`（既定 [1, 48]）と、レンダーするフレーム `render_frame`（既定は開始フレーム）を指定します。
 
 - `keys`：チャンネルごとに `{frame, value}` を32個まで。補間は `constant`・`linear`・`bezier`（既定）・`ease`・`easein`・`easeout` から選びます。式は書けません。
-- `chops`：`/ch/job_motion` に CHOP のネットワークを作ります（24ノードまで）。`chop_wave`（形は sin・tri・square・ramp・pulse・normal・const、値は amplitude ×（波 + offset））と `chop_noise` が、動かすオブジェクトとチャンネルを名指しして値を作ります。`chop_lag`・`chop_filter`・`chop_spring`・`chop_limit`・`chop_shift`・`chop_math`（倍率と足し算）はその値を加工し、`chop_combine`（足す・引く・掛ける・平均・最小・最大、名前は入力0のもの）と `chop_merge`（別々のチャンネルをまとめる）は2つをつなぎます。`exports` に挙げたノードのチャンネルがオブジェクトに流し込まれます。
+- `chops`：`/ch/job_motion` に CHOP のネットワークを作ります（24ノードまで）。`chop_wave`（形は sin・tri・square・ramp・pulse・normal・const、値は amplitude ×（波 + offset））と `chop_noise` が、動かすオブジェクトとチャンネルを名指しして値を作ります。`chop_lag`・`chop_filter`・`chop_spring`・`chop_limit`・`chop_shift`・`chop_math`（倍率と足し算）はその値を加工し、`chop_combine`（足す・引く・掛ける・平均・最小・最大、名前は入力0のもの）と `chop_merge`（別々のチャンネルをまとめる）は2つをつなぎます。`exports` に挙げたノードのチャンネルがオブジェクトに流し込まれます。`chop_export`（Export CHOP）は、入力の1チャンネルを名前に関係なく、指定したオブジェクトの tx〜sz の1つへ流し込みます。最後のノードとして `exports` に入れて使います。
 
 1つのチャンネルはキーか CHOP のどちらか一方でしか動かせません。保存したHIPを開き直し、キーの値と補間、CHOPの値・接続・エクスポートの印が要求どおりで、範囲内の数フレームで評価した値が保存前と同じことを確かめ、その値を結果に入れます。Core 17.5.460 で補間6種と CHOP 10種すべてを動かし、`render_frame` を変えるとレンダー画像が変わることを確認しました。例は [example_animation.json](example_animation.json) です。
 
