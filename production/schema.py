@@ -99,11 +99,11 @@ def geometry_class(kind,side):
  return CATALOG.get(kind,{}).get(side,'mesh')
 
 def check_volume_flow(result,indices,links,output):
- """VDB volumes live only between vdb_from_mesh and vdb_to_mesh; every job returns polygons."""
+ """Volumes and packed pieces stay between their producer and converter; every job returns polygons."""
  for link in links:
   if geometry_class(result[indices[link['src']]]['type'],'yields')!=geometry_class(result[indices[link['dst']]]['type'],'takes'):
-   raise ValueError('Volume and polygon inputs cannot be mixed; use vdb_from_mesh and vdb_to_mesh')
- if geometry_class(result[indices[output]]['type'],'yields')=='volume':raise ValueError('Job output must be polygons; end volumes with vdb_to_mesh')
+   raise ValueError('Volume, packed and polygon inputs cannot be mixed; use vdb_from_mesh/vdb_to_mesh and pack/unpack')
+ if geometry_class(result[indices[output]]['type'],'yields')!='mesh':raise ValueError('Job output must be polygons; end volumes with vdb_to_mesh and packed pieces with unpack')
 
 def check_group_refs(result,indices,incoming):
  """A group name must come from an upstream group_* node, so it always exists when cooked."""
