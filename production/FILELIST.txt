@@ -120,3 +120,6 @@ file_export.py
 test_file_export.py
 top_wedge.py
 test_top_wedge.py
+vop_graph.py
+vop_catalog_parms_175.json
+test_vop_graph.py

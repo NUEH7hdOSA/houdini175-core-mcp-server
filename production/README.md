@@ -419,6 +419,33 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 - 上限を超えた点数でジョブを止める
 - フォルダに無いファイルを断る
 
+### コードを書かずに属性を作る（attrib_vop、Attribute VOP）
+
+`attrib_vop` ノードは Attribute VOP です。中のネットワークを `params.vop` に書きます。VEX のコードは使わないので、承認は要りません。
+
+- `run_over`：`point`（既定）・`primitive`・`vertex`・`detail`
+- `vop.nodes`：最大24個。`id`、`type`、`params` を持ちます。使える種類は35種です（`vop_catalog_parms_175.json` に Houdini 17.5.460 から読み取った入出力名とパラメータがあります）。
+  - 四則演算・最小・最大（`add` など、入力は `input1` から順に最大4つ）
+  - 数学（`abs`・`clamp`・`fit`・`mix`・`pow`・`floor`・`smooth` など）
+  - ベクトル（`length`・`normalize`・`dot`・`cross`・`distance`・`floattovec`・`vectofloat`）
+  - ノイズ（`turbnoise`・`aanoise`・`unifiednoise`・`curlnoise`・`random`）
+  - 色（`hsvtorgb`・`rgbtohsv`・`luminance`）
+  - 条件（`compare`・`twoway`）
+  - 定数（`constant`）
+  - 属性の読み取り（`bind`、`parmname` に属性名を書きます。出力の名前は属性名と同じです）
+- パラメータは Houdini の名前で書きます。値は数値、0/1、メニューの値のどれかです。`signature` はつないだ型に合わせて Houdini が決めるので書けません。ファイルやシェーダーのパスなど、自由な文字列のパラメータも書けません。
+- `vop.connections`：`{src, output, dst, input}` で、出力と入力を名前でつなぎます。
+  - `src` は `globals`（`P`・`Cd`・`N`・`ptnum` など）か、前に書いたノードです。
+  - `dst` は後に書いたノードか、`output`（`P`・`Cd`・`N`・`v`・`force`）です。
+  - どのノードも何かにつながり、`output` に何か1つはつながっている必要があります。
+
+ワーカーは中のノードを決まった名前で作ります。HIP を開き直したあと、ノードの種類、パラメータ、つながりが依頼と同じか、コンパイラの設定が既定のままかを確かめます。コンパイルや cook に失敗したら、Houdini のエラーをそのまま返します。
+
+Core 17.5.460 で次のジョブを確かめました（どれも約4秒）。
+- グリッドの P をノイズで上下に動かす
+- 球と箱を高さで色分けする（面ごと・点ごと）
+- `attribcreate` で作った `heat` を `bind` で読んで色にする
+
 ### 値を振って書き出す・レンダーする（wedge、最小限の TOP）
 
 `wedge` で、ジョブのノードの小数のパラメータ1つを `start` から `end` まで等間隔に振り、2〜6通りの結果を作れます。

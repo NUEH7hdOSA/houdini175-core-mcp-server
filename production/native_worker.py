@@ -182,7 +182,13 @@ def main():
   kind=houdini_type(item['type'],item['params']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
   assert n.type().name()==kind
   apply_settings(n, item)
+  if item['type']=='attrib_vop':
+   from vop_graph import build_vop
+   build_vop(n, p['vop'])
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
+ from vop_graph import check_vop_cook
+ for item in graph['nodes']:
+  if item['type']=='attrib_vop':check_vop_cook(item['id'], nodes[item['id']])
  node_ops_info=None
  if graph.get('node_ops'):
   from node_ops import apply_node_ops, verify_node_ops
