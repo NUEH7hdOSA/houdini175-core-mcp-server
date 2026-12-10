@@ -152,10 +152,12 @@ def check_voxel_counts(graph, nodes):
 def check_vex_budgets(graph, nodes):
  """Cook each approved VEX node and hold it to the point budget the request declared."""
  from vex_policy import vex_nodes
- for item in vex_nodes(graph):
+ from sop_catalog import CATALOG
+ declared=[item for item in graph['nodes'] if CATALOG.get(item['type'],{}).get('cost',('',))[0]=='declared']
+ for item in vex_nodes(graph)+[i for i in declared if i not in vex_nodes(graph)]:
   node=nodes[item['id']];geo=node.geometry()
-  if geo is None:raise ValueError('VEX node %s failed to cook: %s' % (item['id'], ' | '.join(' '.join(e.split()) for e in node.errors())[:800]))
-  if len(geo.points())>item['params']['max_points']:raise ValueError('VEX node %s made %d points (declared max_points %d)' % (item['id'], len(geo.points()), item['params']['max_points']))
+  if geo is None:raise ValueError('Node %s failed to cook: %s' % (item['id'], ' | '.join(' '.join(e.split()) for e in node.errors())[:800]))
+  if len(geo.points())>item['params']['max_points']:raise ValueError('Node %s made %d points (declared max_points %d)' % (item['id'], len(geo.points()), item['params']['max_points']))
 
 def main():
  raw=sys.stdin.read(32769)
