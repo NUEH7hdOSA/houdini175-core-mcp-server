@@ -31,6 +31,12 @@ USER_HDA={'asset':('text',96,r'^[A-Za-z_][A-Za-z0-9_.:]{0,95}$',''),'parms':('hd
 USER_HDA_KINDS=('user_hda0','user_hda1','user_hda2')
 PARAMS.update(user_hda0=USER_HDA,user_hda1=USER_HDA,user_hda2=USER_HDA)
 GENERATORS+=('user_hda0',);ONE_INPUT+=('user_hda1',);TWO_INPUT+=('user_hda2',)
+# Geometry files from the user's import folder (file_io.py); max_points is the declared budget.
+from file_io import FILE as IMPORT_FILE
+PARAMS['file_import']={'file':('text',96,IMPORT_FILE,''),'max_points':('int',1,20000,5000)}
+PARAMS['alembic_import']={'file':('text',96,IMPORT_FILE,''),'frame':('int',1,240,1),'max_points':('int',1,20000,5000)}
+GENERATORS+=('file_import','alembic_import')
+DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import')
 def number(v,kind,lo,hi):
  if type(v) not in ((int,) if kind=='int' else (int,float)) or not lo<=v<=hi:raise ValueError('Bounded literal number required')
  return int(v) if kind=='int' else float(v)
@@ -84,7 +90,7 @@ def validate_graph(v):
   if kind in ONE_INPUT and set(ins)!=set((0,)):raise ValueError('Exactly one input required')
   if kind in TWO_INPUT and set(ins)!=set((0,1)):raise ValueError('Exactly two inputs required')
   if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise ValueError('Contiguous merge inputs required')
-  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in USER_HDA_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else sum(projected[src] for src in ins.values())
+  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']
@@ -149,6 +155,10 @@ def validate_sop_request(arguments):
         incoming[link['dst']][link['input']] = link['src']
     from hda_library import validate_hda_nodes
     used = validate_hda_nodes(result, incoming)
+    from file_io import validate_imports
+    imports = validate_imports(result)
+    if imports:
+        result['imports'] = imports
     if used:
         result['user_hdas'] = used
     ids = ()
@@ -188,7 +198,7 @@ def validate_call(name,args):
  if name=='textured_soil_job':
   from binding_contract import validate_binding
   return validate_binding(args)
- if name=='hda_library_job':
+ if name in ('hda_library_job','list_import_files'):
   if args!={}:raise ValueError('hda_library_job takes no arguments')
   return {}
  if name=='cop2_soil_job':

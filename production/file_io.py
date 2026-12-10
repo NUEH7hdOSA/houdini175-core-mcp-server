@@ -1,0 +1,176 @@
+"""Reading geometry files from the user's import folder (File SOP and Alembic SOP nodes).
+
+The folder comes from the server's start-up environment (BOUNDED_MCP_IMPORT_DIR), never from a request; a
+request names only a plain file name directly inside it.  list_import_files lists the folder without starting
+Houdini.  The worker copies each named file into artifacts/imports (hashing it, with a size limit) and the
+File/Alembic SOP reads $HIP/imports/<file>, so the saved HIP and its inputs stay together.  max_points is the
+declared point budget, checked after the node cooks.
+
+Python 2.7 (worker) and 3 (parent).
+"""
+import hashlib
+import os
+import re
+
+IMPORT_DIR_ENV = 'BOUNDED_MCP_IMPORT_DIR'
+FILE = r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,95}$'
+FILE_RE = re.compile(FILE)
+GEOMETRY_EXTENSIONS = ('.bgeo', '.bgeo.sc', '.obj', '.ply', '.stl')
+ALEMBIC_EXTENSIONS = ('.abc',)
+MAX_FILES = 64
+MAX_BYTES = 256 * 1024 * 1024
+KINDS = ('file_import', 'alembic_import')
+FOLDER = 'imports'
+
+
+def import_dir(environ=None):
+    folder = (os.environ if environ is None else environ).get(IMPORT_DIR_ENV, '')
+    if not folder or not os.path.isabs(folder) or not os.path.isdir(folder):
+        raise ValueError('No import folder is configured; the user can start the server with ' + IMPORT_DIR_ENV +
+                         ' set to a folder of geometry files')
+    return folder
+
+
+def _allowed(name):
+    lower = name.lower()
+    return lower.endswith(GEOMETRY_EXTENSIONS + ALEMBIC_EXTENSIONS)
+
+
+def import_files(folder):
+    found = []
+    for name in sorted(os.listdir(folder)):
+        path = os.path.join(folder, name)
+        if FILE_RE.match(name) and '..' not in name and _allowed(name) and os.path.isfile(path) and not os.path.islink(path):
+            found.append((name, path))
+    return found[:MAX_FILES]
+
+
+def import_listing():
+    """list_import_files: names and sizes, no Houdini needed."""
+    folder = import_dir()
+    files = []
+    for name, path in import_files(folder):
+        size = os.path.getsize(path)
+        files.append({'file': name, 'bytes': size, 'too_large': size > MAX_BYTES,
+                      'node': 'alembic_import' if name.lower().endswith(ALEMBIC_EXTENSIONS) else 'file_import'})
+    return {'import_files': files,
+            'note': 'Use file_import (bgeo, bgeo.sc, obj, ply, stl) or alembic_import (abc) nodes with file set to one '
+                    'of these names and a max_points budget. Files are copied into the job before they are read.'}
+
+
+def import_path(name):
+    return '$HIP/' + FOLDER + '/' + name
+
+
+def import_controls(item):
+    p = item['params']
+    if item['type'] == 'file_import':
+        return [('filemode', 'menu', 'read'), ('file', 'text', import_path(p['file']))]
+    return [('fileName', 'text', import_path(p['file'])), ('loadmode', 'menu', 'houdini'), ('polysoup', 'menu', 'none'),
+            ('frame', 'scalar', float(p['frame'])), ('fps', 'scalar', 24.)]
+
+
+def validate_imports(result):
+    """[file names] the job reads, after checking each node's extension; [] when there are none."""
+    names = []
+    for node in result['nodes']:
+        if node['type'] not in KINDS:
+            continue
+        name = node['params']['file']
+        lower = name.lower()
+        if '..' in name or not FILE_RE.match(name):
+            raise ValueError('Import files are plain names inside the import folder')
+        if node['type'] == 'file_import' and not lower.endswith(GEOMETRY_EXTENSIONS):
+            raise ValueError('file_import reads ' + ', '.join(GEOMETRY_EXTENSIONS) + ' files')
+        if node['type'] == 'alembic_import' and not lower.endswith(ALEMBIC_EXTENSIONS):
+            raise ValueError('alembic_import reads .abc files')
+        if name not in names:
+            names.append(str(name))
+    return names
+
+
+def check_imports_exist(graph):
+    """Parent, before a worker starts."""
+    names = graph.get('imports') or []
+    if not names:
+        return
+    files = dict(import_files(import_dir()))
+    for name in names:
+        if name not in files:
+            raise ValueError('Not in the import folder: ' + name)
+        if os.path.getsize(files[name]) > MAX_BYTES:
+            raise ValueError('Import file exceeds the size limit: ' + name)
+
+
+def _copy(source, target):
+    digest = hashlib.sha256()
+    size = 0
+    with open(source, 'rb') as src:
+        with open(target, 'wb') as dst:
+            while True:
+                block = src.read(1 << 20)
+                if not block:
+                    break
+                size += len(block)
+                if size > MAX_BYTES:
+                    raise ValueError('Import file exceeds the size limit: ' + os.path.basename(source))
+                digest.update(block)
+                dst.write(block)
+    return {'file': os.path.basename(target), 'bytes': size, 'sha256': digest.hexdigest()}
+
+
+def copy_imports(hou, graph, out):
+    """Worker: copy the named files into artifacts/imports and point $HIP at artifacts before anything cooks."""
+    names = graph.get('imports') or []
+    if not names:
+        return None
+    files = dict(import_files(import_dir()))
+    folder = os.path.join(out, FOLDER)
+    os.mkdir(folder)
+    copied = []
+    for name in names:
+        if name not in files:
+            raise ValueError('Not in the import folder: ' + name)
+        copied.append(_copy(files[name], os.path.join(folder, name)))
+    # The HIP is saved into artifacts later; until then $HIP must already point there.
+    hou.hscript('set -g HIP = "%s"' % out.replace('\\', '/'))
+    return copied
+
+
+def check_import_budgets(graph, nodes):
+    for item in graph['nodes']:
+        if item['type'] in KINDS:
+            node = nodes[item['id']]
+            node.cook(force=True)
+            if node.errors():
+                raise ValueError('Import node %s could not read %s' % (item['id'], item['params']['file']))
+            points = len(node.geometry().points())
+            if points > item['params']['max_points']:
+                raise ValueError('Import node %s read %d points, more than its max_points %d'
+                                 % (item['id'], points, item['params']['max_points']))
+
+
+def verified_imports(job, request, report):
+    """Parent: artifacts/imports holds exactly the requested files, with the hashes the worker reported."""
+    import json
+    from schema import validate_sop_request
+    graph, _ = validate_sop_request(json.loads(request))
+    names = graph.get('imports') or []
+    folder = os.path.join(job, 'artifacts', FOLDER)
+    if not names:
+        if os.path.exists(folder) or 'imports' in report:
+            raise ValueError('Unrequested import copies')
+        return None
+    claimed = report.get('imports')
+    if not isinstance(claimed, list) or sorted(os.listdir(folder)) != sorted(names):
+        raise ValueError('Import copies differ from the request')
+    actual = []
+    for name in names:
+        digest = hashlib.sha256()
+        with open(os.path.join(folder, name), 'rb') as handle:
+            for block in iter(lambda: handle.read(1 << 20), b''):
+                digest.update(block)
+        actual.append({'file': name, 'bytes': os.path.getsize(os.path.join(folder, name)), 'sha256': digest.hexdigest()})
+    if actual != claimed:
+        raise ValueError('Import evidence differs from the copied files')
+    return claimed
