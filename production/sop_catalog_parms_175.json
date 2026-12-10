@@ -241,6 +241,26 @@
     }
    }
   },
+  "bulge": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "deformGrp": {
+     "n": 1,
+     "type": "String"
+    },
+    "mag": {
+     "n": 1,
+     "type": "Float"
+    },
+    "magnetGrp": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "circle": {
    "inputs": [
     0,
@@ -417,6 +437,75 @@
     }
    }
   },
+  "deltamush": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "method": {
+     "menu": [
+      "uniform",
+      "edgelength"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "pinborder": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "stepsize": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "dissolve::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "bridge": {
+     "menu": [
+      "bridge",
+      "disjoint",
+      "delete"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "invertsel": {
+     "menu": [
+      "delete",
+      "keep"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "reminlinepts": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "remunusedpts": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "divide": {
    "inputs": [
     1,
@@ -469,6 +558,30 @@
     }
    }
   },
+  "edgedivide": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "applytoall": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "numdivs": {
+     "n": 1,
+     "type": "Int"
+    },
+    "sharedpoints": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "facet": {
    "inputs": [
     1,
@@ -486,6 +599,62 @@
     "unique": {
      "n": 1,
      "type": "Toggle"
+    }
+   }
+  },
+  "font": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "addattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fontsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "halign": {
+     "menu": [
+      "left",
+      "center",
+      "right"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "hole": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "text": {
+     "n": 1,
+     "type": "String"
+    },
+    "type": {
+     "menu": [
+      "bezierPoly",
+      "bezier",
+      "poly"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "valign": {
+     "menu": [
+      "first",
+      "top",
+      "middle",
+      "bottom"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
@@ -849,6 +1018,39 @@
     }
    }
   },
+  "knife": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "knifeop": {
+     "menu": [
+      "above",
+      "below",
+      "both"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "newg": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "origin": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
   "line": {
    "inputs": [
     0,
@@ -880,6 +1082,66 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "magnet": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "color": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "deformGrp": {
+     "n": 1,
+     "type": "String"
+    },
+    "magnetGrp": {
+     "n": 1,
+     "type": "String"
+    },
+    "nml": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "position": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "s": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "velocity": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "matchaxis": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "from": {
+     "n": 3,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "to": {
+     "n": 3,
+     "type": "Float"
     }
    }
   },
@@ -1118,6 +1380,83 @@
     }
    }
   },
+  "polybridge": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "divisions": {
+     "n": 1,
+     "type": "Int"
+    },
+    "dstgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "spinetype": {
+     "menu": [
+      "straight",
+      "curved",
+      "external"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "srcgroup": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "polyexpand2d": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "divs": {
+     "n": 1,
+     "type": "Int"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "newg": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "offset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "output": {
+     "menu": [
+      "curves",
+      "surfaces"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "outputinside": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputoutside": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "planepossrc": {
+     "menu": [
+      "fitplane",
+      "setplane"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "polyextrude::2.0": {
    "inputs": [
     1,
@@ -1305,6 +1644,30 @@
     }
    }
   },
+  "relax": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxiterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "radius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "relaxin3d": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "resample": {
    "inputs": [
     1,
@@ -1415,6 +1778,63 @@
     }
    }
   },
+  "ripple::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "decay": {
+     "n": 1,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "height": {
+     "n": 1,
+     "type": "Float"
+    },
+    "nripples": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orient": {
+     "menu": [
+      "xy",
+      "yz",
+      "zx"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Float"
+    },
+    "size": {
+     "n": 1,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "up": {
+     "n": 3,
+     "type": "Float"
+    },
+    "usecenter": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "wavelength": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "scatter::2.0": {
    "inputs": [
     1,
@@ -1447,6 +1867,22 @@
      "type": "Toggle"
     },
     "seed": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "shrinkwrap::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "shrinkamount": {
      "n": 1,
      "type": "Float"
     }
@@ -1528,6 +1964,64 @@
     }
    }
   },
+  "softxform": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "distmetric": {
+     "menu": [
+      "custom",
+      "edges",
+      "global",
+      "globalconnected",
+      "surface"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "r": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rad": {
+     "n": 1,
+     "type": "Float"
+    },
+    "s": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "type": {
+     "menu": [
+      "linear",
+      "quadratic",
+      "cubic",
+      "meta"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "visualizefalloff": {
+     "menu": [
+      "never",
+      "always",
+      "state"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "sort": {
    "inputs": [
     1,
@@ -1575,6 +2069,88 @@
       "expression",
       "spatial",
       "attribute"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "starburst": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "inset": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "superquad": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "cols": {
+     "n": 1,
+     "type": "Int"
+    },
+    "expxy": {
+     "n": 1,
+     "type": "Float"
+    },
+    "expz": {
+     "n": 1,
+     "type": "Float"
+    },
+    "orient": {
+     "menu": [
+      "x",
+      "y",
+      "z"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rad": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rows": {
+     "n": 1,
+     "type": "Int"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "type": {
+     "menu": [
+      "poly",
+      "mesh"
      ],
      "n": 1,
      "type": "Menu"
@@ -2131,6 +2707,42 @@
     "pieceattrib": {
      "n": 1,
      "type": "String"
+    }
+   }
+  },
+  "xformaxis": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "addattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "orig": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rot": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "trans": {
+     "n": 1,
+     "type": "Float"
     }
    }
   }

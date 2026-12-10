@@ -19,8 +19,12 @@ def source_for(kind):
     return [{'id': 'src', 'type': 'grid', 'params': {'rows': 4, 'cols': 4}}]
 
 
+def required_groups(kind):
+    return sorted(key for key, spec in PARAMS[kind].items() if spec[0] == 'groupref' and spec[2] == 'required')
+
+
 def needs_group(kind):
-    return any(spec[0] == 'groupref' and spec[2] == 'required' for spec in PARAMS[kind].values())
+    return bool(required_groups(kind))
 
 
 def job(kind, params=None):
@@ -28,11 +32,12 @@ def job(kind, params=None):
     nodes = source_for(kind)
     links = []
     feed = 'src'
-    if needs_group(kind):
-        nodes.append({'id': 'sel', 'type': 'group_box', 'params': {}})
-        links.append({'src': 'src', 'dst': 'sel', 'input': 0})
-        params.setdefault('group', 'sel')
-        feed = 'sel'
+    for number, key in enumerate(required_groups(kind)):
+        gid = 'sel' + (str(number + 1) if number else '')
+        nodes.append({'id': gid, 'type': 'group_box', 'params': {}})
+        links.append({'src': feed, 'dst': gid, 'input': 0})
+        params.setdefault(key, gid)
+        feed = gid
     nodes.append({'id': 'n', 'type': kind, 'params': params})
     if kind not in GENERATORS:
         links.append({'src': feed, 'dst': 'n', 'input': 0})
@@ -293,6 +298,26 @@ class VolumeFlowTests(unittest.TestCase):
         self.assertEqual(sources, ['vdb_from_mesh'])
         self.assertEqual(CATALOG['vdb_from_mesh']['voxel_size'], 'voxel_size')
         self.assertEqual(sop_catalog.VOXEL_LIMIT, 100)
+
+
+class TextParameterTests(unittest.TestCase):
+    def test_plain_text_reaches_the_font_sop_unchanged(self):
+        node = node_n(validate_graph(job('font', {'text': 'Hello, MCP 17.5!'})))
+        self.assertIn(('text', 'text', 'Hello, MCP 17.5!'), settings(node))
+
+    def test_houdini_expansion_characters_are_refused(self):
+        for text in ('$HIP', '`system("x")`', 'a\\nb', '', 'x' * 33, 'caf\u00e9', 'tab\there', '"q"', "it's"):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, 'Text must be'):
+                validate_graph(job('font', {'text': text}))
+
+    def test_font_budget_follows_text_length(self):
+        self.assertEqual(validate_graph(job('font', {'text': 'abcd'}))['projected_points'], 1600)
+
+    def test_bridge_needs_two_different_groups(self):
+        graph = job('polybridge')
+        graph['nodes'][-1]['params']['target'] = graph['nodes'][-1]['params']['source']
+        with self.assertRaisesRegex(ValueError, 'must differ'):
+            validate_graph(graph)
 
 
 class LabsLibraryTests(unittest.TestCase):

@@ -1,0 +1,68 @@
+{
+ "nodes": [
+  {
+   "id": "sq",
+   "type": "superquad",
+   "params": {
+    "exp_xy": 0.3,
+    "exp_z": 0.3
+   }
+  },
+  {
+   "id": "ed",
+   "type": "edgedivide",
+   "params": {
+    "divisions": 2
+   }
+  },
+  {
+   "id": "ft",
+   "type": "font",
+   "params": {
+    "text": "MCP 17.5",
+    "size": 0.5,
+    "center": [
+     0.0,
+     1.5,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "ex",
+   "type": "polyexpand2d",
+   "params": {
+    "offset": 0.02,
+    "divisions": 1
+   }
+  },
+  {
+   "id": "m",
+   "type": "merge",
+   "params": {}
+  }
+ ],
+ "connections": [
+  {
+   "src": "sq",
+   "dst": "ed",
+   "input": 0
+  },
+  {
+   "src": "ft",
+   "dst": "ex",
+   "input": 0
+  },
+  {
+   "src": "ed",
+   "dst": "m",
+   "input": 0
+  },
+  {
+   "src": "ex",
+   "dst": "m",
+   "input": 1
+  }
+ ],
+ "output": "m"
+}

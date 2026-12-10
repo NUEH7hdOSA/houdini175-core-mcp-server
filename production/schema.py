@@ -45,6 +45,9 @@ def validate_graph(v):
    if typ=='groupref':
     if not isinstance(value,STRING) or (value!='' and not ident(value)) or (value=='' and hi=='required'):raise ValueError('Group reference must name an upstream group node')
     normalized[key]=str(value)
+   elif typ=='text':
+    if not isinstance(value,STRING) or not re.match(hi,value):raise ValueError('Text must be 1-32 plain characters')
+    normalized[key]=str(value)
    elif typ=='enum':
     if not isinstance(value,STRING) or value not in lo:raise ValueError('Approved menu token required')
     normalized[key]=str(value)
