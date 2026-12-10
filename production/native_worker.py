@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None, wedge_info=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -128,6 +128,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['imports'] = import_info
     if export_info is not None:
         report['exports'] = export_info
+    if wedge_info is not None:
+        report['wedge'] = wedge_info
     if graph.get('user_hdas'):
         report['user_hdas'] = [{'asset': u['asset'], 'file': u['file'], 'sha256': u['sha256']} for u in graph['user_hdas']]
     encoded = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
@@ -227,7 +229,10 @@ def main():
  if render:
   from render_scene import build_render_scene, verify_render_scene, run_render
   build_render_scene(hou, render)
- export_info=None
+ export_info=None;wedge_info=None
+ if graph.get('wedge'):
+  from top_wedge import build_wedge, run_wedge
+  build_wedge(hou, graph['wedge'], graph, cwd)
  if graph.get('exports'):
   from file_export import build_exports, run_exports
   build_exports(hou, graph['exports'])
@@ -260,6 +265,8 @@ def main():
  make_hda_info = verify_hda(hou, hou.node('/obj/job_geometry'), graph['make_hda'], make_hda_path) if make_hda_path else None
  if graph.get('exports'):
   export_info = run_exports(hou, graph['exports'], out)
+ if graph.get('wedge'):
+  wedge_info = run_wedge(hou, graph['wedge'], graph, out, cwd)
  if render:
   render_info = run_render(hou, render, verify_render_scene(hou, render), out)
   render_info['file'] = fingerprint(cwd, 'render.png')
@@ -273,7 +280,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -339,7 +346,7 @@ def main():
  report['written_obj_geometry'] = written_layers['geometry']
  report['obj_normals'] = compare_normals(source_normals, returned_normals,
                                          obj_reference[1], returned_shape[1], point_map)
- for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop', 'hda', 'imports', 'exports'])):
+ for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop', 'hda', 'imports', 'exports', 'wedge'])):
   path=os.path.join(out,name);report['files'][name]={'bytes':os.path.getsize(path),'sha256':hashlib.sha256(open(path,'rb').read()).hexdigest()}
  if render_info is not None:
   report['render'] = render_info
@@ -361,6 +368,8 @@ def main():
   report['imports'] = import_info
  if export_info is not None:
   report['exports'] = export_info
+ if wedge_info is not None:
+  report['wedge'] = wedge_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000
  result_bytes = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
  record_readback(cwd, 'geometry.obj', obj_before, result_bytes)
