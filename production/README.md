@@ -524,7 +524,7 @@ Core 17.5.460 で次の時間を測りました。
 
 - `name`：ファイル名（拡張子なし）です。
 - `node`：書き出すノードです。
-- `format`：形式です。`bgeo.sc`・`obj`・`ply`・`stl` は ROP Geometry で `frame` の1フレームを書き出します。`abc` は ROP Alembic で `frames`（[開始, 終了]）の範囲を書き出します。
+- `format`：形式です。`bgeo.sc`・`obj`・`ply`・`stl` は ROP Geometry で `frame` の1フレームを書き出します。`abc` は ROP Alembic で `frames`（[開始, 終了]）の範囲を書き出します。`fbx` は ROP FBX で `frame` の1フレームを書き出します（ノードを Object Merge で取り込む隠しオブジェクト `export_<name>_src` を作って、それを書き出します）。
 
 書き出し用のドライバーは `/out` に作られ、保存した HIP に入ります。HIP を開き直したあと、設定が変わっていないことを確かめてからドライバーを実行します。書き出したファイルは読み直して、元のノードと点の数・面の数・大きさを比べます。STL は三角形だけになるので、大きさだけを比べます。Alembic は最初と最後のフレームで比べます。
 
