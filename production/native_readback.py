@@ -16,7 +16,7 @@ MAX_BYTES = 8000000
 
 
 def fingerprint(job, name):
-    if name not in SOP_FILES + ('geometry.glb',):
+    if name not in SOP_FILES + ('geometry.glb', 'render.png'):
         raise ValueError('Unexpected native artifact')
     path = os.path.join(job, 'artifacts', name)
     check_path(job, path)
@@ -135,6 +135,8 @@ def verified_native_delivery(job, worker_pid, request):
         files['geometry.glb'] = fingerprint(job, 'geometry.glb')
     material_ids = {n.get('id') for n in json.loads(request).get('nodes', []) if n.get('type') == 'noise_material'}
     listed = names - {'textures'} if material_ids else names
+    if 'render' in json.loads(request):
+        listed = listed - {'render.png'}
     if material_ids:
         verify_noise_materials(job, report, material_ids)
     if (set(files) != expected or listed != expected | {'RESULT.json'}
@@ -273,3 +275,33 @@ def normal_measurement(data, total):
     if status == 'changed' and outside > 0 and worst > TOLERANCE:
         return 'changed'
     return 'unverified'
+
+
+def verified_render(job, request, report):
+    """Re-read the worker's render.png outside Houdini and tie it to the report and the request."""
+    from render_png import read_png
+    from schema import validate_sop_request
+    graph, _ = validate_sop_request(json.loads(request))
+    render = graph.get('render')
+    names = set(os.listdir(os.path.join(job, 'artifacts')))
+    if render is None:
+        if 'render.png' in names or 'render' in report:
+            raise ValueError('Unrequested render output')
+        return None
+    claimed = report.get('render')
+    actual = fingerprint(job, 'render.png')
+    if not isinstance(claimed, dict) or claimed.get('file') != actual:
+        raise ValueError('Render evidence differs from render.png')
+    path = os.path.join(job, 'artifacts', 'render.png')
+    with open(path, 'rb') as stream:
+        info = read_png(stream.read())
+    if [info['width'], info['height']] != render['resolution'] or info['max'] <= 0:
+        raise ValueError('Render image does not match the request')
+    for key in ('width', 'height', 'channels', 'bit_depth', 'coverage'):
+        if claimed.get(key) != info[key]:
+            raise ValueError('Render evidence differs from render.png')
+    info['file'] = actual
+    info['engine'] = render['engine']
+    info['samples'] = render['samples']
+    info['verified_outside_houdini'] = True
+    return info

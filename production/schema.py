@@ -121,7 +121,12 @@ def validate_sop_request(arguments):
     delivery = graph.pop('delivery', 'hip_bgeo_obj')
     if delivery not in ('hip_bgeo_obj', 'hip_bgeo', 'hip_bgeo_glb'):
         raise ValueError('Unsupported SOP delivery')
-    return validate_graph(graph), delivery
+    render = graph.pop('render', None)
+    result = validate_graph(graph)
+    if render is not None:
+        from render_spec import validate_render
+        result['render'] = validate_render(render)
+    return result, delivery
 
 
 def validate_call(name,args):

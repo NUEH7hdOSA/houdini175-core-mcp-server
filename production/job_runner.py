@@ -1,7 +1,7 @@
 """Trusted local launcher, no caller paths, native job code or persistent state."""
 import json,os,uuid,pathlib,threading
 from written_obj import retained_load_return, verify_saved_mesh, replay_returned_mesh, require_returned_replay, retained_rule_lookup, retained_export, retained_load_exception, worker_request_identity
-from native_readback import retained_readbacks, verified_sop_result, required_uv_status, required_normal_status, verified_native_delivery
+from native_readback import retained_readbacks, verified_sop_result, required_uv_status, required_normal_status, verified_native_delivery, verified_render
 from windows_worker import CleanupUnconfirmed, installation_job, run_worker, worker_base_path
 from worker_logs import WorkerLogs
 from schema import validate_call, validate_sop_request
@@ -78,7 +78,7 @@ def run_admitted_job(name, args, job):
   logs = WorkerLogs()
   try:
    completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
-                          env=env, request=request, timeout=45, job=job, capture=logs)
+                          env=env, request=request, timeout=105 if isinstance(args, dict) and 'render' in args else 45, job=job, capture=logs)
   except CleanupUnconfirmed:
    CLEANUP_UNCONFIRMED.set()
    with (run/'CLEANUP-UNCONFIRMED.json').open('x',encoding='utf-8') as out:
@@ -189,6 +189,9 @@ def run_admitted_job(name, args, job):
      report['returned_mesh_replay'] = info['returned_mesh_replay']
     request_graph, _ = validate_sop_request(args)
     require_matches(request_graph, report.get('saved_sop_graph'))
+    rendered = verified_render(str(run), request, report)
+    if rendered is not None:
+     info['render'] = report['render'] = rendered
    except (OSError, SecurityError, ValueError, RecursionError) as error:
     info['sop_readback_verified'] = False
     info['verification_error'] = str(error)
