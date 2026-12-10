@@ -446,6 +446,22 @@ Core 17.5.460 で次のジョブを確かめました（どれも約4秒）。
 - 球と箱を高さで色分けする（面ごと・点ごと）
 - `attribcreate` で作った `heat` を `bind` で読んで色にする
 
+### シェーダーを VOP で組む（materials の vop、Material Builder）
+
+`materials` の各項目に `vop` を書くと、そのマテリアルは Material Builder になります。中には Principled Shader VOP（`principled`）が1つ入ります。
+
+- Principled の値は、これまでと同じ項目（`base_color`・`roughness` など）で決まります。
+- `vop` のノードとつなぎ方は `attrib_vop` と同じ書き方です。ほかに次のものを使えます。
+  - `globals`：サーフェスの Global Variables（`P`・`N`・`I`・`s`・`t` など）
+  - `output`：Principled の入力のうち、次のものを動かせます。`basecolor`・`rough`・`metallic`・`reflect`・`coat`・`coatrough`・`sheen`・`transparency`・`opac`・`emitcolor`・`emitint`・`ior`・`aniso` など
+  - `texture`（Texture VOP）：`params.texture` に `textures` ブロックの出力 id を書くと、そのジョブの PNG を読みます。ほかの画像ファイルは読めません。`uv` には `bind`（`parmname: "uv"`）をつなぎます。
+
+HIP を開き直したあと、Material Builder の中身（SideFX が作る5つのノード、Principled、依頼したノード）、値、つながりが依頼どおりかを確かめます。
+
+Core 17.5.460 で、Mantra のレンダーまで確かめました（どちらも約21秒）。
+- 球の色と粗さをノイズで変える
+- COP で作ったテクスチャに赤みを掛ける
+
 ### 値を振って書き出す・レンダーする（wedge、最小限の TOP）
 
 `wedge` で、ジョブのノードの小数のパラメータ1つを `start` から `end` まで等間隔に振り、2〜6通りの結果を作れます。
