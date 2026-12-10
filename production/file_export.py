@@ -1,4 +1,4 @@
-"""Writing job geometry out through ROP Geometry / ROP Alembic output drivers.
+"""Writing job geometry out through ROP Geometry / ROP Alembic / ROP FBX output drivers.
 
 A request names up to 4 exports: a file stem, a polygon node of the job, a format and a frame (or a frame range
 for Alembic).  The drivers are created in /out before the job HIP is saved, so the saved HIP carries them; after
@@ -16,7 +16,9 @@ import shutil
 EXPORT_DIR_ENV = 'BOUNDED_MCP_EXPORT_DIR'
 FOLDER = 'exports'
 GEOMETRY_FORMATS = ('bgeo.sc', 'obj', 'ply', 'stl')
-FORMATS = GEOMETRY_FORMATS + ('abc',)
+FORMATS = GEOMETRY_FORMATS + ('abc', 'fbx')
+# ROP FBX exports objects, so an fbx export gets its own hidden geo object that merges the SOP node.
+FBX_SCRIPTS = ('prerender', 'preframe', 'postframe', 'postrender')
 NAME = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
 MAX_EXPORTS = 4
 TEXT = (str, type(u''))
@@ -74,16 +76,63 @@ def export_controls(entry):
         return [('use_sop_path', 1), ('sop_path', sop), ('filename', path), ('trange', 0 if start == end else 1),
                 ('f1', float(start)), ('f2', float(end)), ('f3', 1.), ('mkpath', 1)]
     frame = float(entry['frame'])
+    if entry['format'] == 'fbx':
+        return [('startnode', '/obj/' + fbx_object(entry)), ('sopoutput', path), ('trange', 1), ('f1', frame), ('f2', frame),
+                ('f3', 1.), ('mkpath', 1), ('exportkind', 1), ('invisobj', 0)] + [(name, '') for name in FBX_SCRIPTS]
     return [('soppath', sop), ('sopoutput', path), ('trange', 1), ('f1', frame), ('f2', frame), ('f3', 1.), ('mkpath', 1)]
 
 
+def fbx_object(entry):
+    return 'export_' + entry['name'] + '_src'
+
+
 def _driver_type(entry):
-    return 'alembic' if entry['format'] == 'abc' else 'geometry'
+    return {'abc': 'alembic', 'fbx': 'filmboxfbx'}.get(entry['format'], 'geometry')
+
+
+def _fbx_source_controls(entry):
+    return [('numobj', 1), ('enable1', 1), ('objpath1', '/obj/job_geometry/' + entry['node']), ('group1', ''), ('pack', 0)]
+
+
+def _build_fbx_source(hou, entry):
+    holder = hou.node('/obj').createNode('geo', fbx_object(entry), run_init_scripts=False)
+    holder.parm('display').set(0)
+    merge = holder.createNode('object_merge', 'source', run_init_scripts=False)
+    for name, value in _fbx_source_controls(entry):
+        merge.parm(name).set(value)
+    merge.parm('xformtype').set(0)
+    merge.setDisplayFlag(True)
+    merge.setRenderFlag(True)
+
+
+def _check_fbx_source(hou, entry):
+    holder = hou.node('/obj/' + fbx_object(entry))
+    merge = holder.node('source') if holder is not None else None
+    if merge is None or holder.type().name() != 'geo' or [c.name() for c in holder.children()] != ['source'] \
+            or merge.type().name() != 'object_merge' or holder.parm('display').eval() != 0 or merge.parm('xformtype').eval() != 0:
+        raise ValueError('FBX export object changed: ' + entry['name'])
+    for name, value in _fbx_source_controls(entry):
+        parm = merge.parm(name)
+        if parm.keyframes() or (parm.unexpandedString() if isinstance(value, TEXT) else parm.eval()) != value:
+            raise ValueError('FBX export object changed: %s/%s' % (entry['name'], name))
+
+
+def _read_fbx(hou, path):
+    network, _ = hou.hipFile.importFBX(path)
+    try:
+        geos = [n.displayNode().geometry() for n in network.allSubChildren() if n.type().name() == 'geo' and n.displayNode()]
+        if len(geos) != 1:
+            raise ValueError('FBX readback found %d geometry objects' % len(geos))
+        return _counts(geos[0])
+    finally:
+        network.destroy()
 
 
 def build_exports(hou, exports):
     """Worker, before the HIP is saved: one /out driver per export, holding literal settings."""
     for entry in exports:
+        if entry['format'] == 'fbx':
+            _build_fbx_source(hou, entry)
         node = hou.node('/out').createNode(_driver_type(entry), 'export_' + entry['name'])
         for name, value in export_controls(entry):
             parm = node.parm(name)
@@ -122,6 +171,8 @@ def run_exports(hou, exports, out):
         node = hou.node('/out/export_' + entry['name'])
         if node is None or node.type().name() != _driver_type(entry):
             raise ValueError('Export driver missing after reopening: ' + entry['name'])
+        if entry['format'] == 'fbx':
+            _check_fbx_source(hou, entry)
         for name, value in export_controls(entry):
             parm = node.parm(name)
             if isinstance(value, TEXT):
@@ -141,6 +192,8 @@ def run_exports(hou, exports, out):
             expected = _counts(source.geometryAtFrame(frame))
             if entry['format'] == 'abc':
                 actual = _read_alembic(hou, path, frame)
+            elif entry['format'] == 'fbx':
+                actual = _read_fbx(hou, path)
             else:
                 geo = hou.Geometry()
                 geo.loadFromFile(path)
@@ -201,7 +254,7 @@ def deliver_exports(job, job_id, environ=None):
 def exports_schema():
     return {'type': 'array', 'minItems': 1, 'maxItems': MAX_EXPORTS,
             'description': 'Optional files written by ROP Geometry (bgeo.sc, obj, ply, stl; one frame) or ROP Alembic '
-                           '(abc; frames [start, end]) drivers in /out from a polygon node of the job, saved in the HIP, '
+                           '(abc; frames [start, end]) or ROP FBX (fbx; one frame, through a hidden merge object) drivers in /out from a polygon node of the job, saved in the HIP, '
                            'run after it is reopened and read back. Copied to the user export folder when the server '
                            'was started with BOUNDED_MCP_EXPORT_DIR.',
             'items': {'type': 'object', 'additionalProperties': False, 'required': ['name', 'node', 'format'],

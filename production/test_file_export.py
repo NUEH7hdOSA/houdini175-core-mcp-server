@@ -33,10 +33,16 @@ class ExportValidationTests(unittest.TestCase):
         graph, _ = validate_sop_request(job([{'name': 'one', 'node': 'x', 'format': 'abc'}]))
         self.assertEqual(dict(export_controls(graph['exports'][0]))['trange'], 0)
 
+    def test_fbx_export(self):
+        graph, _ = validate_sop_request(job([{'name': 'car', 'node': 'x', 'format': 'fbx', 'frame': 2}]))
+        controls = dict(export_controls(graph['exports'][0]))
+        self.assertEqual((controls['startnode'], controls['sopoutput'], controls['f1'], controls['prerender']),
+                         ('/obj/export_car_src', '$HIP/exports/car.fbx', 2., ''))
+
     def test_refusals(self):
         ok = {'name': 'ring', 'node': 'x', 'format': 'obj'}
         bad = [[], [ok] * 5, [ok, dict(ok)], [dict(ok, name='Ring')], [dict(ok, name='../a')], [dict(ok, node='zz')],
-               [dict(ok, node='v')], [dict(ok, format='fbx')], [dict(ok, frame=0)], [dict(ok, frames=[1, 2])],
+               [dict(ok, node='v')], [dict(ok, format='usd')], [dict(ok, format='fbx', frames=[1, 2])], [dict(ok, frame=0)], [dict(ok, frames=[1, 2])],
                [dict(ok, format='abc', frame=2)], [dict(ok, format='abc', frames=[5, 2])], [dict(ok, path='C:/x')]]
         for exports in bad:
             with self.subTest(exports=exports), self.assertRaises(ValueError):
