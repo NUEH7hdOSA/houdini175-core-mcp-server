@@ -120,6 +120,15 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
                       'primitives': report['primitives']}))
 
 
+def check_voxel_counts(graph, nodes):
+ """Refuse VDB grids finer than VOXEL_LIMIT voxels across their input before the volume cooks."""
+ from sop_catalog import CATALOG, VOXEL_LIMIT
+ for item in graph['nodes']:
+  key=CATALOG.get(item['type'],{}).get('voxel_size')
+  if key:
+   size=max(nodes[item['id']].inputs()[0].geometry().boundingBox().sizevec())
+   if size/item['params'][key]>VOXEL_LIMIT:raise ValueError('Volume too fine: input is %.1f voxels across (limit %d); raise voxel_size' % (size/item['params'][key], VOXEL_LIMIT))
+
 def main():
  raw=sys.stdin.read(32769)
  if len(raw)>32768:raise ValueError('Input limit')
@@ -141,6 +150,7 @@ def main():
  from noise_materials import build_noise_materials
  noise_materials=build_noise_materials(hou, graph, out)
  assert not noise_materials or delivery=='hip_bgeo_glb', 'noise_material requires hip_bgeo_glb delivery'
+ check_voxel_counts(graph, nodes)
  output=nodes[graph['output']];output.setDisplayFlag(True);output.setRenderFlag(True);output.cook(force=True);geo=output.geometry()
  points=len(geo.points());prims=len(geo.prims());bounds=list(geo.boundingBox().sizevec())
  assert 0<points<=20000 and 0<prims<=40000 and points<=graph['projected_points']

@@ -6,11 +6,11 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 48種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 53種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
-SOPの例は [平面と小物](example_field.json)、[プリミティブの人型](example_character.json)、[平面UV](example_uv_ground.json)、[箱UV](example_uv_box.json)、[押し出し](example_extrude.json)、[円柱のミラーと細分化](example_modeling.json)、[標準SOPカタログ](example_catalog.json)、[Labs SOP](example_labs.json)、[グループ選択と部分編集](example_groups.json)、[破壊とランダム化](example_fracture.json) です。ファイルのJSON全体を `sop_graph_job` の `arguments` に渡します。人型例は静的な形状で、リグ・アニメーションは未検証です。
+SOPの例は [平面と小物](example_field.json)、[プリミティブの人型](example_character.json)、[平面UV](example_uv_ground.json)、[箱UV](example_uv_box.json)、[押し出し](example_extrude.json)、[円柱のミラーと細分化](example_modeling.json)、[標準SOPカタログ](example_catalog.json)、[Labs SOP](example_labs.json)、[グループ選択と部分編集](example_groups.json)、[破壊とランダム化](example_fracture.json)、[VDBのSDFブーリアン](example_sdf.json) です。ファイルのJSON全体を `sop_graph_job` の `arguments` に渡します。人型例は静的な形状で、リグ・アニメーションは未検証です。
 
 ## ローカルで試す
 
@@ -130,11 +130,13 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 48種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・VEX・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 53種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・VEX・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
-点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
+点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数、`vdb_to_mesh` は1ノード上限の20,000）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
 
 **名前付きグループ。** `group_box`（中心と大きさの箱に入るプリミティブまたは点）と `group_normal`（法線が `dir` から `angle` 度以内のプリミティブ）は、自分のノードidと同じ名前のグループを作ります。`blast`、`extrude_faces`、`smooth`、`mountain`、`peak`、`uvtransform`、`uvflatten` の `group` には、そのノードより上流にある `group_box`/`group_normal` のidだけを書けます。並列の枝・下流・存在しないid・グループ式（`0-3`、`@P.y>0` など）は実行前に拒否されます。`group` を省略すると入力全体が対象です。`test_squab` は medium/hard が1ノード20,000点を超えるため easy だけです。
+
+**VDBボリューム（SDF）。** `vdb_from_mesh` でポリゴンを符号付き距離場（SDF）のVDBにし、`vdb_combine`（和・積・差）、`vdb_smooth_sdf`、`vdb_reshape_sdf`（膨張・収縮・オープン・クローズ）で加工し、`vdb_to_mesh` でポリゴンに戻します。ボリュームはこの5種の間だけを流れ、ポリゴン用SOPにつなぐ、ボリュームのまま出力する、といったグラフは実行前に拒否されます。`vdb_from_mesh` は入力の最も長い辺が `voxel_size` の100倍を超えると、ボリュームを作る前にワーカーが止めます（ジョブは失敗し、理由は worker-io に残ります）。`vdb_to_mesh` の結果が20,000点を超える場合も失敗するので、`adaptivity` を上げるか `polyreduce` を後ろにつなぎます。フォグボリューム、雲、流体、VEXによるボリューム編集は対象外です。
 
 | 種類 | Houdini 17.5 の演算子 | 入力数 | パラメータ（範囲またはメニュー値） |
 |---|---|---|---|
@@ -185,6 +187,11 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `uvflatten` | `uvflatten::3.0` | 1 | `group` group_box/group_normal の id（省略で全体）, `method` scp/abf |
 | `uvlayout` | `uvlayout::3.0` | 1 | `padding` 0〜64, `rotations` none/PI/PI2/PI4/PI8 |
 | `uvtransform` | `uvtransform::2.0` | 1 | `group` group_box/group_normal の id（省略で全体）, `rotate` -360〜360, `scale` 0.01〜100, `translate` -10〜10 |
+| `vdb_combine` | `vdbcombine` | 2 | `operation` sdfunion/sdfintersect/sdfdifference |
+| `vdb_from_mesh` | `vdbfrompolygons` | 1 | `band_voxels` 1〜6, `fill_interior` 0〜1, `voxel_size` 0.01〜10 |
+| `vdb_reshape_sdf` | `vdbreshapesdf` | 1 | `operation` dilate/erode/open/close, `voxel_offset` 0〜10 |
+| `vdb_smooth_sdf` | `vdbsmoothsdf` | 1 | `iterations` 1〜10, `operation` meanvalue/gaussian/medianvalue/meancurvature/laplacianflow, `radius` 1〜5 |
+| `vdb_to_mesh` | `convertvdb` | 1 | `adaptivity` 0〜1, `isovalue` -5〜5 |
 | `voronoifracture` | `voronoifracture::2.0` | 2 | `inside_faces` 0〜1 |
 | `labs_axis_align` | `gamedev::sop_axis_align` | 1 | `unit_size` 0〜1, `x` 0/1/2/3, `y` 0/1/2/3, `z` 0/1/2/3 |
 | `labs_calculate_slope` | `gamedev::sop_calculate_slope` | 1 | — |

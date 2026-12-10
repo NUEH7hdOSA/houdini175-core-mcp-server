@@ -1,0 +1,103 @@
+{
+ "nodes": [
+  {
+   "id": "a",
+   "type": "box",
+   "params": {
+    "size": [
+     1.5,
+     1.5,
+     1.5
+    ]
+   }
+  },
+  {
+   "id": "b",
+   "type": "sphere",
+   "params": {
+    "radius": 0.95,
+    "rows": 24,
+    "cols": 32
+   }
+  },
+  {
+   "id": "va",
+   "type": "vdb_from_mesh",
+   "params": {
+    "voxel_size": 0.04
+   }
+  },
+  {
+   "id": "vb",
+   "type": "vdb_from_mesh",
+   "params": {
+    "voxel_size": 0.04
+   }
+  },
+  {
+   "id": "cut",
+   "type": "vdb_combine",
+   "params": {
+    "operation": "sdfdifference"
+   }
+  },
+  {
+   "id": "sm",
+   "type": "vdb_smooth_sdf",
+   "params": {
+    "operation": "meanvalue",
+    "iterations": 2
+   }
+  },
+  {
+   "id": "mesh",
+   "type": "vdb_to_mesh",
+   "params": {
+    "adaptivity": 0.3
+   }
+  },
+  {
+   "id": "nr",
+   "type": "normal",
+   "params": {}
+  }
+ ],
+ "connections": [
+  {
+   "src": "a",
+   "dst": "va",
+   "input": 0
+  },
+  {
+   "src": "b",
+   "dst": "vb",
+   "input": 0
+  },
+  {
+   "src": "va",
+   "dst": "cut",
+   "input": 0
+  },
+  {
+   "src": "vb",
+   "dst": "cut",
+   "input": 1
+  },
+  {
+   "src": "cut",
+   "dst": "sm",
+   "input": 0
+  },
+  {
+   "src": "sm",
+   "dst": "mesh",
+   "input": 0
+  },
+  {
+   "src": "mesh",
+   "dst": "nr",
+   "input": 0
+  }
+ ],
+ "output": "nr"
+}

@@ -39,7 +39,24 @@ def job(kind, params=None):
     if CATALOG.get(kind, {}).get('inputs') == 2:
         nodes.insert(1, {'id': 'b', 'type': 'box', 'params': {}})
         links.append({'src': 'b', 'dst': 'n', 'input': 1})
-    return {'nodes': nodes, 'connections': links, 'output': 'n'}
+    if CATALOG.get(kind, {}).get('takes') == 'volume':
+        # Volume SOPs read SDFs: put a vdb_from_mesh in front of every input.
+        for link in [l for l in links if l['dst'] == 'n']:
+            vid = 'v' + link['src']
+            nodes.insert(nodes.index([x for x in nodes if x['id'] == link['src']][0]) + 1,
+                         {'id': vid, 'type': 'vdb_from_mesh', 'params': {}})
+            links.append({'src': link['src'], 'dst': vid, 'input': 0})
+            link['src'] = vid
+    output = 'n'
+    if CATALOG.get(kind, {}).get('yields') == 'volume':
+        nodes.append({'id': 'back', 'type': 'vdb_to_mesh', 'params': {}})
+        links.append({'src': 'n', 'dst': 'back', 'input': 0})
+        output = 'back'
+    return {'nodes': nodes, 'connections': links, 'output': output}
+
+
+def node_n(graph):
+    return [item for item in graph['nodes'] if item['id'] == 'n'][0]
 
 
 class CatalogMatchesHoudiniTests(unittest.TestCase):
@@ -47,7 +64,7 @@ class CatalogMatchesHoudiniTests(unittest.TestCase):
 
     def test_every_control_names_a_real_parameter_of_the_pinned_operator(self):
         for kind, entry in sorted(CATALOG.items()):
-            node = validate_graph(job(kind))['nodes'][-1]
+            node = node_n(validate_graph(job(kind)))
             parms = HOUDINI[entry['op']]['parms']
             for name, mode, value in settings(node):
                 with self.subTest(kind=kind, parm=name):
@@ -233,6 +250,49 @@ class GroupReferenceTests(unittest.TestCase):
                  for alt in input_schema()['properties']['nodes']['items']['oneOf']}
         group = kinds['blast']['properties']['params']['properties']['group']
         self.assertEqual(group['pattern'], '^[a-z][a-z0-9_]{0,23}$')
+
+
+class VolumeFlowTests(unittest.TestCase):
+    def sdf_job(self, output='mesh', extra=None):
+        nodes = [{'id': 'a', 'type': 'box', 'params': {}}, {'id': 'b', 'type': 'sphere', 'params': {}},
+                 {'id': 'va', 'type': 'vdb_from_mesh', 'params': {'voxel_size': .05}},
+                 {'id': 'vb', 'type': 'vdb_from_mesh', 'params': {'voxel_size': .05}},
+                 {'id': 'cut', 'type': 'vdb_combine', 'params': {'operation': 'sdfdifference'}},
+                 {'id': 'sm', 'type': 'vdb_smooth_sdf', 'params': {}},
+                 {'id': 'mesh', 'type': 'vdb_to_mesh', 'params': {'adaptivity': .2}}]
+        links = [{'src': 'a', 'dst': 'va', 'input': 0}, {'src': 'b', 'dst': 'vb', 'input': 0},
+                 {'src': 'va', 'dst': 'cut', 'input': 0}, {'src': 'vb', 'dst': 'cut', 'input': 1},
+                 {'src': 'cut', 'dst': 'sm', 'input': 0}, {'src': 'sm', 'dst': 'mesh', 'input': 0}]
+        for node, link in extra or ():
+            nodes.append(node)
+            links.append(link)
+        return {'nodes': nodes, 'connections': links, 'output': output}
+
+    def test_sdf_chain_back_to_polygons_is_accepted(self):
+        graph = validate_graph(self.sdf_job())
+        self.assertEqual(graph['projected_points'], 20000)
+        self.assertIn(('operation', 'menu', 'sdfdifference'), settings(graph['nodes'][4]))
+
+    def test_volume_output_is_refused(self):
+        with self.assertRaisesRegex(ValueError, 'end volumes with vdb_to_mesh'):
+            validate_graph(self.sdf_job(output='sm'))
+
+    def test_mesh_sop_on_a_volume_is_refused(self):
+        bad = ({'id': 'x', 'type': 'smooth', 'params': {}}, {'src': 'sm', 'dst': 'x', 'input': 0})
+        with self.assertRaisesRegex(ValueError, 'Volume and polygon'):
+            validate_graph(self.sdf_job(extra=[bad]))
+
+    def test_volume_sop_on_polygons_is_refused(self):
+        bad = ({'id': 'x', 'type': 'vdb_to_mesh', 'params': {}}, {'src': 'a', 'dst': 'x', 'input': 0})
+        with self.assertRaisesRegex(ValueError, 'Volume and polygon'):
+            validate_graph(self.sdf_job(extra=[bad]))
+
+    def test_voxel_limit_is_declared_for_every_volume_source(self):
+        import sop_catalog
+        sources = [k for k, v in CATALOG.items() if v.get('takes', 'mesh') == 'mesh' and v.get('yields') == 'volume']
+        self.assertEqual(sources, ['vdb_from_mesh'])
+        self.assertEqual(CATALOG['vdb_from_mesh']['voxel_size'], 'voxel_size')
+        self.assertEqual(sop_catalog.VOXEL_LIMIT, 100)
 
 
 class LabsLibraryTests(unittest.TestCase):

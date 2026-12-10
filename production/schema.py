@@ -62,6 +62,7 @@ def validate_graph(v):
   incoming[link['dst']][slot]=link['src']
  if not ident(v['output']) or v['output'] not in indices:raise ValueError('Output node not in job')
  check_group_refs(result,indices,incoming)
+ check_volume_flow(result,indices,links,v['output'])
  for node in result:
   name=node['id'];kind=node['type'];p=node['params'];ins=incoming[name]
   if kind in ONE_INPUT and set(ins)!=set((0,)):raise ValueError('Exactly one input required')
@@ -90,6 +91,16 @@ def upstream(name,incoming):
   node=todo.pop()
   if node not in seen:seen.add(node);todo.extend(incoming[node].values())
  return seen
+
+def geometry_class(kind,side):
+ return CATALOG.get(kind,{}).get(side,'mesh')
+
+def check_volume_flow(result,indices,links,output):
+ """VDB volumes live only between vdb_from_mesh and vdb_to_mesh; every job returns polygons."""
+ for link in links:
+  if geometry_class(result[indices[link['src']]]['type'],'yields')!=geometry_class(result[indices[link['dst']]]['type'],'takes'):
+   raise ValueError('Volume and polygon inputs cannot be mixed; use vdb_from_mesh and vdb_to_mesh')
+ if geometry_class(result[indices[output]]['type'],'yields')=='volume':raise ValueError('Job output must be polygons; end volumes with vdb_to_mesh')
 
 def check_group_refs(result,indices,incoming):
  """A group name must come from an upstream group_* node, so it always exists when cooked."""

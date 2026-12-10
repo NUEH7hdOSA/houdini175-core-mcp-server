@@ -349,6 +349,46 @@ CATALOG.update({
                      'params': {'by': ENUM(('point', 'prim'), 'prim')},
                      'controls': [('connecttype', 'menu', P('by')), ('attribname', 'text', 'class')]},
 })
+# ---- third batch: OpenVDB signed distance fields, always converted back to polygons ----
+# 'takes'/'yields' default to 'mesh'; schema.check_volume_flow keeps volumes between the two.
+# The worker refuses a vdb_from_mesh whose input is more than VOXEL_LIMIT voxels across.
+VOXEL_LIMIT = 100
+SDF_VOLUME = {'takes': 'volume', 'yields': 'volume', 'cost': ('fixed', 1)}
+CATALOG.update({
+    'vdb_from_mesh': {'op': 'vdbfrompolygons', 'inputs': 1, 'takes': 'mesh', 'yields': 'volume', 'cost': ('fixed', 1),
+                      'voxel_size': 'voxel_size',
+                      'params': {'voxel_size': FLOAT(.01, 10, .1), 'band_voxels': INT(1, 6, 3),
+                                 'fill_interior': TOGGLE(0)},
+                      'controls': [('voxelsize', 'scalar', P('voxel_size')), ('group', 'text', ''),
+                                   ('builddistance', 'scalar', 1), ('distancename', 'text', 'surface'),
+                                   ('buildfog', 'scalar', 0), ('useworldspaceunits', 'scalar', 0),
+                                   ('exteriorbandvoxels', 'scalar', P('band_voxels')),
+                                   ('interiorbandvoxels', 'scalar', P('band_voxels')),
+                                   ('fillinterior', 'scalar', P('fill_interior'))]},
+    'vdb_smooth_sdf': dict(SDF_VOLUME, op='vdbsmoothsdf', inputs=1,
+                           params={'operation': ENUM(('meanvalue', 'gaussian', 'medianvalue', 'meancurvature',
+                                                      'laplacianflow'), 'meanvalue'),
+                                   'radius': INT(1, 5, 1), 'iterations': INT(1, 10, 4)},
+                           controls=[('group', 'text', ''), ('mask', 'scalar', 0), ('operation', 'text', P('operation')),
+                                     ('radius', 'scalar', P('radius')), ('iterations', 'scalar', P('iterations')),
+                                     ('useworldspaceunits', 'scalar', 0)]),
+    'vdb_reshape_sdf': dict(SDF_VOLUME, op='vdbreshapesdf', inputs=1,
+                            params={'operation': ENUM(('dilate', 'erode', 'open', 'close'), 'dilate'),
+                                    'voxel_offset': FLOAT(0, 10, 1.)},
+                            controls=[('group', 'text', ''), ('mask', 'scalar', 0),
+                                      ('operation', 'text', P('operation')), ('useworldspaceunits', 'scalar', 0),
+                                      ('voxeloffset', 'scalar', P('voxel_offset'))]),
+    'vdb_combine': dict(SDF_VOLUME, op='vdbcombine', inputs=2,
+                        params={'operation': ENUM(('sdfunion', 'sdfintersect', 'sdfdifference'), 'sdfunion')},
+                        controls=[('agroup', 'text', ''), ('bgroup', 'text', ''), ('collation', 'text', 'pairs'),
+                                  ('operation', 'menu', P('operation')), ('resample', 'menu', 'btoa')]),
+    'vdb_to_mesh': {'op': 'convertvdb', 'inputs': 1, 'takes': 'volume', 'yields': 'mesh', 'cost': ('fixed', 20000),
+                    'params': {'isovalue': FLOAT(-5, 5, 0.), 'adaptivity': FLOAT(0, 1, 0.)},
+                    'controls': [('group', 'text', ''), ('conversion', 'menu', 'poly'),
+                                 ('isovalue', 'scalar', P('isovalue')), ('adaptivity', 'scalar', P('adaptivity')),
+                                 ('computenormals', 'scalar', 0)]},
+})
+
 # Squab's medium/hard levels exceed the 20000 point node limit, so only 'easy' is offered.
 for _name, _levels in (('testgeometry_rubbertoy', ()), ('testgeometry_pighead', ('easy', 'medium', 'hard')),
                        ('testgeometry_squab', ('easy',))):

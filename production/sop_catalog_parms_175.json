@@ -359,6 +359,40 @@
     }
    }
   },
+  "convertvdb": {
+   "inputs": [
+    1,
+    3
+   ],
+   "parms": {
+    "adaptivity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "computenormals": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "conversion": {
+     "menu": [
+      "volume",
+      "vdb",
+      "poly",
+      "polysoup"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "isovalue": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "copytopoints": {
    "inputs": [
     2,
@@ -1894,6 +1928,185 @@
     "uvattrib": {
      "n": 1,
      "type": "String"
+    }
+   }
+  },
+  "vdbcombine": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "agroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "bgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "collation": {
+     "menu": [
+      "pairs",
+      "awithfirstb",
+      "flattena",
+      "flattenbtoa",
+      "flattenagroups"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "operation": {
+     "menu": [
+      "copya",
+      "copyb",
+      "inverta",
+      "add",
+      "subtract",
+      "multiply",
+      "divide",
+      "maximum",
+      "minimum",
+      "compatimesb",
+      "apluscompatimesb",
+      "sdfunion",
+      "sdfintersect",
+      "sdfdifference",
+      "replacewithactive",
+      "topounion",
+      "topointersect",
+      "topodifference"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "resample": {
+     "menu": [
+      "off",
+      "btoa",
+      "atob",
+      "hitolo",
+      "lotohi"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "vdbfrompolygons": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "builddistance": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "buildfog": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "distancename": {
+     "n": 1,
+     "type": "String"
+    },
+    "exteriorbandvoxels": {
+     "n": 1,
+     "type": "Int"
+    },
+    "fillinterior": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "interiorbandvoxels": {
+     "n": 1,
+     "type": "Int"
+    },
+    "useworldspaceunits": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "voxelsize": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "vdbreshapesdf": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "mask": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "operation": {
+     "menu": [
+      "dilate",
+      "erode",
+      "open",
+      "close"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "useworldspaceunits": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "voxeloffset": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "vdbsmoothsdf": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "mask": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "operation": {
+     "menu": [
+      "meanvalue",
+      "gaussian",
+      "medianvalue",
+      "meancurvature",
+      "laplacianflow"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "radius": {
+     "n": 1,
+     "type": "Int"
+    },
+    "useworldspaceunits": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
