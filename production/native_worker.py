@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -114,6 +114,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['render'] = render_info
     if scene_info is not None:
         report['scene'] = scene_info
+    if material_info is not None:
+        report['materials'] = material_info
     encoded = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
     record_readback(cwd, 'geometry.bgeo.sc', bgeo_before, encoded)
     path = os.path.join(cwd, 'artifacts', 'RESULT.json')
@@ -178,10 +180,13 @@ def main():
  assert sentinel.parmTuple('t').eval()==(7,8,9) and hou.hipFile.path()==initial_scene
  if native_only and source_uv_layers is None:
   source_uv_layers = native_uv_layers(geo)
- render=graph.get('render');render_info=None;scene_info=None
+ render=graph.get('render');render_info=None;scene_info=None;material_info=None
  if graph.get('scene'):
   from scene_build import build_scene, verify_scene
   build_scene(hou, graph['scene'])
+ if graph.get('materials'):
+  from material_build import build_materials, verify_materials
+  build_materials(hou, graph)
  if render:
   from render_scene import build_render_scene, verify_render_scene, run_render
   build_render_scene(hou, render)
@@ -201,6 +206,7 @@ def main():
  record_readback(cwd, 'geometry.hip', hip_before)
  if graph.get('scene'):
   scene_info = verify_scene(hou, graph['scene'])
+ material_info = verify_materials(hou, graph) if graph.get('materials') else None
  if render:
   render_info = run_render(hou, render, verify_render_scene(hou, render), out)
   render_info['file'] = fingerprint(cwd, 'render.png')
@@ -214,7 +220,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -286,6 +292,8 @@ def main():
   report['render'] = render_info
  if scene_info is not None:
   report['scene'] = scene_info
+ if material_info is not None:
+  report['materials'] = material_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000
  result_bytes = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
  record_readback(cwd, 'geometry.obj', obj_before, result_bytes)
