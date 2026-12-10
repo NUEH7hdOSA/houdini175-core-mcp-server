@@ -6,7 +6,7 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 120種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 128種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
@@ -130,9 +130,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 120種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 128種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
-`point_generate` と `extract_centroid` は点だけ、`ends`・`carve`・`convertline` は開いた線を出すので、ジョブの最終出力にはできません（`copytopoints` や `polywire` などで面にしてから出力します）。`point_generate` は入力なしで原点に点を作ります（位置は `vex_wrangle` などで決めます）。Cap SOP はポリゴンの面ごとに蓋を作って点が最大8倍に増えるため入れていません。
+`point_generate` と `extract_centroid` は点だけ、`ends`・`carve`・`convertline` は開いた線を出すので、ジョブの最終出力にはできません（`copytopoints` や `polywire` などで面にしてから出力します）。`point_generate` は入力なしで原点に点を作ります（位置は `vex_wrangle` などで決めます）。Cap SOP はポリゴンの面ごとに蓋を作って点が最大8倍に増えるため入れていません。`polyspline`・`polypath` も線を出します。`hf_erode` は保存前と開き直し後の2回、指定フレームまで浸食を計算するので、最大10フレームにしています（140×140ボクセル・10フレームのジョブで約23秒）。
 
 点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数、`vdb_to_mesh` は1ノード上限の20,000、`font` は1文字400点、`edgedivide` は入力×(1+3×分割)、`polybridge` は入力×(2+分割)、`polyexpand2d` は入力×(2+2×分割)、`knife` は入力×2、`starburst` は入力×3）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
 
@@ -148,6 +148,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 |---|---|---|---|
 | `assemble` | `assemble` | 1 | — |
 | `attribblur` | `attribblur` | 1 | `attribute` Cd/P/N, `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `mode` laplacian/volpreserving |
+| `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices |
 | `attribnoise` | `attribnoise` | 1 | `amplitude` 0〜10, `attribute` Cd/P, `element_size` 0.01〜100, `offset` -100〜100 |
 | `attribpromote` | `attribpromote` | 1 | `attribute` Cd/Alpha/pscale, `from` point/primitive/vertex/detail, `method` max/min/mean/median/sum/first/last, `to` point/primitive/vertex/detail |
 | `attribrandomize` | `attribrandomize` | 1 | `max` 0〜1, `min` 0〜1, `seed` 0〜9999 |
@@ -165,6 +166,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `cluster` | `cluster` | 1 | `clusters` 1〜256, `iterations` 1〜200, `seed` 0〜9999 |
 | `connectivity` | `connectivity` | 1 | `by` point/prim |
 | `convertline` | `convertline` | 1 | — |
+| `convex_decomposition` | `convexdecomposition` | 1 | `max_concavity` 0.001〜10, `solid` 0〜1 |
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
 | `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1 |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
@@ -188,6 +190,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `hf_clip` | `heightfield_clip` | 1 | `clip_max` 0〜1, `clip_min` 0〜1, `max_height` -100〜100, `min_height` -100〜100, `soft` 0〜1 |
 | `hf_create` | `heightfield` | 0 | `center` -50〜50, `grid_spacing` 0.02〜10, `initial_height` -50〜50, `size` 1〜200 |
 | `hf_distort` | `heightfield_distort` | 1 | `amplitude` 0〜50, `element_size` 0.01〜200, `noise` simplex/curl, `octaves` 1〜10, `roughness` 0〜1, `steps` 1〜10 |
+| `hf_erode` | `heightfield_erode::2.0` | 1 | `frames` 1〜10, `global_rate` 0〜10, `hydro_rate` 0〜1, `rain` 0〜2, `thermal_rate` 0〜1 |
 | `hf_erode_thermal` | `heightfield_erode_thermal` | 1 | `cut_angle` 0〜90, `erosion_rate` 0〜1, `global_rate` 0〜20, `iterations` 1〜200, `seed` 0〜1000 |
 | `hf_layer` | `heightfield_layer` | 2 | `blend` 0〜1, `mode` replace/add/subtract/diff/multiply/max/min/blend |
 | `hf_mask_feature` | `heightfield_maskbyfeature` | 1 | `by_height` 0〜1, `by_slope` 0〜1, `combine` replace/add/subtract/multiply/max/min, `invert` 0〜1, `max_height` -100〜100, `max_slope` 0〜90, `min_height` -100〜100, `min_slope` 0〜90 |
@@ -195,6 +198,8 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `hf_noise` | `heightfield_noise` | 1 | `amplitude` -50〜50, `basis` perlin/simplex/sparse/worleyFA/alligator, `combine` replace/add/subtract/multiply/max/min, `element_size` 0.01〜200, `fractal` none/fBm/mfT/hmfT, `octaves` 1〜10, `offset` -50〜50, `roughness` 0〜1 |
 | `hf_pattern` | `heightfield_pattern` | 1 | `combine` replace/add/subtract/multiply/max/min, `height` -50〜50, `offset` -100〜100, `pattern` ramp/expramp/steps/stripes/stars/cells, `rotate` -360〜360, `size` 0.01〜200 |
 | `hf_project` | `heightfield_project` | 2 | `combine` replace/add/multiply/max/min, `farthest` 0〜1, `max_distance` 0.1〜1000 |
+| `hf_remap` | `heightfield_remap` | 1 | `clamp` 0〜1, `input_max` -100〜100, `input_min` -100〜100, `output_max` -100〜100, `output_min` -100〜100 |
+| `hf_resample` | `heightfield_resample` | 1 | `scale` 0.25〜2 |
 | `hf_slump` | `heightfield_slump` | 1 | `iterations` 1〜200, `mode` smooth/granular, `repose_angle` 0〜90, `spread_rate` 0〜10 |
 | `hf_terrace` | `heightfield_terrace` | 1 | `max_height` -50〜50, `min_height` -50〜50, `offset` -50〜50, `smooth_edges` 0〜50, `step_size` 0.01〜50 |
 | `hf_to_mesh` | `convertheightfield` | 1 | `lod` 0.05〜1, `surface` quads/triangles/alttriangles |
@@ -220,7 +225,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `polyexpand2d` | `polyexpand2d` | 1 | `divisions` 1〜8, `offset` 0.001〜10, `output` curves/surfaces |
 | `polyfill` | `polyfill` | 1 | `mode` none/tris/trifan/quadfan/quads |
 | `polyframe` | `polyframe` | 1 | `entity` primitive/point, `orthogonal` 0〜1, `style` edge1/edge2/primC/texuv |
+| `polypath` | `polypath` | 1 | `close_loops` 0〜1, `max_gap` 0〜10 |
 | `polyreduce` | `polyreduce::2.0` | 1 | `percentage` 1〜100 |
+| `polyspline` | `polyspline` | 1 | `basis` bezier/sbezier/c1bezier/degree2/bspline/cardinal/linear, `divisions` 1〜32, `tension` 0〜2 |
 | `polywire` | `polywire` | 1 | `radius` 0.0005〜5, `segments` 1〜8, `sides` 3〜16 |
 | `prim_transform` | `primitive` | 1 | `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
 | `ray` | `ray` | 2 | `dir` -1〜1, `lift` -10〜10, `method` minimum/project |
@@ -262,6 +269,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `vdb_reshape_sdf` | `vdbreshapesdf` | 1 | `operation` dilate/erode/open/close, `voxel_offset` 0〜10 |
 | `vdb_smooth_sdf` | `vdbsmoothsdf` | 1 | `iterations` 1〜10, `operation` meanvalue/gaussian/medianvalue/meancurvature/laplacianflow, `radius` 1〜5 |
 | `vdb_to_mesh` | `convertvdb` | 1 | `adaptivity` 0〜1, `isovalue` -5〜5 |
+| `vertex_split` | `vertexsplit` | 1 | `attribute` uv/N, `tolerance` 0〜1 |
 | `vex_wrangle` | `attribwrangle` | 1 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `vex_wrangle2` | `attribwrangle` | 2 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `voronoifracture` | `voronoifracture::2.0` | 2 | `inside_faces` 0〜1 |
