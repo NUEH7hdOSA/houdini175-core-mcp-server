@@ -132,7 +132,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 128種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
-`point_generate` と `extract_centroid` は点だけ、`ends`・`carve`・`convertline` は開いた線を出すので、ジョブの最終出力にはできません（`copytopoints` や `polywire` などで面にしてから出力します）。`point_generate` は入力なしで原点に点を作ります（位置は `vex_wrangle` などで決めます）。Cap SOP はポリゴンの面ごとに蓋を作って点が最大8倍に増えるため入れていません。`polyspline`・`polypath` も線を出します。`hf_erode` は保存前と開き直し後の2回、指定フレームまで浸食を計算するので、最大10フレームにしています（140×140ボクセル・10フレームのジョブで約23秒）。
+`point_generate` と `extract_centroid` は点だけ、`ends`・`carve`・`convertline` は開いた線を出すので、ジョブの最終出力にはできません（`copytopoints` や `polywire` などで面にしてから出力します）。`point_generate` は入力なしで原点に点を作ります（位置は `vex_wrangle` などで決めます）。Cap SOP はポリゴンの面ごとに蓋を作って点が最大8倍に増えるため入れていません。穴をふさぐには `polycap` を使います。`curve` も開いた線を出すので、`polywire` や `polyextrude`（`closed` 1 のとき）で面にしてから出力します。`polyspline`・`polypath` も線を出します。`hf_erode` は保存前と開き直し後の2回、指定フレームまで浸食を計算するので、最大10フレームにしています（140×140ボクセル・10フレームのジョブで約23秒）。
 
 点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数、`vdb_to_mesh` は1ノード上限の20,000、`font` は1文字400点、`edgedivide` は入力×(1+3×分割)、`polybridge` は入力×(2+分割)、`polyexpand2d` は入力×(2+2×分割)、`knife` は入力×2、`starburst` は入力×3）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
 
@@ -149,6 +149,8 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `assemble` | `assemble` | 1 | — |
 | `attribblur` | `attribblur` | 1 | `attribute` Cd/P/N, `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `mode` laplacian/volpreserving |
 | `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices |
+| `attribcreate` | `attribcreate::2.0` | 1 | `name`（小文字で始まる新しい名前。既にある属性は上書きせずエラー）, `class` detail/primitive/point/vertex, `type` float/int, `size` 1〜3, `value` -1000〜1000 |
+| `attribdelete` | `attribdelete` | 1 | `point`・`primitive`・`vertex`・`detail` それぞれ空白区切りの属性名（最大8つ、ワイルドカードなし、`P` は消せない） |
 | `attribnoise` | `attribnoise` | 1 | `amplitude` 0〜10, `attribute` Cd/P, `element_size` 0.01〜100, `offset` -100〜100 |
 | `attribpromote` | `attribpromote` | 1 | `attribute` Cd/Alpha/pscale, `from` point/primitive/vertex/detail, `method` max/min/mean/median/sum/first/last, `to` point/primitive/vertex/detail |
 | `attribrandomize` | `attribrandomize` | 1 | `max` 0〜1, `min` 0〜1, `seed` 0〜9999 |
@@ -168,6 +170,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `convertline` | `convertline` | 1 | — |
 | `convex_decomposition` | `convexdecomposition` | 1 | `max_concavity` 0.001〜10, `solid` 0〜1 |
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
+| `curve` | `curve` | 0 | `points` "x,y,z x,y,z ..."（2〜32点の数値）, `closed` 0〜1 |
 | `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1 |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
 | `edgecusp` | `edgecusp` | 1 | — |
@@ -206,12 +209,25 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `hf_xform` | `heightfield_xform` | 1 | `height_offset` -50〜50, `height_scale` -10〜10, `rotate` -360〜360, `translate` -100〜100 |
 | `hole` | `hole` | 1 | `angle` 0〜180, `distance` 0〜10 |
 | `knife` | `knife` | 1 | `dir` -1〜1, `keep` above/below/both, `origin` -50〜50 |
+| `labs_axis_align` | `gamedev::sop_axis_align` | 1 | `unit_size` 0〜1, `x` 0/1/2/3, `y` 0/1/2/3, `z` 0/1/2/3 |
+| `labs_calculate_slope` | `gamedev::sop_calculate_slope` | 1 | — |
+| `labs_delete_small_parts` | `gamedev::sop_delete_small_parts` | 1 | `mode` perimeter/area, `threshold` 0〜1000 |
+| `labs_disc` | `gamedev::sop_disc_generator` | 0 | `arc_end` 1〜360, `inner_radius` 0〜50, `outer_radius` 0.01〜50, `u_segments` 3〜128, `v_segments` 1〜64 |
+| `labs_dissolve_flat_edges` | `gamedev::sop_dissolve_flat_edges` | 1 | `max_angle` 0〜90 |
+| `labs_edge_color` | `gamedev::sop_edge_color` | 1 | `color` 0〜1 |
+| `labs_quadrangulate` | `gamedev::sop_quadrangulate::2.0` | 1 | `normal_angle` 0〜180 |
+| `labs_soften_normals` | `gamedev::sop_soften_normals` | 1 | `cusp_angle` 0〜180 |
+| `labs_sphere` | `gamedev::sphere_generator` | 0 | `scale` 0.005〜20, `subdivisions` 0〜5 |
+| `labs_symmetrize` | `gamedev::sop_symmetrize` | 1 | `dir` -1〜1, `origin` -50〜50 |
+| `labs_thicken` | `gamedev::sop_thicken` | 1 | `both_directions` 0〜1, `depth` -5〜5 |
+| `labs_uv_unitize` | `gamedev::sop_uv_unitize` | 1 | — |
 | `line` | `line` | 0 | `dir` -1〜1, `length` 0.01〜100, `origin` -50〜50, `points` 2〜1024 |
 | `magnet` | `magnet` | 2 | `scale` 0.01〜10, `translate` -10〜10 |
 | `matchaxis` | `matchaxis` | 1 | `from` -1〜1, `to` -1〜1 |
 | `matchsize` | `matchsize` | 1 | `center` -50〜50, `justify_y` none/min/center/max, `scale_to_size` 0〜1, `size` 0.005〜100 |
 | `measure` | `measure::2.0` | 1 | `measure` perimeter/area |
 | `mountain` | `mountain::2.0` | 1 | `element_size` 0.01〜100, `group` group_box/group_normal の id（省略で全体）, `height` -10〜10, `offset` -100〜100 |
+| `name` | `name` | 1 | `name` 名前の文字列, `class` primitive/point |
 | `null` | `null` | 1 | — |
 | `pack` | `pack` | 1 | `by_name` 0〜1, `pivot` origin/centroid |
 | `peak` | `peak` | 1 | `distance` -10〜10, `group` group_box/group_normal の id（省略で全体） |
@@ -221,10 +237,12 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `pointjitter` | `pointjitter` | 1 | `axis_scale` 0〜1, `scale` 0〜10, `seed` 0〜9999 |
 | `polybevel` | `polybevel::2.0` | 1 | `divisions` 1〜6, `offset` 0〜5, `shape` solid/crease/chamfer/round |
 | `polybridge` | `polybridge` | 1 | `curved` 0〜1, `divisions` 1〜32, `source` group_box/group_normal の id（必須）, `target` group_box/group_normal の id（必須） |
+| `polycap` | `polycap` | 1 | `reverse` 0〜1, `triangulate` 0〜1 |
 | `polydoctor` | `polydoctor` | 1 | `passes` 1〜50 |
 | `polyexpand2d` | `polyexpand2d` | 1 | `divisions` 1〜8, `offset` 0.001〜10, `output` curves/surfaces |
 | `polyfill` | `polyfill` | 1 | `mode` none/tris/trifan/quadfan/quads |
 | `polyframe` | `polyframe` | 1 | `entity` primitive/point, `orthogonal` 0〜1, `style` edge1/edge2/primC/texuv |
+| `polyloft` | `polyloft` | 1 | `close_u` 0〜1, `close_v` 0〜1 |
 | `polypath` | `polypath` | 1 | `close_loops` 0〜1, `max_gap` 0〜10 |
 | `polyreduce` | `polyreduce::2.0` | 1 | `percentage` 1〜100 |
 | `polyspline` | `polyspline` | 1 | `basis` bezier/sbezier/c1bezier/degree2/bspline/cardinal/linear, `divisions` 1〜32, `tension` 0〜2 |
@@ -233,6 +251,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `ray` | `ray` | 2 | `dir` -1〜1, `lift` -10〜10, `method` minimum/project |
 | `rbd_fracture` | `rbdmaterialfracture::2.0` | 1 | `pieces` 2〜30, `seed` 0〜1000 |
 | `relax` | `relax` | 1 | `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `radius` 0.001〜100 |
+| `remesh` | `remesh` | 1 | `target_edge` 0.01〜10, `iterations` 1〜10, `smoothing` 0〜1, `max_points` 1〜20000（点数の上限。超えるとジョブが止まる） |
 | `resample` | `resample` | 1 | `max_segments` 1〜256, `segment_length` 0.001〜100 |
 | `rest` | `rest` | 1 | — |
 | `reverse` | `reverse` | 1 | — |
@@ -248,10 +267,12 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `starburst` | `starburst` | 1 | `distance` -10〜10, `group` group_box/group_normal の id（省略で全体）, `inset` 0〜1 |
 | `superquad` | `superquad` | 0 | `center` -50〜50, `cols` 3〜64, `exp_xy` 0.05〜10, `exp_z` 0.05〜10, `radius` 0.005〜20, `rows` 3〜64 |
 | `sweep` | `sweep` | 2 | `roll` -360〜360, `scale` 0.01〜100, `skin` off/on/auto, `twist` -3600〜3600 |
+| `switch` | `switch` | 2 | `input` 0〜1 |
 | `test_pighead` | `testgeometry_pighead` | 0 | `difficulty` easy/medium/hard, `scale` 0.01〜20, `t` -50〜50 |
 | `test_rubbertoy` | `testgeometry_rubbertoy` | 0 | `scale` 0.01〜20, `t` -50〜50 |
 | `test_shaderball` | `testgeometry_shaderball` | 0 | `pedestal` 0〜1, `scale` 0.01〜20, `t` -50〜50 |
 | `test_squab` | `testgeometry_squab` | 0 | `difficulty` easy, `scale` 0.01〜20, `t` -50〜50 |
+| `timeshift` | `timeshift` | 1 | `frame` 1〜240 |
 | `torus` | `torus` | 0 | `center` -50〜50, `cols` 3〜64, `radius` 0.005〜20, `rows` 3〜64 |
 | `triangulate` | `divide` | 1 | — |
 | `triangulate2d` | `triangulate2d::3.0` | 1 | — |
@@ -273,19 +294,8 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `vex_wrangle` | `attribwrangle` | 1 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `vex_wrangle2` | `attribwrangle` | 2 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `voronoifracture` | `voronoifracture::2.0` | 2 | `inside_faces` 0〜1 |
+| `windingnumber` | `windingnumber` | 2 | `mode` xyz/xy/yz/zx, `solid_angle` 0〜1（1つ目の入力の点に、2つ目のメッシュの winding_number 属性をつける） |
 | `xformaxis` | `xformaxis` | 1 | `dir` -1〜1, `origin` -50〜50, `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
-| `labs_axis_align` | `gamedev::sop_axis_align` | 1 | `unit_size` 0〜1, `x` 0/1/2/3, `y` 0/1/2/3, `z` 0/1/2/3 |
-| `labs_calculate_slope` | `gamedev::sop_calculate_slope` | 1 | — |
-| `labs_delete_small_parts` | `gamedev::sop_delete_small_parts` | 1 | `mode` perimeter/area, `threshold` 0〜1000 |
-| `labs_disc` | `gamedev::sop_disc_generator` | 0 | `arc_end` 1〜360, `inner_radius` 0〜50, `outer_radius` 0.01〜50, `u_segments` 3〜128, `v_segments` 1〜64 |
-| `labs_dissolve_flat_edges` | `gamedev::sop_dissolve_flat_edges` | 1 | `max_angle` 0〜90 |
-| `labs_edge_color` | `gamedev::sop_edge_color` | 1 | `color` 0〜1 |
-| `labs_quadrangulate` | `gamedev::sop_quadrangulate::2.0` | 1 | `normal_angle` 0〜180 |
-| `labs_soften_normals` | `gamedev::sop_soften_normals` | 1 | `cusp_angle` 0〜180 |
-| `labs_sphere` | `gamedev::sphere_generator` | 0 | `scale` 0.005〜20, `subdivisions` 0〜5 |
-| `labs_symmetrize` | `gamedev::sop_symmetrize` | 1 | `dir` -1〜1, `origin` -50〜50 |
-| `labs_thicken` | `gamedev::sop_thicken` | 1 | `both_directions` 0〜1, `depth` -5〜5 |
-| `labs_uv_unitize` | `gamedev::sop_uv_unitize` | 1 | — |
 
 `labs_` で始まる種類は SideFX Labs for Houdini 17.5（旧 Game Development Toolset、リリース 1.232 の `SideFX_GameDevelopmentToolset.hda`）のSOPです。サーバーを起動する環境変数 `BOUNDED_MCP_LABS_HDA` にそのHDAの絶対パスを設定したときだけ使えます。ワーカーはジョブごとにファイルを作業フォルダへ複製しながら SHA-256 を照合し、固定したリリースと一致した複製だけをインストールします。設定がない場合や別の版の場合、`labs_` を含むジョブは実行前に拒否されます。保存したHIPを別のHoudiniで開くときも Labs 17.5 が必要です。Labs のうち外部ツール・ファイル入出力・Python処理を伴うノード（写真測量、ベイク、エクスポートなど）は対象外です。
 

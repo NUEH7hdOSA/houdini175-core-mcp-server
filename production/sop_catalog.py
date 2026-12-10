@@ -878,6 +878,65 @@ CATALOG['test_shaderball'] = {'op': 'testgeometry_shaderball', 'inputs': 0,
                                            ('use_pedestal', 'scalar', P('pedestal')),
                                            ('shop_materialpath_shell', 'text', ''),
                                            ('shop_materialpath_pedestal', 'text', '')]}
+# Batch 10: remesh, a literal polyline, loft, cap, switch, time shift and attribute bookkeeping.
+NUM = r'-?[0-9]{1,3}(\.[0-9]{1,4})?'
+POINT = NUM + ',' + NUM + ',' + NUM
+CURVE_POINTS = r'^' + POINT + r'( ' + POINT + r'){1,31}\Z'
+ATTRIB = r'[A-Za-z_][A-Za-z0-9_]{0,23}'
+ATTRIB_LIST = r'^(' + ATTRIB + r'( ' + ATTRIB + r'){0,7})?\Z'
+NEW_ATTRIB = r'^[a-z][A-Za-z0-9_]{0,23}\Z'
+PROTECTED_ATTRIBS = ('P', 'Pw')
+CATALOG.update({
+    'remesh': {'op': 'remesh', 'inputs': 1, 'cost': ('declared', 'max_points'),
+               'params': {'target_edge': FLOAT(.01, 10, .2), 'iterations': INT(1, 10, 2), 'smoothing': FLOAT(0, 1, 0.),
+                          'max_points': INT(1, 20000, 5000)},
+               'controls': [('group', 'text', ''), ('hard_edges', 'text', ''), ('iterations', 'scalar', P('iterations')),
+                            ('recompute_normals', 'scalar', 1), ('smoothing_level', 'scalar', P('smoothing')),
+                            ('target_edge', 'scalar', P('target_edge')), ('input_pts_only', 'scalar', 0),
+                            ('limit_below', 'scalar', 0), ('limit_above', 'scalar', 0)]},
+    'curve': {'op': 'curve', 'inputs': 0, 'cost': ('words', 'points'),
+              'params': {'points': ('text', 1100, CURVE_POINTS, '0,0,0 1,0,0'), 'closed': TOGGLE(0)},
+              'controls': [('type', 'menu', 'poly'), ('method', 'menu', 'cv'), ('coords', 'text', P('points')),
+                           ('close', 'scalar', P('closed')), ('reverse', 'scalar', 0)]},
+    'polyloft': {'op': 'polyloft', 'inputs': 1, 'cost': ('scale', 1),
+                 'params': {'close_u': TOGGLE(0), 'close_v': TOGGLE(0)},
+                 'controls': [('proximity', 'scalar', 0), ('consolidate', 'scalar', 0), ('minimize', 'menu', 'point2'),
+                              ('closeu', 'menu', P('close_u', {0: 'nonewu', 1: 'wu'})),
+                              ('closev', 'menu', P('close_v', {0: 'nonewv', 1: 'wv'})),
+                              ('creategroup', 'scalar', 0), ('group', 'text', ''), ('prim', 'scalar', 0)]},
+    'polycap': {'op': 'polycap', 'inputs': 1, 'cost': ('scale', 1),
+                'params': {'reverse': TOGGLE(0), 'triangulate': TOGGLE(0)},
+                'controls': [('group', 'text', ''), ('capall', 'scalar', 1), ('reverse', 'scalar', P('reverse')),
+                             ('triangulate', 'scalar', P('triangulate')), ('unique', 'scalar', 0), ('updatenorms', 'scalar', 1)]},
+    'switch': {'op': 'switch', 'inputs': 2, 'cost': ('scale', 1), 'params': {'input': INT(0, 1, 0)},
+               'controls': [('input', 'scalar', P('input'))]},
+    'timeshift': {'op': 'timeshift', 'inputs': 1, 'cost': ('scale', 1), 'params': {'frame': INT(1, 240, 1)},
+                  'controls': [('method', 'menu', 'byframe'), ('frame', 'scalar', P('frame', float)), ('integerframe', 'scalar', 1),
+                               ('rangeclamp', 'menu', 'none')]},
+    'attribcreate': {'op': 'attribcreate::2.0', 'inputs': 1, 'cost': ('scale', 1),
+                     'params': {'name': ('text', 24, NEW_ATTRIB, 'value'),
+                                'class': ENUM(('detail', 'primitive', 'point', 'vertex'), 'point'),
+                                'type': ENUM(('float', 'int'), 'float'), 'size': INT(1, 3, 1), 'value': V3((0., 0., 0.), -1000, 1000)},
+                     'controls': [('group', 'text', ''), ('encodenames', 'scalar', 0), ('enable1', 'scalar', 1),
+                                  ('name1', 'text', P('name')), ('existing1', 'menu', 'error'), ('createvarmap1', 'scalar', 0),
+                                  ('class1', 'menu', P('class')), ('type1', 'menu', P('type')), ('typeinfo1', 'menu', 'guess'),
+                                  ('size1', 'scalar', P('size')), ('default1v', 'tuple', P('value', pad4)),
+                                  ('writevalues1', 'scalar', 0), ('uselocal1', 'scalar', 0)]},
+    'attribdelete': {'op': 'attribdelete', 'inputs': 1, 'cost': ('scale', 1),
+                     'params': {'point': ('text', 200, ATTRIB_LIST, 'Cd'), 'primitive': ('text', 200, ATTRIB_LIST, ''),
+                                'vertex': ('text', 200, ATTRIB_LIST, ''), 'detail': ('text', 200, ATTRIB_LIST, '')},
+                     'controls': [('ptdel', 'text', P('point')), ('vtxdel', 'text', P('vertex')), ('primdel', 'text', P('primitive')),
+                                  ('dtldel', 'text', P('detail')), ('updatevar', 'scalar', 1)]},
+    'name': {'op': 'name', 'inputs': 1, 'cost': ('scale', 1),
+             'params': {'name': TEXT('piece'), 'class': ENUM(('primitive', 'point'), 'primitive')},
+             'controls': [('attribname', 'text', 'name'), ('class', 'menu', P('class')), ('donamefromgroup', 'scalar', 0),
+                          ('group1', 'text', ''), ('name1', 'text', P('name'))]},
+    'windingnumber': {'op': 'windingnumber', 'inputs': 2, 'cost': ('first', 1),
+                      'params': {'mode': ENUM(('xyz', 'xy', 'yz', 'zx'), 'xyz'), 'solid_angle': TOGGLE(0)},
+                      'controls': [('querypoints', 'text', ''), ('meshprims', 'text', ''), ('type', 'menu', P('mode')),
+                                   ('attrib', 'text', 'winding_number'), ('assolidangle', 'scalar', P('solid_angle')),
+                                   ('negate', 'scalar', 0), ('fullaccuracy', 'scalar', 0), ('accuracyscale', 'scalar', 2.)]},
+})
 # Measured point counts in Houdini 17.5.460 (largest offered difficulty; scale does not change them).
 TEST_SHAPE_POINTS = {'testgeometry_rubbertoy': 12874, 'testgeometry_pighead': 2886,
                      'testgeometry_squab': 5015, 'testgeometry_shaderball': 5418}
@@ -915,6 +974,12 @@ def check_params(kind, params):
         raise ValueError('Bridge source and target groups must differ')
     if kind == 'hf_remap' and params['input_min'] >= params['input_max']:
         raise ValueError('hf_remap needs input_min below input_max')
+    if kind == 'attribdelete':
+        names = ' '.join(params[c] for c in ('point', 'primitive', 'vertex', 'detail')).split()
+        if not names or any(n in PROTECTED_ATTRIBS for n in names):
+            raise ValueError('attribdelete names at least one attribute and never P')
+    if kind == 'attribcreate' and params['type'] == 'int' and any(v != int(v) for v in params['value']):
+        raise ValueError('An int attribute takes whole-number values')
     if kind == 'labs_disc' and params['inner_radius'] >= params['outer_radius']:
         raise ValueError('Disc inner radius must be below outer radius')
 
@@ -945,6 +1010,8 @@ def project_points(kind, params, inputs):
         return TEST_SHAPE_POINTS[rule[1]]
     if name == 'text':
         return len(params[rule[1]]) * rule[2]
+    if name == 'words':
+        return len(params[rule[1]].split())
     if name == 'declared':
         return params[rule[1]]
     if name == 'heightfield':

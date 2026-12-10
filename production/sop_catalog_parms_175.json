@@ -150,6 +150,126 @@
     }
    }
   },
+  "attribcreate::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "class1": {
+     "menu": [
+      "detail",
+      "primitive",
+      "point",
+      "vertex"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "createvarmap1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "default1v": {
+     "n": 4,
+     "type": "Float"
+    },
+    "enable1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "encodenames": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "existing1": {
+     "menu": [
+      "error",
+      "warn",
+      "replace",
+      "better"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "name1": {
+     "n": 1,
+     "type": "String"
+    },
+    "size1": {
+     "n": 1,
+     "type": "Int"
+    },
+    "type1": {
+     "menu": [
+      "float",
+      "int",
+      "vector",
+      "index",
+      "floatarray",
+      "intarray",
+      "stringarray"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "typeinfo1": {
+     "menu": [
+      "guess",
+      "none",
+      "point",
+      "vector",
+      "normal",
+      "color",
+      "quaternion",
+      "tranform",
+      "texturecoord"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "uselocal1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "writevalues1": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "attribdelete": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "dtldel": {
+     "n": 1,
+     "type": "String"
+    },
+    "primdel": {
+     "n": 1,
+     "type": "String"
+    },
+    "ptdel": {
+     "n": 1,
+     "type": "String"
+    },
+    "updatevar": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vtxdel": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "attribnoise": {
    "inputs": [
     1,
@@ -997,6 +1117,44 @@
     "transform": {
      "n": 1,
      "type": "Toggle"
+    }
+   }
+  },
+  "curve": {
+   "inputs": [
+    0,
+    1
+   ],
+   "parms": {
+    "close": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "coords": {
+     "n": 1,
+     "type": "String"
+    },
+    "method": {
+     "menu": [
+      "cv",
+      "breakpoints",
+      "freehand"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "reverse": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "type": {
+     "menu": [
+      "poly",
+      "nurbs",
+      "bezier"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
@@ -2909,6 +3067,38 @@
     }
    }
   },
+  "name": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "attribname": {
+     "n": 1,
+     "type": "String"
+    },
+    "class": {
+     "menu": [
+      "primitive",
+      "point"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "donamefromgroup": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group1": {
+     "n": 1,
+     "type": "String"
+    },
+    "name1": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "null": {
    "inputs": [
     0,
@@ -3210,6 +3400,38 @@
     }
    }
   },
+  "polycap": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "capall": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "reverse": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "triangulate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "unique": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "updatenorms": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "polydoctor": {
    "inputs": [
     1,
@@ -3450,6 +3672,60 @@
      "type": "String"
     },
     "tangentvon": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "polyloft": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "closeu": {
+     "menu": [
+      "nonewu",
+      "wu",
+      "ifprimwu"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "closev": {
+     "menu": [
+      "nonewv",
+      "wv",
+      "ifprimwv"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "consolidate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "creategroup": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "minimize": {
+     "menu": [
+      "point2",
+      "point3"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "prim": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "proximity": {
      "n": 1,
      "type": "Toggle"
     }
@@ -3782,6 +4058,50 @@
     "relaxin3d": {
      "n": 1,
      "type": "Toggle"
+    }
+   }
+  },
+  "remesh": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "hard_edges": {
+     "n": 1,
+     "type": "String"
+    },
+    "input_pts_only": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "limit_above": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "limit_below": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "recompute_normals": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "smoothing_level": {
+     "n": 1,
+     "type": "Float"
+    },
+    "target_edge": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
@@ -4401,6 +4721,18 @@
     }
    }
   },
+  "switch": {
+   "inputs": [
+    1,
+    9999
+   ],
+   "parms": {
+    "input": {
+     "n": 1,
+     "type": "Int"
+    }
+   }
+  },
   "testgeometry_pighead": {
    "inputs": [
     0,
@@ -4504,6 +4836,40 @@
     "uniformscale": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "timeshift": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "frame": {
+     "n": 1,
+     "type": "Float"
+    },
+    "integerframe": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "method": {
+     "menu": [
+      "byframe",
+      "bytime"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rangeclamp": {
+     "menu": [
+      "none",
+      "first",
+      "last",
+      "both"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
@@ -5123,6 +5489,52 @@
     "volumeres": {
      "n": 1,
      "type": "Int"
+    }
+   }
+  },
+  "windingnumber": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "accuracyscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "assolidangle": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "attrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "fullaccuracy": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "meshprims": {
+     "n": 1,
+     "type": "String"
+    },
+    "negate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "querypoints": {
+     "n": 1,
+     "type": "String"
+    },
+    "type": {
+     "menu": [
+      "xyz",
+      "xy",
+      "yz",
+      "zx"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
