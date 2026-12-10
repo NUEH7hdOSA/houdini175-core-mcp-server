@@ -89,6 +89,23 @@ class AnimationValidationTests(unittest.TestCase):
         anim = validate_animation({'chops': chops(nodes, [L('w', 'm'), L('v', 'm', 1)], ['m'])}, OBJECTS)
         self.assertEqual(anim['channels'], [['a', 'ty']])
 
+    def test_export_chop_redirects_one_channel(self):
+        nodes = [WAVE, N('e', 'chop_export', object='b', channel='rz')]
+        anim = validate_animation({'chops': chops(nodes, [L('w', 'e')], ['e'])}, OBJECTS)
+        self.assertEqual(anim['channels'], [['b', 'rz']])
+        controls = dict((n, v) for n, _, v in chop_controls(anim['chops']['nodes'][1], anim['frame_range']))
+        self.assertEqual((controls['nodepath'], controls['path'], controls['channels']), ('/obj/scene_b', 'rz', '*'))
+        merged = [WAVE, N('v', 'chop_wave', object='b', channel='ty'), N('m', 'chop_merge'), N('e', 'chop_export', object='a')]
+        bad = [
+            chops(merged, [L('w', 'm'), L('v', 'm', 1), L('m', 'e')], ['e']),  # two channels into one export
+            chops(nodes, [L('w', 'e')], ['w']),  # export node not exported
+            chops(nodes + [N('f', 'chop_math')], [L('w', 'e'), L('e', 'f')], ['e', 'f']),  # export feeds another CHOP
+            chops([WAVE, N('e', 'chop_export', object='zz', channel='tx')], [L('w', 'e')], ['e']),
+        ]
+        for graph in bad:
+            with self.subTest(graph=graph), self.assertRaises(ValueError):
+                validate_animation({'chops': graph}, OBJECTS)
+
     def test_refusals(self):
         twice = [WAVE, N('v', 'chop_wave', object='a', channel='ty')]
         bad = [

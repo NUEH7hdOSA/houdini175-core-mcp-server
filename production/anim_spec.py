@@ -64,6 +64,10 @@ CHOPS = {
                                   ('align', 'menu', 'none'), ('preoff', 'scalar', 0.), ('gain', 'scalar', 1.), ('postoff', 'scalar', 0.)]},
     'chop_merge': {'op': 'merge', 'inputs': 2, 'params': {},
                    'controls': [('units', 'menu', 'frames'), ('align', 'menu', 'none'), ('duplicate', 'menu', 'unique')]},
+    # Export CHOP: sends its single input channel to one object transform parm, whatever the channel is named.
+    'chop_export': {'op': 'export', 'inputs': 1, 'params': dict(TARGET),
+                    'controls': [('units', 'menu', 'frames'), ('channels', 'text', '*'), ('path', 'text', P('channel')),
+                                 ('active', 'scalar', 1)]},
 }
 
 
@@ -80,6 +84,8 @@ def chop_controls(node, frame_range):
     from sop_catalog import resolve
     entry = CHOPS[node['type']]
     controls = [(name, mode, resolve(value, node['params'])) for name, mode, value in entry['controls']]
+    if node['type'] == 'chop_export':
+        controls += [('nodepath', 'text', '/obj/' + object_node_name(node['params']['object']))]
     if entry['inputs'] == 0:
         controls += [('channelname', 'text', channel_name((node['params']['object'], node['params']['channel']))),
                      ('range', 'menu', 'user'), ('start', 'scalar', float(frame_range[0])), ('end', 'scalar', float(frame_range[1])),
@@ -170,12 +176,20 @@ def _chop_graph(value, object_ids):
             raise ValueError('Every CHOP input must be connected: ' + node['id'])
         if CHOPS[node['type']]['inputs'] == 0:
             channels[node['id']] = {(node['params']['object'], node['params']['channel'])}
+        elif node['type'] == 'chop_export':
+            if len(channels[ins[0]]) != 1:
+                raise ValueError('chop_export takes exactly one channel: ' + node['id'])
+            channels[node['id']] = {(node['params']['object'], node['params']['channel'])}
         elif node['type'] == 'chop_merge':
             if channels[ins[0]] & channels[ins[1]]:
                 raise ValueError('chop_merge inputs must carry different channels')
             channels[node['id']] = channels[ins[0]] | channels[ins[1]]
         else:
             channels[node['id']] = set(channels[ins[0]])
+    sources = set(l['src'] for l in links)
+    for node in result:
+        if node['type'] == 'chop_export' and (node['id'] in sources or type(exports) is not list or node['id'] not in exports):
+            raise ValueError('chop_export must be a final, exported CHOP: ' + node['id'])
     if type(exports) is not list or not 1 <= len(exports) <= 16 or len(set(exports)) != len(exports) or any(e not in index for e in exports):
         raise ValueError('chops needs 1-16 distinct exported node ids')
     exported = set()
@@ -262,5 +276,5 @@ def animation_schema():
             'description': 'Optional animation of scene object transforms (24 fps, frames 1-240). keys: literal keyframes '
                            'per object channel (tx..sz) with a fixed interpolation. chops: a CHOP network (/ch/job_motion); '
                            'chop_wave/chop_noise name the object and channel they drive (wave value = amplitude * (wave + offset)), other CHOPs pass channels through '
-                           '(chop_combine keeps input 0 names, chop_merge joins different channels), and each exports id is '
+                           '(chop_combine keeps input 0 names, chop_merge joins different channels; chop_export, an Export CHOP, sends its one input channel to the object and channel it names and must be a final exported node), and each exports id is '
                            'exported to its channels. render renders render_frame. A channel is keyed or CHOP-driven, not both.'}

@@ -1,5 +1,72 @@
 {
  "types": {
+  "export": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "active": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "channels": {
+     "n": 1,
+     "type": "String"
+    },
+    "export": {
+     "n": 1,
+     "type": "String"
+    },
+    "gcolor": {
+     "n": 3,
+     "type": "Float"
+    },
+    "gcolorstep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "nodepath": {
+     "n": 1,
+     "type": "String"
+    },
+    "path": {
+     "n": 1,
+     "type": "String"
+    },
+    "scope": {
+     "n": 1,
+     "type": "String"
+    },
+    "srselect": {
+     "menu": [
+      "first",
+      "max",
+      "min",
+      "err"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "timeslice": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "units": {
+     "menu": [
+      "frames",
+      "samples",
+      "seconds"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "unload": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "filter": {
    "inputs": [
     1,
