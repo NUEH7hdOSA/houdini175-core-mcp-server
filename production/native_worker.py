@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -110,6 +110,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['glb_source_sha256'] = glb_source
     if noise_materials:
         report['noise_materials'] = noise_materials
+    if render_info is not None:
+        report['render'] = render_info
     encoded = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
     record_readback(cwd, 'geometry.bgeo.sc', bgeo_before, encoded)
     path = os.path.join(cwd, 'artifacts', 'RESULT.json')
@@ -165,6 +167,10 @@ def main():
  assert sentinel.parmTuple('t').eval()==(7,8,9) and hou.hipFile.path()==initial_scene
  if native_only and source_uv_layers is None:
   source_uv_layers = native_uv_layers(geo)
+ render=graph.get('render');render_info=None
+ if render:
+  from render_scene import build_render_scene, verify_render_scene, run_render
+  build_render_scene(hou, render)
  if not native_only:
   save_source(cwd, obj_reference, uv_snapshot, source_normals)
  for name in (('geometry.bgeo.sc',) if native_only else ('geometry.bgeo.sc','geometry.obj')):
@@ -179,6 +185,9 @@ def main():
  assert hou.node('/obj/protected_sentinel').parmTuple('t').eval()==(7,8,9)
  verify_native_readback(cwd, 'geometry.hip', loaded, obj_reference, source_uv_layers, source_layers)
  record_readback(cwd, 'geometry.hip', hip_before)
+ if render:
+  render_info = run_render(hou, render, verify_render_scene(hou, render), out)
+  render_info['file'] = fingerprint(cwd, 'render.png')
  imported = hou.Geometry()
  bgeo_before = fingerprint(cwd, 'geometry.bgeo.sc')
  imported.loadFromFile(os.path.join(out, 'geometry.bgeo.sc'))
@@ -189,7 +198,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -255,8 +264,10 @@ def main():
  report['written_obj_geometry'] = written_layers['geometry']
  report['obj_normals'] = compare_normals(source_normals, returned_normals,
                                          obj_reference[1], returned_shape[1], point_map)
- for name in os.listdir(out):
+ for name in sorted(set(os.listdir(out)) - set(['render.png'])):
   path=os.path.join(out,name);report['files'][name]={'bytes':os.path.getsize(path),'sha256':hashlib.sha256(open(path,'rb').read()).hexdigest()}
+ if render_info is not None:
+  report['render'] = render_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000
  result_bytes = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
  record_readback(cwd, 'geometry.obj', obj_before, result_bytes)

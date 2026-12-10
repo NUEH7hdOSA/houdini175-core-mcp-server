@@ -242,6 +242,19 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 `labs_` で始まる種類は SideFX Labs for Houdini 17.5（旧 Game Development Toolset、リリース 1.232 の `SideFX_GameDevelopmentToolset.hda`）のSOPです。サーバーを起動する環境変数 `BOUNDED_MCP_LABS_HDA` にそのHDAの絶対パスを設定したときだけ使えます。ワーカーはジョブごとにファイルを作業フォルダへ複製しながら SHA-256 を照合し、固定したリリースと一致した複製だけをインストールします。設定がない場合や別の版の場合、`labs_` を含むジョブは実行前に拒否されます。保存したHIPを別のHoudiniで開くときも Labs 17.5 が必要です。Labs のうち外部ツール・ファイル入出力・Python処理を伴うノード（写真測量、ベイク、エクスポートなど）は対象外です。
 
+### Mantra で1枚レンダーする（render）
+
+`sop_graph_job` に任意の `render` を付けると、ジョブの出力ジオメトリを Mantra で1枚レンダーし、`artifacts/render.png` に保存します。どの `delivery` とも組み合わせられます。指定できるのは次の数値と選択肢だけで、ファイルパス・シェーダー・任意のレンダー設定は受け付けません。
+
+- `camera`：`position`・`look_at`（各 -200〜200）、`focal`（10〜200 mm、既定50）。カメラは `look_at` の方向を向きます。
+- `light`：`type`（`distant` 既定・`point`・`area`）、`position`・`look_at`、`intensity`（0〜200）、`color`（各0〜1）。`distant` は距離で暗くなりませんが、`point` と `area` は距離の2乗で暗くなるので、遠いときは強さを上げてください。
+- `environment`：一様な環境光の強さ（0〜2、既定0.3、0で無し）。
+- `resolution`：[幅, 高さ]（幅16〜640、高さ16〜480、既定 [320, 240]）。
+- `samples`：画素あたりのサンプル数（1〜4、縦横同数、既定3）。
+- `engine`：`raytrace`（既定）または `pbrraytrace`。
+
+ワーカーはカメラ・ライト・Mantra ROP をジョブのHIPに保存し、そのHIPを開き直して全設定が要求どおりであることを確かめてから、開き直したHIPでレンダーします。出力先は `$HIP/render.png` 固定です。親プロセスはPNGを Houdini の外で読み直し、解像度、SHA-256、真っ黒でないことを照合します。応答の `render` に、明るさの平均・最大と、形が写った画素の割合（`coverage`）が入ります。`coverage` が小さすぎるときはカメラを近づけてください。レンダーを含むジョブの時間上限は105秒です。Core 17.5.460 では、ラバートイを最大設定（640×480、4×4サンプル、PBR、面光源）でレンダーして約27秒でした。例は [example_render.json](example_render.json) です。
+
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 
 `noise_material` は入力の全ポリゴンに、ジョブ内で作る材質を1つ割り当てます（Houdiniの Material SOP）。ワーカーはCOP2ノイズから128×128の灰色の細部模様PNGを `artifacts/textures/<ノードID>.png` に保存し、同じ名前の PrincipledShader 2.0 をその画像と基本色で作ります。パスやシェーダー種類は指定できません。UVは前段の `uvunwrap` などで付けてください。指定できる値はすべて範囲付きです。

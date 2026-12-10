@@ -1,0 +1,48 @@
+{
+  "delivery": "hip_bgeo",
+  "nodes": [
+    {
+      "id": "toy",
+      "type": "test_rubbertoy",
+      "params": {}
+    }
+  ],
+  "connections": [],
+  "output": "toy",
+  "render": {
+    "camera": {
+      "position": [
+        0,
+        1.5,
+        3
+      ],
+      "look_at": [
+        0,
+        0.3,
+        0
+      ],
+      "focal": 50
+    },
+    "light": {
+      "type": "area",
+      "position": [
+        2,
+        3,
+        2
+      ],
+      "intensity": 30,
+      "color": [
+        1,
+        0.95,
+        0.9
+      ]
+    },
+    "environment": 0.5,
+    "resolution": [
+      640,
+      480
+    ],
+    "samples": 4,
+    "engine": "pbrraytrace"
+  }
+}
