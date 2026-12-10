@@ -50,6 +50,14 @@ def GROUPREF(required=False):
 
 NODE_ID = P('@id')
 
+# Literal text for the Font SOP.  Houdini expands $variables, `backticks` and \escapes in string
+# parameters, so the vocabulary excludes those characters entirely.
+TEXT_PATTERN = r'^[A-Za-z0-9 .,!?:;()+=*/_-]{1,32}$'
+
+
+def TEXT(default):
+    return ('text', 32, TEXT_PATTERN, default)
+
 
 def pad4(vector):
     """Houdini float4 controls whose fourth component the request never sets."""
@@ -389,6 +397,104 @@ CATALOG.update({
                                  ('computenormals', 'scalar', 0)]},
 })
 
+# ---- fourth batch: modeling, topology and deformers ----
+DEFORM = {'inputs': 1, 'cost': ('scale', 1)}
+CATALOG.update({
+    'superquad': {'op': 'superquad', 'inputs': 0, 'cost': ('grid1', 'rows', 'cols'),
+                  'params': {'radius': V3([1., 1., 1.], .005, 20), 'center': V3([0., 0., 0.]),
+                             'rows': INT(3, 64, 16), 'cols': INT(3, 64, 16),
+                             'exp_xy': FLOAT(.05, 10, .5), 'exp_z': FLOAT(.05, 10, .5)},
+                  'controls': [('type', 'menu', 'poly'), ('surftype', 'menu', 'quads'), ('rad', 'tuple', P('radius')),
+                               ('t', 'tuple', P('center')), ('orient', 'menu', 'y'), ('rows', 'scalar', P('rows')),
+                               ('cols', 'scalar', P('cols')), ('expxy', 'scalar', P('exp_xy')),
+                               ('expz', 'scalar', P('exp_z'))]},
+    'font': {'op': 'font', 'inputs': 0, 'cost': ('text', 'text', 400),
+             'params': {'text': TEXT('Houdini'), 'size': FLOAT(.01, 20, 1.), 'center': V3([0., 0., 0.]),
+                        'align': ENUM(('left', 'center', 'right'), 'center')},
+             'controls': [('type', 'menu', 'poly'), ('text', 'text', P('text')),
+                          ('halign', 'menu', P('align')), ('valign', 'menu', 'middle'), ('t', 'tuple', P('center')),
+                          ('fontsize', 'scalar', P('size')), ('hole', 'scalar', 1), ('addattrib', 'scalar', 0)]},
+    'edgedivide': {'op': 'edgedivide', 'inputs': 1, 'cost': ('scale_param', 'divisions', 1, 3),
+                   'params': {'divisions': INT(2, 8, 2)},
+                   'controls': [('group', 'text', ''), ('numdivs', 'scalar', P('divisions')),
+                                ('applytoall', 'scalar', 1), ('sharedpoints', 'scalar', 1)]},
+    'polybridge': {'op': 'polybridge', 'inputs': 1, 'cost': ('scale_param', 'divisions', 2, 1),
+                   'params': {'source': GROUPREF(required=True), 'target': GROUPREF(required=True),
+                              'divisions': INT(1, 32, 4), 'curved': TOGGLE(0)},
+                   'controls': [('srcgroup', 'text', P('source')), ('dstgroup', 'text', P('target')),
+                                ('divisions', 'scalar', P('divisions')),
+                                ('spinetype', 'menu', P('curved', ('straight', 'curved')))]},
+    'knife': {'op': 'knife', 'inputs': 1, 'cost': ('scale', 2), 'nonzero': ('dir',),
+              'params': {'origin': V3([0., 0., 0.]), 'dir': ('v3', -1, 1, [0., 1., 0.]),
+                         'keep': ENUM(('above', 'below', 'both'), 'both')},
+              'controls': [('group', 'text', ''), ('knifeop', 'menu', P('keep')), ('origin', 'tuple', P('origin')),
+                           ('dir', 'tuple', P('dir')), ('newg', 'scalar', 0)]},
+    'starburst': {'op': 'starburst', 'inputs': 1, 'cost': ('scale', 3),
+                  'params': {'inset': FLOAT(0, 1, .1), 'distance': FLOAT(-10, 10, 0.), 'group': GROUPREF()},
+                  'controls': [('group', 'text', P('group')), ('inset', 'scalar', P('inset')),
+                               ('dist', 'scalar', P('distance'))]},
+    'dissolve': {'op': 'dissolve::2.0', 'inputs': 1, 'cost': ('scale', 1),
+                 'params': {'group': GROUPREF(required=True)},
+                 'controls': [('group', 'text', P('group')), ('invertsel', 'menu', 'delete'),
+                              ('reminlinepts', 'scalar', 1), ('remunusedpts', 'scalar', 1),
+                              ('bridge', 'menu', 'bridge')]},
+    'polyexpand2d': {'op': 'polyexpand2d', 'inputs': 1, 'cost': ('scale_param', 'divisions', 2, 2),
+                     'params': {'offset': FLOAT(.001, 10, .1), 'divisions': INT(1, 8, 1),
+                                'output': ENUM(('curves', 'surfaces'), 'surfaces')},
+                     'controls': [('group', 'text', ''), ('planepossrc', 'menu', 'fitplane'),
+                                  ('output', 'menu', P('output')), ('offset', 'scalar', P('offset')),
+                                  ('divs', 'scalar', P('divisions')), ('outputinside', 'scalar', 1),
+                                  ('outputoutside', 'scalar', 1), ('newg', 'scalar', 0)]},
+    'bulge': {'op': 'bulge', 'inputs': 2, 'cost': ('first', 1),
+              'params': {'magnitude': FLOAT(-10, 10, 1.)},
+              'controls': [('deformGrp', 'text', ''), ('magnetGrp', 'text', ''), ('mag', 'scalar', P('magnitude'))]},
+    'magnet': {'op': 'magnet', 'inputs': 2, 'cost': ('first', 1),
+               'params': {'translate': V3([0., 0., 0.], -10, 10), 'scale': V3([1., 1., 1.], .01, 10)},
+               'controls': [('deformGrp', 'text', ''), ('magnetGrp', 'text', ''), ('t', 'tuple', P('translate')),
+                            ('s', 'tuple', P('scale')), ('position', 'scalar', 1), ('color', 'scalar', 0),
+                            ('nml', 'scalar', 0), ('velocity', 'scalar', 0)]},
+    'ripple': dict(DEFORM, op='ripple::2.0',
+                   params={'center': V3([0., 0., 0.]), 'height': FLOAT(-10, 10, .15), 'wavelength': FLOAT(.01, 100, 1.),
+                           'decay': FLOAT(0, 10, .75), 'ripples': INT(1, 16, 3), 'size': FLOAT(.01, 100, 10.),
+                           'seed': INT(0, 9999, 0)},
+                   controls=[('group', 'text', ''), ('orient', 'menu', 'zx'), ('usecenter', 'scalar', 1),
+                             ('t', 'tuple', P('center')), ('wavelength', 'scalar', P('wavelength')),
+                             ('height', 'scalar', P('height')), ('decay', 'scalar', P('decay')),
+                             ('nripples', 'scalar', P('ripples')), ('size', 'scalar', P('size')),
+                             ('seed', 'scalar', P('seed', float)), ('up', 'tuple', [0., 1., 0.])]),
+    'softxform': dict(DEFORM, op='softxform',
+                      params={'group': GROUPREF(required=True), 'translate': V3([0., 0., 0.], -50, 50),
+                              'rotate': V3([0., 0., 0.], -360, 360), 'scale': V3([1., 1., 1.], .01, 100),
+                              'radius': FLOAT(.001, 100, .5),
+                              'falloff': ENUM(('linear', 'quadratic', 'cubic', 'meta'), 'cubic')},
+                      controls=[('group', 'text', P('group')), ('t', 'tuple', P('translate')),
+                                ('r', 'tuple', P('rotate')), ('s', 'tuple', P('scale')),
+                                ('distmetric', 'menu', 'global'), ('rad', 'scalar', P('radius')),
+                                ('type', 'menu', P('falloff')), ('visualizefalloff', 'menu', 'never')]),
+    'deltamush': dict(DEFORM, op='deltamush',
+                      params={'iterations': INT(1, 100, 10), 'step': FLOAT(0, 1, .5), 'pin_border': TOGGLE(0)},
+                      controls=[('group', 'text', ''), ('method', 'menu', 'uniform'),
+                                ('iterations', 'scalar', P('iterations')), ('stepsize', 'scalar', P('step')),
+                                ('pinborder', 'scalar', P('pin_border'))]),
+    'shrinkwrap': dict(DEFORM, op='shrinkwrap::2.0',
+                       params={'shrink': FLOAT(0, 10, 0.)},
+                       controls=[('group', 'text', ''), ('shrinkamount', 'scalar', P('shrink'))]),
+    'relax': dict(DEFORM, op='relax',
+                  params={'iterations': INT(1, 100, 10), 'radius': FLOAT(.001, 100, 1.), 'group': GROUPREF()},
+                  controls=[('group', 'text', P('group')), ('maxiterations', 'scalar', P('iterations')),
+                            ('radius', 'scalar', P('radius')), ('relaxin3d', 'scalar', 1)]),
+    'matchaxis': dict(DEFORM, op='matchaxis', nonzero=('from', 'to'),
+                      params={'from': ('v3', -1, 1, [0., 1., 0.]), 'to': ('v3', -1, 1, [0., 0., 1.])},
+                      controls=[('group', 'text', ''), ('from', 'tuple', P('from')), ('to', 'tuple', P('to'))]),
+    'xformaxis': dict(DEFORM, op='xformaxis', nonzero=('dir',),
+                      params={'origin': V3([0., 0., 0.]), 'dir': ('v3', -1, 1, [0., 1., 0.]),
+                              'translate': FLOAT(-50, 50, 0.), 'rotate': FLOAT(-360, 360, 0.),
+                              'scale': FLOAT(.01, 100, 1.)},
+                      controls=[('group', 'text', ''), ('orig', 'tuple', P('origin')), ('dir', 'tuple', P('dir')),
+                                ('trans', 'scalar', P('translate')), ('rot', 'scalar', P('rotate')),
+                                ('scale', 'scalar', P('scale')), ('addattrib', 'scalar', 0)]),
+})
+
 # Squab's medium/hard levels exceed the 20000 point node limit, so only 'easy' is offered.
 for _name, _levels in (('testgeometry_rubbertoy', ()), ('testgeometry_pighead', ('easy', 'medium', 'hard')),
                        ('testgeometry_squab', ('easy',))):
@@ -435,6 +541,8 @@ def check_params(kind, params):
     for key in CATALOG[kind].get('nonzero', ()):
         if sum(c * c for c in params[key]) < 1e-6:
             raise ValueError('Direction must be nonzero: ' + kind + '/' + key)
+    if kind == 'polybridge' and params['source'] == params['target']:
+        raise ValueError('Bridge source and target groups must differ')
     if kind == 'labs_disc' and params['inner_radius'] >= params['outer_radius']:
         raise ValueError('Disc inner radius must be below outer radius')
 
@@ -463,6 +571,8 @@ def project_points(kind, params, inputs):
         return inputs[0] * inputs[1]
     if name == 'test_shape':
         return TEST_SHAPE_POINTS[rule[1]]
+    if name == 'text':
+        return len(params[rule[1]]) * rule[2]
     if name == 'first':
         return inputs[0] * rule[1]
     if name == 'voronoi':

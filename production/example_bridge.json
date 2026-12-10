@@ -1,0 +1,111 @@
+{
+ "nodes": [
+  {
+   "id": "g1",
+   "type": "grid",
+   "params": {
+    "rows": 6,
+    "cols": 6
+   }
+  },
+  {
+   "id": "g2",
+   "type": "grid",
+   "params": {
+    "rows": 6,
+    "cols": 6
+   }
+  },
+  {
+   "id": "up",
+   "type": "xform",
+   "params": {
+    "translate": [
+     0.0,
+     2.0,
+     0.0
+    ]
+   }
+  },
+  {
+   "id": "m",
+   "type": "merge",
+   "params": {}
+  },
+  {
+   "id": "lo",
+   "type": "group_box",
+   "params": {
+    "center": [
+     0.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     3.0,
+     0.5,
+     3.0
+    ]
+   }
+  },
+  {
+   "id": "hi",
+   "type": "group_box",
+   "params": {
+    "center": [
+     0.0,
+     2.0,
+     0.0
+    ],
+    "size": [
+     3.0,
+     0.5,
+     3.0
+    ]
+   }
+  },
+  {
+   "id": "br",
+   "type": "polybridge",
+   "params": {
+    "source": "lo",
+    "target": "hi",
+    "divisions": 4,
+    "curved": 1
+   }
+  }
+ ],
+ "connections": [
+  {
+   "src": "g2",
+   "dst": "up",
+   "input": 0
+  },
+  {
+   "src": "g1",
+   "dst": "m",
+   "input": 0
+  },
+  {
+   "src": "up",
+   "dst": "m",
+   "input": 1
+  },
+  {
+   "src": "m",
+   "dst": "lo",
+   "input": 0
+  },
+  {
+   "src": "lo",
+   "dst": "hi",
+   "input": 0
+  },
+  {
+   "src": "hi",
+   "dst": "br",
+   "input": 0
+  }
+ ],
+ "output": "br"
+}

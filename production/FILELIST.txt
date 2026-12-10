@@ -17,6 +17,8 @@ example_fracture.json
 example_groups.json
 example_modeling.json
 example_sdf.json
+example_text.json
+example_bridge.json
 example_catalog.json
 example_labs.json
 example_uv_box.json
