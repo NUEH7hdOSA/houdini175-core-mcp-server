@@ -1,0 +1,129 @@
+{
+ "nodes": [
+  {
+   "id": "g",
+   "type": "grid",
+   "params": {
+    "rows": 10,
+    "cols": 10,
+    "size": [
+     4.0,
+     4.0
+    ]
+   }
+  },
+  {
+   "id": "a",
+   "type": "group_box",
+   "params": {
+    "center": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "size": [
+     2.0,
+     1.0,
+     4.0
+    ]
+   }
+  },
+  {
+   "id": "b",
+   "type": "group_every",
+   "params": {
+    "every": 3,
+    "offset": 1
+   }
+  },
+  {
+   "id": "ab",
+   "type": "group_combine",
+   "params": {
+    "a": "a",
+    "b": "b",
+    "operation": "and"
+   }
+  },
+  {
+   "id": "cut",
+   "type": "blast",
+   "params": {
+    "group": "ab"
+   }
+  },
+  {
+   "id": "en",
+   "type": "enumerate",
+   "params": {
+    "element": "point"
+   }
+  },
+  {
+   "id": "rnd",
+   "type": "attribrandomize",
+   "params": {
+    "seed": 3
+   }
+  },
+  {
+   "id": "bl",
+   "type": "attribblur",
+   "params": {
+    "iterations": 4
+   }
+  },
+  {
+   "id": "pr",
+   "type": "attribpromote",
+   "params": {
+    "attribute": "Cd",
+    "from": "point",
+    "to": "primitive"
+   }
+  }
+ ],
+ "connections": [
+  {
+   "src": "g",
+   "dst": "a",
+   "input": 0
+  },
+  {
+   "src": "a",
+   "dst": "b",
+   "input": 0
+  },
+  {
+   "src": "b",
+   "dst": "ab",
+   "input": 0
+  },
+  {
+   "src": "ab",
+   "dst": "cut",
+   "input": 0
+  },
+  {
+   "src": "cut",
+   "dst": "en",
+   "input": 0
+  },
+  {
+   "src": "en",
+   "dst": "rnd",
+   "input": 0
+  },
+  {
+   "src": "rnd",
+   "dst": "bl",
+   "input": 0
+  },
+  {
+   "src": "bl",
+   "dst": "pr",
+   "input": 0
+  }
+ ],
+ "output": "pr"
+}

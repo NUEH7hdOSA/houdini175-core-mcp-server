@@ -2,6 +2,83 @@
  "houdini": "17.5.460",
  "source": "hou.NodeType.parmTemplates()",
  "types": {
+  "assemble": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "connect": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "newgroups": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "newname": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pack_geo": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "attribblur": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "attributes": {
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "influencetype": {
+     "menu": [
+      "connectivity",
+      "proximity"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "method": {
+     "menu": [
+      "uniform",
+      "edgelength"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "mode": {
+     "menu": [
+      "laplacian",
+      "volpreserving",
+      "custom"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "pinborder": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "attribnoise": {
    "inputs": [
     1,
@@ -43,6 +120,66 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "attribpromote": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "deletein": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "inclass": {
+     "menu": [
+      "detail",
+      "primitive",
+      "point",
+      "vertex"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "inname": {
+     "n": 1,
+     "type": "String"
+    },
+    "method": {
+     "menu": [
+      "max",
+      "min",
+      "mean",
+      "mode",
+      "median",
+      "sum",
+      "sumsquare",
+      "rms",
+      "first",
+      "last"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "outclass": {
+     "menu": [
+      "detail",
+      "primitive",
+      "point",
+      "vertex"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "useoutname": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usepieceattrib": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -114,6 +251,58 @@
     "seed": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "attribtransfer": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "blendwidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "detailattribs": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dstgroups": {
+     "n": 1,
+     "type": "String"
+    },
+    "kernelradius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "pointattriblist": {
+     "n": 1,
+     "type": "String"
+    },
+    "pointattribs": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "primitiveattribs": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "srcgroups": {
+     "n": 1,
+     "type": "String"
+    },
+    "threshold": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "thresholddist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "vertexattribs": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -241,6 +430,38 @@
     }
    }
   },
+  "bound": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "dodivs": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "keepOriginal": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maxpad": {
+     "n": 3,
+     "type": "Float"
+    },
+    "minpad": {
+     "n": 3,
+     "type": "Float"
+    },
+    "orientedbbox": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "bulge": {
    "inputs": [
     2,
@@ -356,6 +577,42 @@
     "origin": {
      "n": 3,
      "type": "Float"
+    }
+   }
+  },
+  "cluster": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "cluster_attrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "control_attrib1": {
+     "n": 1,
+     "type": "String"
+    },
+    "control_weight1": {
+     "n": 1,
+     "type": "Float"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "num_clusters": {
+     "n": 1,
+     "type": "Int"
+    },
+    "output_center": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "random_seed": {
+     "n": 1,
+     "type": "Int"
     }
    }
   },
@@ -579,6 +836,62 @@
     "sharedpoints": {
      "n": 1,
      "type": "Toggle"
+    }
+   }
+  },
+  "enumerate": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "attribname": {
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype": {
+     "menu": [
+      "primitive",
+      "point"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "explodedview::2.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "class": {
+     "menu": [
+      "prim",
+      "point"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "overridecenter": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pieceattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
@@ -940,6 +1253,74 @@
     }
    }
   },
+  "groupcombine": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group1": {
+     "n": 1,
+     "type": "String"
+    },
+    "group_a1": {
+     "n": 1,
+     "type": "String"
+    },
+    "group_b1": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype1": {
+     "menu": [
+      "guess",
+      "points",
+      "prims",
+      "edges"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "negate_a1": {
+     "menu": [
+      "off",
+      "on"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "negate_b1": {
+     "menu": [
+      "off",
+      "on"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "op_ab1": {
+     "menu": [
+      "none",
+      "or",
+      "and",
+      "xor",
+      "sub"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "op_bc1": {
+     "menu": [
+      "none",
+      "or",
+      "and",
+      "xor",
+      "sub"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "groupcreate": {
    "inputs": [
     1,
@@ -1015,6 +1396,74 @@
     "t": {
      "n": 3,
      "type": "Float"
+    }
+   }
+  },
+  "grouprange": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "enable1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "end1": {
+     "n": 1,
+     "type": "Int"
+    },
+    "groupname1": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype1": {
+     "menu": [
+      "points",
+      "prims"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "invert1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "mergeop1": {
+     "menu": [
+      "replace",
+      "union",
+      "intersect",
+      "subtract"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "method1": {
+     "menu": [
+      "absolute",
+      "relative",
+      "length",
+      "partition"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "selectamount1": {
+     "n": 1,
+     "type": "Int"
+    },
+    "selectoffset1": {
+     "n": 1,
+     "type": "Int"
+    },
+    "selecttotal1": {
+     "n": 1,
+     "type": "Int"
+    },
+    "start1": {
+     "n": 1,
+     "type": "Int"
     }
    }
   },
@@ -1268,6 +1717,45 @@
     1
    ],
    "parms": {}
+  },
+  "pack": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "createpath": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "nameattribute": {
+     "n": 1,
+     "type": "String"
+    },
+    "packbyname": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pivot": {
+     "menu": [
+      "origin",
+      "centroid"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "viewportlod": {
+     "menu": [
+      "full",
+      "points",
+      "box",
+      "centroid",
+      "hidden"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
   },
   "peak": {
    "inputs": [
@@ -2380,6 +2868,39 @@
     }
    }
   },
+  "triangulate2d::3.0": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "planepossrc": {
+     "menu": [
+      "fitplane",
+      "setprojplane",
+      "useattrib"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "points": {
+     "n": 1,
+     "type": "String"
+    },
+    "refine": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useconstredges": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useconstrpolys": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "twist": {
    "inputs": [
     1,
@@ -2418,6 +2939,22 @@
     "strength": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "unpack": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "limit_iterations": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },

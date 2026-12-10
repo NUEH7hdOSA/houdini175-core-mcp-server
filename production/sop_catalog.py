@@ -41,7 +41,7 @@ def ENUM(tokens, default):
 
 # Named groups: only group_* nodes create them, named after their own validated node id.
 # A consumer's 'group' parameter is '' (whole input) or the id of an upstream group_* node.
-GROUP_MAKERS = ('group_box', 'group_normal')
+GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every')
 
 
 def GROUPREF(required=False):
@@ -495,6 +495,86 @@ CATALOG.update({
                                 ('scale', 'scalar', P('scale')), ('addattrib', 'scalar', 0)]),
 })
 
+# ---- fifth batch: groups, attributes and packed pieces ----
+# Attribute names are fixed vocabularies; packed primitives, like volumes, only flow from pack to unpack.
+# Multiparm controls (name1) use the first instance, which these SOPs create by default in 17.5.460.
+ATTRIB_CLASS = ('point', 'primitive', 'vertex', 'detail')
+CATALOG.update({
+    'group_combine': {'op': 'groupcombine', 'inputs': 1, 'cost': ('scale', 1),
+                      'params': {'a': GROUPREF(required=True), 'b': GROUPREF(required=True),
+                                 'operation': ENUM(('or', 'and', 'xor', 'sub'), 'or')},
+                      'controls': [('grouptype1', 'menu', 'guess'), ('group1', 'text', NODE_ID),
+                                   ('negate_a1', 'menu', 'off'), ('group_a1', 'text', P('a')),
+                                   ('op_ab1', 'menu', P('operation')), ('negate_b1', 'menu', 'off'),
+                                   ('group_b1', 'text', P('b')), ('op_bc1', 'menu', 'none')]},
+    'group_every': {'op': 'grouprange', 'inputs': 1, 'cost': ('scale', 1),
+                    'params': {'element': ENUM(('prims', 'points'), 'prims'), 'take': INT(1, 99, 1),
+                               'every': INT(2, 100, 2), 'offset': INT(0, 99, 0)},
+                    'controls': [('enable1', 'scalar', 1), ('groupname1', 'text', NODE_ID),
+                                 ('grouptype1', 'menu', P('element')), ('mergeop1', 'menu', 'replace'),
+                                 ('method1', 'menu', 'relative'), ('start1', 'scalar', 0), ('end1', 'scalar', 0),
+                                 ('invert1', 'scalar', 0), ('selectamount1', 'scalar', P('take')),
+                                 ('selecttotal1', 'scalar', P('every')), ('selectoffset1', 'scalar', P('offset'))]},
+    'attribblur': {'op': 'attribblur', 'inputs': 1, 'cost': ('scale', 1),
+                   'params': {'attribute': ENUM(('Cd', 'P', 'N'), 'Cd'), 'iterations': INT(1, 100, 5),
+                              'mode': ENUM(('laplacian', 'volpreserving'), 'laplacian'), 'group': GROUPREF()},
+                   'controls': [('group', 'text', P('group')), ('attributes', 'text', P('attribute')),
+                                ('method', 'menu', 'uniform'), ('iterations', 'scalar', P('iterations')),
+                                ('mode', 'menu', P('mode')), ('pinborder', 'scalar', 0),
+                                ('influencetype', 'menu', 'connectivity')]},
+    'attribtransfer': {'op': 'attribtransfer', 'inputs': 2, 'cost': ('first', 1),
+                       'params': {'attribute': ENUM(('Cd', 'N', 'Alpha'), 'Cd'), 'radius': FLOAT(.001, 100, 1.),
+                                  'blend': FLOAT(0, 100, 0.)},
+                       'controls': [('srcgroups', 'text', ''), ('dstgroups', 'text', ''), ('detailattribs', 'scalar', 0),
+                                    ('primitiveattribs', 'scalar', 0), ('pointattribs', 'scalar', 1),
+                                    ('pointattriblist', 'text', P('attribute')), ('vertexattribs', 'scalar', 0),
+                                    ('kernelradius', 'scalar', P('radius')), ('threshold', 'scalar', 1),
+                                    ('thresholddist', 'scalar', P('radius')), ('blendwidth', 'scalar', P('blend'))]},
+    'attribpromote': {'op': 'attribpromote', 'inputs': 1, 'cost': ('scale', 1),
+                      'params': {'attribute': ENUM(('Cd', 'Alpha', 'pscale'), 'Cd'),
+                                 'from': ENUM(ATTRIB_CLASS, 'point'), 'to': ENUM(ATTRIB_CLASS, 'primitive'),
+                                 'method': ENUM(('max', 'min', 'mean', 'median', 'sum', 'first', 'last'), 'mean')},
+                      'controls': [('inname', 'text', P('attribute')), ('inclass', 'menu', P('from')),
+                                   ('outclass', 'menu', P('to')), ('usepieceattrib', 'scalar', 0),
+                                   ('method', 'menu', P('method')), ('useoutname', 'scalar', 0), ('deletein', 'scalar', 1)]},
+    'enumerate': {'op': 'enumerate', 'inputs': 1, 'cost': ('scale', 1),
+                  'params': {'element': ENUM(('point', 'primitive'), 'point'), 'attribute': ENUM(('index', 'id'), 'index')},
+                  'controls': [('group', 'text', ''), ('grouptype', 'menu', P('element')),
+                               ('attribname', 'text', P('attribute'))]},
+    'cluster': {'op': 'cluster', 'inputs': 1, 'cost': ('scale', 1),
+                'params': {'clusters': INT(1, 256, 10), 'seed': INT(0, 9999, 0), 'iterations': INT(1, 200, 50)},
+                'controls': [('num_clusters', 'scalar', P('clusters')), ('cluster_attrib', 'text', 'cluster'),
+                             ('output_center', 'scalar', 0),
+                             ('control_attrib1', 'text', 'P'), ('control_weight1', 'scalar', 1.),
+                             ('iterations', 'scalar', P('iterations')), ('random_seed', 'scalar', P('seed'))]},
+    'bound': {'op': 'bound', 'inputs': 1, 'cost': ('fixed', 8),
+              'params': {'oriented': TOGGLE(0), 'padding': FLOAT(0, 10, 0.)},
+              'controls': [('group', 'text', ''), ('keepOriginal', 'scalar', 0), ('orientedbbox', 'scalar', P('oriented')),
+                           ('dodivs', 'scalar', 0), ('minpad', 'tuple', P('padding', lambda v: [v, v, v])),
+                           ('maxpad', 'tuple', P('padding', lambda v: [v, v, v]))]},
+    'pack': {'op': 'pack', 'inputs': 1, 'takes': 'mesh', 'yields': 'packed', 'cost': ('scale', 1),
+             'params': {'by_name': TOGGLE(0), 'pivot': ENUM(('origin', 'centroid'), 'centroid')},
+             'controls': [('viewportlod', 'menu', 'full'), ('createpath', 'scalar', 0),
+                          ('packbyname', 'scalar', P('by_name')), ('nameattribute', 'text', 'name'),
+                          ('pivot', 'menu', P('pivot'))]},
+    'unpack': {'op': 'unpack', 'inputs': 1, 'takes': 'packed', 'yields': 'mesh', 'cost': ('scale', 1),
+               'params': {},
+               'controls': [('group', 'text', ''), ('limit_iterations', 'scalar', 0)]},
+    'assemble': {'op': 'assemble', 'inputs': 1, 'cost': ('scale', 1),
+                 'params': {},
+                 'controls': [('group', 'text', ''), ('newgroups', 'scalar', 0), ('newname', 'scalar', 1),
+                              ('connect', 'scalar', 1), ('pack_geo', 'scalar', 0)]},
+    'explodedview': {'op': 'explodedview::2.0', 'inputs': 1, 'cost': ('scale', 1),
+                     'params': {'scale': FLOAT(1, 10, 1.5)},
+                     'controls': [('group', 'text', ''), ('pieceattrib', 'text', 'name'), ('class', 'menu', 'prim'),
+                                  ('scale', 'scalar', P('scale')), ('overridecenter', 'scalar', 0)]},
+    'triangulate2d': {'op': 'triangulate2d::3.0', 'inputs': 1, 'cost': ('scale', 1),
+                      'params': {},
+                      'controls': [('points', 'text', ''), ('planepossrc', 'menu', 'fitplane'),
+                                   ('useconstredges', 'scalar', 0), ('useconstrpolys', 'scalar', 0),
+                                   ('refine', 'scalar', 0)]},
+})
+
 # Squab's medium/hard levels exceed the 20000 point node limit, so only 'easy' is offered.
 for _name, _levels in (('testgeometry_rubbertoy', ()), ('testgeometry_pighead', ('easy', 'medium', 'hard')),
                        ('testgeometry_squab', ('easy',))):
@@ -541,6 +621,10 @@ def check_params(kind, params):
     for key in CATALOG[kind].get('nonzero', ()):
         if sum(c * c for c in params[key]) < 1e-6:
             raise ValueError('Direction must be nonzero: ' + kind + '/' + key)
+    if kind == 'group_every' and params['take'] >= params['every']:
+        raise ValueError('group_every must take fewer than every elements')
+    if kind == 'attribpromote' and params['from'] == params['to']:
+        raise ValueError('attribpromote needs two different classes')
     if kind == 'polybridge' and params['source'] == params['target']:
         raise ValueError('Bridge source and target groups must differ')
     if kind == 'labs_disc' and params['inner_radius'] >= params['outer_radius']:

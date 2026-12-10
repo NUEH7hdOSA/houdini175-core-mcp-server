@@ -44,17 +44,20 @@ def job(kind, params=None):
     if CATALOG.get(kind, {}).get('inputs') == 2:
         nodes.insert(1, {'id': 'b', 'type': 'box', 'params': {}})
         links.append({'src': 'b', 'dst': 'n', 'input': 1})
-    if CATALOG.get(kind, {}).get('takes') == 'volume':
-        # Volume SOPs read SDFs: put a vdb_from_mesh in front of every input.
+    takes = CATALOG.get(kind, {}).get('takes', 'mesh')
+    if takes != 'mesh':
+        # Volume and packed SOPs: put the matching producer in front of every input.
+        maker = {'volume': 'vdb_from_mesh', 'packed': 'pack'}[takes]
         for link in [l for l in links if l['dst'] == 'n']:
             vid = 'v' + link['src']
             nodes.insert(nodes.index([x for x in nodes if x['id'] == link['src']][0]) + 1,
-                         {'id': vid, 'type': 'vdb_from_mesh', 'params': {}})
+                         {'id': vid, 'type': maker, 'params': {}})
             links.append({'src': link['src'], 'dst': vid, 'input': 0})
             link['src'] = vid
     output = 'n'
-    if CATALOG.get(kind, {}).get('yields') == 'volume':
-        nodes.append({'id': 'back', 'type': 'vdb_to_mesh', 'params': {}})
+    yields = CATALOG.get(kind, {}).get('yields', 'mesh')
+    if yields != 'mesh':
+        nodes.append({'id': 'back', 'type': {'volume': 'vdb_to_mesh', 'packed': 'unpack'}[yields], 'params': {}})
         links.append({'src': 'n', 'dst': 'back', 'input': 0})
         output = 'back'
     return {'nodes': nodes, 'connections': links, 'output': output}
@@ -284,17 +287,18 @@ class VolumeFlowTests(unittest.TestCase):
 
     def test_mesh_sop_on_a_volume_is_refused(self):
         bad = ({'id': 'x', 'type': 'smooth', 'params': {}}, {'src': 'sm', 'dst': 'x', 'input': 0})
-        with self.assertRaisesRegex(ValueError, 'Volume and polygon'):
+        with self.assertRaisesRegex(ValueError, 'cannot be mixed'):
             validate_graph(self.sdf_job(extra=[bad]))
 
     def test_volume_sop_on_polygons_is_refused(self):
         bad = ({'id': 'x', 'type': 'vdb_to_mesh', 'params': {}}, {'src': 'a', 'dst': 'x', 'input': 0})
-        with self.assertRaisesRegex(ValueError, 'Volume and polygon'):
+        with self.assertRaisesRegex(ValueError, 'cannot be mixed'):
             validate_graph(self.sdf_job(extra=[bad]))
 
     def test_voxel_limit_is_declared_for_every_volume_source(self):
         import sop_catalog
         sources = [k for k, v in CATALOG.items() if v.get('takes', 'mesh') == 'mesh' and v.get('yields') == 'volume']
+        self.assertEqual(sorted(k for k, v in CATALOG.items() if v.get('yields') == 'packed'), ['pack'])
         self.assertEqual(sources, ['vdb_from_mesh'])
         self.assertEqual(CATALOG['vdb_from_mesh']['voxel_size'], 'voxel_size')
         self.assertEqual(sop_catalog.VOXEL_LIMIT, 100)
@@ -318,6 +322,35 @@ class TextParameterTests(unittest.TestCase):
         graph['nodes'][-1]['params']['target'] = graph['nodes'][-1]['params']['source']
         with self.assertRaisesRegex(ValueError, 'must differ'):
             validate_graph(graph)
+
+
+class Batch5Tests(unittest.TestCase):
+    def test_combined_and_ranged_groups_are_group_sources(self):
+        graph = {'nodes': [{'id': 'g', 'type': 'grid', 'params': {}},
+                           {'id': 'a', 'type': 'group_box', 'params': {'center': [-1., 0., 0.]}},
+                           {'id': 'b', 'type': 'group_every', 'params': {'every': 3}},
+                           {'id': 'ab', 'type': 'group_combine', 'params': {'a': 'a', 'b': 'b', 'operation': 'and'}},
+                           {'id': 'cut', 'type': 'blast', 'params': {'group': 'ab'}}],
+                 'connections': [{'src': 'g', 'dst': 'a', 'input': 0}, {'src': 'a', 'dst': 'b', 'input': 0},
+                                 {'src': 'b', 'dst': 'ab', 'input': 0}, {'src': 'ab', 'dst': 'cut', 'input': 0}],
+                 'output': 'cut'}
+        nodes = validate_graph(graph)['nodes']
+        self.assertIn(('group1', 'text', 'ab'), settings(nodes[3]))
+        self.assertIn(('groupname1', 'text', 'b'), settings(nodes[2]))
+
+    def test_packed_output_is_refused(self):
+        graph = job('unpack')
+        graph['output'] = 'vsrc'
+        graph['connections'] = [l for l in graph['connections'] if l['src'] != 'vsrc']
+        graph['nodes'] = [n for n in graph['nodes'] if n['id'] not in ('n', 'back')]
+        with self.assertRaisesRegex(ValueError, 'packed pieces with unpack'):
+            validate_graph(graph)
+
+    def test_invalid_combinations_are_refused(self):
+        with self.assertRaisesRegex(ValueError, 'fewer than every'):
+            validate_graph(job('group_every', {'take': 2, 'every': 2}))
+        with self.assertRaisesRegex(ValueError, 'two different classes'):
+            validate_graph(job('attribpromote', {'from': 'point', 'to': 'point'}))
 
 
 class LabsLibraryTests(unittest.TestCase):
