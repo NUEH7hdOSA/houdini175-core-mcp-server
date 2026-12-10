@@ -47,10 +47,18 @@ def job(kind, params=None):
         nodes.insert(1, {'id': 'b', 'type': 'box', 'params': {}})
         links.append({'src': 'b', 'dst': 'n', 'input': 1})
     takes = CATALOG.get(kind, {}).get('takes', 'mesh')
-    if takes != 'mesh':
-        # Volume and packed SOPs: put the matching producer in front of every input.
-        maker = {'volume': 'vdb_from_mesh', 'packed': 'pack'}[takes]
-        for link in [l for l in links if l['dst'] == 'n']:
+    for link in [l for l in links if l['dst'] == 'n']:
+        slot_class = takes[link['input']] if isinstance(takes, tuple) else takes
+        if slot_class == 'heightfield':
+            # Heightfields start from their own generator; drop the mesh source if nothing else reads it.
+            hid = 'h%d' % link['input']
+            nodes.insert(0, {'id': hid, 'type': 'hf_create', 'params': {}})
+            old, link['src'] = link['src'], hid
+            if not any(l['src'] == old for l in links):
+                nodes[:] = [x for x in nodes if x['id'] != old]
+        elif slot_class != 'mesh':
+            # Volume and packed SOPs: put the matching producer in front of every input.
+            maker = {'volume': 'vdb_from_mesh', 'packed': 'pack'}[slot_class]
             vid = 'v' + link['src']
             nodes.insert(nodes.index([x for x in nodes if x['id'] == link['src']][0]) + 1,
                          {'id': vid, 'type': maker, 'params': {}})
@@ -59,7 +67,8 @@ def job(kind, params=None):
     output = 'n'
     yields = CATALOG.get(kind, {}).get('yields', 'mesh')
     if yields != 'mesh':
-        nodes.append({'id': 'back', 'type': {'volume': 'vdb_to_mesh', 'packed': 'unpack'}[yields], 'params': {}})
+        nodes.append({'id': 'back', 'type': {'volume': 'vdb_to_mesh', 'packed': 'unpack', 'heightfield': 'hf_to_mesh'}[yields],
+                      'params': {}})
         links.append({'src': 'n', 'dst': 'back', 'input': 0})
         output = 'back'
     return {'nodes': nodes, 'connections': links, 'output': output}
@@ -386,3 +395,49 @@ class LabsLibraryTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HeightfieldTests(unittest.TestCase):
+    def terrain(self, extra=None, output='m', **create):
+        nodes = [{'id': 'h', 'type': 'hf_create', 'params': create}, {'id': 'n', 'type': 'hf_noise', 'params': {}},
+                 {'id': 'm', 'type': 'hf_to_mesh', 'params': {}}]
+        links = [{'src': 'h', 'dst': 'n', 'input': 0}, {'src': 'n', 'dst': 'm', 'input': 0}]
+        for node, link in extra or ():
+            nodes.append(node)
+            links.append(link)
+        return {'nodes': nodes, 'connections': links, 'output': output}
+
+    def test_voxels_are_the_projected_points(self):
+        self.assertEqual(validate_graph(self.terrain())['projected_points'], 10000)
+        self.assertEqual(validate_graph(self.terrain(size=[10., 5.], grid_spacing=.3))['projected_points'], 34 * 17)
+        with self.assertRaisesRegex(ValueError, 'point budget'):
+            validate_graph(self.terrain(size=[200., 200.], grid_spacing=.5))
+
+    def test_heightfields_stay_between_hf_nodes(self):
+        with self.assertRaisesRegex(ValueError, 'end volumes with vdb_to_mesh, heightfields with hf_to_mesh'):
+            validate_graph(self.terrain(output='n'))
+        smooth = ({'id': 'x', 'type': 'smooth', 'params': {}}, {'src': 'n', 'dst': 'x', 'input': 0})
+        with self.assertRaisesRegex(ValueError, 'cannot be mixed'):
+            validate_graph(self.terrain(extra=[smooth], output='x'))
+
+    def test_project_takes_a_heightfield_and_a_mesh(self):
+        graph = {'nodes': [{'id': 'h', 'type': 'hf_create', 'params': {}}, {'id': 's', 'type': 'sphere', 'params': {}},
+                           {'id': 'p', 'type': 'hf_project', 'params': {}}, {'id': 'm', 'type': 'hf_to_mesh', 'params': {}}],
+                 'connections': [{'src': 'h', 'dst': 'p', 'input': 0}, {'src': 's', 'dst': 'p', 'input': 1},
+                                 {'src': 'p', 'dst': 'm', 'input': 0}], 'output': 'm'}
+        self.assertTrue(validate_graph(graph))
+        graph['connections'][:2] = [{'src': 's', 'dst': 'p', 'input': 0}, {'src': 'h', 'dst': 'p', 'input': 1}]
+        with self.assertRaisesRegex(ValueError, 'cannot be mixed'):
+            validate_graph(graph)
+
+    def test_xform_splits_the_translate_vector(self):
+        job = self.terrain()
+        job['nodes'].insert(2, {'id': 'x', 'type': 'hf_xform', 'params': {'translate': [3., -4.]}})
+        job['connections'][1:] = [{'src': 'n', 'dst': 'x', 'input': 0}, {'src': 'x', 'dst': 'm', 'input': 0}]
+        graph = validate_graph(job)
+        controls = dict((name, value) for name, mode, value in settings(node_x(graph)))
+        self.assertEqual((controls['tx'], controls['tz']), (3., -4.))
+
+
+def node_x(graph):
+    return [item for item in graph['nodes'] if item['id'] == 'x'][0]

@@ -20,6 +20,7 @@ example_pieces.json
 example_render.json
 example_scene.json
 example_vex.json
+example_terrain.json
 example_sdf.json
 example_text.json
 example_attributes.json

@@ -8,6 +8,7 @@ Parameter names, menu tokens and operator versions were read from Houdini 17.5.4
 Spec tuples follow schema.PARAMS: (kind, lo, hi, default) where kind is 'int', 'float' or
 'vN'.  The extra kind 'enum' is ('enum', tokens, None, default): one exact string token.
 """
+import math
 
 
 def P(key, table=None):
@@ -586,6 +587,114 @@ CATALOG.update({
                                    ('refine', 'scalar', 0)]},
 })
 
+# Heightfields (2D height volumes).  They flow only between hf_* nodes and become polygons with hf_to_mesh.
+# A heightfield's projected "points" are its voxels, so hf_to_mesh (one point per voxel) stays within the node limit.
+HF = {'takes': 'heightfield', 'yields': 'heightfield', 'cost': ('first', 1)}
+HF_COMBINE = ('replace', 'add', 'subtract', 'multiply', 'max', 'min')
+
+
+def hf(op, params, controls, **extra):
+    entry = dict(HF, op=op, inputs=1, params=params, controls=controls)
+    entry.update(extra)
+    return entry
+
+
+CATALOG.update({
+    'hf_create': {'op': 'heightfield', 'inputs': 0, 'yields': 'heightfield', 'cost': ('heightfield', 'size', 'grid_spacing'),
+                  'params': {'size': ('v2', 1, 200, [20., 20.]), 'grid_spacing': FLOAT(.02, 10, .2),
+                             'center': V3([0., 0., 0.]), 'initial_height': FLOAT(-50, 50, 0.)},
+                  'controls': [('orient', 'menu', 'zx'), ('sampling', 'menu', 'center'), ('divisionmode', 'menu', 'size'),
+                               ('gridspacing', 'scalar', P('grid_spacing')), ('size', 'tuple', P('size')),
+                               ('t', 'tuple', P('center')), ('initialheight', 'scalar', P('initial_height')),
+                               ('initialmask', 'scalar', 0.), ('scale', 'scalar', 1.)]},
+    'hf_noise': hf('heightfield_noise',
+                   {'amplitude': FLOAT(-50, 50, 2.), 'element_size': FLOAT(.01, 200, 5.), 'offset': V3([0., 0., 0.]),
+                    'basis': ENUM(('perlin', 'simplex', 'sparse', 'worleyFA', 'alligator'), 'sparse'),
+                    'fractal': ENUM(('none', 'fBm', 'mfT', 'hmfT'), 'hmfT'), 'roughness': FLOAT(0, 1, .5),
+                    'octaves': FLOAT(1, 10, 8.), 'combine': ENUM(HF_COMBINE, 'add')},
+                   [('layer', 'text', 'height'), ('masklayer', 'text', 'mask'), ('combine', 'menu', P('combine')),
+                    ('amp', 'scalar', P('amplitude')), ('elementsize', 'scalar', P('element_size')),
+                    ('offset', 'tuple', P('offset')), ('basis', 'text', P('basis')), ('fractal', 'text', P('fractal')),
+                    ('rough', 'scalar', P('roughness')), ('oct', 'scalar', P('octaves'))]),
+    'hf_distort': hf('heightfield_distort',
+                     {'amplitude': FLOAT(0, 50, 1.), 'element_size': FLOAT(.01, 200, 5.),
+                      'noise': ENUM(('simplex', 'curl'), 'simplex'), 'roughness': FLOAT(0, 1, .5),
+                      'octaves': INT(1, 10, 8), 'steps': INT(1, 10, 1)},
+                     [('layer', 'text', 'height'), ('masklayer', 'text', 'mask'), ('noisetype', 'menu', P('noise')),
+                      ('amp', 'scalar', P('amplitude')), ('element_size', 'scalar', P('element_size')),
+                      ('rough', 'scalar', P('roughness')), ('maxoctave', 'scalar', P('octaves')), ('steps', 'scalar', P('steps'))]),
+    'hf_terrace': hf('heightfield_terrace',
+                     {'min_height': FLOAT(-50, 50, 0.), 'max_height': FLOAT(-50, 50, 10.), 'step_size': FLOAT(.01, 50, 1.),
+                      'offset': FLOAT(-50, 50, 0.), 'smooth_edges': FLOAT(0, 50, .2)},
+                     [('heightlayer', 'text', 'height'), ('masklayer', 'text', 'mask'), ('minheight', 'scalar', P('min_height')),
+                      ('maxheight', 'scalar', P('max_height')), ('terracestepsize', 'scalar', P('step_size')),
+                      ('terraceoffset', 'scalar', P('offset')), ('smoothedges', 'scalar', P('smooth_edges'))]),
+    'hf_blur': hf('heightfield_blur',
+                  {'radius': FLOAT(0, 50, 1.), 'iterations': INT(1, 50, 10),
+                   'method': ENUM(('blur', 'boxblur', 'expand', 'shrink'), 'blur')},
+                  [('layer', 'text', 'height'), ('masklayer', 'text', 'mask'), ('method', 'menu', P('method')),
+                   ('radius', 'scalar', P('radius')), ('iterations', 'scalar', P('iterations'))]),
+    'hf_clip': hf('heightfield_clip',
+                  {'min_height': FLOAT(-100, 100, 0.), 'max_height': FLOAT(-100, 100, 10.), 'clip_min': TOGGLE(1),
+                   'clip_max': TOGGLE(1), 'soft': TOGGLE(0)},
+                  [('heightlayer', 'text', 'height'), ('masklayer', 'text', 'mask'), ('dominclip', 'scalar', P('clip_min')),
+                   ('minclip', 'scalar', P('min_height')), ('domaxclip', 'scalar', P('clip_max')),
+                   ('maxclip', 'scalar', P('max_height')), ('dosoftclip', 'scalar', P('soft')), ('maskoutput', 'menu', 'clip')]),
+    'hf_slump': hf('heightfield_slump',
+                   {'iterations': INT(1, 200, 50), 'mode': ENUM(('smooth', 'granular'), 'smooth'),
+                    'spread_rate': FLOAT(0, 10, 1.), 'repose_angle': FLOAT(0, 90, 0.)},
+                   [('slumpmode', 'menu', P('mode')), ('iterations', 'scalar', P('iterations')),
+                    ('spread_rate', 'scalar', P('spread_rate')), ('repose_angle', 'scalar', P('repose_angle')),
+                    ('doerosion', 'scalar', 0)]),
+    'hf_erode_thermal': hf('heightfield_erode_thermal',
+                           {'iterations': INT(1, 200, 50), 'global_rate': FLOAT(0, 20, 5.), 'erosion_rate': FLOAT(0, 1, .35),
+                            'cut_angle': FLOAT(0, 90, 30.), 'seed': FLOAT(0, 1000, 0.)},
+                           [('iterations', 'scalar', P('iterations')), ('globalerosionrate', 'scalar', P('global_rate')),
+                            ('erosionrate', 'scalar', P('erosion_rate')), ('cutangle', 'scalar', P('cut_angle')),
+                            ('seed', 'scalar', P('seed'))]),
+    'hf_mask_feature': hf('heightfield_maskbyfeature',
+                          {'by_slope': TOGGLE(1), 'min_slope': FLOAT(0, 90, 20.), 'max_slope': FLOAT(0, 90, 70.),
+                           'by_height': TOGGLE(0), 'min_height': FLOAT(-100, 100, 0.), 'max_height': FLOAT(-100, 100, 10.),
+                           'invert': TOGGLE(0), 'combine': ENUM(HF_COMBINE, 'replace')},
+                          [('heightlayer', 'text', 'height'), ('masklayer', 'text', 'mask'), ('combine', 'menu', P('combine')),
+                           ('invertmask', 'scalar', P('invert')), ('maskbyslope', 'scalar', P('by_slope')),
+                           ('min_slopeangle', 'scalar', P('min_slope')), ('max_slopeangle', 'scalar', P('max_slope')),
+                           ('maskbyheight', 'scalar', P('by_height')), ('minheight', 'scalar', P('min_height')),
+                           ('maxheight', 'scalar', P('max_height')), ('maskbycurvature', 'scalar', 0),
+                           ('maskbydir', 'scalar', 0), ('maskbyocclusion', 'scalar', 0)]),
+    'hf_mask_occlusion': hf('heightfield_maskbyocclusion',
+                            {'view_distance': FLOAT(.1, 200, 10.), 'searches': INT(4, 64, 16), 'combine': ENUM(HF_COMBINE, 'replace')},
+                            [('heightlayer', 'text', 'height'), ('masklayer', 'text', 'mask'), ('combine', 'menu', P('combine')),
+                             ('viewdistance', 'scalar', P('view_distance')), ('numsearches', 'scalar', P('searches'))]),
+    'hf_pattern': hf('heightfield_pattern',
+                     {'pattern': ENUM(('ramp', 'expramp', 'steps', 'stripes', 'stars', 'cells'), 'stripes'),
+                      'height': FLOAT(-50, 50, 1.), 'size': FLOAT(.01, 200, 5.), 'rotate': FLOAT(-360, 360, 0.),
+                      'offset': ('v2', -100, 100, [0., 0.]), 'combine': ENUM(HF_COMBINE, 'add')},
+                     [('layer', 'text', 'height'), ('masklayer', 'text', 'mask'), ('combine', 'menu', P('combine')),
+                      ('pattern', 'menu', P('pattern')), ('height', 'scalar', P('height')), ('size', 'scalar', P('size')),
+                      ('rotate', 'scalar', P('rotate')), ('t', 'tuple', P('offset'))]),
+    'hf_xform': hf('heightfield_xform',
+                   {'height_scale': FLOAT(-10, 10, 1.), 'height_offset': FLOAT(-50, 50, 0.),
+                    'translate': ('v2', -100, 100, [0., 0.]), 'rotate': FLOAT(-360, 360, 0.)},
+                   [('scale', 'scalar', 1.), ('gridscale', 'scalar', 1.), ('heightscale', 'scalar', P('height_scale')),
+                    ('heightoffset', 'scalar', P('height_offset')), ('tx', 'scalar', P('translate', lambda v: v[0])),
+                    ('tz', 'scalar', P('translate', lambda v: v[1])), ('ry', 'scalar', P('rotate'))]),
+    'hf_project': hf('heightfield_project',
+                     {'combine': ENUM(('replace', 'add', 'multiply', 'max', 'min'), 'max'), 'farthest': TOGGLE(1),
+                      'max_distance': FLOAT(.1, 1000, 100.)},
+                     [('layer', 'text', 'height'), ('combine', 'menu', P('combine')), ('hitfarthest', 'scalar', P('farthest')),
+                      ('maxraydist', 'scalar', P('max_distance'))], inputs=2, takes=('heightfield', 'mesh')),
+    'hf_layer': hf('heightfield_layer',
+                   {'mode': ENUM(('replace', 'add', 'subtract', 'diff', 'multiply', 'max', 'min', 'blend'), 'add'),
+                    'blend': FLOAT(0, 1, .5)},
+                   [('layer', 'text', 'height'), ('mode', 'menu', P('mode')), ('blend', 'scalar', P('blend')),
+                    ('masklayer', 'text', 'mask')], inputs=2),
+    'hf_to_mesh': {'op': 'convertheightfield', 'inputs': 1, 'takes': 'heightfield', 'cost': ('first', 1),
+                   'params': {'lod': FLOAT(.05, 1, 1.), 'surface': ENUM(('quads', 'triangles', 'alttriangles'), 'quads')},
+                   'controls': [('layer', 'text', 'height'), ('conversion', 'menu', 'poly'), ('surftype', 'menu', P('surface')),
+                                ('lod', 'scalar', P('lod')), ('doextrude', 'scalar', 0)]},
+})
+
 # Squab's medium/hard levels exceed the 20000 point node limit, so only 'easy' is offered.
 for _name, _levels in (('testgeometry_rubbertoy', ()), ('testgeometry_pighead', ('easy', 'medium', 'hard')),
                        ('testgeometry_squab', ('easy',))):
@@ -670,6 +779,10 @@ def project_points(kind, params, inputs):
         return len(params[rule[1]]) * rule[2]
     if name == 'declared':
         return params[rule[1]]
+    if name == 'heightfield':
+        # center sampling: one voxel per grid_spacing along each side, rounded up.
+        size, spacing = params[rule[1]], params[rule[2]]
+        return int(math.ceil(size[0] / spacing - 1e-9)) * int(math.ceil(size[1] / spacing - 1e-9))
     if name == 'first':
         return inputs[0] * rule[1]
     if name == 'voronoi':
