@@ -1,0 +1,144 @@
+{
+  "delivery": "hip_bgeo",
+  "nodes": [
+    {
+      "id": "ball",
+      "type": "sphere",
+      "params": {
+        "rows": 24,
+        "cols": 32,
+        "radius": 1
+      }
+    },
+    {
+      "id": "uv",
+      "type": "uv_project",
+      "params": {
+        "projection": "spherical"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "src": "ball",
+      "dst": "uv",
+      "input": 0
+    }
+  ],
+  "output": "uv",
+  "textures": {
+    "resolution": 256,
+    "nodes": [
+      {
+        "id": "n",
+        "type": "cop_noise",
+        "params": {
+          "frequency": [
+            6,
+            6
+          ],
+          "turbulence": 4
+        }
+      },
+      {
+        "id": "r",
+        "type": "cop_ramp",
+        "params": {
+          "type": "radial",
+          "start_color": [
+            1,
+            0.4,
+            0.1
+          ],
+          "end_color": [
+            0.1,
+            0.2,
+            0.8
+          ]
+        }
+      },
+      {
+        "id": "m",
+        "type": "cop_multiply",
+        "params": {}
+      },
+      {
+        "id": "rough",
+        "type": "cop_mono",
+        "params": {}
+      },
+      {
+        "id": "f",
+        "type": "cop_font",
+        "params": {
+          "text": "MCP",
+          "size": 60
+        }
+      },
+      {
+        "id": "label",
+        "type": "cop_over",
+        "params": {}
+      }
+    ],
+    "connections": [
+      {
+        "src": "n",
+        "dst": "m",
+        "input": 0
+      },
+      {
+        "src": "r",
+        "dst": "m",
+        "input": 1
+      },
+      {
+        "src": "n",
+        "dst": "rough",
+        "input": 0
+      },
+      {
+        "src": "f",
+        "dst": "label",
+        "input": 0
+      },
+      {
+        "src": "m",
+        "dst": "label",
+        "input": 1
+      }
+    ],
+    "outputs": [
+      "label",
+      "rough"
+    ]
+  },
+  "materials": [
+    {
+      "id": "painted",
+      "base_color": [
+        1,
+        1,
+        1
+      ],
+      "use_point_color": 0,
+      "base_color_texture": "label",
+      "roughness_texture": "rough"
+    }
+  ],
+  "output_material": "painted",
+  "render": {
+    "camera": {
+      "position": [
+        0,
+        0,
+        4
+      ],
+      "look_at": [
+        0,
+        0,
+        0
+      ]
+    }
+  }
+}

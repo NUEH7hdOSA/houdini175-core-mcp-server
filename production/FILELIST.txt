@@ -21,6 +21,7 @@ example_pieces.json
 example_render.json
 example_scene.json
 example_materials.json
+example_textures.json
 example_vex.json
 example_terrain.json
 example_sdf.json
@@ -95,3 +96,8 @@ vex_policy.py
 material_build.py
 material_spec.py
 test_materials.py
+cop_build.py
+cop_catalog.py
+cop_catalog_parms_175.json
+cop_spec.py
+test_cop.py

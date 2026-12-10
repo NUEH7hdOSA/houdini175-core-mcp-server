@@ -131,11 +131,17 @@ def validate_sop_request(arguments):
     scene = graph.pop('scene', None)
     materials = graph.pop('materials', None)
     output_material = graph.pop('output_material', '')
+    textures = graph.pop('textures', None)
     result = validate_graph(graph)
     ids = ()
+    texture_ids = ()
+    if textures is not None:
+        from cop_spec import validate_textures
+        result['textures'] = validate_textures(textures)
+        texture_ids = tuple(result['textures']['outputs'])
     if materials is not None:
         from material_spec import validate_materials
-        result['materials'] = validate_materials(materials)
+        result['materials'] = validate_materials(materials, texture_ids)
         ids = tuple(m['id'] for m in result['materials'])
     if output_material != '':
         from material_spec import material_ref
