@@ -554,6 +554,63 @@
     }
    }
   },
+  "carve": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "domainu1": {
+     "n": 1,
+     "type": "Float"
+    },
+    "domainu2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "extractop": {
+     "menu": [
+      "xisoparm",
+      "xpoint",
+      "xprofile"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "firstu": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "firstv": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "keepOriginal": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "keepin": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "keepout": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "secondu": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "secondv": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "circle": {
    "inputs": [
     0,
@@ -747,6 +804,22 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "convertline": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "computelength": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "lengthname": {
+     "n": 1,
+     "type": "String"
     }
    }
   },
@@ -953,6 +1026,64 @@
     }
    }
   },
+  "ends": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "clampu": {
+     "menu": [
+      "sameclamp",
+      "clamp",
+      "unclamp"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "clampv": {
+     "menu": [
+      "sameclamp",
+      "clamp",
+      "unclamp"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "closeu": {
+     "menu": [
+      "sameclosure",
+      "open",
+      "closesharp",
+      "closeround",
+      "unroll",
+      "unrollshared"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "closev": {
+     "menu": [
+      "sameclosure",
+      "open",
+      "closesharp",
+      "closeround",
+      "unroll",
+      "unrollshared"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "pshapeu": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "enumerate": {
    "inputs": [
     1,
@@ -1006,6 +1137,58 @@
     "scale": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "extractcentroid": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "class": {
+     "menu": [
+      "prim",
+      "point"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "method": {
+     "menu": [
+      "com",
+      "bbox"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "output": {
+     "menu": [
+      "points",
+      "attrib"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "partitiontype": {
+     "menu": [
+      "pieces",
+      "detail"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "pieceattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "transferattributes": {
+     "n": 1,
+     "type": "String"
+    },
+    "transfergroups": {
+     "n": 1,
+     "type": "String"
     }
    }
   },
@@ -2243,6 +2426,34 @@
     }
    }
   },
+  "hole": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "angle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "break": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "snap": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "knife": {
    "inputs": [
     1,
@@ -2549,6 +2760,73 @@
     }
    }
   },
+  "planarpatch": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "dogroup_bot": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dogroup_left": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dogroup_right": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dogroup_top": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dointeriorgroup": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dopatchname": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "edgelen": {
+     "n": 1,
+     "type": "Float"
+    },
+    "outputcurves": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "plane": {
+     "menu": [
+      "xy",
+      "yz",
+      "zx"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "shape": {
+     "menu": [
+      "rectangle",
+      "trapezoid",
+      "circle",
+      "ring"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "size": {
+     "n": 2,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
   "platonic": {
    "inputs": [
     0,
@@ -2575,6 +2853,54 @@
      ],
      "n": 1,
      "type": "Int"
+    }
+   }
+  },
+  "pointgenerate": {
+   "inputs": [
+    0,
+    1
+   ],
+   "parms": {
+    "doattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "docopyattribs": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dogroup": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dopointidx": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dopointnum": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "keep": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "npts": {
+     "n": 1,
+     "type": "Int"
+    },
+    "ptsperpt": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
@@ -2670,6 +2996,50 @@
     "srcgroup": {
      "n": 1,
      "type": "String"
+    }
+   }
+  },
+  "polydoctor": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "creategrps": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "exportmanifoldnumbers": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxpasses": {
+     "n": 1,
+     "type": "Int"
+    },
+    "visinvalidpolys": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "visinvalidpts": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vismaxmanifold": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "visrepairedpolys": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "visrepairedpts": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -2801,6 +3171,79 @@
     }
    }
   },
+  "polyframe": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "N": {
+     "n": 1,
+     "type": "String"
+    },
+    "Non": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "attribname": {
+     "n": 1,
+     "type": "String"
+    },
+    "entity": {
+     "menu": [
+      "primitive",
+      "point"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "lefthanded": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "ortho": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "signson": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "style": {
+     "menu": [
+      "edge1",
+      "edge2",
+      "primC",
+      "texuv",
+      "tex",
+      "attrib",
+      "mikkt"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "tangentu": {
+     "n": 1,
+     "type": "String"
+    },
+    "tangentuon": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "tangentv": {
+     "n": 1,
+     "type": "String"
+    },
+    "tangentvon": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "polyreduce::2.0": {
    "inputs": [
     1,
@@ -2848,6 +3291,59 @@
     "segs": {
      "n": 1,
      "type": "Int"
+    }
+   }
+  },
+  "primitive": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "dorot": {
+     "menu": [
+      "off",
+      "on",
+      "match"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "doxform": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "lookatpath": {
+     "n": 1,
+     "type": "String"
+    },
+    "p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "pr": {
+     "n": 3,
+     "type": "Float"
+    },
+    "r": {
+     "n": 3,
+     "type": "Float"
+    },
+    "s": {
+     "n": 3,
+     "type": "Float"
+    },
+    "shear": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
     }
    }
   },
@@ -3017,6 +3513,36 @@
     }
    }
   },
+  "rest": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "file": {
+     "n": 1,
+     "type": "String"
+    },
+    "nml": {
+     "menu": [
+      "off",
+      "poly",
+      "on"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "quadric": {
+     "menu": [
+      "off",
+      "poly",
+      "on"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "reverse": {
    "inputs": [
     1,
@@ -3153,6 +3679,43 @@
     "wavelength": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "sblend::2.0": {
+   "inputs": [
+    1,
+    9999
+   ],
+   "parms": {
+    "attribs": {
+     "n": 1,
+     "type": "String"
+    },
+    "blend": {
+     "n": 1,
+     "type": "Float"
+    },
+    "doslerp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "interp": {
+     "menu": [
+      "linear",
+      "cubic",
+      "subd"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "primidattr": {
+     "n": 1,
+     "type": "String"
+    },
+    "ptidattr": {
+     "n": 1,
+     "type": "String"
     }
    }
   },
@@ -3731,6 +4294,30 @@
     "useconstrpolys": {
      "n": 1,
      "type": "Toggle"
+    }
+   }
+  },
+  "tridivide": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "dominedge": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "donumsplits": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "root3iter": {
+     "n": 1,
+     "type": "Int"
     }
    }
   },

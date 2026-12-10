@@ -6,7 +6,7 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 107種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 120種・Labs 12種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
@@ -130,7 +130,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 107種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 120種と SideFX Labs SOP 12種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+
+`point_generate` と `extract_centroid` は点だけ、`ends`・`carve`・`convertline` は開いた線を出すので、ジョブの最終出力にはできません（`copytopoints` や `polywire` などで面にしてから出力します）。`point_generate` は入力なしで原点に点を作ります（位置は `vex_wrangle` などで決めます）。Cap SOP はポリゴンの面ごとに蓋を作って点が最大8倍に増えるため入れていません。
 
 点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数、`vdb_to_mesh` は1ノード上限の20,000、`font` は1文字400点、`edgedivide` は入力×(1+3×分割)、`polybridge` は入力×(2+分割)、`polyexpand2d` は入力×(2+2×分割)、`knife` は入力×2、`starburst` は入力×3）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
 
@@ -156,18 +158,22 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `boolean_fracture` | `booleanfracture` | 2 | `detriangulate` none/unchanged/all |
 | `bound` | `bound` | 1 | `oriented` 0〜1, `padding` 0〜10 |
 | `bulge` | `bulge` | 2 | `magnitude` -10〜10 |
+| `carve` | `carve` | 1 | `first` 0〜1, `second` 0〜1 |
 | `circle` | `circle` | 0 | `center` -50〜50, `divisions` 3〜512, `orient` xy/yz/zx, `radius` 0.005〜50 |
 | `clean` | `clean` | 1 | `delete_unused_points` 0〜1, `fuse_points` 0〜1 |
 | `clip` | `clip` | 1 | `dir` -1〜1, `distance` -50〜50, `keep` above/below/both, `origin` -50〜50 |
 | `cluster` | `cluster` | 1 | `clusters` 1〜256, `iterations` 1〜200, `seed` 0〜9999 |
 | `connectivity` | `connectivity` | 1 | `by` point/prim |
+| `convertline` | `convertline` | 1 | — |
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
 | `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1 |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
 | `edgecusp` | `edgecusp` | 1 | — |
 | `edgedivide` | `edgedivide` | 1 | `divisions` 2〜8 |
+| `ends` | `ends` | 1 | `close` open/closesharp/closeround/unroll/unrollshared |
 | `enumerate` | `enumerate` | 1 | `attribute` index/id, `element` point/primitive |
 | `explodedview` | `explodedview::2.0` | 1 | `scale` 1〜10 |
+| `extract_centroid` | `extractcentroid` | 1 | `method` com/bbox, `per` pieces/detail |
 | `extrude_faces` | `polyextrude::2.0` | 1 | `distance` -10〜10, `divisions` 1〜8, `group` group_box/group_normal の id（必須）, `inset` 0〜5, `mode` components/elements |
 | `facet` | `facet` | 1 | `post_normals` 0〜1, `unique_points` 0〜1 |
 | `font` | `font` | 0 | `align` left/center/right, `center` -50〜50, `size` 0.01〜20, `text` 英数字と . , ! ? : ; ( ) + = * / _ - と空白、1〜32文字 |
@@ -193,6 +199,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `hf_terrace` | `heightfield_terrace` | 1 | `max_height` -50〜50, `min_height` -50〜50, `offset` -50〜50, `smooth_edges` 0〜50, `step_size` 0.01〜50 |
 | `hf_to_mesh` | `convertheightfield` | 1 | `lod` 0.05〜1, `surface` quads/triangles/alttriangles |
 | `hf_xform` | `heightfield_xform` | 1 | `height_offset` -50〜50, `height_scale` -10〜10, `rotate` -360〜360, `translate` -100〜100 |
+| `hole` | `hole` | 1 | `angle` 0〜180, `distance` 0〜10 |
 | `knife` | `knife` | 1 | `dir` -1〜1, `keep` above/below/both, `origin` -50〜50 |
 | `line` | `line` | 0 | `dir` -1〜1, `length` 0.01〜100, `origin` -50〜50, `points` 2〜1024 |
 | `magnet` | `magnet` | 2 | `scale` 0.01〜10, `translate` -10〜10 |
@@ -203,22 +210,29 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `null` | `null` | 1 | — |
 | `pack` | `pack` | 1 | `by_name` 0〜1, `pivot` origin/centroid |
 | `peak` | `peak` | 1 | `distance` -10〜10, `group` group_box/group_normal の id（省略で全体） |
+| `planar_patch` | `planarpatch` | 0 | `center` -50〜50, `edge_length` 0.02〜10, `plane` xy/yz/zx, `shape` rectangle/trapezoid/circle/ring, `size` 0.1〜50 |
 | `platonic` | `platonic` | 0 | `center` -50〜50, `radius` 0.005〜20, `solid` cube/dodecahedron/icosahedron/octahedron/soccerball/tetrahedron |
+| `point_generate` | `pointgenerate` | 0 | `count` 1〜20000, `seed` 0〜1000 |
 | `pointjitter` | `pointjitter` | 1 | `axis_scale` 0〜1, `scale` 0〜10, `seed` 0〜9999 |
 | `polybevel` | `polybevel::2.0` | 1 | `divisions` 1〜6, `offset` 0〜5, `shape` solid/crease/chamfer/round |
 | `polybridge` | `polybridge` | 1 | `curved` 0〜1, `divisions` 1〜32, `source` group_box/group_normal の id（必須）, `target` group_box/group_normal の id（必須） |
+| `polydoctor` | `polydoctor` | 1 | `passes` 1〜50 |
 | `polyexpand2d` | `polyexpand2d` | 1 | `divisions` 1〜8, `offset` 0.001〜10, `output` curves/surfaces |
 | `polyfill` | `polyfill` | 1 | `mode` none/tris/trifan/quadfan/quads |
+| `polyframe` | `polyframe` | 1 | `entity` primitive/point, `orthogonal` 0〜1, `style` edge1/edge2/primC/texuv |
 | `polyreduce` | `polyreduce::2.0` | 1 | `percentage` 1〜100 |
 | `polywire` | `polywire` | 1 | `radius` 0.0005〜5, `segments` 1〜8, `sides` 3〜16 |
+| `prim_transform` | `primitive` | 1 | `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
 | `ray` | `ray` | 2 | `dir` -1〜1, `lift` -10〜10, `method` minimum/project |
 | `rbd_fracture` | `rbdmaterialfracture::2.0` | 1 | `pieces` 2〜30, `seed` 0〜1000 |
 | `relax` | `relax` | 1 | `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `radius` 0.001〜100 |
 | `resample` | `resample` | 1 | `max_segments` 1〜256, `segment_length` 0.001〜100 |
+| `rest` | `rest` | 1 | — |
 | `reverse` | `reverse` | 1 | — |
 | `revolve` | `revolve` | 1 | `arc` closed/openarc, `dir` -1〜1, `divisions` 3〜128, `origin` -50〜50, `sweep` 1〜360 |
 | `ripple` | `ripple::2.0` | 1 | `center` -50〜50, `decay` 0〜10, `height` -10〜10, `ripples` 1〜16, `seed` 0〜9999, `size` 0.01〜100, `wavelength` 0.01〜100 |
 | `scatter` | `scatter::2.0` | 1 | `count` 1〜4096, `relax` 0〜1, `seed` 0〜9999 |
+| `shape_blend` | `sblend::2.0` | 2 | `blend` 0〜1 |
 | `shrinkwrap` | `shrinkwrap::2.0` | 1 | `shrink` 0〜10 |
 | `skin` | `skin` | 1 | `close` nonewv/wv |
 | `smooth` | `smooth::2.0` | 1 | `filter_quality` 1〜5, `group` group_box/group_normal の id（省略で全体）, `method` uniform/scaledominant/curvaturedominant, `strength` 0〜100 |
@@ -234,6 +248,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `torus` | `torus` | 0 | `center` -50〜50, `cols` 3〜64, `radius` 0.005〜20, `rows` 3〜64 |
 | `triangulate` | `divide` | 1 | — |
 | `triangulate2d` | `triangulate2d::3.0` | 1 | — |
+| `tridivide` | `tridivide` | 1 | `iterations` 0〜4 |
 | `twist` | `twist` | 1 | `axis` x/y/z, `operation` twist/bend/shear/taper/ltaper/squash, `pivot` -50〜50, `strength` -720〜720 |
 | `unpack` | `unpack` | 1 | — |
 | `uv_autoseam` | `uvautoseam` | 1 | `merge_threshold` 0〜1 |

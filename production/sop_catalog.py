@@ -741,6 +741,78 @@ CATALOG.update({
                              ('dist', 'scalar', P('distance'))]},
 })
 
+# The Cap SOP is left out: on polygons it caps every face as its own surface (64 -> 512 points measured).
+# Batch 8: curve ends and carving, patches, generated points, frames, lofts, repairs and per-primitive transforms.
+CATALOG.update({
+    'ends': {'op': 'ends', 'inputs': 1, 'cost': ('scale', 2),
+             'params': {'close': ENUM(('open', 'closesharp', 'closeround', 'unroll', 'unrollshared'), 'closesharp')},
+             'controls': [('group', 'text', ''), ('pshapeu', 'scalar', 0), ('closeu', 'menu', P('close')),
+                          ('clampu', 'menu', 'sameclamp'), ('closev', 'menu', 'sameclosure'), ('clampv', 'menu', 'sameclamp')]},
+    'carve': {'op': 'carve', 'inputs': 1, 'cost': ('scale', 2),
+              'params': {'first': FLOAT(0, 1, .25), 'second': FLOAT(0, 1, .75)},
+              'controls': [('group', 'text', ''), ('firstu', 'scalar', 1), ('domainu1', 'scalar', P('first')),
+                           ('secondu', 'scalar', 1), ('domainu2', 'scalar', P('second')), ('firstv', 'scalar', 0),
+                           ('secondv', 'scalar', 0), ('keepin', 'scalar', 1), ('keepout', 'scalar', 0),
+                           ('extractop', 'menu', 'xisoparm'), ('keepOriginal', 'scalar', 0)]},
+    'convertline': {'op': 'convertline', 'inputs': 1, 'cost': ('scale', 1), 'params': {},
+                    'controls': [('computelength', 'scalar', 1), ('lengthname', 'text', 'restlength')]},
+    'extract_centroid': {'op': 'extractcentroid', 'inputs': 1, 'cost': ('scale', 1),
+                         'params': {'per': ENUM(('pieces', 'detail'), 'detail'), 'method': ENUM(('com', 'bbox'), 'com')},
+                         'controls': [('partitiontype', 'menu', P('per')), ('pieceattrib', 'text', 'name'),
+                                      ('class', 'menu', 'prim'), ('method', 'menu', P('method')), ('output', 'menu', 'points'),
+                                      ('transferattributes', 'text', ''), ('transfergroups', 'text', '')]},
+    'hole': {'op': 'hole', 'inputs': 1, 'cost': ('scale', 1),
+             'params': {'distance': FLOAT(0, 10, .001), 'angle': FLOAT(0, 180, 1.)},
+             'controls': [('group', 'text', ''), ('break', 'scalar', 0), ('dist', 'scalar', P('distance')),
+                          ('angle', 'scalar', P('angle')), ('snap', 'scalar', 0)]},
+    'planar_patch': {'op': 'planarpatch', 'inputs': 0, 'cost': ('patch', 'size', 'edge_length'),
+                     'params': {'shape': ENUM(('rectangle', 'trapezoid', 'circle', 'ring'), 'rectangle'),
+                                'size': ('v2', .1, 50, [2., 2.]), 'edge_length': FLOAT(.02, 10, .1),
+                                'plane': ENUM(('xy', 'yz', 'zx'), 'zx'), 'center': V3([0., 0., 0.])},
+                     'controls': [('plane', 'menu', P('plane')), ('edgelen', 'scalar', P('edge_length')),
+                                  ('outputcurves', 'scalar', 0), ('shape', 'menu', P('shape')), ('size', 'tuple', P('size')),
+                                  ('t', 'tuple', P('center')), ('dopatchname', 'scalar', 0), ('dogroup_left', 'scalar', 0),
+                                  ('dogroup_right', 'scalar', 0), ('dogroup_top', 'scalar', 0), ('dogroup_bot', 'scalar', 0),
+                                  ('dointeriorgroup', 'scalar', 0)]},
+    'point_generate': {'op': 'pointgenerate', 'inputs': 0, 'cost': ('params', 'count'),
+                       'params': {'count': INT(1, 20000, 100), 'seed': FLOAT(0, 1000, 0.)},
+                       'controls': [('group', 'text', ''), ('keep', 'scalar', 0), ('ptsperpt', 'scalar', 0),
+                                    ('npts', 'scalar', P('count')), ('doattrib', 'scalar', 0), ('seed', 'scalar', P('seed')),
+                                    ('dogroup', 'scalar', 0), ('dopointnum', 'scalar', 0), ('dopointidx', 'scalar', 0),
+                                    ('docopyattribs', 'scalar', 0)]},
+    'polyframe': {'op': 'polyframe', 'inputs': 1, 'cost': ('scale', 1),
+                  'params': {'style': ENUM(('edge1', 'edge2', 'primC', 'texuv'), 'edge2'),
+                             'entity': ENUM(('primitive', 'point'), 'point'), 'orthogonal': TOGGLE(1)},
+                  'controls': [('group', 'text', ''), ('entity', 'menu', P('entity')), ('style', 'text', P('style')),
+                               ('attribname', 'text', 'uv'), ('Non', 'scalar', 1), ('N', 'text', 'N'),
+                               ('tangentuon', 'scalar', 1), ('tangentu', 'text', 'tangentu'), ('tangentvon', 'scalar', 1),
+                               ('tangentv', 'text', 'tangentv'), ('signson', 'scalar', 0), ('ortho', 'scalar', P('orthogonal')),
+                               ('lefthanded', 'scalar', 0)]},
+    'polydoctor': {'op': 'polydoctor', 'inputs': 1, 'cost': ('scale', 2),
+                   'params': {'passes': INT(1, 50, 50)},
+                   'controls': [('group', 'text', ''), ('maxpasses', 'scalar', P('passes')), ('creategrps', 'scalar', 0),
+                                ('visinvalidpts', 'scalar', 0), ('visrepairedpts', 'scalar', 0), ('visinvalidpolys', 'scalar', 0),
+                                ('visrepairedpolys', 'scalar', 0), ('vismaxmanifold', 'scalar', 0),
+                                ('exportmanifoldnumbers', 'scalar', 0)]},
+    'rest': {'op': 'rest', 'inputs': 1, 'cost': ('scale', 1), 'params': {},
+             'controls': [('file', 'text', ''), ('nml', 'menu', 'off'), ('quadric', 'menu', 'off')]},
+    'tridivide': {'op': 'tridivide', 'inputs': 1, 'cost': ('pow', 'iterations', 4),
+                  'params': {'iterations': INT(0, 4, 1)},
+                  'controls': [('group', 'text', ''), ('root3iter', 'scalar', P('iterations')), ('dominedge', 'scalar', 0),
+                               ('donumsplits', 'scalar', 0)]},
+    'shape_blend': {'op': 'sblend::2.0', 'inputs': 2, 'cost': ('first', 1),
+                    'params': {'blend': FLOAT(0, 1, .5)},
+                    'controls': [('blend', 'scalar', P('blend')), ('attribs', 'text', '*'), ('ptidattr', 'text', ''),
+                                 ('primidattr', 'text', ''), ('interp', 'menu', 'linear'), ('doslerp', 'scalar', 0)]},
+    'prim_transform': {'op': 'primitive', 'inputs': 1, 'cost': ('scale', 1),
+                       'params': {'translate': V3([0., 0., 0.]), 'rotate': V3([0., 0., 0.], -360, 360),
+                                  'scale': V3([1., 1., 1.], .01, 100)},
+                       'controls': [('group', 'text', ''), ('doxform', 'scalar', 1), ('dorot', 'menu', 'off'),
+                                    ('t', 'tuple', P('translate')), ('r', 'tuple', P('rotate')), ('s', 'tuple', P('scale')),
+                                    ('shear', 'tuple', [0., 0., 0.]), ('p', 'tuple', [0., 0., 0.]), ('pr', 'tuple', [0., 0., 0.]),
+                                    ('lookatpath', 'text', '')]},
+})
+
 # Squab's medium/hard levels exceed the 20000 point node limit, so only 'easy' is offered.
 for _name, _levels in (('testgeometry_rubbertoy', ()), ('testgeometry_pighead', ('easy', 'medium', 'hard')),
                        ('testgeometry_squab', ('easy',))):
@@ -831,6 +903,12 @@ def project_points(kind, params, inputs):
         return int(math.ceil(size[0] / spacing - 1e-9)) * int(math.ceil(size[1] / spacing - 1e-9))
     if name == 'param_scale':
         return params[rule[1]] * rule[2]
+    if name == 'pow':
+        return total * rule[2] ** params[rule[1]]
+    if name == 'patch':
+        # Planar patches mesh the bounding rectangle at edge_length; measured up to 1.7x on 17.5.460.
+        size, edge = params[rule[1]], params[rule[2]]
+        return int(2 * (size[0] / edge + 2) * (size[1] / edge + 2))
     if name == 'pow4':
         return total * 4 ** params[rule[1]]
     if name == 'rbd':
