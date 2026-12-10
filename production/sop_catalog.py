@@ -813,6 +813,54 @@ CATALOG.update({
                                     ('lookatpath', 'text', '')]},
 })
 
+# Batch 9: splines and paths, attribute copy, vertex split, convex decomposition and more heightfield tools.
+CATALOG.update({
+    'polyspline': {'op': 'polyspline', 'inputs': 1, 'cost': ('scale_param', 'divisions', 0, 4),
+                   'params': {'basis': ENUM(('bezier', 'sbezier', 'c1bezier', 'degree2', 'bspline', 'cardinal', 'linear'), 'cardinal'),
+                              'divisions': INT(1, 32, 10), 'tension': FLOAT(0, 2, 1.)},
+                   'controls': [('group', 'text', ''), ('basis', 'menu', P('basis')), ('closure', 'menu', 'cifpoly'),
+                                ('divide', 'menu', 'standard'), ('polydivs', 'scalar', P('divisions')),
+                                ('edgedivs', 'scalar', P('divisions')), ('first', 'scalar', 1), ('last', 'scalar', 1),
+                                ('tension', 'scalar', P('tension'))]},
+    'polypath': {'op': 'polypath', 'inputs': 1, 'cost': ('scale', 1),
+                 'params': {'close_loops': TOGGLE(1), 'max_gap': FLOAT(0, 10, .01)},
+                 'controls': [('connectends', 'scalar', 1), ('maxendptdist', 'scalar', P('max_gap')),
+                              ('connectonlytoends', 'scalar', 1), ('closeloops', 'scalar', P('close_loops'))]},
+    'attribcopy': {'op': 'attribcopy', 'inputs': 2, 'cost': ('first', 1),
+                   'params': {'attribute': ENUM(('Cd', 'uv', 'N', 'P'), 'Cd'), 'class': ENUM(('points', 'prims', 'vertices'), 'points')},
+                   'controls': [('srcgroup', 'text', ''), ('srcgrouptype', 'menu', P('class')), ('destgroup', 'text', ''),
+                                ('destgrouptype', 'menu', P('class')), ('matchbyattribute', 'scalar', 0),
+                                ('attrib', 'menu', 'otherattrib'), ('attribname', 'text', P('attribute')), ('copyp', 'scalar', 0),
+                                ('usenewname', 'scalar', 0), ('class', 'menu', 'sameasgroup')]},
+    'vertex_split': {'op': 'vertexsplit', 'inputs': 1, 'cost': ('scale', 4),
+                     'params': {'attribute': ENUM(('uv', 'N'), 'uv'), 'tolerance': FLOAT(0, 1, .001)},
+                     'controls': [('group', 'text', ''), ('attribname', 'text', P('attribute')), ('tol', 'scalar', P('tolerance')),
+                                  ('promote', 'scalar', 1)]},
+    'convex_decomposition': {'op': 'convexdecomposition', 'inputs': 1, 'cost': ('scale', 2),
+                             'params': {'max_concavity': FLOAT(.001, 10, 1.), 'solid': TOGGLE(1)},
+                             'controls': [('group', 'text', ''), ('usepieceattrib', 'scalar', 0), ('maxconcavity', 'scalar', P('max_concavity')),
+                                          ('treatassolid', 'scalar', P('solid')), ('mergesegments', 'scalar', 1),
+                                          ('geometryoutput', 'menu', 'hulls'), ('outputsegmentattrib', 'scalar', 1),
+                                          ('segmentattrib', 'text', 'name'), ('outputinteriorgroup', 'scalar', 0)]},
+    'hf_remap': hf('heightfield_remap',
+                   {'input_min': FLOAT(-100, 100, 0.), 'input_max': FLOAT(-100, 100, 1.), 'output_min': FLOAT(-100, 100, 0.),
+                    'output_max': FLOAT(-100, 100, 1.), 'clamp': TOGGLE(1)},
+                   [('layer', 'text', 'height'), ('masklayer', 'text', 'mask'), ('inputmin', 'scalar', P('input_min')),
+                    ('inputmax', 'scalar', P('input_max')), ('outputmin', 'scalar', P('output_min')),
+                    ('outputmax', 'scalar', P('output_max')), ('clampmin', 'scalar', P('clamp')), ('clampmax', 'scalar', P('clamp'))]),
+    'hf_resample': hf('heightfield_resample', {'scale': FLOAT(.25, 2, .5)},
+                      [('fixedresample', 'scalar', 0), ('resscale', 'scalar', P('scale')), ('filter', 'text', 'gauss')],
+                      cost=('first_sq', 'scale')),
+    # Erosion simulates up to its freeze frame on every cook and the job cooks it twice (17.5.460: a 30-frame erosion
+    # of 140x140 voxels made a 44 s job), so at most 10 frames are offered.
+    'hf_erode': hf('heightfield_erode::2.0',
+                   {'frames': INT(1, 10, 10), 'global_rate': FLOAT(0, 10, 1.), 'hydro_rate': FLOAT(0, 1, .4),
+                    'thermal_rate': FLOAT(0, 1, .03), 'rain': FLOAT(0, 2, .2)},
+                   [('dofreeze', 'scalar', 1), ('freezeframe', 'scalar', P('frames')), ('globalerosionrate', 'scalar', P('global_rate')),
+                    ('hydro_erosionrate', 'scalar', P('hydro_rate')), ('thermal_erosionrate', 'scalar', P('thermal_rate')),
+                    ('rain_amount', 'scalar', P('rain'))]),
+})
+
 # Squab's medium/hard levels exceed the 20000 point node limit, so only 'easy' is offered.
 for _name, _levels in (('testgeometry_rubbertoy', ()), ('testgeometry_pighead', ('easy', 'medium', 'hard')),
                        ('testgeometry_squab', ('easy',))):
@@ -865,6 +913,8 @@ def check_params(kind, params):
         raise ValueError('attribpromote needs two different classes')
     if kind == 'polybridge' and params['source'] == params['target']:
         raise ValueError('Bridge source and target groups must differ')
+    if kind == 'hf_remap' and params['input_min'] >= params['input_max']:
+        raise ValueError('hf_remap needs input_min below input_max')
     if kind == 'labs_disc' and params['inner_radius'] >= params['outer_radius']:
         raise ValueError('Disc inner radius must be below outer radius')
 
@@ -903,6 +953,8 @@ def project_points(kind, params, inputs):
         return int(math.ceil(size[0] / spacing - 1e-9)) * int(math.ceil(size[1] / spacing - 1e-9))
     if name == 'param_scale':
         return params[rule[1]] * rule[2]
+    if name == 'first_sq':
+        return int(math.ceil(inputs[0] * params[rule[1]] ** 2)) + 1
     if name == 'pow':
         return total * rule[2] ** params[rule[1]]
     if name == 'patch':

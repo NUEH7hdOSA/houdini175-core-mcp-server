@@ -79,6 +79,77 @@
     }
    }
   },
+  "attribcopy": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "attrib": {
+     "menu": [
+      "colorattrib",
+      "uvattrib",
+      "otherattrib"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "attribname": {
+     "n": 1,
+     "type": "String"
+    },
+    "class": {
+     "menu": [
+      "guess",
+      "sameasgroup",
+      "vertices",
+      "points",
+      "prims",
+      "detail"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "copyp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "destgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "destgrouptype": {
+     "menu": [
+      "vertices",
+      "points",
+      "prims"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "matchbyattribute": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "srcgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "srcgrouptype": {
+     "menu": [
+      "vertices",
+      "points",
+      "prims"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "usenewname": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "attribnoise": {
    "inputs": [
     1,
@@ -854,6 +925,54 @@
     "isovalue": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "convexdecomposition": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "geometryoutput": {
+     "menu": [
+      "hulls",
+      "segments"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxconcavity": {
+     "n": 1,
+     "type": "Float"
+    },
+    "mergesegments": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputinteriorgroup": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputsegmentattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "segmentattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "treatassolid": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usepieceattrib": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -1983,6 +2102,38 @@
     }
    }
   },
+  "heightfield_erode::2.0": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "dofreeze": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "freezeframe": {
+     "n": 1,
+     "type": "Int"
+    },
+    "globalerosionrate": {
+     "n": 1,
+     "type": "Float"
+    },
+    "hydro_erosionrate": {
+     "n": 1,
+     "type": "Float"
+    },
+    "rain_amount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "thermal_erosionrate": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "heightfield_erode_thermal": {
    "inputs": [
     1,
@@ -2317,6 +2468,66 @@
      "type": "String"
     },
     "maxraydist": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_remap": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "clampmax": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "clampmin": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "inputmax": {
+     "n": 1,
+     "type": "Float"
+    },
+    "inputmin": {
+     "n": 1,
+     "type": "Float"
+    },
+    "layer": {
+     "n": 1,
+     "type": "String"
+    },
+    "masklayer": {
+     "n": 1,
+     "type": "String"
+    },
+    "outputmax": {
+     "n": 1,
+     "type": "Float"
+    },
+    "outputmin": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "heightfield_resample": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "filter": {
+     "n": 1,
+     "type": "String"
+    },
+    "fixedresample": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "resscale": {
      "n": 1,
      "type": "Float"
     }
@@ -3244,6 +3455,30 @@
     }
    }
   },
+  "polypath": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "closeloops": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "connectends": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "connectonlytoends": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maxendptdist": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "polyreduce::2.0": {
    "inputs": [
     1,
@@ -3267,6 +3502,71 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "polyspline": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "basis": {
+     "menu": [
+      "bezier",
+      "sbezier",
+      "c1bezier",
+      "degree2",
+      "bspline",
+      "cardinal",
+      "linear"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "closure": {
+     "menu": [
+      "cnone",
+      "calways",
+      "cifpoly"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "divide": {
+     "menu": [
+      "standard",
+      "evenlen",
+      "evenx",
+      "eveny",
+      "evenz"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "edgedivs": {
+     "n": 1,
+     "type": "Int"
+    },
+    "first": {
+     "n": 1,
+     "type": "Int"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "last": {
+     "n": 1,
+     "type": "Int"
+    },
+    "polydivs": {
+     "n": 1,
+     "type": "Int"
+    },
+    "tension": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
@@ -4747,6 +5047,30 @@
     "useworldspaceunits": {
      "n": 1,
      "type": "Toggle"
+    }
+   }
+  },
+  "vertexsplit": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "attribname": {
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "promote": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "tol": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
