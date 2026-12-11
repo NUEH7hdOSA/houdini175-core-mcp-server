@@ -152,3 +152,63 @@ class HoudiniSectionTests(unittest.TestCase):
         self.assertIn('take_overrides', scan_hip(hip(('.takes', b'HoudiniTakeFile 1.0\ntake name Main kids 1\n'))))
         callback = b'parmtag { "script_callback" "print(1)" }\nparmtag { "script_callback_language" "python" }\n'
         self.assertEqual(scan_hip(hip(('obj/rock/noise.spareparmdef', callback))), ['python_callbacks'])
+
+
+BT = b'\x60'
+
+
+class GuiSaveTests(unittest.TestCase):
+    def test_window_layout_and_autosave_are_clean(self):
+        layout = b'viewtype -t perspective B.p1.world.' + BT + b'vpname("B.p1.world", 2)' + BT + b'\n'
+        layout += b"vieweroption -a 2 -h 0 -m 1 -r 'View: Mantra' B.p1.world\n"
+        data = hip(('.application', layout), hou_session=b'hou.hscript("autosave on")\n')
+        self.assertEqual(scan_hip(data), [])
+
+    def test_other_layout_commands_need_approval(self):
+        bad = [b'viewtype -t ortho B.' + BT + b'foo()' + BT]
+        bad += [b'viewname -l on a' + b'\x3b' + b' opadd x', b'opadd geo']
+        bad += [b'desk a ' + b'\x5c']
+        for line in bad:
+            self.assertIn('startup_commands', scan_hip(hip(('.application', line + b'\n'))))
+        session = b'hou.hscript("autosave on")\nprint(1)\n'
+        self.assertIn('session_module', scan_hip(hip(hou_session=session)))
+
+
+LC_END = hip_library.LC_CONTINUE.encode('latin-1')
+
+
+def lc_entry(name, data, header=b'0' * 28):
+    return hip_library.LC_MARK + header + name + b'\x00' + data
+
+
+def lc(data):
+    entries = [e for e in cpio_entries(data) if not e[0].startswith('TRAILER')]
+    body = b''.join(lc_entry(n.encode('latin-1'), d) for n, d in entries)
+    return body + lc_entry(LC_END, b'')
+
+
+class LimitedCommercialTests(unittest.TestCase):
+    def test_hiplc_is_scanned_like_hip(self):
+        self.assertEqual(scan_hip(lc(hip())), [])
+        code = lc(hip(hou_session=b'print(1)\n'))
+        self.assertEqual(scan_hip(code), ['session_module'])
+
+    def test_nested_marks_stay_in_their_entry(self):
+        data = lc_entry(b'.start', START) + lc_entry(b'.OPdummydefs', b'INDX')
+        data += lc_entry(LC_END, b'inner') + lc_entry(b'.cwd', b'opcf /\n')
+        data += lc_entry(LC_END, b'')
+        entries = hip_library.archive_entries(data)
+        names = [n for n, _ in entries]
+        self.assertEqual(names, ['.start', '.OPdummydefs', '.cwd'])
+        self.assertTrue(entries[1][1].endswith(b'inner'))
+        self.assertEqual(scan_hip(data), [])
+
+    def test_damaged_hiplc_is_refused(self):
+        broken = lc_entry(b'.start', START, header=b'z' * 28)
+        with self.assertRaises(ValueError):
+            scan_hip(broken)
+
+    def test_names(self):
+        self.assertTrue(hip_library.FILE_RE.match('shot 1.hiplc'))
+        self.assertFalse(hip_library.FILE_RE.match('shot.hipnc'))
+        self.assertEqual(hip_library.source_name('a.hiplc'), 'source.hiplc')

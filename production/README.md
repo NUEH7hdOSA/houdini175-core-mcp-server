@@ -660,6 +660,16 @@ Core 17.5.460 で、素の HIP、Python エクスプレッション、Python SOP
 
 Core 17.5.460 で、移動（t）、メニュー（Sphere の type）、Mountain の高さ、ライトの強さを変えて保存し、開き直しの確認と 160×120 のレンダーまで通ることを確かめました（約 13 秒）。範囲外の値と Python 式つきのパラメータは理由つきで断り、書き出しモードの File SOP があるシーンは保存だけしてレンダーを断りました。
 
+#### .hiplc（Houdini Indie のファイル）
+
+`list_hip_files`・`hip_inspect_job`・`hip_edit_job` は .hiplc も扱えます。安全チェックと承認の決まりは .hip と同じです。.hipnc は対象外です。
+.hiplc を開いたワーカーは Houdini の決まりで Indie に切り替わるので、編集結果は `artifacts/edited.hiplc` として .hiplc のまま保存されます（.hip には変換できません）。
+
+Core 17.5.460 で .hiplc を開き、移動を変えて edited.hiplc に保存し、開き直しの確認と 160×120 のレンダーまで通ることを確かめました（約 48 秒）。
+
+GUI で保存したシーンに入る画面レイアウトの行と、自動保存の `autosave on` だけなら、承認なしで開けます。
+それ以外のコマンドや、他の HDA ライブラリへの参照があるときは承認を求めます。
+
 ### ノードをまとめて HDA にする（make_hda）
 
 `make_hda` で、ジョブのノードの一部をまとめて新しい SOP の HDA にし、`artifacts/hda/<name>.hda` に保存できます。
