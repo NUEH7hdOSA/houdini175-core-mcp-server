@@ -336,6 +336,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `blend_shape` | `blendshapes::2.0` | 2 | `weight` -2〜2（入力0の形を、同じ点数の入力1の形へ混ぜる。1で入力1の形） |
 | `falloff` | `falloff` | 1 | `group` group_* の id（必須）, `radius` 0.001〜1000, `metric` edge/global/surface, `reverse` 0〜1（グループからの距離を 0〜1 の falloff 属性に） |
 | `group_promote` | `grouppromote` | 1 | `group` group_* の id（必須）, `to` points/prims, `only_full` 0〜1（同じ名前のまま点／面のグループに変える） |
+| `meta_merge` | `merge` | 2 | なし（メタボールどうしをまとめる。まとめたものは影響し合う） |
+| `meta_to_mesh` | `convertmeta` | 1 | `lod` 0.1〜4（メタボールをポリゴンにする） |
+| `metaball` | `metaball` | 0 | `radius`, `center`, `weight` -10〜10（既定2。負の値は形をへこませる）。metaball・meta_merge のあとは meta_to_mesh でポリゴンにする |
 | `windingnumber` | `windingnumber` | 2 | `mode` xyz/xy/yz/zx, `solid_angle` 0〜1（1つ目の入力の点に、2つ目のメッシュの winding_number 属性をつける） |
 | `xformaxis` | `xformaxis` | 1 | `dir` -1〜1, `origin` -50〜50, `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
 
