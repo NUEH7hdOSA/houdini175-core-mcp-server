@@ -8388,6 +8388,212 @@
     }
    }
   },
+  "tetrahedralize::2.0": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "batch": {
+     "menu": [
+      "entire",
+      "connected",
+      "attrib"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "dihedralangtol": {
+     "n": 1,
+     "type": "Float"
+    },
+    "failures": {
+     "menu": [
+      "removefailed",
+      "keepfailed",
+      "failonerror"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "internattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "invalidprimclr": {
+     "n": 3,
+     "type": "Float"
+    },
+    "invalidprimgrp": {
+     "n": 1,
+     "type": "String"
+    },
+    "isectpolyclr": {
+     "n": 3,
+     "type": "Float"
+    },
+    "isectpolygrp": {
+     "n": 1,
+     "type": "String"
+    },
+    "keepprims": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maxattempts": {
+     "n": 1,
+     "type": "Int"
+    },
+    "maxiter": {
+     "n": 1,
+     "type": "Int"
+    },
+    "maxsizeattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxsteiner": {
+     "n": 1,
+     "type": "Int"
+    },
+    "mindihedralang": {
+     "n": 1,
+     "type": "Float"
+    },
+    "mode": {
+     "menu": [
+      "conform",
+      "refine",
+      "convexhull",
+      "detect"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "noboundmod": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "onefacepertet": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "optedgeface": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "optiterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "optvtxmod": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "optvtxsmooth": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "output": {
+     "menu": [
+      "polyline",
+      "tetrahedra",
+      "polygons",
+      "polytet"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "pieceattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "precisiontol": {
+     "n": 1,
+     "type": "Float"
+    },
+    "propnormal": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "radedgetol": {
+     "n": 1,
+     "type": "Float"
+    },
+    "randomseed": {
+     "n": 1,
+     "type": "Int"
+    },
+    "remove": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "targetsizeattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "uniformmaxsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "useinvalidcolor": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useinvalidgrp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useisectcolor": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useisectgrp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usemaxiter": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usemaxsizeattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usemaxsteiner": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usequality": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usetargetsizeattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useuniformmaxsize": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "tetrasurface": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "buildpolysoup": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "timeshift": {
    "inputs": [
     1,

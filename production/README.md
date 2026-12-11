@@ -252,6 +252,8 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `nurbs_sphere` | `sphere` | 0 | `radius`, `center`, `rows`・`cols` 4〜64（NURBS の球） |
 | `nurbs_to_mesh` | `convert` | 1 | `lod` 0.05〜2（NURBS 面をポリゴンにする。点数の見積もりは CV 数 ×(1+11×lod)²） |
 | `nurbs_tube` | `tube` | 0 | `radius` 上下2つ, `height`, `center`, `rows`・`cols` 4〜64（ふたのない NURBS のチューブ） |
+| `tet_surface` | `tetrasurface` | 1 | なし（四面体メッシュの外側の三角形をポリゴンで返す） |
+| `tetrahedralize` | `tetrahedralize::2.0` | 1 | `quality` 0〜1, `radius_edge` 1.05〜4, `min_dihedral` 0〜18, `max_steiner` 0〜5000（ポリゴンを四面体メッシュにする。tet_surface でポリゴンに戻す。点数の見積もりは入力×2＋max_steiner） |
 | `null` | `null` | 1 | — |
 | `pack` | `pack` | 1 | `by_name` 0〜1, `pivot` origin/centroid |
 | `peak` | `peak` | 1 | `distance` -10〜10, `group` group_box/group_normal の id（省略で全体） |
