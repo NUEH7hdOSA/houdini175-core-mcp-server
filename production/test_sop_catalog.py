@@ -43,9 +43,11 @@ def job(kind, params=None):
     nodes.append({'id': 'n', 'type': kind, 'params': params})
     if kind not in GENERATORS:
         links.append({'src': feed, 'dst': 'n', 'input': 0})
-    if CATALOG.get(kind, {}).get('inputs') == 2:
+    if CATALOG.get(kind, {}).get('inputs') in (2, 3):
         nodes.insert(1, {'id': 'b', 'type': 'box', 'params': {}})
         links.append({'src': 'b', 'dst': 'n', 'input': 1})
+    if CATALOG.get(kind, {}).get('inputs') == 3:
+        links.append({'src': 'b', 'dst': 'n', 'input': 2})
     takes = CATALOG.get(kind, {}).get('takes', 'mesh')
     for link in [l for l in links if l['dst'] == 'n']:
         slot_class = takes[link['input']] if isinstance(takes, tuple) else takes
@@ -160,6 +162,18 @@ class CatalogValidationTests(unittest.TestCase):
                              ('labs_sphere', {'subdivisions': 6}), ('smooth', {'strength': float('nan')})):
             with self.subTest(kind=kind), self.assertRaises(ValueError):
                 validate_graph(job(kind, params))
+
+    def test_three_input_sops_need_all_inputs(self):
+        graph = job('point_deform')
+        self.assertEqual(sorted(l['input'] for l in graph['connections'] if l['dst'] == 'n'), [0, 1, 2])
+        validate_graph(graph)
+        graph['connections'].pop()
+        with self.assertRaisesRegex(ValueError, 'three inputs'):
+            validate_graph(graph)
+        graph = job('point_deform')
+        graph['connections'].append({'src': 'src', 'dst': 'n', 'input': 3})
+        with self.assertRaises(ValueError):
+            validate_graph(graph)
 
     def test_two_input_sops_need_both_inputs(self):
         graph = job('boolean')
@@ -310,7 +324,7 @@ class VolumeFlowTests(unittest.TestCase):
         import sop_catalog
         sources = [k for k, v in CATALOG.items() if v.get('takes', 'mesh') == 'mesh' and v.get('yields') == 'volume']
         self.assertEqual(sorted(k for k, v in CATALOG.items() if v.get('yields') == 'packed'), ['pack'])
-        self.assertEqual(sources, ['vdb_from_mesh'])
+        self.assertEqual(sources, ['vdb_from_mesh', 'vdb_from_particles'])
         self.assertEqual(CATALOG['vdb_from_mesh']['voxel_size'], 'voxel_size')
         self.assertEqual(sop_catalog.VOXEL_LIMIT, 100)
 

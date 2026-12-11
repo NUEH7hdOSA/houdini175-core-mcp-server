@@ -205,6 +205,11 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `hf_resample` | `heightfield_resample` | 1 | `scale` 0.25〜2 |
 | `hf_slump` | `heightfield_slump` | 1 | `iterations` 1〜200, `mode` smooth/granular, `repose_angle` 0〜90, `spread_rate` 0〜10 |
 | `hf_terrace` | `heightfield_terrace` | 1 | `max_height` -50〜50, `min_height` -50〜50, `offset` -50〜50, `smooth_edges` 0〜50, `step_size` 0.01〜50 |
+| `hf_crop` | `heightfield_crop` | 1 | `size` [x, z] 0.1〜400, `center`（その範囲だけ残す） |
+| `hf_cutout_by_object` | `heightfield_cutoutbyobject` | 2 | `combine` replace/intersect/union/subtract, `invert` 0〜1, `crop` 0〜1（入力1のポリゴンの真下の部分で切り抜く） |
+| `hf_flow_field` | `heightfield_flowfield` | 1 | `iterations` 1〜500, `rain_amount` 0〜10, `rain_density` 0〜1, `seed`（水の流れを flow レイヤーと mask に書く） |
+| `hf_mask_by_object` | `heightfield_maskbyobject` | 2 | `method` ray/volume/sdf, `blur_radius` 0〜100, `combine` replace/add/subtract/diff/multiply, `invert` 0〜1（入力1のポリゴンの下を mask にする） |
+| `hf_scatter` | `heightfield_scatter::2.0` | 1 | `count` 1〜20000, `seed`, `relax` 0〜1（mask の濃いところに点をばらまく。点だけなので Copy to Points につなぐ） |
 | `hf_to_mesh` | `convertheightfield` | 1 | `lod` 0.05〜1, `surface` quads/triangles/alttriangles |
 | `hf_xform` | `heightfield_xform` | 1 | `height_offset` -50〜50, `height_scale` -10〜10, `rotate` -360〜360, `translate` -100〜100 |
 | `hole` | `hole` | 1 | `angle` 0〜180, `distance` 0〜10 |
@@ -300,13 +305,37 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `uvtransform` | `uvtransform::2.0` | 1 | `group` group_box/group_normal の id（省略で全体）, `rotate` -360〜360, `scale` 0.01〜100, `translate` -10〜10 |
 | `vdb_combine` | `vdbcombine` | 2 | `operation` sdfunion/sdfintersect/sdfdifference |
 | `vdb_from_mesh` | `vdbfrompolygons` | 1 | `band_voxels` 1〜6, `fill_interior` 0〜1, `voxel_size` 0.01〜10 |
+| `vdb_from_particles` | `vdbfromparticles` | 1 | `voxel_size` 0.01〜10, `radius_scale` 0.01〜100（点を球とみなして SDF にする。ボクセル数の上限は vdb_from_mesh と同じ） |
 | `vdb_reshape_sdf` | `vdbreshapesdf` | 1 | `operation` dilate/erode/open/close, `voxel_offset` 0〜10 |
 | `vdb_smooth_sdf` | `vdbsmoothsdf` | 1 | `iterations` 1〜10, `operation` meanvalue/gaussian/medianvalue/meancurvature/laplacianflow, `radius` 1〜5 |
+| `vdb_activate_sdf` | `vdbactivatesdf` | 1 | `half_width` 1〜10（SDF の帯を広げる） |
+| `vdb_coarsen` | `vdbresample` | 1 | `voxel_scale` 1〜10（ボクセルを粗くするだけ）, `order` point/linear/quadratic |
+| `vdb_morph_sdf` | `vdbmorphsdf` | 2 | `time_step` 0〜10, `renormalize_steps` 1〜10（入力0の SDF を入力1の形へ近づける） |
+| `vdb_renormalize_sdf` | `vdbrenormalizesdf` | 1 | `iterations` 1〜20, `accuracy` first/second/weno |
+| `vdb_segment` | `vdbsegmentbyconnectivity` | 1 | なし（つながっていない塊ごとに別の VDB に分ける） |
+| `vdb_smooth` | `vdbsmooth` | 1 | `operation` mean/gauss/median, `radius` 1〜5, `iterations` 1〜10 |
 | `vdb_to_mesh` | `convertvdb` | 1 | `adaptivity` 0〜1, `isovalue` -5〜5 |
+| `vdb_to_spheres` | `vdbtospheres` | 1 | `max_spheres` 1〜2000, `min_radius` 0〜50（ボクセル単位）, `overlapping` 0〜1（球を pscale つきの点で出す。Copy to Points につなぐ） |
 | `vertex_split` | `vertexsplit` | 1 | `attribute` uv/N, `tolerance` 0〜1 |
 | `vex_wrangle` | `attribwrangle` | 1 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `vex_wrangle2` | `attribwrangle` | 2 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `voronoifracture` | `voronoifracture::2.0` | 2 | `inside_faces` 0〜1 |
+| `cluster_points` | `clusterpoints` | 1 | `clusters` 1〜500, `iterations` 1〜200, `seed` 0〜9999, `as_color` 0〜1（点に cluster 属性、色分け） |
+| `crease` | `crease` | 1 | `weight` 0〜10（全エッジに creaseweight をつける。Subdivide で効く） |
+| `delete_bounds` | `delete` | 1 | `entity` primitive/point, `size`・`center`（箱の範囲）, `mode` delete/keep（箱の中を消す・残す） |
+| `point_deform` | `pointdeform` | 3 | `radius` 0.001〜100, `min_points` 1〜64, `max_points` 1〜200（入力0の形を、入力1の点から入力2の点への動きで変形） |
+| `point_replicate` | `pointreplicate` | 1 | `per_point` 1〜100, `shape` box/sphere/cylinder/cone/grid/circle, `size`, `seed`（各点のまわりに点をばらまく。点だけなので Copy to Points などにつなぐ） |
+| `poly_stitch` | `polystitch` | 1 | `tolerance` 0〜1 |
+| `shortest_path` | `findshortestpath` | 1 | `start`・`end` 点番号（最短経路の線。線なので PolyWire などにつなぐ） |
+| `trail_velocity` | `trail` | 1 | `scale` 0〜100, `method` backward/central/forward（動きから速度 v を計算） |
+| `attrib_from_volume` | `attribfromvolume` | 2 | `attribute` dist/Cd（入力0の点に、入力1の SDF の値を書く） |
+| `connect_points` | `connectadjacentpieces` | 1 | `radius` 0.001〜100, `max_connections` 1〜10（近い点どうしを線でつなぐ。線なので PolyWire につなぐ） |
+| `graph_color` | `graphcolor` | 1 | `element` prim/point（隣どうしが違う番号になる color 属性） |
+| `point_velocity` | `pointvelocity` | 1 | `velocity`, `curl_noise` 0〜1, `curl_scale` 0〜100, `swirl_size` 0.01〜100, `turbulence` 1〜8（点に速度 v をつける） |
+| `points_from_volume` | `pointsfromvolume` | 1 | `separation` 0.01〜10, `jitter` 0〜1, `seed`, `max_points` 1〜20000（SDF の中を点で埋める。超えたら止まる） |
+| `blend_shape` | `blendshapes::2.0` | 2 | `weight` -2〜2（入力0の形を、同じ点数の入力1の形へ混ぜる。1で入力1の形） |
+| `falloff` | `falloff` | 1 | `group` group_* の id（必須）, `radius` 0.001〜1000, `metric` edge/global/surface, `reverse` 0〜1（グループからの距離を 0〜1 の falloff 属性に） |
+| `group_promote` | `grouppromote` | 1 | `group` group_* の id（必須）, `to` points/prims, `only_full` 0〜1（同じ名前のまま点／面のグループに変える） |
 | `windingnumber` | `windingnumber` | 2 | `mode` xyz/xy/yz/zx, `solid_angle` 0〜1（1つ目の入力の点に、2つ目のメッシュの winding_number 属性をつける） |
 | `xformaxis` | `xformaxis` | 1 | `dir` -1〜1, `origin` -50〜50, `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
 
