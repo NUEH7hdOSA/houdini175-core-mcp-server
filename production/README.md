@@ -302,7 +302,14 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `vdb_from_mesh` | `vdbfrompolygons` | 1 | `band_voxels` 1〜6, `fill_interior` 0〜1, `voxel_size` 0.01〜10 |
 | `vdb_reshape_sdf` | `vdbreshapesdf` | 1 | `operation` dilate/erode/open/close, `voxel_offset` 0〜10 |
 | `vdb_smooth_sdf` | `vdbsmoothsdf` | 1 | `iterations` 1〜10, `operation` meanvalue/gaussian/medianvalue/meancurvature/laplacianflow, `radius` 1〜5 |
+| `vdb_activate_sdf` | `vdbactivatesdf` | 1 | `half_width` 1〜10（SDF の帯を広げる） |
+| `vdb_coarsen` | `vdbresample` | 1 | `voxel_scale` 1〜10（ボクセルを粗くするだけ）, `order` point/linear/quadratic |
+| `vdb_morph_sdf` | `vdbmorphsdf` | 2 | `time_step` 0〜10, `renormalize_steps` 1〜10（入力0の SDF を入力1の形へ近づける） |
+| `vdb_renormalize_sdf` | `vdbrenormalizesdf` | 1 | `iterations` 1〜20, `accuracy` first/second/weno |
+| `vdb_segment` | `vdbsegmentbyconnectivity` | 1 | なし（つながっていない塊ごとに別の VDB に分ける） |
+| `vdb_smooth` | `vdbsmooth` | 1 | `operation` mean/gauss/median, `radius` 1〜5, `iterations` 1〜10 |
 | `vdb_to_mesh` | `convertvdb` | 1 | `adaptivity` 0〜1, `isovalue` -5〜5 |
+| `vdb_to_spheres` | `vdbtospheres` | 1 | `max_spheres` 1〜2000, `min_radius` 0〜50（ボクセル単位）, `overlapping` 0〜1（球を pscale つきの点で出す。Copy to Points につなぐ） |
 | `vertex_split` | `vertexsplit` | 1 | `attribute` uv/N, `tolerance` 0〜1 |
 | `vex_wrangle` | `attribwrangle` | 1 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `vex_wrangle2` | `attribwrangle` | 2 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |

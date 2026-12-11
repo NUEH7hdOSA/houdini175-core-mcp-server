@@ -6368,6 +6368,59 @@
     }
    }
   },
+  "vdbactivatesdf": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "accuracy": {
+     "menu": [
+      "upwind first",
+      "upwind second",
+      "hj weno"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "halfwidth": {
+     "n": 1,
+     "type": "Int"
+    },
+    "invert": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "maxmask": {
+     "n": 1,
+     "type": "Float"
+    },
+    "minmask": {
+     "n": 1,
+     "type": "Float"
+    },
+    "radius": {
+     "n": 1,
+     "type": "Int"
+    },
+    "useworldspaceunits": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "voxeloffset": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "vdbcombine": {
    "inputs": [
     1,
@@ -6474,6 +6527,236 @@
     }
    }
   },
+  "vdbmorphsdf": {
+   "inputs": [
+    2,
+    3
+   ],
+   "parms": {
+    "advectspatial": {
+     "menu": [
+      "first_bias",
+      "hjweno5_bias"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "advecttemporal": {
+     "menu": [
+      "tvd_rk1",
+      "tvd_rk2",
+      "tvd_rk3"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "invert": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "mask": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskname": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxmask": {
+     "n": 1,
+     "type": "Float"
+    },
+    "minmask": {
+     "n": 1,
+     "type": "Float"
+    },
+    "normsteps": {
+     "n": 1,
+     "type": "Int"
+    },
+    "renormspatial": {
+     "menu": [
+      "first_bias",
+      "hjweno5_bias"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "renormtemporal": {
+     "menu": [
+      "tvd_rk1",
+      "tvd_rk2",
+      "tvd_rk3"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "sourcegroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "targetgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "timestep": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "vdbrenormalizesdf": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "accuracy": {
+     "menu": [
+      "upwind first",
+      "upwind second",
+      "hj weno"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "halfwidth": {
+     "n": 1,
+     "type": "Int"
+    },
+    "invert": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "maxmask": {
+     "n": 1,
+     "type": "Float"
+    },
+    "minmask": {
+     "n": 1,
+     "type": "Float"
+    },
+    "radius": {
+     "n": 1,
+     "type": "Int"
+    },
+    "useworldspaceunits": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "voxeloffset": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "vdbresample": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "mode": {
+     "menu": [
+      "explicit",
+      "refvdb",
+      "voxelsizeonly",
+      "voxelscaleonly"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "order": {
+     "menu": [
+      "point",
+      "linear",
+      "quadratic"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "p": {
+     "n": 3,
+     "type": "Float"
+    },
+    "prune": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "r": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rOrd": {
+     "menu": [
+      "xyz",
+      "xzy",
+      "yxz",
+      "yzx",
+      "zxy",
+      "zyx"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rebuild": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "reference": {
+     "n": 1,
+     "type": "String"
+    },
+    "s": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "tolerance": {
+     "n": 1,
+     "type": "Float"
+    },
+    "voxelscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "voxelsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "xOrd": {
+     "menu": [
+      "srt",
+      "str",
+      "rst",
+      "rts",
+      "tsr",
+      "trs"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "xformvectors": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "vdbreshapesdf": {
    "inputs": [
     1,
@@ -6505,6 +6788,83 @@
     "voxeloffset": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "vdbsegmentbyconnectivity": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "appendnumber": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "colorsegments": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "vdbsmooth": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "invert": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "mask": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maskname": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxmask": {
+     "n": 1,
+     "type": "Float"
+    },
+    "minmask": {
+     "n": 1,
+     "type": "Float"
+    },
+    "operation": {
+     "menu": [
+      "mean",
+      "gauss",
+      "median"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "radius": {
+     "n": 1,
+     "type": "Int"
+    },
+    "worldradius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "worldunits": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -6542,6 +6902,78 @@
      "type": "Int"
     },
     "useworldspaceunits": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "vdbtospheres": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "doid": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dopscale": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "isovalue": {
+     "n": 1,
+     "type": "Float"
+    },
+    "overlapping": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "preserve": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "radiusmax": {
+     "n": 1,
+     "type": "Float"
+    },
+    "radiusmin": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scatter": {
+     "n": 1,
+     "type": "Int"
+    },
+    "spheresmax": {
+     "n": 1,
+     "type": "Int"
+    },
+    "spheresmin": {
+     "n": 1,
+     "type": "Int"
+    },
+    "useradiusmax": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useradiusmin": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usespheresmax": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usespheresmin": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "worldunits": {
      "n": 1,
      "type": "Toggle"
     }
