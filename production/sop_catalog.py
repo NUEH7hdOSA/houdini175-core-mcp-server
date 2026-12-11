@@ -1189,6 +1189,17 @@ CATALOG.update({
                     'controls': [('group', 'text', ''), ('diff', 'scalar', 1), ('doslerp', 'scalar', 0), ('attribs', 'text', 'P'),
                                  ('blend0', 'scalar', 0.), ('blend1', 'scalar', P('weight'))]},
 })
+# Metaballs: they flow only between metaball / meta_merge and become polygons with meta_to_mesh.
+CATALOG.update({
+    'metaball': {'op': 'metaball', 'inputs': 0, 'yields': 'meta', 'cost': ('fixed', 1),
+                 'params': {'radius': V3((1., 1., 1.), .01, 50), 'center': V3((0., 0., 0.)), 'weight': FLOAT(-10, 10, 2.)},
+                 'controls': [('rad', 'tuple', P('radius')), ('t', 'tuple', P('center')), ('r', 'tuple', [0., 0., 0.]),
+                              ('metaweight', 'scalar', P('weight')), ('kernel', 'text', 'wyvill')]},
+    'meta_merge': {'op': 'merge', 'inputs': 2, 'takes': 'meta', 'yields': 'meta', 'cost': ('fixed', 1), 'params': {}, 'controls': []},
+    'meta_to_mesh': {'op': 'convertmeta', 'inputs': 1, 'takes': 'meta', 'cost': ('fixed', 20000),
+                     'params': {'lod': FLOAT(.1, 4, 1.)},
+                     'controls': [('group', 'text', ''), ('lod', 'scalar', P('lod')), ('buildpolysoup', 'scalar', 0)]},
+})
 # Measured point counts in Houdini 17.5.460 (largest offered difficulty; scale does not change them).
 TEST_SHAPE_POINTS = {'testgeometry_rubbertoy': 12874, 'testgeometry_pighead': 2886,
                      'testgeometry_squab': 5015, 'testgeometry_shaderball': 5418}

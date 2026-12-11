@@ -1376,6 +1376,63 @@
     }
    }
   },
+  "convertmeta": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "adjust": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "axis": {
+     "menu": [
+      "x",
+      "y",
+      "z"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "buildpolysoup": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cluster": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "div": {
+     "n": 3,
+     "type": "Int"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "lod": {
+     "n": 1,
+     "type": "Float"
+    },
+    "maxdepth": {
+     "n": 1,
+     "type": "Int"
+    },
+    "nml": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "nsect": {
+     "n": 1,
+     "type": "Int"
+    },
+    "s": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
   "convertvdb": {
    "inputs": [
     1,
@@ -4791,6 +4848,57 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "merge": {
+   "inputs": [
+    0,
+    9999
+   ],
+   "parms": {}
+  },
+  "metaball": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "expxy": {
+     "n": 1,
+     "type": "Float"
+    },
+    "expz": {
+     "n": 1,
+     "type": "Float"
+    },
+    "kernel": {
+     "n": 1,
+     "type": "String"
+    },
+    "metaweight": {
+     "n": 1,
+     "type": "Float"
+    },
+    "mode": {
+     "menu": [
+      "field",
+      "threshold"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "r": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rad": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
     }
    }
   },
