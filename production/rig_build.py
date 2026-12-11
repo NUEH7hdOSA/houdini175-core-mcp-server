@@ -23,11 +23,16 @@ def _bone_matrix(hou, bone):
 
 
 def _skin_controls(rig):
+    """[(object merge controls, capture controls)] per skin part; a part is captured only by its listed bones."""
     skin = rig['skin']
-    return {'merge': [('numobj', 1), ('enable1', 1), ('objpath1', '/obj/job_geometry/' + skin['node']),
-                      ('group1', ''), ('pack', 0), ('xformtype', 0)],
-            'capture': [('rootpath', '/obj/%s/%s' % (NET, rig['bones'][0]['id'])), ('extraregions', ''),
-                        ('maxinfluences', skin['max_influences']), ('dropoff', skin['dropoff']), ('normweights', 1)]}
+    result = []
+    for part in skin['parts']:
+        regions = ' '.join('/obj/%s/%s/cregion' % (NET, bone) for bone in part['bones'])
+        result.append(([('numobj', 1), ('enable1', 1), ('objpath1', '/obj/job_geometry/' + part['node']),
+                        ('group1', ''), ('pack', 0), ('xformtype', 0)],
+                       [('rootpath', ''), ('extraregions', regions), ('maxinfluences', skin['max_influences']),
+                        ('dropoff', skin['dropoff']), ('normweights', 1)]))
+    return result
 
 
 def _driver_controls(rig):
@@ -64,14 +69,16 @@ def build_rig(hou, rig):
         node.setWorldTransform(matrix)
         node.parm('length').set(length)
     holder = net.createNode('geo', SKIN, run_init_scripts=False)
-    controls = _skin_controls(rig)
-    merge = holder.createNode('object_merge', 'source', run_init_scripts=False)
-    _set(merge, controls['merge'])
-    capture = holder.createNode('captureproximity', 'capture')
-    capture.setFirstInput(merge)
-    _set(capture, controls['capture'])
+    parts = holder.createNode('merge', 'parts')
+    for index, (merge_controls, capture_controls) in enumerate(_skin_controls(rig)):
+        merge = holder.createNode('object_merge', 'source%d' % index, run_init_scripts=False)
+        _set(merge, merge_controls)
+        capture = holder.createNode('captureproximity', 'capture%d' % index)
+        capture.setFirstInput(merge)
+        _set(capture, capture_controls)
+        parts.setInput(index, capture)
     deform = holder.createNode('bonedeform', 'deform')
-    deform.setFirstInput(capture)
+    deform.setFirstInput(parts)
     deform.setDisplayFlag(True)
     deform.setRenderFlag(True)
     driver = hou.node('/out').createNode('filmboxfbx', DRIVER)
@@ -135,16 +142,31 @@ def _close_points(actual, expected, message):
 
 def _check_skin(hou, rig):
     holder = hou.node('/obj/%s/%s' % (NET, SKIN))
-    expected = [('source', 'object_merge'), ('capture', 'captureproximity'), ('deform', 'bonedeform')]
+    controls = _skin_controls(rig)
+    expected = [('parts', 'merge'), ('deform', 'bonedeform')]
+    for index in range(len(controls)):
+        expected += [('source%d' % index, 'object_merge'), ('capture%d' % index, 'captureproximity')]
     if holder is None or sorted((c.name(), c.type().name()) for c in holder.children()) != sorted(expected):
         raise ValueError('Skin network changed after reopening')
-    controls = _skin_controls(rig)
-    _check(holder.node('source'), controls['merge'], 'source')
-    _check(holder.node('capture'), controls['capture'], 'capture')
-    if holder.node('capture').inputs() != (holder.node('source'),) or \
-            holder.node('deform').inputs()[:1] != (holder.node('capture'),) or not holder.node('deform').isDisplayFlagSet():
+    parts = holder.node('parts')
+    for index, (merge_controls, capture_controls) in enumerate(controls):
+        source, capture = holder.node('source%d' % index), holder.node('capture%d' % index)
+        _check(source, merge_controls, source.name())
+        _check(capture, capture_controls, capture.name())
+        if capture.inputs() != (source,):
+            raise ValueError('Skin network wiring changed after reopening')
+    if parts.inputs() != tuple(holder.node('capture%d' % i) for i in range(len(controls))) or \
+            holder.node('deform').inputs()[:1] != (parts,) or not holder.node('deform').isDisplayFlagSet():
         raise ValueError('Skin network wiring changed after reopening')
     return holder
+
+
+def _part_bones(holder, rig):
+    """The allowed bones for every merged point, in merge order."""
+    allowed = []
+    for index, part in enumerate(rig['skin']['parts']):
+        allowed += [set(part['bones'])] * len(holder.node('source%d' % index).geometry().points())
+    return allowed
 
 
 def _compare_weights(actual, expected):
@@ -221,12 +243,14 @@ def run_rig(hou, rig, out):
     if driver is None or driver.type().name() != 'filmboxfbx':
         raise ValueError('Rig FBX driver missing after reopening')
     _check(driver, _driver_controls(rig), DRIVER)
-    weights, positions = _weights(hou, holder.node('capture'))
-    known = set(b['id'] for b in rig['bones'])
+    weights, positions = _weights(hou, holder.node('parts'))
+    allowed = _part_bones(holder, rig)
     limit = rig['skin']['max_influences']
-    for entry in weights:
-        if not entry or not set(entry) <= known or len(entry) > limit or abs(sum(entry.values()) - 1.) > WEIGHT_TOLERANCE:
-            raise ValueError('Skin weights are missing, unnormalised or over max_influences')
+    if len(allowed) != len(weights):
+        raise ValueError('Skin parts do not add up to the skinned points')
+    for entry, bones in zip(weights, allowed):
+        if not entry or not set(entry) <= bones or len(entry) > limit or abs(sum(entry.values()) - 1.) > WEIGHT_TOLERANCE:
+            raise ValueError('Skin weights are missing, unnormalised, over max_influences or outside the part bones')
     deformed = [tuple(p.position()) for p in holder.node('deform').geometry().points()]
     _close_points(deformed, positions, 'Bone Deform moves the skin at rest')
     weighted = [b for b in rig['bones'] if any(b['id'] in entry for entry in weights)]
@@ -250,7 +274,7 @@ def run_rig(hou, rig, out):
         used.update(entry)
     return {'file': FOLDER + '/' + rig['name'] + '.fbx', 'bytes': os.path.getsize(path), 'sha256': digest,
             'bones': len(rig['bones']), 'bones_with_weights': len(used), 'points': len(weights),
-            'max_influences': limit, 'readback_bones': read_bones, 'max_weight_difference': difference,
+            'max_influences': limit, 'parts': len(rig['skin']['parts']), 'readback_bones': read_bones, 'max_weight_difference': difference,
             'pose_check': {'bone': bone['id'], 'degrees': POSE_DEGREES, 'moved_points': moved}}
 
 

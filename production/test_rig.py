@@ -29,10 +29,22 @@ class RigValidationTests(unittest.TestCase):
         rig = validate_sop_request(job())[0]['rig']
         self.assertEqual(rig['name'], 'rig')
         self.assertEqual(rig['bones'][1], {'id': 'tip', 'parent': 'root', 'head': [0., .5, 0.], 'tail': [0., 1., 0.]})
-        self.assertEqual(rig['skin'], {'node': 'body', 'max_influences': 2, 'dropoff': 1.})
-        capture = dict(_skin_controls(rig)['capture'])
-        self.assertEqual((capture['rootpath'], capture['maxinfluences']), ('/obj/job_rig/root', 2))
-        self.assertEqual(dict(_skin_controls(rig)['merge'])['objpath1'], '/obj/job_geometry/body')
+        self.assertEqual(rig['skin'], {'parts': [{'node': 'body', 'bones': ['root', 'tip']}],
+                                       'max_influences': 2, 'dropoff': 1.})
+        (merge, capture), = _skin_controls(rig)
+        capture = dict(capture)
+        self.assertEqual((capture['rootpath'], capture['extraregions'], capture['maxinfluences']),
+                         ('', '/obj/job_rig/root/cregion /obj/job_rig/tip/cregion', 2))
+        self.assertEqual(dict(merge)['objpath1'], '/obj/job_geometry/body')
+
+    def test_parts_limit_bones(self):
+        skin = {'parts': [{'node': 'body', 'bones': ['root']}, {'node': 'm', 'bones': ['tip', 'root']}],
+                'max_influences': 1}
+        rig = validate_sop_request(job(skin=skin))[0]['rig']
+        self.assertEqual([p['bones'] for p in rig['skin']['parts']], [['root'], ['tip', 'root']])
+        controls = _skin_controls(rig)
+        self.assertEqual(dict(controls[0][1])['extraregions'], '/obj/job_rig/root/cregion')
+        self.assertEqual(dict(controls[1][0])['objpath1'], '/obj/job_geometry/m')
         driver = dict(_driver_controls(rig))
         self.assertEqual((driver['startnode'], driver['sopoutput'], driver['prerender']),
                          ('/obj/job_rig', '$HIP/rig/rig.fbx', ''))
@@ -46,7 +58,12 @@ class RigValidationTests(unittest.TestCase):
                dict(bones=[dict(root, head=[0, 0])]), dict(bones=[dict(root, id='Root')]),
                dict(bones=[dict(root, path='/obj')]), dict(skin={'node': 'ghost'}), dict(skin={'node': 'v'}),
                dict(skin={'node': 'body', 'max_influences': 5}), dict(skin={'node': 'body', 'dropoff': 0}),
-               dict(skin={'node': 'body', 'method': 'biharmonic'}), dict(name='../x'), dict(extra=1)]
+               dict(skin={'node': 'body', 'method': 'biharmonic'}),
+               dict(skin={'node': 'body', 'parts': [{'node': 'm', 'bones': ['tip']}]}), dict(skin={'parts': []}),
+               dict(skin={'parts': [{'node': 'm', 'bones': []}]}), dict(skin={'parts': [{'node': 'm', 'bones': ['ghost']}]}),
+               dict(skin={'parts': [{'node': 'm', 'bones': ['tip', 'tip']}]}), dict(skin={'parts': [{'node': 'v', 'bones': ['tip']}]}),
+               dict(skin={'parts': [{'node': 'm', 'bones': ['tip']}, {'node': 'm', 'bones': ['root']}]}),
+               dict(skin={'parts': [{'node': 'm'}]}), dict(skin={'parts': [{'node': 'm', 'bones': ['tip']}] * 17}), dict(name='../x'), dict(extra=1)]
         for change in bad:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 validate_sop_request(job(**change))

@@ -1,7 +1,7 @@
 """Bounded skeleton with automatic skin weights for sop_graph_job (`rig`).
 
-A rig is a single tree of up to 64 bones, each given by literal world-space head and tail points, plus one
-polygon node of the job to skin. The worker builds the bones in /obj/job_rig, captures the node with Capture
+A rig is a single tree of up to 64 bones, each given by literal world-space head and tail points, plus the
+polygon nodes of the job to skin: one node moved by every bone, or up to 16 parts each moved only by its listed bones. The worker builds the bones in /obj/job_rig, captures the node with Capture
 Proximity, deforms it with Bone Deform and writes a skinned FBX to artifacts/rig/<name>.fbx through ROP FBX.
 
 Python 2.7 (worker) and 3 (parent).
@@ -14,7 +14,9 @@ LIMIT = 50.
 MIN_LENGTH = .001
 KEYS = {'name', 'bones', 'skin'}
 BONE_KEYS = {'id', 'parent', 'head', 'tail'}
-SKIN_KEYS = {'node', 'max_influences', 'dropoff'}
+SKIN_KEYS = {'node', 'parts', 'max_influences', 'dropoff'}
+PART_KEYS = {'node', 'bones'}
+MAX_PARTS = 16
 TEXT = (str, type(u''))
 
 
@@ -62,25 +64,43 @@ def _bones(value):
     return result
 
 
-def _skin(value, graph, kind_of):
-    if not isinstance(value, dict) or not set(value) <= SKIN_KEYS or 'node' not in value:
-        raise ValueError('rig.skin has node and optional max_influences, dropoff')
-    kinds = dict((n['id'], n['type']) for n in graph['nodes'])
-    node = value['node']
+def _part(item, kinds, kind_of, bone_ids):
+    if not isinstance(item, dict) or set(item) != PART_KEYS:
+        raise ValueError('Each skin part has node and bones')
+    node = item['node']
     if node not in kinds or kind_of(kinds[node], 'yields') != 'mesh':
-        raise ValueError('rig.skin.node is a polygon node of the job: ' + str(node))
+        raise ValueError('A skin part reads a polygon node of the job: ' + str(node))
+    bones = item['bones']
+    if not isinstance(bones, list) or not bones or len(set(bones)) != len(bones) or not set(bones) <= set(bone_ids):
+        raise ValueError('Skin part %s lists distinct bone ids of the rig' % node)
+    return {'node': str(node), 'bones': [str(b) for b in bones]}
+
+
+def _skin(value, graph, kind_of, bone_ids):
+    if not isinstance(value, dict) or not set(value) <= SKIN_KEYS or len({'node', 'parts'} & set(value)) != 1:
+        raise ValueError('rig.skin has node or parts, and optional max_influences, dropoff')
+    kinds = dict((n['id'], n['type']) for n in graph['nodes'])
+    if 'node' in value:
+        parts = [_part({'node': value['node'], 'bones': list(bone_ids)}, kinds, kind_of, bone_ids)]
+    else:
+        if not isinstance(value['parts'], list) or not 1 <= len(value['parts']) <= MAX_PARTS:
+            raise ValueError('rig.skin.parts is a list of 1 to %d parts' % MAX_PARTS)
+        parts = [_part(item, kinds, kind_of, bone_ids) for item in value['parts']]
+        if len(set(part['node'] for part in parts)) != len(parts):
+            raise ValueError('Each skin part reads a different node')
     influences = value.get('max_influences', 2)
     if type(influences) is not int or not 1 <= influences <= 4:
         raise ValueError('max_influences is an integer from 1 to 4')
-    return {'node': str(node), 'max_influences': influences,
+    return {'parts': parts, 'max_influences': influences,
             'dropoff': _number(value.get('dropoff', 1.), .1, 10., 'dropoff')}
 
 
 def validate_rig(value, graph, kind_of):
     if not isinstance(value, dict) or not set(value) <= KEYS or not {'bones', 'skin'} <= set(value):
         raise ValueError('rig has bones, skin and an optional name')
-    return {'name': _name(value.get('name', 'rig'), 'rig.name'), 'bones': _bones(value['bones']),
-            'skin': _skin(value['skin'], graph, kind_of)}
+    bones = _bones(value['bones'])
+    return {'name': _name(value.get('name', 'rig'), 'rig.name'), 'bones': bones,
+            'skin': _skin(value['skin'], graph, kind_of, [b['id'] for b in bones])}
 
 
 def rig_schema():
@@ -88,8 +108,8 @@ def rig_schema():
     name = {'type': 'string', 'pattern': NAME.pattern}
     return {'type': 'object', 'additionalProperties': False, 'required': ['bones', 'skin'],
             'description': 'Optional skeleton: one tree of up to %d bones from literal world head/tail points (the first '
-                           'is the root, each other names an earlier parent) and one polygon node of the job skinned '
-                           'with Capture Proximity and Bone Deform. Saved in the HIP, written as a skinned FBX '
+                           'is the root, each other names an earlier parent) and polygon nodes of the job skinned '
+                           '(each part only by its listed bones) with Capture Proximity and Bone Deform. Saved in the HIP, written as a skinned FBX '
                            '(artifacts/rig/<name>.fbx) after reopening and read back: bones, rest positions and '
                            'per-point weights must match.' % MAX_BONES,
             'properties': {'name': name,
@@ -97,7 +117,15 @@ def rig_schema():
                                      'items': {'type': 'object', 'additionalProperties': False,
                                                'required': ['id', 'head', 'tail'],
                                                'properties': {'id': name, 'parent': name, 'head': point, 'tail': point}}},
-                           'skin': {'type': 'object', 'additionalProperties': False, 'required': ['node'],
+                           'skin': {'type': 'object', 'additionalProperties': False,
+                                    'description': 'node (moved by every bone) or parts: up to %d polygon nodes, '
+                                                   'each moved only by its listed bones' % MAX_PARTS,
                                     'properties': {'node': {'type': 'string'},
+                                                   'parts': {'type': 'array', 'minItems': 1, 'maxItems': MAX_PARTS,
+                                                             'items': {'type': 'object', 'additionalProperties': False,
+                                                                       'required': ['node', 'bones'],
+                                                                       'properties': {'node': {'type': 'string'},
+                                                                                      'bones': {'type': 'array', 'minItems': 1, 'maxItems': MAX_BONES,
+                                                                                                'items': name}}}},
                                                    'max_influences': {'type': 'integer', 'minimum': 1, 'maximum': 4},
                                                    'dropoff': {'type': 'number', 'minimum': .1, 'maximum': 10}}}}}
