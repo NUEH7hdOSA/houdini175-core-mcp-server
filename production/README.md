@@ -173,6 +173,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `curve` | `curve` | 0 | `points` "x,y,z x,y,z ..."（2〜32点の数値）, `closed` 0〜1 |
 | `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1 |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
+| `edge_flip` | `edgeflip` | 1 | `cycles` 1〜10（三角形どうしの共有エッジを回す。先に triangulate） |
 | `edgecusp` | `edgecusp` | 1 | — |
 | `edgedivide` | `edgedivide` | 1 | `divisions` 2〜8 |
 | `ends` | `ends` | 1 | `close` open/closesharp/closeround/unroll/unrollshared |
@@ -280,6 +281,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `shrinkwrap` | `shrinkwrap::2.0` | 1 | `shrink` 0〜10 |
 | `skin` | `skin` | 1 | `close` nonewv/wv |
 | `smooth` | `smooth::2.0` | 1 | `filter_quality` 1〜5, `group` group_box/group_normal の id（省略で全体）, `method` uniform/scaledominant/curvaturedominant, `strength` 0〜100 |
+| `soft_peak` | `softpeak` | 1 | `group` group_* の id（必須）, `distance` -100〜100, `radius` 0.001〜1000, `falloff` linear/quadratic/cubic/meta, `metric` edges/global/surface（グループを法線方向に柔らかく押し出す。上流に normal が必要） |
 | `softxform` | `softxform` | 1 | `falloff` linear/quadratic/cubic/meta, `group` group_box/group_normal の id（必須）, `radius` 0.001〜100, `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
 | `sort` | `sort` | 1 | `points` none/byx/byy/byz/rev/seed, `prims` none/byx/byy/byz/rev/seed, `seed` 0〜9999 |
 | `starburst` | `starburst` | 1 | `distance` -10〜10, `group` group_box/group_normal の id（省略で全体）, `inset` 0〜1 |
@@ -326,6 +328,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `point_deform` | `pointdeform` | 3 | `radius` 0.001〜100, `min_points` 1〜64, `max_points` 1〜200（入力0の形を、入力1の点から入力2の点への動きで変形） |
 | `point_replicate` | `pointreplicate` | 1 | `per_point` 1〜100, `shape` box/sphere/cylinder/cone/grid/circle, `size`, `seed`（各点のまわりに点をばらまく。点だけなので Copy to Points などにつなぐ） |
 | `poly_stitch` | `polystitch` | 1 | `tolerance` 0〜1 |
+| `intersection_stitch` | `intersectionstitch` | 2 | `tolerance` 0〜1（2つの入力を交線で切ってつなぎ、1つの三角形メッシュにする） |
 | `shortest_path` | `findshortestpath` | 1 | `start`・`end` 点番号（最短経路の線。線なので PolyWire などにつなぐ） |
 | `trail_velocity` | `trail` | 1 | `scale` 0〜100, `method` backward/central/forward（動きから速度 v を計算） |
 | `attrib_from_volume` | `attribfromvolume` | 2 | `attribute` dist/Cd（入力0の点に、入力1の SDF の値を書く） |
