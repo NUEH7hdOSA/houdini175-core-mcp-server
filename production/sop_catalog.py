@@ -1167,6 +1167,28 @@ CATALOG.update({
                     'controls': [('type', 'menu', P('element')), ('attrib', 'text', 'color'), ('createworksets', 'scalar', 0),
                                  ('sortoutput', 'scalar', 0)]},
 })
+# Group-driven and blending SOPs.
+CATALOG.update({
+    # Distance falloff (0..1) from the points of an upstream group, written to the 'falloff' point attribute.
+    'falloff': {'op': 'falloff', 'inputs': 1, 'cost': ('scale', 1),
+                'params': {'group': GROUPREF(required=True), 'radius': FLOAT(.001, 1000, 1.),
+                           'metric': ENUM(('edge', 'global', 'surface'), 'edge'), 'reverse': TOGGLE(0)},
+                'controls': [('group', 'text', P('group')), ('rad', 'scalar', P('radius')), ('distmetric', 'menu', P('metric')),
+                             ('outputtype', 'menu', 'normalized'), ('distattr', 'text', 'falloff'), ('reverse', 'scalar', P('reverse')),
+                             ('mix', 'menu', 'overwrite'), ('outputgroup', 'scalar', 0), ('outputleadpt', 'scalar', 0),
+                             ('outputdist', 'scalar', 0)]},
+    # Converts an upstream group to points or primitives; the group keeps its name.
+    'group_promote': {'op': 'grouppromote', 'inputs': 1, 'cost': ('scale', 1),
+                      'params': {'group': GROUPREF(required=True), 'to': ENUM(('points', 'prims'), 'points'), 'only_full': TOGGLE(0)},
+                      'controls': [('enable1', 'scalar', 1), ('fromtype1', 'menu', 'auto'),
+                                   ('totype1', 'menu', P('to')), ('group1', 'text', P('group')), ('newname1', 'text', ''),
+                                   ('preserve1', 'scalar', 0), ('onlyfull1', 'scalar', P('only_full')), ('toattrib1', 'scalar', 0)]},
+    # input 0 the base shape, input 1 a target with the same points; weight 1 reaches the target.
+    'blend_shape': {'op': 'blendshapes::2.0', 'inputs': 2, 'cost': ('first', 1),
+                    'params': {'weight': FLOAT(-2, 2, .5)},
+                    'controls': [('group', 'text', ''), ('diff', 'scalar', 1), ('doslerp', 'scalar', 0), ('attribs', 'text', 'P'),
+                                 ('blend0', 'scalar', 0.), ('blend1', 'scalar', P('weight'))]},
+})
 # Measured point counts in Houdini 17.5.460 (largest offered difficulty; scale does not change them).
 TEST_SHAPE_POINTS = {'testgeometry_rubbertoy': 12874, 'testgeometry_pighead': 2886,
                      'testgeometry_squab': 5015, 'testgeometry_shaderball': 5418}
