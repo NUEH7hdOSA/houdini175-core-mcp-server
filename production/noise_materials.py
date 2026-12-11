@@ -1,5 +1,7 @@
 """Job-local procedural materials: a COP2 noise driven by bounded literal parameters, written as a grey PNG
-detail map and bound to a PrincipledShader 2.0 named after the requesting `noise_material` SOP.
+detail map with the tint baked in, bound to a PrincipledShader 2.0 named after the requesting `noise_material` SOP.
+The tint lives in the texture, not the shader colour, so engines that ignore a material colour once a texture is
+attached (FBX importers commonly do) still show it; the shader base colour stays white so glTF does not tint twice.
 Python 2.7 and 3 compatible."""
 import math
 import os
@@ -23,6 +25,23 @@ def detail_values(noise, params):
             level = (1. - WEAVE_MIX) * level + WEAVE_MIX * pattern
         values.append(floor + (1. - floor) * max(0., min(1., level)))
     return values
+
+
+def _to_linear(value):
+    return value / 12.92 if value <= .04045 else ((value + .055) / 1.055) ** 2.4
+
+
+def _to_srgb(value):
+    return value * 12.92 if value <= .0031308 else 1.055 * value ** (1 / 2.4) - .055
+
+
+def baked_pixels(values, tint):
+    """RGBA bytes of the sRGB texture whose decoded colour is tint (linear) times the decoded detail level."""
+    rgba = []
+    for value in values:
+        level = _to_linear(value)
+        rgba.extend([int(round(255 * max(0., min(1., _to_srgb(c * level))))) for c in tint] + [255])
+    return rgba
 
 
 def _noise_pixels(cops, name, params):
@@ -54,16 +73,13 @@ def build_noise_materials(hou, graph, out):
     report = {}
     for item in items:
         name, params = item['id'], item['params']
-        rgba = []
-        for value in detail_values(_noise_pixels(cops, name, params), params):
-            level = int(round(255 * value))
-            rgba.extend((level, level, level, 255))
+        rgba = baked_pixels(detail_values(_noise_pixels(cops, name, params), params), params['tint'])
         path = os.path.join(folder, name + '.png')
         write_png(path, rgba, SIZE, True)
         with open(path, 'rb') as stream:
             data = stream.read()
         shader = hou.node('/mat').createNode('principledshader::2.0', name, run_init_scripts=False)
-        shader.parmTuple('basecolor').set(tuple(params['tint']))
+        shader.parmTuple('basecolor').set((1., 1., 1.))
         shader.parm('basecolor_useTexture').set(1)
         shader.parm('basecolor_texture').set(path.replace(os.sep, '/'))
         shader.parm('rough').set(params['roughness'])

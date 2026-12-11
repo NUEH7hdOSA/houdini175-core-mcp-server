@@ -3,7 +3,7 @@ import unittest
 
 from schema import validate_graph
 from sop_controls import houdini_type, settings
-from noise_materials import SIZE, detail_values
+from noise_materials import SIZE, baked_pixels, detail_values
 from glb_proof import compare, decode
 from test_glb_proof import encoded, mesh
 
@@ -15,6 +15,13 @@ def material_graph(**params):
 
 
 class NoiseMaterialVocabularyTests(unittest.TestCase):
+    def test_tint_is_baked_into_the_texture(self):
+        self.assertEqual(len(baked_pixels([1., .5], [.2, .5, 1.])), 8)
+        rgba = baked_pixels([1., .5], [.2, .5, 1.])
+        self.assertEqual(rgba[:4], [124, 188, 255, 255])
+        self.assertEqual(rgba[4:], [58, 92, 128, 255])
+        self.assertEqual(baked_pixels([0.], [1., 1., 1.]), [0, 0, 0, 255])
+
     def test_controls_bind_a_job_material(self):
         node = validate_graph(material_graph(tint=[.2, .3, .4], frequency=[3., 30.], weave=8))['nodes'][1]
         self.assertEqual(houdini_type('noise_material'), 'material')
