@@ -936,6 +936,101 @@
     }
    }
   },
+  "clusterpoints": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "attrib_name": {
+     "n": 1,
+     "type": "String"
+    },
+    "buildclusters": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cluster_filter": {
+     "n": 1,
+     "type": "String"
+    },
+    "cluster_output": {
+     "menu": [
+      "clusterpoints",
+      "averagepoints",
+      "both",
+      "boxes"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "color_output": {
+     "menu": [
+      "off",
+      "on",
+      "color"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "control_attrib#": {
+     "n": 1,
+     "type": "String"
+    },
+    "control_weight#": {
+     "n": 1,
+     "type": "Float"
+    },
+    "initial_time_thresh": {
+     "n": 1,
+     "type": "Float"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "keep_attributes": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maxsamplecount": {
+     "n": 1,
+     "type": "Int"
+    },
+    "num_clusters": {
+     "n": 1,
+     "type": "Int"
+    },
+    "random_seed": {
+     "n": 1,
+     "type": "Int"
+    },
+    "size_attribute": {
+     "n": 1,
+     "type": "String"
+    },
+    "size_padding": {
+     "n": 3,
+     "type": "Float"
+    },
+    "size_padding2": {
+     "n": 3,
+     "type": "Float"
+    },
+    "threshold_attrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "threshold_weight": {
+     "n": 1,
+     "type": "Float"
+    },
+    "time_thresh": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
   "connectivity": {
    "inputs": [
     1,
@@ -1120,6 +1215,39 @@
     }
    }
   },
+  "crease": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "addcolor": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "crease": {
+     "n": 1,
+     "type": "Float"
+    },
+    "creaseattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "op": {
+     "menu": [
+      "addto",
+      "set",
+      "delete"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "curve": {
    "inputs": [
     0,
@@ -1155,6 +1283,133 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "delete": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "affectdegenerate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "affectnormal": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "affectnumber": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "affectvolume": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "angle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "boundtype": {
+     "menu": [
+      "usebbox",
+      "usebsphere"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "camerapath": {
+     "n": 1,
+     "type": "String"
+    },
+    "degenerate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "doopen": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "entity": {
+     "menu": [
+      "primitive",
+      "point",
+      "edge"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "filter": {
+     "n": 1,
+     "type": "Int"
+    },
+    "geotype": {
+     "menu": [],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "groupop": {
+     "menu": [
+      "pattern",
+      "range",
+      "filter"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "keeppoints": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "negate": {
+     "menu": [
+      "dele",
+      "keep"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "pattern": {
+     "n": 1,
+     "type": "String"
+    },
+    "range": {
+     "n": 2,
+     "type": "Int"
+    },
+    "removegrp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "select": {
+     "n": 2,
+     "type": "Int"
+    },
+    "size": {
+     "n": 3,
+     "type": "Float"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "tol": {
+     "n": 1,
+     "type": "Float"
+    },
+    "zaf": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -1486,6 +1741,189 @@
     "unique": {
      "n": 1,
      "type": "Toggle"
+    }
+   }
+  },
+  "findshortestpath": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "adjattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "angularcost": {
+     "n": 1,
+     "type": "String"
+    },
+    "avoidedges": {
+     "n": 1,
+     "type": "String"
+    },
+    "considerturning": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cost": {
+     "n": 1,
+     "type": "String"
+    },
+    "customcost": {
+     "n": 1,
+     "type": "Float"
+    },
+    "directedprims": {
+     "n": 1,
+     "type": "String"
+    },
+    "enableadjattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableangularcost": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableavoidedges": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enablecost": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enablecustomcost": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enabledirectedprims": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enablemaxcost": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableoutputcost": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableoutputendpt": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableoutputpathcost": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableoutputprevptnum": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableoutputptnum": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableoutputstartpt": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enablepathsgroup": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableprimcost": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableprimcustomcost": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enableprimgroup": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "endpts": {
+     "n": 1,
+     "type": "String"
+    },
+    "heuristic": {
+     "n": 1,
+     "type": "Float"
+    },
+    "keep": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maxcost": {
+     "n": 1,
+     "type": "Float"
+    },
+    "multiplicity": {
+     "menu": [
+      "anytoany",
+      "eachtoany",
+      "anytoeach",
+      "eachtoeach",
+      "corresponding"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "omitdistance": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputcost": {
+     "n": 1,
+     "type": "String"
+    },
+    "outputendpt": {
+     "n": 1,
+     "type": "String"
+    },
+    "outputpathcost": {
+     "n": 1,
+     "type": "String"
+    },
+    "outputpaths": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputprevptnum": {
+     "n": 1,
+     "type": "String"
+    },
+    "outputptnum": {
+     "n": 1,
+     "type": "String"
+    },
+    "outputstartpt": {
+     "n": 1,
+     "type": "String"
+    },
+    "overrideheuristic": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pathsgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "primcost": {
+     "n": 1,
+     "type": "String"
+    },
+    "primgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "startpts": {
+     "n": 1,
+     "type": "String"
     }
    }
   },
@@ -3623,6 +4061,55 @@
     }
    }
   },
+  "pointdeform": {
+   "inputs": [
+    2,
+    3
+   ],
+   "parms": {
+    "attribs": {
+     "n": 1,
+     "type": "String"
+    },
+    "delcaptatr": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxpt": {
+     "n": 1,
+     "type": "Int"
+    },
+    "minpt": {
+     "n": 1,
+     "type": "Int"
+    },
+    "mode": {
+     "menu": [
+      "capturedeform",
+      "capture",
+      "deform"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "radius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "rigidprojection": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "updateaffectednmls": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "pointgenerate": {
    "inputs": [
     0,
@@ -3692,6 +4179,168 @@
     "seed": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "pointreplicate": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "amp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "atten": {
+     "n": 1,
+     "type": "Float"
+    },
+    "attrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "attribstocopy": {
+     "n": 1,
+     "type": "String"
+    },
+    "docopyattribs": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "donoise": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "file": {
+     "n": 1,
+     "type": "String"
+    },
+    "freq": {
+     "n": 3,
+     "type": "Float"
+    },
+    "genfromattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "inheritvel": {
+     "n": 1,
+     "type": "Float"
+    },
+    "keepgeo": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "keepinternal": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "newg": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "nptsperpt": {
+     "n": 1,
+     "type": "Float"
+    },
+    "offset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "orientation": {
+     "menu": [
+      "xy",
+      "yz",
+      "zx"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "outputgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "qstrat": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "radialvel": {
+     "n": 1,
+     "type": "Float"
+    },
+    "rough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "seed": {
+     "n": 1,
+     "type": "Float"
+    },
+    "shape": {
+     "menu": [
+      "box",
+      "sphere",
+      "cylinder",
+      "cone",
+      "grid",
+      "circle",
+      "line",
+      "point",
+      "file",
+      "sop"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "size": {
+     "n": 3,
+     "type": "Float"
+    },
+    "sop": {
+     "n": 1,
+     "type": "String"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "turb": {
+     "n": 1,
+     "type": "Int"
+    },
+    "type": {
+     "menu": [
+      "pnoise",
+      "onoise",
+      "snoise",
+      "anoise",
+      "xnoise",
+      "correctnoise"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "velscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "velstretch": {
+     "menu": [
+      "none",
+      "scaled",
+      "ignore"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
@@ -4207,6 +4856,38 @@
      "type": "Int"
     },
     "tension": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "polystitch": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "angle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "consolidate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "corners": {
+     "n": 1,
+     "type": "String"
+    },
+    "findcorner": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "stitch": {
+     "n": 1,
+     "type": "String"
+    },
+    "tol3d": {
      "n": 1,
      "type": "Float"
     }
@@ -5293,6 +5974,90 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "trail": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "accelattribute": {
+     "n": 1,
+     "type": "String"
+    },
+    "attributetomatch": {
+     "n": 1,
+     "type": "String"
+    },
+    "cache": {
+     "n": 1,
+     "type": "Int"
+    },
+    "close": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "computeaccel": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "computeangular": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "evalframe": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "inc": {
+     "n": 1,
+     "type": "Float"
+    },
+    "length": {
+     "n": 1,
+     "type": "Int"
+    },
+    "matchbyattribute": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "result": {
+     "menu": [
+      "preserve",
+      "mesh",
+      "poly",
+      "velocity"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "velapproximation": {
+     "menu": [
+      "Backward Difference",
+      "Central Difference",
+      "Forward Difference"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "velscale": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
