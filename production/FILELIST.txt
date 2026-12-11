@@ -133,3 +133,6 @@ test_mat_standard.py
 hip_library.py
 hip_inspect_worker.py
 test_hip_library.py
+hip_edit.py
+hip_edit_worker.py
+test_hip_edit.py
