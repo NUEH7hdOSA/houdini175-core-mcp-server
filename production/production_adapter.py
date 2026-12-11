@@ -10,6 +10,8 @@ JOB_FAILURE = 'Isolated job unavailable/failed; partial files retained, do not a
 def failure_text(failure):
     if getattr(failure, 'vex_error', None):
         return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.vex_error}. Nothing was delivered; fix the VEX and send a new job.'
+    if getattr(failure, 'hip_refusal', None):
+        return 'HIP job did not complete: ' + str(failure.hip_refusal)[:600] + ' Job ID: ' + str(failure.job_id) + '.'
     if isinstance(failure, WorkerDirectoryEncodingError):
         return 'Houdini Core and its bundled Python use incompatible encodings for this folder. No usable short path was found. No worker was started.'
     if isinstance(failure, WorkerDirectoryTooLong):
@@ -187,6 +189,7 @@ def tools():
  ('list_import_files','List the geometry files (bgeo, bgeo.sc, obj, ply, stl, abc) in the user import folder (the folder the user set with BOUNDED_MCP_IMPORT_DIR when starting the server). No Houdini is started. Read them with file_import / alembic_import nodes in sop_graph_job.',{'type':'object','properties':{},'additionalProperties':False}),
  ('list_hip_files','List the .hip files in the user HIP folder (the folder the user set with BOUNDED_MCP_HIP_DIR when starting the server). No Houdini is started. Each file is scanned without loading it: needs_approval with reasons (session module, startup commands, Python expressions or nodes, command-running HScript, embedded or extra asset libraries) means Houdini opens it only after the user approves that exact file.',{'type':'object','properties':{},'additionalProperties':False}),
  ('hip_inspect_job','NEW isolated Core job that loads a copy of one .hip file from the user HIP folder, named as list_hip_files lists it; the original is never changed. Without cooking anything it reports the node tree: path, type, inputs, display/render/bypass/lock flags and parms that differ from their defaults (expressions as text, strings unexpanded), plus fps, frame range, cameras and lights. HIP files with code need the user approval (an elicitation prompt, or BOUNDED_MCP_HIP_AUTO_APPROVE=1 at server start).',{'type':'object','required':['file'],'properties':{'file':{'type':'string','maxLength':96}},'additionalProperties':False}),
+ ('hip_edit_job','NEW isolated Core job that changes up to 32 parms of a copy of one .hip file from the user HIP folder and saves it as artifacts/edited.hip (the original is never changed), then reopens it and checks every value. Each edit names a node path and parm as hip_inspect_job reports them; only Float, Int, Toggle and Menu parms that are not locked, animated or expression-driven, outside locked assets; numbers inside strict limits and near the UI range (floats within 100 range-widths, ints within 2), menu tokens, a list for tuple parms. Optional render: a Mantra PNG (artifacts/render.png, <=640x480, 1-4 samples) through the given camera at a frame, with a new driver (the scene ROPs and their scripts never run); refused when nodes would write files while cooking. Same approval as hip_inspect_job.',{'type': 'object', 'required': ['file', 'edits'], 'additionalProperties': False, 'properties': {'file': {'type': 'string', 'maxLength': 96}, 'edits': {'type': 'array', 'items': {'type': 'object', 'required': ['node', 'parm', 'value'], 'additionalProperties': False, 'properties': {'node': {'type': 'string', 'maxLength': 800}, 'parm': {'type': 'string', 'maxLength': 64}, 'value': {'type': ['number', 'string', 'array'], 'items': {'type': 'number'}, 'maxItems': 4}}}, 'minItems': 1, 'maxItems': 32}, 'render': {'type': 'object', 'required': ['camera'], 'additionalProperties': False, 'properties': {'camera': {'type': 'string', 'maxLength': 800}, 'resolution': {'type': 'array', 'items': {'type': 'integer'}, 'minItems': 2, 'maxItems': 2}, 'frame': {'type': 'number'}, 'samples': {'type': 'integer', 'minimum': 1, 'maximum': 4}}}}}),
  ('hda_library_job','NEW isolated Core job that reads the user\'s HDA library (the folder the user set with BOUNDED_MCP_HDA_DIR when starting the server; no paths from the AI). Lists each asset with its label, input count, the Float/Int/Toggle/Menu parms that sop_graph_job may set (with min/max and menu tokens), and needs_approval with reasons (Python, event scripts, callbacks, command-running HScript, file references). Run it again after editing an HDA.',{'type':'object','properties':{},'additionalProperties':False}))]
 class ProductionServer(Server):
  server_name = 'houdini175-isolated-production-spike'
@@ -277,7 +280,7 @@ class ProductionServer(Server):
   return response
 
 def _approve(self, name, args):
- if name=='hip_inspect_job':
+ if name in ('hip_inspect_job','hip_edit_job'):
   from hip_library import approve_hip
   record=approve_hip(args, getattr(self,'hip_auto_approve',False), self.client_elicitation, self.ask)
   return {'hip_approval':record} if record else None

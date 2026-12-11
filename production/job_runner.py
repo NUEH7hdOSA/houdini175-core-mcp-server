@@ -30,7 +30,7 @@ def run_job(name,args,hip_approval=None):
  if name=='list_hip_files':
   from hip_library import hip_listing
   return hip_listing()
- if name=='hip_inspect_job':
+ if name in ('hip_inspect_job','hip_edit_job'):
   from hip_library import hip_path, worker_request
   hip_path(args['file'])
   args=worker_request(graph, hip_approval)
@@ -89,14 +89,14 @@ def run_admitted_job(name, args, job):
   temp.mkdir()
   check_path(str(run), str(temp))
   env = worker_environment(run)
-  worker={'sop_graph_job':'native_worker.py','cop2_soil_job':'cop2_worker.py','textured_soil_job':'binding_worker.py','verify_uv_box_via_bgeo':'named_bgeo_worker.py','hda_library_job':'hda_inspect_worker.py','hip_inspect_job':'hip_inspect_worker.py'}[name]
+  worker={'sop_graph_job':'native_worker.py','cop2_soil_job':'cop2_worker.py','textured_soil_job':'binding_worker.py','verify_uv_box_via_bgeo':'named_bgeo_worker.py','hda_library_job':'hda_inspect_worker.py','hip_inspect_job':'hip_inspect_worker.py','hip_edit_job':'hip_edit_worker.py'}[name]
   native_only = name == 'sop_graph_job' and args.get('delivery') in ('hip_bgeo','hip_bgeo_glb')
   standard_obj = name == 'sop_graph_job' and not native_only
   request = json.dumps(args,allow_nan=False)
   logs = WorkerLogs()
   try:
    completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
-                          env=env, request=request, timeout=(240 if 'wedge' in args else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args or 'rig' in args or name == 'hip_inspect_job') else 45, job=job, capture=logs)
+                          env=env, request=request, timeout=(240 if 'wedge' in args else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args or 'rig' in args or name in ('hip_inspect_job', 'hip_edit_job')) else 45, job=job, capture=logs)
   except CleanupUnconfirmed:
    CLEANUP_UNCONFIRMED.set()
    with (run/'CLEANUP-UNCONFIRMED.json').open('x',encoding='utf-8') as out:
@@ -279,6 +279,15 @@ def run_admitted_job(name, args, job):
     info['verification_error'] = str(error)
    else:
     info['hda_inspection_verified'] = True
+  if name == 'hip_edit_job' and not completed.returncode and not completed.timed_out:
+   from hip_edit import finish_edit
+   try:
+    report = finish_edit(run, args)
+   except (OSError, SecurityError, ValueError, TypeError, KeyError, RecursionError) as error:
+    info['hip_inspection_verified'] = False
+    info['verification_error'] = str(error)
+   else:
+    info['hip_inspection_verified'] = True
   if name == 'hip_inspect_job' and not completed.returncode and not completed.timed_out:
    from hip_library import finish_inspection as finish_hip
    try:
@@ -331,9 +340,10 @@ def run_admitted_job(name, args, job):
    failure = RuntimeError('HDA library inspection failed: ' + info.get('verification_error', 'no report'))
    failure.job_id = run.name
    raise failure
-  elif name == 'hip_inspect_job' and not info.get('hip_inspection_verified'):
+  elif name in ('hip_inspect_job', 'hip_edit_job') and not info.get('hip_inspection_verified'):
    failure = RuntimeError('HIP inspection failed: ' + info.get('verification_error', 'no report'))
    failure.job_id = run.name
+   failure.hip_refusal = info.get('verification_error', 'no report')
    raise failure
   elif name in ('cop2_soil_job','textured_soil_job') and not info['material_delivery_verified']:
    failure = RuntimeError('Material delivery verification failed')
