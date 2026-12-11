@@ -205,6 +205,11 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `hf_resample` | `heightfield_resample` | 1 | `scale` 0.25〜2 |
 | `hf_slump` | `heightfield_slump` | 1 | `iterations` 1〜200, `mode` smooth/granular, `repose_angle` 0〜90, `spread_rate` 0〜10 |
 | `hf_terrace` | `heightfield_terrace` | 1 | `max_height` -50〜50, `min_height` -50〜50, `offset` -50〜50, `smooth_edges` 0〜50, `step_size` 0.01〜50 |
+| `hf_crop` | `heightfield_crop` | 1 | `size` [x, z] 0.1〜400, `center`（その範囲だけ残す） |
+| `hf_cutout_by_object` | `heightfield_cutoutbyobject` | 2 | `combine` replace/intersect/union/subtract, `invert` 0〜1, `crop` 0〜1（入力1のポリゴンの真下の部分で切り抜く） |
+| `hf_flow_field` | `heightfield_flowfield` | 1 | `iterations` 1〜500, `rain_amount` 0〜10, `rain_density` 0〜1, `seed`（水の流れを flow レイヤーと mask に書く） |
+| `hf_mask_by_object` | `heightfield_maskbyobject` | 2 | `method` ray/volume/sdf, `blur_radius` 0〜100, `combine` replace/add/subtract/diff/multiply, `invert` 0〜1（入力1のポリゴンの下を mask にする） |
+| `hf_scatter` | `heightfield_scatter::2.0` | 1 | `count` 1〜20000, `seed`, `relax` 0〜1（mask の濃いところに点をばらまく。点だけなので Copy to Points につなぐ） |
 | `hf_to_mesh` | `convertheightfield` | 1 | `lod` 0.05〜1, `surface` quads/triangles/alttriangles |
 | `hf_xform` | `heightfield_xform` | 1 | `height_offset` -50〜50, `height_scale` -10〜10, `rotate` -360〜360, `translate` -100〜100 |
 | `hole` | `hole` | 1 | `angle` 0〜180, `distance` 0〜10 |
