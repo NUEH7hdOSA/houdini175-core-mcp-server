@@ -147,6 +147,8 @@ def verified_native_delivery(job, worker_pid, request):
         listed = listed - {'exports'}
     if 'wedge' in json.loads(request):
         listed = listed - {'wedge'}
+    if 'rig' in json.loads(request):
+        listed = listed - {'rig'}
     if material_ids:
         verify_noise_materials(job, report, material_ids)
     if (set(files) != expected or listed != expected | {'RESULT.json'}

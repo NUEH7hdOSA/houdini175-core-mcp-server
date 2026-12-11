@@ -155,6 +155,7 @@ def validate_sop_request(arguments):
     make_hda = graph.pop('make_hda', None)
     exports = graph.pop('exports', None)
     wedge = graph.pop('wedge', None)
+    rig = graph.pop('rig', None)
     result = validate_graph(graph)
     incoming = dict((n['id'], {}) for n in result['nodes'])
     for link in result['connections']:
@@ -199,6 +200,9 @@ def validate_sop_request(arguments):
     if exports is not None:
         from file_export import validate_exports
         result['exports'] = validate_exports(exports, result, geometry_class)
+    if rig is not None:
+        from rig_spec import validate_rig
+        result['rig'] = validate_rig(rig, result, geometry_class)
     if make_hda is not None:
         from make_hda import validate_make_hda
         result['make_hda'] = validate_make_hda(make_hda, result)
