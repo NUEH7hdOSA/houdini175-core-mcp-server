@@ -1123,6 +1123,50 @@ CATALOG.update({
                                    ('multiplicity', 'menu', 'eachtoany'), ('outputpaths', 'scalar', 1), ('keep', 'scalar', P('keep_input')),
                                    ('enablecost', 'scalar', 0), ('enablecustomcost', 'scalar', 0), ('enableavoidedges', 'scalar', 0)]},
 })
+# Points, volumes and analysis: fixed attribute and layer names, literal values.
+CATALOG.update({
+    'point_velocity': {'op': 'pointvelocity', 'inputs': 1, 'cost': ('scale', 1),
+                       'params': {'velocity': V3((0., 0., 0.), -100, 100), 'curl_noise': TOGGLE(1), 'curl_scale': FLOAT(0, 100, 1.),
+                                  'swirl_size': FLOAT(.01, 100, 1.), 'turbulence': INT(1, 8, 3)},
+                       'controls': [('group', 'text', ''), ('init', 'menu', 'reset'), ('addvel', 'scalar', 1),
+                                    ('constvel', 'tuple', P('velocity')), ('addcurlnoise', 'scalar', P('curl_noise')),
+                                    ('cnscale', 'scalar', P('curl_scale')), ('cnswirlsize', 'scalar', P('swirl_size')),
+                                    ('cnturbulence', 'scalar', P('turbulence')), ('doconenoise', 'scalar', 0),
+                                    ('addobjectmotion', 'scalar', 0)]},
+    # SDF in, points out (inside the surface); feed them into Copy to Points or a VDB from particles.
+    'points_from_volume': {'op': 'pointsfromvolume', 'inputs': 1, 'takes': 'volume', 'yields': 'mesh', 'cost': ('declared', 'max_points'),
+                           'params': {'separation': FLOAT(.01, 10, .1), 'jitter': FLOAT(0, 1, 0.), 'seed': INT(0, 9999, 0),
+                                      'max_points': INT(1, 20000, 5000)},
+                           'controls': [('source', 'menu', 'sdf'), ('pointmethod', 'menu', 'dense'), ('particlesep', 'scalar', P('separation')),
+                                        ('jitterscale', 'scalar', P('jitter')), ('jitterseed', 'scalar', P('seed', float)),
+                                        ('invert', 'scalar', 0), ('dooversampling', 'scalar', 0), ('relaxpoints', 'scalar', 0),
+                                        ('doscatter', 'scalar', 0), ('addscale', 'scalar', 0)]},
+    # input 0 the polygons, input 1 an SDF: its value at each point becomes the attribute.
+    'attrib_from_volume': {'op': 'attribfromvolume', 'inputs': 2, 'takes': ('mesh', 'volume'), 'cost': ('first', 1),
+                           'params': {'attribute': ENUM(('dist', 'Cd'), 'dist')},
+                           'controls': [('group', 'text', ''), ('field', 'text', ''), ('name', 'text', P('attribute')),
+                                        ('type', 'menu', 'float'), ('size', 'scalar', P('attribute', {'dist': 1, 'Cd': 3})),
+                                        ('createvarmap', 'scalar', 0), ('monoenable', 'scalar', 0), ('vectorenable', 'scalar', 0)]},
+    'vdb_from_particles': {'op': 'vdbfromparticles', 'inputs': 1, 'takes': 'mesh', 'yields': 'volume', 'cost': ('fixed', 1),
+                           'voxel_size': 'voxel_size',
+                           'params': {'voxel_size': FLOAT(.01, 10, .1), 'radius_scale': FLOAT(.01, 100, 1.)},
+                           'controls': [('group', 'text', ''), ('voxelsize', 'scalar', P('voxel_size')), ('useworldspaceunits', 'scalar', 0),
+                                        ('radiusscale', 'scalar', P('radius_scale')), ('builddistance', 'scalar', 1),
+                                        ('distancename', 'text', 'surface'), ('buildfog', 'scalar', 0), ('footprint', 'menu', 'sphere'),
+                                        ('buildmask', 'scalar', 0)]},
+    # Lines between nearby points (open curves; feed them into PolyWire).
+    'connect_points': {'op': 'connectadjacentpieces', 'inputs': 1, 'cost': ('scale_param', 'max_connections', 0, 2),
+                       'params': {'radius': FLOAT(.001, 100, .1), 'max_connections': INT(1, 10, 1)},
+                       # Point cloud mode: each point links to at most max_connections neighbours within radius.
+                       'controls': [('connecttype', 'menu', 'pointcloud'), ('searchradius', 'scalar', P('radius')),
+                                    ('maxconnections', 'scalar', P('max_connections')),
+                                    ('maxsearchpoints', 'scalar', P('max_connections')),
+                                    ('createlengthattrib', 'scalar', 0), ('relaxpoints', 'scalar', 0)]},
+    'graph_color': {'op': 'graphcolor', 'inputs': 1, 'cost': ('scale', 1),
+                    'params': {'element': ENUM(('prim', 'point'), 'prim')},
+                    'controls': [('type', 'menu', P('element')), ('attrib', 'text', 'color'), ('createworksets', 'scalar', 0),
+                                 ('sortoutput', 'scalar', 0)]},
+})
 # Measured point counts in Houdini 17.5.460 (largest offered difficulty; scale does not change them).
 TEST_SHAPE_POINTS = {'testgeometry_rubbertoy': 12874, 'testgeometry_pighead': 2886,
                      'testgeometry_squab': 5015, 'testgeometry_shaderball': 5418}

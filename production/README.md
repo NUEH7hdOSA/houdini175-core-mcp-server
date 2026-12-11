@@ -305,6 +305,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `uvtransform` | `uvtransform::2.0` | 1 | `group` group_box/group_normal の id（省略で全体）, `rotate` -360〜360, `scale` 0.01〜100, `translate` -10〜10 |
 | `vdb_combine` | `vdbcombine` | 2 | `operation` sdfunion/sdfintersect/sdfdifference |
 | `vdb_from_mesh` | `vdbfrompolygons` | 1 | `band_voxels` 1〜6, `fill_interior` 0〜1, `voxel_size` 0.01〜10 |
+| `vdb_from_particles` | `vdbfromparticles` | 1 | `voxel_size` 0.01〜10, `radius_scale` 0.01〜100（点を球とみなして SDF にする。ボクセル数の上限は vdb_from_mesh と同じ） |
 | `vdb_reshape_sdf` | `vdbreshapesdf` | 1 | `operation` dilate/erode/open/close, `voxel_offset` 0〜10 |
 | `vdb_smooth_sdf` | `vdbsmoothsdf` | 1 | `iterations` 1〜10, `operation` meanvalue/gaussian/medianvalue/meancurvature/laplacianflow, `radius` 1〜5 |
 | `vdb_activate_sdf` | `vdbactivatesdf` | 1 | `half_width` 1〜10（SDF の帯を広げる） |
@@ -327,6 +328,11 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `poly_stitch` | `polystitch` | 1 | `tolerance` 0〜1 |
 | `shortest_path` | `findshortestpath` | 1 | `start`・`end` 点番号（最短経路の線。線なので PolyWire などにつなぐ） |
 | `trail_velocity` | `trail` | 1 | `scale` 0〜100, `method` backward/central/forward（動きから速度 v を計算） |
+| `attrib_from_volume` | `attribfromvolume` | 2 | `attribute` dist/Cd（入力0の点に、入力1の SDF の値を書く） |
+| `connect_points` | `connectadjacentpieces` | 1 | `radius` 0.001〜100, `max_connections` 1〜10（近い点どうしを線でつなぐ。線なので PolyWire につなぐ） |
+| `graph_color` | `graphcolor` | 1 | `element` prim/point（隣どうしが違う番号になる color 属性） |
+| `point_velocity` | `pointvelocity` | 1 | `velocity`, `curl_noise` 0〜1, `curl_scale` 0〜100, `swirl_size` 0.01〜100, `turbulence` 1〜8（点に速度 v をつける） |
+| `points_from_volume` | `pointsfromvolume` | 1 | `separation` 0.01〜10, `jitter` 0〜1, `seed`, `max_points` 1〜20000（SDF の中を点で埋める。超えたら止まる） |
 | `windingnumber` | `windingnumber` | 2 | `mode` xyz/xy/yz/zx, `solid_angle` 0〜1（1つ目の入力の点に、2つ目のメッシュの winding_number 属性をつける） |
 | `xformaxis` | `xformaxis` | 1 | `dir` -1〜1, `origin` -50〜50, `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
 
