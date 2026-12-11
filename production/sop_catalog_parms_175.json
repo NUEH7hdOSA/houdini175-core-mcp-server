@@ -270,6 +270,116 @@
     }
    }
   },
+  "attribfromvolume": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "createvarmap": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "default": {
+     "n": 4,
+     "type": "Float"
+    },
+    "field": {
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "monoenable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "monopreset": {
+     "menu": [
+      "none",
+      "increasing",
+      "descreasing",
+      "hill",
+      "valley",
+      "step",
+      "square"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "monoramp": {
+     "n": 1,
+     "type": "Ramp"
+    },
+    "monorampmode": {
+     "menu": [
+      "clamp",
+      "periodic"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "name": {
+     "n": 1,
+     "type": "String"
+    },
+    "rangein": {
+     "n": 2,
+     "type": "Float"
+    },
+    "rangeout": {
+     "n": 2,
+     "type": "Float"
+    },
+    "size": {
+     "n": 1,
+     "type": "Int"
+    },
+    "type": {
+     "menu": [
+      "float",
+      "int",
+      "vector"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "varname": {
+     "n": 1,
+     "type": "String"
+    },
+    "vectorenable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vectorpreset": {
+     "menu": [
+      "none",
+      "false",
+      "pink",
+      "mono",
+      "blackbody",
+      "bipartite"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "vectorramp": {
+     "n": 1,
+     "type": "Ramp"
+    },
+    "vectorrampmode": {
+     "menu": [
+      "clamp",
+      "periodic"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "attribnoise": {
    "inputs": [
     1,
@@ -1028,6 +1138,83 @@
     "time_thresh": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "connectadjacentpieces": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "centroidmethod": {
+     "menu": [
+      "com",
+      "bbox"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "clusterattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "connecttype": {
+     "menu": [
+      "points",
+      "pieces",
+      "pointcloud"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "createlengthattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "distancefromcentroid": {
+     "n": 1,
+     "type": "Float"
+    },
+    "lengthattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "maxconnections": {
+     "n": 1,
+     "type": "Int"
+    },
+    "maxsearchpoints": {
+     "n": 1,
+     "type": "Int"
+    },
+    "nptsperarea": {
+     "n": 1,
+     "type": "Float"
+    },
+    "pieceattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "relaxiterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "relaxpoints": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "searchradius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "uniformradius": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useclusterattrib": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
@@ -2668,6 +2855,51 @@
     "uniformscale": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "graphcolor": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "attrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "createworksets": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "maxiterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "maxvalence": {
+     "n": 1,
+     "type": "Int"
+    },
+    "sortoutput": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "type": {
+     "menu": [
+      "prim",
+      "point",
+      "polyedge"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "worksets_begin": {
+     "n": 1,
+     "type": "String"
+    },
+    "worksets_length": {
+     "n": 1,
+     "type": "String"
     }
    }
   },
@@ -4772,6 +5004,345 @@
       "none",
       "scaled",
       "ignore"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "pointsfromvolume": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "addscale": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "converttofog": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "ditherangle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dithernormal": {
+     "n": 3,
+     "type": "Float"
+    },
+    "dodither": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dominiso": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "dooversampling": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "doscatter": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "inittype": {
+     "menu": [
+      "grid",
+      "tetrahedral"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "invert": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "iso": {
+     "n": 1,
+     "type": "Float"
+    },
+    "jitterscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "jitterseed": {
+     "n": 1,
+     "type": "Float"
+    },
+    "miniso": {
+     "n": 1,
+     "type": "Float"
+    },
+    "newg": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "offset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "outputgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "oversampling": {
+     "n": 1,
+     "type": "Float"
+    },
+    "oversamplingbandwidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "particlesep": {
+     "n": 1,
+     "type": "Float"
+    },
+    "pointmethod": {
+     "menu": [
+      "dense",
+      "sparse"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "radiusscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "relaxiterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "relaxpoints": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "scatter": {
+     "n": 1,
+     "type": "Float"
+    },
+    "source": {
+     "menu": [
+      "auto",
+      "geometry",
+      "fog",
+      "sdf"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "pointvelocity": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "accelattribute": {
+     "n": 1,
+     "type": "String"
+    },
+    "addcurlnoise": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "addobjectmotion": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "addvel": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "animated": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "attribname": {
+     "n": 1,
+     "type": "String"
+    },
+    "attributetomatch": {
+     "n": 1,
+     "type": "String"
+    },
+    "cnoffset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "cnrough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "cnscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "cnswirlscale": {
+     "n": 3,
+     "type": "Float"
+    },
+    "cnswirlsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "cnturbulence": {
+     "n": 1,
+     "type": "Int"
+    },
+    "computeaccel": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "computeangular": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "coneangle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "conedir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "conedirattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "conedirbias": {
+     "n": 1,
+     "type": "Float"
+    },
+    "conemode": {
+     "menu": [
+      "add",
+      "rotate"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "conescale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "coneseed": {
+     "n": 1,
+     "type": "Float"
+    },
+    "coneseedattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "constvel": {
+     "n": 3,
+     "type": "Float"
+    },
+    "createspeed": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "defval": {
+     "n": 3,
+     "type": "Float"
+    },
+    "doconenoise": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "evalframe": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "framerange": {
+     "n": 2,
+     "type": "Int"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "inc": {
+     "n": 1,
+     "type": "Float"
+    },
+    "init": {
+     "menu": [
+      "trail",
+      "keep",
+      "reset",
+      "attrib"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "locattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "matchbyattribute": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "mergemode": {
+     "menu": [
+      "replace",
+      "add",
+      "multiply"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "objapproximation": {
+     "menu": [
+      "Backward Difference",
+      "Central Difference",
+      "Forward Difference"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "objpath": {
+     "n": 1,
+     "type": "String"
+    },
+    "objsample": {
+     "n": 1,
+     "type": "Float"
+    },
+    "objscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "pulseduration": {
+     "n": 1,
+     "type": "Float"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "useconedirattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useconedirbias": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useconeseedattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "velapproximation": {
+     "menu": [
+      "Backward Difference",
+      "Central Difference",
+      "Forward Difference"
      ],
      "n": 1,
      "type": "Menu"
@@ -6914,6 +7485,113 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "vdbfromparticles": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "attribute#": {
+     "n": 1,
+     "type": "String"
+    },
+    "attributevdbname#": {
+     "n": 1,
+     "type": "String"
+    },
+    "bandwidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bandwidthvoxels": {
+     "n": 1,
+     "type": "Float"
+    },
+    "builddistance": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "buildfog": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "buildmask": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "distancename": {
+     "n": 1,
+     "type": "String"
+    },
+    "fogname": {
+     "n": 1,
+     "type": "String"
+    },
+    "footprint": {
+     "menu": [
+      "sphere",
+      "trail"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "maskname": {
+     "n": 1,
+     "type": "String"
+    },
+    "maskwidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "minvoxelradius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "prune": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "radiusscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "useworldspaceunits": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vectype#": {
+     "menu": [
+      "invariant",
+      "covariant",
+      "covariant normalize",
+      "contravariant relative",
+      "contravariant absolute"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "velscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "velspace": {
+     "n": 1,
+     "type": "Float"
+    },
+    "voxelsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "writeintoref": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },
