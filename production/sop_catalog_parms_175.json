@@ -709,6 +709,86 @@
     }
    }
   },
+  "blendshapes::2.0": {
+   "inputs": [
+    1,
+    9999
+   ],
+   "parms": {
+    "attribs": {
+     "n": 1,
+     "type": "String"
+    },
+    "blend#": {
+     "n": 1,
+     "type": "Float"
+    },
+    "blend0": {
+     "n": 1,
+     "type": "Float"
+    },
+    "blend1": {
+     "n": 1,
+     "type": "Float"
+    },
+    "cachedeltas": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "diff": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "doslerp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype": {
+     "menu": [
+      "guess",
+      "vertices",
+      "edges",
+      "points",
+      "prims"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "pack": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "primidattr": {
+     "n": 1,
+     "type": "String"
+    },
+    "ptidattr": {
+     "n": 1,
+     "type": "String"
+    },
+    "selectionidx": {
+     "n": 1,
+     "type": "Int"
+    },
+    "voxelblend": {
+     "menu": [
+      "none",
+      "bygridindex",
+      "byvoxelpos"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "weightperpack": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "boolean::2.0": {
    "inputs": [
     1,
@@ -1931,6 +2011,109 @@
     }
    }
   },
+  "falloff": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "distattr": {
+     "n": 1,
+     "type": "String"
+    },
+    "distmetric": {
+     "menu": [
+      "edge",
+      "global",
+      "surface"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "falloffgroup": {
+     "n": 1,
+     "type": "String"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "leadptattr": {
+     "n": 1,
+     "type": "String"
+    },
+    "mix": {
+     "menu": [
+      "max",
+      "min",
+      "none",
+      "overwrite"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "node_vis_enabled": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputdist": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputgroup": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputleadpt": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "outputtype": {
+     "menu": [
+      "raw",
+      "normalized",
+      "unboundedraw"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "rad": {
+     "n": 1,
+     "type": "Float"
+    },
+    "ramp": {
+     "n": 1,
+     "type": "Ramp"
+    },
+    "ramppreset": {
+     "menu": [
+      "constant",
+      "custom",
+      "hill",
+      "linear",
+      "round",
+      "sharp",
+      "smooth",
+      "steps",
+      "valley"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "reverse": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vis_active#": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vis_data#": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "findshortestpath": {
    "inputs": [
     1,
@@ -3046,6 +3229,104 @@
     "t": {
      "n": 3,
      "type": "Float"
+    }
+   }
+  },
+  "grouppromote": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "enable#": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "enable1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "fromtype#": {
+     "menu": [
+      "auto",
+      "prims",
+      "points",
+      "edges",
+      "vertices"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "fromtype1": {
+     "menu": [
+      "auto",
+      "prims",
+      "points",
+      "edges",
+      "vertices"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group#": {
+     "n": 1,
+     "type": "String"
+    },
+    "group1": {
+     "n": 1,
+     "type": "String"
+    },
+    "newname#": {
+     "n": 1,
+     "type": "String"
+    },
+    "newname1": {
+     "n": 1,
+     "type": "String"
+    },
+    "onlyfull#": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "onlyfull1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "preserve#": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "preserve1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "toattrib#": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "toattrib1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "totype#": {
+     "menu": [
+      "prims",
+      "points",
+      "edges",
+      "vertices"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "totype1": {
+     "menu": [
+      "prims",
+      "points",
+      "edges",
+      "vertices"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
