@@ -1200,6 +1200,25 @@ CATALOG.update({
                      'params': {'lod': FLOAT(.1, 4, 1.)},
                      'controls': [('group', 'text', ''), ('lod', 'scalar', P('lod')), ('buildpolysoup', 'scalar', 0)]},
 })
+# Clouds: a fog volume ('density') from polygons; vdb_to_mesh with a small positive isovalue shows it.
+CATALOG.update({
+    'cloud': {'op': 'cloud', 'inputs': 1, 'takes': 'mesh', 'yields': 'volume', 'cost': ('fixed', 1),
+              'voxel_size': 'voxel_size',
+              'params': {'voxel_size': FLOAT(.01, 10, .1), 'density': FLOAT(.1, 100, 10.), 'smoothing': INT(0, 10, 1)},
+              'controls': [('input', 'menu', '0'), ('useworldspaceunits', 'scalar', 0), ('uniformsamples', 'menu', 'size'),
+                           ('divsize', 'scalar', P('voxel_size')),
+                           ('exteriorbandvoxels', 'scalar', 2), ('interiorbandvoxels', 'scalar', 2),
+                           ('densitymultiplier', 'scalar', P('density')), ('smoothiterations', 'scalar', P('smoothing')),
+                           ('fillsourcegeo', 'scalar', 0), ('addsecondary', 'scalar', 0), ('visshapes', 'scalar', 0)]},
+    # Erodes and advects a cloud's density with fixed-time noise.
+    'cloud_noise': {'op': 'cloudnoise', 'inputs': 1, 'takes': 'volume', 'yields': 'volume', 'cost': ('scale', 1),
+                    'params': {'amount': FLOAT(0, 2, .1), 'element_size': FLOAT(.01, 10, .6), 'octaves': INT(1, 8, 4),
+                               'offset': V3((0., 0., 0.)), 'advect': FLOAT(0, 2, .1)},
+                    'controls': [('spatialscale', 'scalar', 1.), ('noiseamount', 'scalar', P('amount')), ('noisetype', 'text', 'snoise'),
+                                 ('noiseoctaves', 'scalar', P('octaves')), ('noiseelementsize', 'scalar', P('element_size')),
+                                 ('noiseoffset', 'tuple', P('offset')), ('advectnoise', 'scalar', 1), ('advectamp', 'scalar', P('advect')),
+                                 ('time', 'scalar', 0.), ('usenoisemask', 'scalar', 0), ('upvectorfalloff', 'scalar', 0)]},
+})
 # NURBS surfaces: they flow only between nurbs_* nodes; a NURBS "point" is a control vertex.
 # Convert's level of detail does not depend on surface size; measured on 17.5.460 (grids, spheres and tubes of
 # 4-64 rows, lod 0.05-2) the polygon points stay within CVs * (1 + 11 * lod)^2, worst a 2x12 tube at 61% of it.

@@ -340,7 +340,7 @@ class VolumeFlowTests(unittest.TestCase):
         import sop_catalog
         sources = [k for k, v in CATALOG.items() if v.get('takes', 'mesh') == 'mesh' and v.get('yields') == 'volume']
         self.assertEqual(sorted(k for k, v in CATALOG.items() if v.get('yields') == 'packed'), ['pack'])
-        self.assertEqual(sources, ['vdb_from_mesh', 'vdb_from_particles'])
+        self.assertEqual(sources, ['vdb_from_mesh', 'vdb_from_particles', 'cloud'])
         self.assertEqual(CATALOG['vdb_from_mesh']['voxel_size'], 'voxel_size')
         self.assertEqual(sop_catalog.VOXEL_LIMIT, 100)
 
