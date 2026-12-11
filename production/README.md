@@ -247,6 +247,11 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `measure` | `measure::2.0` | 1 | `measure` perimeter/area |
 | `mountain` | `mountain::2.0` | 1 | `element_size` 0.01〜100, `group` group_box/group_normal の id（省略で全体）, `height` -10〜10, `offset` -100〜100 |
 | `name` | `name` | 1 | `name` 名前の文字列, `class` primitive/point |
+| `nurbs_grid` | `grid` | 0 | `size`, `center`, `rows`・`cols` 4〜64（NURBS の平面。nurbs_* のあとは nurbs_to_mesh でポリゴンにする） |
+| `nurbs_refine` | `refine` | 1 | `count` 1〜8（NURBS 面の U・V に isoparm を足す） |
+| `nurbs_sphere` | `sphere` | 0 | `radius`, `center`, `rows`・`cols` 4〜64（NURBS の球） |
+| `nurbs_to_mesh` | `convert` | 1 | `lod` 0.05〜2（NURBS 面をポリゴンにする。点数の見積もりは CV 数 ×(1+11×lod)²） |
+| `nurbs_tube` | `tube` | 0 | `radius` 上下2つ, `height`, `center`, `rows`・`cols` 4〜64（ふたのない NURBS のチューブ） |
 | `null` | `null` | 1 | — |
 | `pack` | `pack` | 1 | `by_name` 0〜1, `pivot` origin/centroid |
 | `peak` | `peak` | 1 | `distance` -10〜10, `group` group_box/group_normal の id（省略で全体） |

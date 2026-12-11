@@ -129,8 +129,8 @@ def check_volume_flow(result,indices,links,output):
  """Volumes and packed pieces stay between their producer and converter; every job returns polygons."""
  for link in links:
   if geometry_class(result[indices[link['src']]]['type'],'yields')!=geometry_class(result[indices[link['dst']]]['type'],'takes',link['input']):
-   raise ValueError('Volume, heightfield, packed and polygon inputs cannot be mixed; use vdb_from_mesh/vdb_to_mesh, hf_create/hf_to_mesh, pack/unpack and metaball/meta_to_mesh')
- if geometry_class(result[indices[output]]['type'],'yields')!='mesh':raise ValueError('Job output must be polygons; end volumes with vdb_to_mesh, heightfields with hf_to_mesh, metaballs with meta_to_mesh and packed pieces with unpack')
+   raise ValueError('Volume, heightfield, packed and polygon inputs cannot be mixed; use vdb_from_mesh/vdb_to_mesh, hf_create/hf_to_mesh, pack/unpack, metaball/meta_to_mesh and nurbs_*/nurbs_to_mesh')
+ if geometry_class(result[indices[output]]['type'],'yields')!='mesh':raise ValueError('Job output must be polygons; end volumes with vdb_to_mesh, heightfields with hf_to_mesh, metaballs with meta_to_mesh, NURBS with nurbs_to_mesh and packed pieces with unpack')
 
 def check_group_refs(result,indices,incoming):
  """A group name must come from an upstream group_* node, so it always exists when cooked."""
