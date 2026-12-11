@@ -67,10 +67,10 @@ def job(kind, params=None):
     takes = CATALOG.get(kind, {}).get('takes', 'mesh')
     for link in [l for l in links if l['dst'] == 'n']:
         slot_class = takes[link['input']] if isinstance(takes, tuple) else takes
-        if slot_class in ('heightfield', 'meta'):
+        if slot_class in ('heightfield', 'meta', 'nurbs'):
             # Heightfields and metaballs start from their own generator; drop the mesh source if nothing else reads it.
             hid = 'h%d' % link['input']
-            nodes.insert(0, {'id': hid, 'type': {'heightfield': 'hf_create', 'meta': 'metaball'}[slot_class], 'params': {}})
+            nodes.insert(0, {'id': hid, 'type': {'heightfield': 'hf_create', 'meta': 'metaball', 'nurbs': 'nurbs_sphere'}[slot_class], 'params': {}})
             old, link['src'] = link['src'], hid
             if not any(l['src'] == old for l in links):
                 nodes[:] = [x for x in nodes if x['id'] != old]
@@ -85,7 +85,7 @@ def job(kind, params=None):
     output = 'n'
     yields = CATALOG.get(kind, {}).get('yields', 'mesh')
     if yields != 'mesh':
-        nodes.append({'id': 'back', 'type': {'volume': 'vdb_to_mesh', 'packed': 'unpack', 'heightfield': 'hf_to_mesh', 'meta': 'meta_to_mesh'}[yields],
+        nodes.append({'id': 'back', 'type': {'volume': 'vdb_to_mesh', 'packed': 'unpack', 'heightfield': 'hf_to_mesh', 'meta': 'meta_to_mesh', 'nurbs': 'nurbs_to_mesh'}[yields],
                       'params': {}})
         links.append({'src': 'n', 'dst': 'back', 'input': 0})
         output = 'back'

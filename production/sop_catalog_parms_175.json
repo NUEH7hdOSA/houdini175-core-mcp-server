@@ -1425,6 +1425,136 @@
     }
    }
   },
+  "convert": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "divtrim": {
+     "n": 1,
+     "type": "Int"
+    },
+    "divu": {
+     "n": 1,
+     "type": "Int"
+    },
+    "divv": {
+     "n": 1,
+     "type": "Int"
+    },
+    "fromtype": {
+     "menu": [
+      "all",
+      "sphere",
+      "tube",
+      "part",
+      "metaball",
+      "poly",
+      "mesh",
+      "bezCurve",
+      "bezSurf",
+      "nurbCurve",
+      "nurbSurf",
+      "pasteSurf",
+      "circle",
+      "tristrip",
+      "trifan",
+      "tribez",
+      "volume",
+      "polySoup",
+      "vdb"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "interphull": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "lodtrim": {
+     "n": 1,
+     "type": "Float"
+    },
+    "lodu": {
+     "n": 1,
+     "type": "Float"
+    },
+    "lodv": {
+     "n": 1,
+     "type": "Float"
+    },
+    "new": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "offset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "orderu": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orderv": {
+     "n": 1,
+     "type": "Int"
+    },
+    "pasteattrib": {
+     "menu": [
+      "afeature",
+      "abase"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "pastecoord": {
+     "menu": [
+      "cfeature",
+      "cbase"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "totype": {
+     "menu": [
+      "poly",
+      "mesh",
+      "bezCurve",
+      "bezSurf",
+      "nurbCurve",
+      "nurbSurf",
+      "pasteSurf",
+      "circle",
+      "trimBezSurf",
+      "trimNurbSurf",
+      "tribez",
+      "polySoup",
+      "volume",
+      "vdb"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "convertheightfield": {
    "inputs": [
     1,
@@ -3267,6 +3397,84 @@
     "worksets_length": {
      "n": 1,
      "type": "String"
+    }
+   }
+  },
+  "grid": {
+   "inputs": [
+    0,
+    0
+   ],
+   "parms": {
+    "cols": {
+     "n": 1,
+     "type": "Int"
+    },
+    "interpu": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "interpv": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "orderu": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orderv": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orient": {
+     "menu": [
+      "xy",
+      "yz",
+      "zx"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "r": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rows": {
+     "n": 1,
+     "type": "Int"
+    },
+    "size": {
+     "n": 2,
+     "type": "Float"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "type": {
+     "menu": [
+      "poly",
+      "mesh",
+      "nurbs",
+      "bezier",
+      "points",
+      "polysoup"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
@@ -6649,6 +6857,98 @@
     }
    }
   },
+  "refine": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "divsu": {
+     "n": 1,
+     "type": "Int"
+    },
+    "divsv": {
+     "n": 1,
+     "type": "Int"
+    },
+    "domainu1": {
+     "n": 1,
+     "type": "Float"
+    },
+    "domainu2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "domainv1": {
+     "n": 1,
+     "type": "Float"
+    },
+    "domainv2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "firstu": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "firstv": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "refinespace": {
+     "menu": [
+      "domain",
+      "arc"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "refineu": {
+     "n": 1,
+     "type": "Int"
+    },
+    "refinev": {
+     "n": 1,
+     "type": "Int"
+    },
+    "secondu": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "secondv": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "subdivspace": {
+     "menu": [
+      "domain",
+      "arc"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "tolu": {
+     "n": 1,
+     "type": "Float"
+    },
+    "tolv": {
+     "n": 1,
+     "type": "Float"
+    },
+    "unrefineu": {
+     "n": 1,
+     "type": "Int"
+    },
+    "unrefinev": {
+     "n": 1,
+     "type": "Int"
+    }
+   }
+  },
   "relax": {
    "inputs": [
     1,
@@ -7273,6 +7573,101 @@
     }
    }
   },
+  "sphere": {
+   "inputs": [
+    0,
+    1
+   ],
+   "parms": {
+    "accurate": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cols": {
+     "n": 1,
+     "type": "Int"
+    },
+    "freq": {
+     "n": 1,
+     "type": "Int"
+    },
+    "imperfect": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "orderu": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orderv": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orient": {
+     "menu": [
+      "x",
+      "y",
+      "z"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "r": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rad": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rows": {
+     "n": 1,
+     "type": "Int"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "triangularpoles": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "type": {
+     "menu": [
+      "prim",
+      "poly",
+      "polymesh",
+      "mesh",
+      "nurbs",
+      "bezier",
+      "polysoup"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "upole": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "starburst": {
    "inputs": [
     1,
@@ -7762,6 +8157,100 @@
     "root3iter": {
      "n": 1,
      "type": "Int"
+    }
+   }
+  },
+  "tube": {
+   "inputs": [
+    0,
+    1
+   ],
+   "parms": {
+    "cap": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "cols": {
+     "n": 1,
+     "type": "Int"
+    },
+    "consolidatepts": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "height": {
+     "n": 1,
+     "type": "Float"
+    },
+    "imperfect": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "orderu": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orderv": {
+     "n": 1,
+     "type": "Int"
+    },
+    "orient": {
+     "menu": [
+      "x",
+      "y",
+      "z"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "r": {
+     "n": 3,
+     "type": "Float"
+    },
+    "rad": {
+     "n": 2,
+     "type": "Float"
+    },
+    "radscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "rows": {
+     "n": 1,
+     "type": "Int"
+    },
+    "surftype": {
+     "menu": [
+      "rows",
+      "cols",
+      "rowcol",
+      "triangles",
+      "quads",
+      "alttriangles",
+      "revtriangles"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "t": {
+     "n": 3,
+     "type": "Float"
+    },
+    "type": {
+     "menu": [
+      "prim",
+      "poly",
+      "mesh",
+      "nurbs",
+      "bezier",
+      "polysoup"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "vertexnormals": {
+     "n": 1,
+     "type": "Toggle"
     }
    }
   },

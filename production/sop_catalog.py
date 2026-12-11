@@ -1200,6 +1200,41 @@ CATALOG.update({
                      'params': {'lod': FLOAT(.1, 4, 1.)},
                      'controls': [('group', 'text', ''), ('lod', 'scalar', P('lod')), ('buildpolysoup', 'scalar', 0)]},
 })
+# NURBS surfaces: they flow only between nurbs_* nodes; a NURBS "point" is a control vertex.
+# Convert's level of detail does not depend on surface size; measured on 17.5.460 (grids, spheres and tubes of
+# 4-64 rows, lod 0.05-2) the polygon points stay within CVs * (1 + 11 * lod)^2, worst a 2x12 tube at 61% of it.
+NURBS_COMMON = [('type', 'menu', 'nurbs'), ('surftype', 'menu', 'quads'), ('orderu', 'scalar', 4), ('orderv', 'scalar', 4),
+                ('r', 'tuple', [0., 0., 0.])]
+CATALOG.update({
+    'nurbs_sphere': {'op': 'sphere', 'inputs': 0, 'yields': 'nurbs', 'cost': ('params', 'rows', 'cols'),
+                     'params': {'radius': V3((1., 1., 1.), .01, 50), 'center': V3((0., 0., 0.)),
+                                'rows': INT(4, 64, 13), 'cols': INT(4, 64, 24)},
+                     'controls': NURBS_COMMON + [('rad', 'tuple', P('radius')), ('t', 'tuple', P('center')), ('scale', 'scalar', 1.),
+                                                 ('rows', 'scalar', P('rows')), ('cols', 'scalar', P('cols'))]},
+    'nurbs_tube': {'op': 'tube', 'inputs': 0, 'yields': 'nurbs', 'cost': ('params', 'rows', 'cols'),
+                   'params': {'radius': ('v2', .01, 50, [1., 1.]), 'height': FLOAT(.01, 100, 1.), 'center': V3((0., 0., 0.)),
+                              'rows': INT(4, 64, 4), 'cols': INT(4, 64, 12)},
+                   'controls': NURBS_COMMON + [('rad', 'tuple', P('radius')), ('height', 'scalar', P('height')),
+                                               ('t', 'tuple', P('center')), ('radscale', 'scalar', 1.), ('cap', 'scalar', 0),
+                                               ('rows', 'scalar', P('rows')), ('cols', 'scalar', P('cols'))]},
+    'nurbs_grid': {'op': 'grid', 'inputs': 0, 'yields': 'nurbs', 'cost': ('params', 'rows', 'cols'),
+                   'params': {'size': ('v2', .01, 100, [4., 4.]), 'center': V3((0., 0., 0.)),
+                              'rows': INT(4, 64, 6), 'cols': INT(4, 64, 6)},
+                   'controls': NURBS_COMMON + [('size', 'tuple', P('size')), ('t', 'tuple', P('center')), ('orient', 'menu', 'zx'),
+                                               ('rows', 'scalar', P('rows')), ('cols', 'scalar', P('cols'))]},
+    # Inserts 'count' isoparms in U and V across the whole surface.
+    'nurbs_refine': {'op': 'refine', 'inputs': 1, 'takes': 'nurbs', 'yields': 'nurbs', 'cost': ('scale_param', 'count', 1, 1),
+                     'params': {'count': INT(1, 8, 1)},
+                     'controls': [('group', 'text', ''), ('firstu', 'scalar', 1), ('secondu', 'scalar', 1), ('firstv', 'scalar', 1),
+                                  ('secondv', 'scalar', 1), ('domainu1', 'scalar', 0.), ('domainu2', 'scalar', 1.),
+                                  ('domainv1', 'scalar', 0.), ('domainv2', 'scalar', 1.), ('refineu', 'scalar', P('count')),
+                                  ('refinev', 'scalar', P('count'))]},
+    'nurbs_to_mesh': {'op': 'convert', 'inputs': 1, 'takes': 'nurbs', 'cost': ('nurbs_lod', 'lod'),
+                      'params': {'lod': FLOAT(.05, 2, .25)},
+                      'controls': [('group', 'text', ''), ('fromtype', 'menu', 'all'), ('totype', 'menu', 'poly'),
+                                   ('surftype', 'menu', 'quads'), ('lodu', 'scalar', P('lod')), ('lodv', 'scalar', P('lod')),
+                                   ('lodtrim', 'scalar', 1.), ('new', 'scalar', 0), ('interphull', 'scalar', 0)]},
+})
 # Surface editing SOPs.
 CATALOG.update({
     # Pushes an upstream group along its normals with a soft falloff; needs point normals (put normal upstream).
@@ -1323,6 +1358,8 @@ def project_points(kind, params, inputs):
         return rule[2] * params[rule[1]] ** 3
     if name == 'words':
         return len(params[rule[1]].split())
+    if name == 'nurbs_lod':
+        return int(math.ceil(total * (1 + 11 * params[rule[1]]) ** 2))
     if name == 'declared':
         return params[rule[1]]
     if name == 'heightfield':
