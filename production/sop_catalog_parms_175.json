@@ -1197,6 +1197,466 @@
     }
    }
   },
+  "cloud": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "addsecondary": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "angle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bandwidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bandwidthvoxels": {
+     "n": 1,
+     "type": "Float"
+    },
+    "bias2": {
+     "n": 1,
+     "type": "Float"
+    },
+    "billow": {
+     "n": 1,
+     "type": "Float"
+    },
+    "densitymultiplier": {
+     "n": 1,
+     "type": "Float"
+    },
+    "densityrempa": {
+     "n": 1,
+     "type": "Ramp"
+    },
+    "densityrempa1interp": {
+     "menu": [
+      "constant",
+      "linear",
+      "catmull-rom",
+      "monotonecubic",
+      "bezier",
+      "bspline",
+      "hermite"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "densityrempa1pos": {
+     "n": 1,
+     "type": "Float"
+    },
+    "densityrempa1value": {
+     "n": 1,
+     "type": "Float"
+    },
+    "densityrempa2interp": {
+     "menu": [
+      "constant",
+      "linear",
+      "catmull-rom",
+      "monotonecubic",
+      "bezier",
+      "bspline",
+      "hermite"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "densityrempa2pos": {
+     "n": 1,
+     "type": "Float"
+    },
+    "densityrempa2value": {
+     "n": 1,
+     "type": "Float"
+    },
+    "divsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "exteriorband": {
+     "n": 1,
+     "type": "Float"
+    },
+    "exteriorbandvoxels": {
+     "n": 1,
+     "type": "Int"
+    },
+    "fillsourcegeo": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "flatten": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "flattenbottom": {
+     "n": 1,
+     "type": "Float"
+    },
+    "flattenorigin": {
+     "n": 3,
+     "type": "Float"
+    },
+    "flattenoriginhandlebottom": {
+     "n": 3,
+     "type": "Float"
+    },
+    "flattenoriginhandletop": {
+     "n": 3,
+     "type": "Float"
+    },
+    "flattentop": {
+     "n": 1,
+     "type": "Float"
+    },
+    "flattenupvector": {
+     "n": 3,
+     "type": "Float"
+    },
+    "input": {
+     "menu": [
+      "0",
+      "1"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "interiorband": {
+     "n": 1,
+     "type": "Float"
+    },
+    "interiorbandvoxels": {
+     "n": 1,
+     "type": "Int"
+    },
+    "maxwidth": {
+     "n": 1,
+     "type": "Float"
+    },
+    "offset": {
+     "n": 1,
+     "type": "Float"
+    },
+    "radiusscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "samplediv": {
+     "n": 1,
+     "type": "Int"
+    },
+    "scatterattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "scatterpoints": {
+     "n": 1,
+     "type": "Float"
+    },
+    "secondaryiterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "secondarynoisefreq": {
+     "n": 3,
+     "type": "Float"
+    },
+    "secondarynoisemax": {
+     "n": 1,
+     "type": "Float"
+    },
+    "secondarynoisemin": {
+     "n": 1,
+     "type": "Float"
+    },
+    "secondarynoiseoffset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "secondaryrandomseed": {
+     "n": 1,
+     "type": "Float"
+    },
+    "secondaryscalemultiplier": {
+     "n": 1,
+     "type": "Float"
+    },
+    "secondaryshapesize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "secondaryupvector": {
+     "n": 3,
+     "type": "Float"
+    },
+    "secondaryupvectorfalloff": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "smoothingvoxelradius": {
+     "n": 1,
+     "type": "Int"
+    },
+    "smoothiterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "sourcenoisefreq": {
+     "n": 3,
+     "type": "Float"
+    },
+    "sourcenoisemax": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sourcenoisemin": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sourcenoiseoffset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "sourcerandomseed": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sourcescattermultiplier": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sourceshapesize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "spatialscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "uniformsamples": {
+     "menu": [
+      "max",
+      "size"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "usescatterattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useworldspaceunits": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "visshapes": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "xaxisprofile": {
+     "n": 1,
+     "type": "Ramp"
+    },
+    "xaxisprofile1interp": {
+     "menu": [
+      "constant",
+      "linear",
+      "catmull-rom",
+      "monotonecubic",
+      "bezier",
+      "bspline",
+      "hermite"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "xaxisprofile1pos": {
+     "n": 1,
+     "type": "Float"
+    },
+    "xaxisprofile1value": {
+     "n": 1,
+     "type": "Float"
+    },
+    "yaxisprofile": {
+     "n": 1,
+     "type": "Ramp"
+    },
+    "yaxisprofile1interp": {
+     "menu": [
+      "constant",
+      "linear",
+      "catmull-rom",
+      "monotonecubic",
+      "bezier",
+      "bspline",
+      "hermite"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "yaxisprofile1pos": {
+     "n": 1,
+     "type": "Float"
+    },
+    "yaxisprofile1value": {
+     "n": 1,
+     "type": "Float"
+    },
+    "zaxisprofile": {
+     "n": 1,
+     "type": "Ramp"
+    },
+    "zaxisprofile1interp": {
+     "menu": [
+      "constant",
+      "linear",
+      "catmull-rom",
+      "monotonecubic",
+      "bezier",
+      "bspline",
+      "hermite"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "zaxisprofile1pos": {
+     "n": 1,
+     "type": "Float"
+    },
+    "zaxisprofile1value": {
+     "n": 1,
+     "type": "Float"
+    }
+   }
+  },
+  "cloudnoise": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "absnoise": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "advectamp": {
+     "n": 1,
+     "type": "Float"
+    },
+    "advectelemscale": {
+     "n": 3,
+     "type": "Float"
+    },
+    "advectelemsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "advectnoise": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "advectoffset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "advectpulselength": {
+     "n": 1,
+     "type": "Float"
+    },
+    "advectrough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "maskmaxpoints": {
+     "n": 1,
+     "type": "Int"
+    },
+    "maskradius": {
+     "n": 1,
+     "type": "Float"
+    },
+    "noiseamount": {
+     "n": 1,
+     "type": "Float"
+    },
+    "noiseattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "noiseelementscale": {
+     "n": 3,
+     "type": "Float"
+    },
+    "noiseelementsize": {
+     "n": 1,
+     "type": "Float"
+    },
+    "noisemaskmultiplier": {
+     "n": 1,
+     "type": "Float"
+    },
+    "noiseoctaves": {
+     "n": 1,
+     "type": "Int"
+    },
+    "noiseoffset": {
+     "n": 3,
+     "type": "Float"
+    },
+    "noiserough": {
+     "n": 1,
+     "type": "Float"
+    },
+    "noisetype": {
+     "menu": [
+      "onoise",
+      "snoise",
+      "anoise",
+      "xnoise",
+      "correctnoise"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "smoothvalleys": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "spatialscale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "time": {
+     "n": 1,
+     "type": "Float"
+    },
+    "upvector": {
+     "n": 3,
+     "type": "Float"
+    },
+    "upvectorbias": {
+     "n": 1,
+     "type": "Float"
+    },
+    "upvectorfalloff": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usenoisemask": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "cluster": {
    "inputs": [
     1,

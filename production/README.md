@@ -337,6 +337,8 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `shortest_path` | `findshortestpath` | 1 | `start`・`end` 点番号（最短経路の線。線なので PolyWire などにつなぐ） |
 | `trail_velocity` | `trail` | 1 | `scale` 0〜100, `method` backward/central/forward（動きから速度 v を計算） |
 | `attrib_from_volume` | `attribfromvolume` | 2 | `attribute` dist/Cd（入力0の点に、入力1の SDF の値を書く） |
+| `cloud` | `cloud` | 1 | `voxel_size` 0.01〜10, `density` 0.1〜100, `smoothing` 0〜10（ポリゴンから雲の density ボリュームを作る。vdb_from_mesh と同じボクセル数の上限。vdb_to_mesh の isovalue を少し正の値にすると形になる） |
+| `cloud_noise` | `cloudnoise` | 1 | `amount` 0〜2, `element_size` 0.01〜10, `octaves` 1〜8, `offset`, `advect` 0〜2（雲の density をノイズで削る。時間は0で固定） |
 | `connect_points` | `connectadjacentpieces` | 1 | `radius` 0.001〜100, `max_connections` 1〜10（近い点どうしを線でつなぐ。線なので PolyWire につなぐ） |
 | `graph_color` | `graphcolor` | 1 | `element` prim/point（隣どうしが違う番号になる color 属性） |
 | `point_velocity` | `pointvelocity` | 1 | `velocity`, `curl_noise` 0〜1, `curl_scale` 0〜100, `swirl_size` 0.01〜100, `turbulence` 1〜8（点に速度 v をつける） |
