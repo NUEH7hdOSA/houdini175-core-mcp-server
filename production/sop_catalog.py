@@ -1200,6 +1200,22 @@ CATALOG.update({
                      'params': {'lod': FLOAT(.1, 4, 1.)},
                      'controls': [('group', 'text', ''), ('lod', 'scalar', P('lod')), ('buildpolysoup', 'scalar', 0)]},
 })
+# Tetrahedral meshes: they flow only from tetrahedralize to tet_surface, which returns polygons.
+CATALOG.update({
+    # Measured on 17.5.460: quality refinement adds at most max_steiner points; without it a few points are still
+    # added (266 -> 270 on a sphere), so the projection doubles the input before adding max_steiner.
+    'tetrahedralize': {'op': 'tetrahedralize::2.0', 'inputs': 1, 'takes': 'mesh', 'yields': 'tet', 'cost': ('add_param', 'max_steiner', 2),
+                       'params': {'quality': TOGGLE(1), 'radius_edge': FLOAT(1.05, 4, 1.5), 'min_dihedral': FLOAT(0, 18, 10.),
+                                  'max_steiner': INT(0, 5000, 500)},
+                       'controls': [('group', 'text', ''), ('remove', 'scalar', 1), ('mode', 'menu', 'conform'),
+                                    ('output', 'menu', 'tetrahedra'), ('keepprims', 'scalar', 0), ('usequality', 'scalar', P('quality')),
+                                    ('radedgetol', 'scalar', P('radius_edge')), ('mindihedralang', 'scalar', P('min_dihedral')),
+                                    ('useuniformmaxsize', 'scalar', 0), ('usetargetsizeattrib', 'scalar', 0), ('usemaxsizeattrib', 'scalar', 0),
+                                    ('usemaxiter', 'scalar', 0), ('usemaxsteiner', 'scalar', 1), ('maxsteiner', 'scalar', P('max_steiner'))]},
+    # The outer triangles of a tetrahedral mesh.
+    'tet_surface': {'op': 'tetrasurface', 'inputs': 1, 'takes': 'tet', 'cost': ('scale', 1),
+                    'params': {}, 'controls': [('buildpolysoup', 'scalar', 0)]},
+})
 # Clouds: a fog volume ('density') from polygons; vdb_to_mesh with a small positive isovalue shows it.
 CATALOG.update({
     'cloud': {'op': 'cloud', 'inputs': 1, 'takes': 'mesh', 'yields': 'volume', 'cost': ('fixed', 1),
@@ -1379,6 +1395,8 @@ def project_points(kind, params, inputs):
         return len(params[rule[1]].split())
     if name == 'nurbs_lod':
         return int(math.ceil(total * (1 + 11 * params[rule[1]]) ** 2))
+    if name == 'add_param':
+        return total * rule[2] + params[rule[1]]
     if name == 'declared':
         return params[rule[1]]
     if name == 'heightfield':

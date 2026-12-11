@@ -76,7 +76,7 @@ def job(kind, params=None):
                 nodes[:] = [x for x in nodes if x['id'] != old]
         elif slot_class != 'mesh':
             # Volume and packed SOPs: put the matching producer in front of every input.
-            maker = {'volume': 'vdb_from_mesh', 'packed': 'pack'}[slot_class]
+            maker = {'volume': 'vdb_from_mesh', 'packed': 'pack', 'tet': 'tetrahedralize'}[slot_class]
             vid = 'v' + link['src']
             nodes.insert(nodes.index([x for x in nodes if x['id'] == link['src']][0]) + 1,
                          {'id': vid, 'type': maker, 'params': {}})
@@ -85,7 +85,7 @@ def job(kind, params=None):
     output = 'n'
     yields = CATALOG.get(kind, {}).get('yields', 'mesh')
     if yields != 'mesh':
-        nodes.append({'id': 'back', 'type': {'volume': 'vdb_to_mesh', 'packed': 'unpack', 'heightfield': 'hf_to_mesh', 'meta': 'meta_to_mesh', 'nurbs': 'nurbs_to_mesh'}[yields],
+        nodes.append({'id': 'back', 'type': {'volume': 'vdb_to_mesh', 'packed': 'unpack', 'heightfield': 'hf_to_mesh', 'meta': 'meta_to_mesh', 'nurbs': 'nurbs_to_mesh', 'tet': 'tet_surface'}[yields],
                       'params': {}})
         links.append({'src': 'n', 'dst': 'back', 'input': 0})
         output = 'back'
