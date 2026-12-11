@@ -130,3 +130,6 @@ vop_shader_parms_175.json
 mat_standard.py
 mat_parms_175.json
 test_mat_standard.py
+hip_library.py
+hip_inspect_worker.py
+test_hip_library.py

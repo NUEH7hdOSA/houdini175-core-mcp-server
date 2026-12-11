@@ -16,7 +16,7 @@ class Tests(unittest.TestCase):
   return self.s.handle({'jsonrpc':'2.0','id':self.next_id,'method':'tools/call','params':{'name':name,'arguments':args}})
  def test_list(self):
   value=self.s.handle({'jsonrpc':'2.0','id':2,'method':'tools/list'})
-  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files'})
+  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files','list_hip_files','hip_inspect_job'})
  def test_valid_graph_dispatch(self):
   v=self.call('sop_graph_job',sample());self.assertFalse(v['result']['isError']);self.assertEqual(len(self.calls),1)
  def test_readme_soil_example_matches_advertised_tool_contract(self):

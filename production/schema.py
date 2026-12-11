@@ -249,6 +249,12 @@ def validate_call(name,args):
  if name=='textured_soil_job':
   from binding_contract import validate_binding
   return validate_binding(args)
+ if name=='list_hip_files':
+  if args!={}:raise ValueError('list_hip_files takes no arguments')
+  return {}
+ if name=='hip_inspect_job':
+  from hip_library import validate_inspect
+  return validate_inspect(args)
  if name in ('hda_library_job','list_import_files'):
   if args!={}:raise ValueError('hda_library_job takes no arguments')
   return {}

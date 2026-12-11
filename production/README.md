@@ -625,6 +625,28 @@ Core 17.5.460 で、まっすぐな3本の骨（腕のような円柱）と、�
 
 調べた結果は、サーバーのフォルダの `hda_manifest.json` に保存されます。ジョブのたびにファイルのハッシュを確かめるので、HDA を作り直したら `hda_library_job` をもう一度実行してください。Core 17.5.460 で、テスト用の HDA を調べる、置く、Subdivide につなぐ、範囲外の値を断る、点数の上限で止める、Python を含む HDA を見分ける、の動きを確認しました。
 
+### 自分の HIP を開いて中身を見る（list_hip_files と hip_inspect_job）
+
+自分で保存した .hip ファイルを、決めたフォルダから読み込めます。フォルダはサーバーを起動するときに環境変数 `BOUNDED_MCP_HIP_DIR` で指定します。AI からフォルダや場所は指定できず、そのフォルダの中のファイル名だけを選べます。元のファイルは変更しません。
+
+1. `list_hip_files`（引数なし）でフォルダの .hip を一覧にします。Houdini は起動しません。各ファイルを開かずに中身（.hip は cpio 形式のテキスト）を調べ、`needs_approval` とその理由を返します。
+2. `hip_inspect_job` に `file`（一覧のファイル名）を渡すと、新しい Core ジョブがファイルをジョブのフォルダにコピーし、そのコピーを開いて報告します。何も調理（cook）しません。
+   ノードごとのパス、種類、入力、表示・レンダー・バイパス・ロックのフラグ、既定値から変わっているパラメータ（エクスプレッションは式のまま、文字列は展開しないまま）と、fps、フレーム範囲、カメラ、ライトが返ります。ロックされた HDA の中身は含めません。
+
+次のものを含む HIP は、ユーザーがそのファイル（SHA-256 で特定）を承認したときだけ開きます。承認は VEX と同じ確認画面か、サーバー起動時の `BOUNDED_MCP_HIP_AUTO_APPROVE=1` です。ワーカーはコピーをもう一度調べ、承認したハッシュと違えば開きません。
+
+- `session_module`：hou.session のコード
+- `startup_commands`：Houdini が自分で書く行以外の、読み込み時に実行される HScript（.start、.variables、.application、.cwd）
+- `hscript_aliases`・`take_commands`・`take_overrides`：既定以外のエイリアスやテイク
+- `asset_libraries`・`embedded_assets`・`asset_definitions`：外部や埋め込みの HDA
+- `custom_functions`：独自の HScript 関数
+- `python_node`・`command_node`・`python_expression`・`python_callbacks`：Python のノード、エクスプレッション、コールバック、シェル実行ノード
+- `command_functions`：system() や run() などコマンドを実行する HScript 関数
+- `unknown_section`：知らない部分
+
+ROP の前後スクリプトは、読み取りでは実行されません。
+Core 17.5.460 で、素の HIP、Python エクスプレッション、Python SOP、hou.session、system()、埋め込み HDA、Python コールバック、プリレンダースクリプト付きの Mantra ROP の HIP を作り、見分けと読み込みを確認しました。
+
 ### ノードをまとめて HDA にする（make_hda）
 
 `make_hda` で、ジョブのノードの一部をまとめて新しい SOP の HDA にし、`artifacts/hda/<name>.hda` に保存できます。

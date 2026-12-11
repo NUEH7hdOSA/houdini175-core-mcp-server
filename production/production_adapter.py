@@ -185,6 +185,8 @@ def tools():
  ('cop2_soil_job','NEW isolated128-square standard COP2 soil. Optional typed seed/frequency, linear RGB color_low/high, normal_strength and central roughness. Colors must be componentwise ordered and differ. No code/paths. COP2 plus Python auxiliary; own source HIP is reloaded and recooked, not COP-only regeneration.',material_input_schema()),
  ('textured_soil_job','NEW fixed UV box/ground with internally generated COP2 soil and built-in PrincipledShader2.0, saved as one HIP with known relative PNG references. No arbitrary paths, shader types or render request.',{'type':'object','properties':{'shape':{'type':'string','enum':['box','ground']},'material':material_input_schema()},'required':['shape','material'],'additionalProperties':False}),
  ('list_import_files','List the geometry files (bgeo, bgeo.sc, obj, ply, stl, abc) in the user import folder (the folder the user set with BOUNDED_MCP_IMPORT_DIR when starting the server). No Houdini is started. Read them with file_import / alembic_import nodes in sop_graph_job.',{'type':'object','properties':{},'additionalProperties':False}),
+ ('list_hip_files','List the .hip files in the user HIP folder (the folder the user set with BOUNDED_MCP_HIP_DIR when starting the server). No Houdini is started. Each file is scanned without loading it: needs_approval with reasons (session module, startup commands, Python expressions or nodes, command-running HScript, embedded or extra asset libraries) means Houdini opens it only after the user approves that exact file.',{'type':'object','properties':{},'additionalProperties':False}),
+ ('hip_inspect_job','NEW isolated Core job that loads a copy of one .hip file from the user HIP folder, named as list_hip_files lists it; the original is never changed. Without cooking anything it reports the node tree: path, type, inputs, display/render/bypass/lock flags and parms that differ from their defaults (expressions as text, strings unexpanded), plus fps, frame range, cameras and lights. HIP files with code need the user approval (an elicitation prompt, or BOUNDED_MCP_HIP_AUTO_APPROVE=1 at server start).',{'type':'object','required':['file'],'properties':{'file':{'type':'string','maxLength':96}},'additionalProperties':False}),
  ('hda_library_job','NEW isolated Core job that reads the user\'s HDA library (the folder the user set with BOUNDED_MCP_HDA_DIR when starting the server; no paths from the AI). Lists each asset with its label, input count, the Float/Int/Toggle/Menu parms that sop_graph_job may set (with min/max and menu tokens), and needs_approval with reasons (Python, event scripts, callbacks, command-running HScript, file references). Run it again after editing an HDA.',{'type':'object','properties':{},'additionalProperties':False}))]
 class ProductionServer(Server):
  server_name = 'houdini175-isolated-production-spike'
@@ -203,6 +205,8 @@ class ProductionServer(Server):
   self.hscript_auto_approve = hscript_auto_approve_setting()
   from hda_library import hda_auto_approve_setting
   self.hda_auto_approve = hda_auto_approve_setting()
+  from hip_library import hip_auto_approve_setting
+  self.hip_auto_approve = hip_auto_approve_setting()
   self.client_elicitation = False
   self.ask = None
 
@@ -259,7 +263,9 @@ class ProductionServer(Server):
     return {'jsonrpc':'2.0','id':message['id'],'result':{'content':[{'type':'text','text':str(refused)}],'isError':True}}
    try:
     if self.jobs>=self.job_budget:raise RuntimeError('Job budget exhausted')
-    self.jobs+=1;value=self.runner(name,args)
+    self.jobs+=1
+    hip_approval=(approval or {}).get('hip_approval')
+    value=self.runner(name,args,hip_approval=hip_approval) if hip_approval else self.runner(name,args)
     if approval is not None:value.update(approval)
     result={'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}
    except (WorkerBusy, WorkerDirectoryTooLong, WorkerDirectoryEncodingError) as busy:
@@ -271,6 +277,10 @@ class ProductionServer(Server):
   return response
 
 def _approve(self, name, args):
+ if name=='hip_inspect_job':
+  from hip_library import approve_hip
+  record=approve_hip(args, getattr(self,'hip_auto_approve',False), self.client_elicitation, self.ask)
+  return {'hip_approval':record} if record else None
  if name!='sop_graph_job':return None
  from schema import validate_sop_request
  from vex_approval import approve_hscript, approve_vex
