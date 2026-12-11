@@ -30,7 +30,7 @@ except NameError:
 
 HIP_DIR_ENV = 'BOUNDED_MCP_HIP_DIR'
 HIP_AUTO_APPROVE_ENV = 'BOUNDED_MCP_HIP_AUTO_APPROVE'
-FILE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,91}\.hip\Z')
+FILE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,91}\.hip(lc)?\Z')
 MAX_FILES = 64
 MAX_BYTES = 256 * 1024 * 1024
 MAX_ENTRIES = 200000
@@ -51,7 +51,7 @@ DEFAULT_ALIASES = frozenset(("alias bye 'quit'", "alias cd 'opcf'", "alias cp 'o
                              "alias oppwd 'oppwf'", "alias pwd 'oppwf'", "alias rm 'oprm'"))
 TAKE_LINE = re.compile(r'^takename -g [A-Za-z0-9_]{1,64}\Z')
 FALLBACK_LINE = re.compile(r'^[A-Za-z0-9]+/[A-Za-z0-9_:.]+ (otls/OPlib[A-Za-z0-9]+\.hda|[A-Za-z]:/PROGRA~1/SIDEEF~1/'
-                           r'HOUDIN~1\.460/houdini/otls/OPlib[A-Za-z0-9]+\.hda)\Z')
+                           r'HOUDIN~1\.[0-9]{3}/houdini/otls/OPlib[A-Za-z0-9]+\.hda)\Z')
 DUMMY_TYPE = re.compile(br'\x00\x00\x00[\x01-\x7f]([A-Z][A-Za-z0-9]*/[A-Za-z0-9_:.]{1,80})\x00')
 COMMAND_NODE_TYPES = ('unix', 'shell')
 APPLICATION_LINE = re.compile(r'^(compproject|texcache|shopvisible)( +[-+A-Za-z0-9.]+)*\Z')
@@ -62,7 +62,25 @@ CWD_LINE = re.compile(r'^(opcf /[A-Za-z0-9_/]*|takeset [A-Za-z0-9_]{1,64})\Z')
 HOUDINI_STRINGS = ('`pythonexprs(\\"\' \'.join(hou.styles.styles())\\")`',)
 
 
-RULES = {'.application': (APPLICATION_LINE, 'startup_commands'), '.cwd': (CWD_LINE, 'startup_commands')}
+# Display-only commands Houdini writes into .application when a scene is saved from the GUI.
+GUI_COMMANDS = frozenset(
+    'audiopanel chopview colorsettings cplane desk glcache imgdispopt imgview imgview2d imgviewhist imgviewtime '
+    'networkeditor omparm panepath performance viewagentopts viewbackground viewcamera viewdisplay viewdispopts viewdispset '
+    'vieweffect viewergrouplist viewerinspect vieweroption viewerstow viewinfotext viewlayout viewlight viewname '
+    'viewonionskin vieworthogrid viewposteffects viewroto viewsnapshotoption viewtransform viewtype viewupdate '
+    'viewuvgrid'.split())
+# Viewport names Houdini writes as backtick vpname() calls in viewtype/viewname lines.
+VPNAME = re.compile(r'`vpname\("[A-Za-z0-9_.]{1,200}", ?[0-9]{1,2}\)`')
+GUI_UNSAFE = re.compile(r'[`;]|\\\Z')
+# hou.session that Houdini writes when autosave is turned on.
+SESSION_LINE = re.compile(r'^hou\.hscript\("autosave (on|off)"\)\Z')
+# .hiplc (Houdini Indie): each entry starts with this mark, a 28-digit hex header and its name.
+LC_MARK = b'HouLC\x1a'
+LC_HEADER = re.compile(br'^[0-9a-f]{28}\Z')
+LC_CONTINUE = 'LIMITED_COMMERCIAL_FILE' + '!' * 3
+
+
+RULES = {'.cwd': (CWD_LINE, 'startup_commands')}
 
 
 def hip_dir(environ=None):
@@ -125,6 +143,43 @@ def cpio_entries(data):
     return entries
 
 
+def hiplc_entries(data):
+    """[(name, bytes)] of a .hiplc file; nested limited-commercial marks stay in the entry they belong to."""
+    entries = []
+    for chunk in data.split(LC_MARK)[1:]:
+        name, sep, body = chunk[28:].partition(b'\x00')
+        if not LC_HEADER.match(chunk[:28]) or not sep:
+            raise ValueError('Not a Houdini .hiplc file (or a damaged one)')
+        name = name.decode('latin-1')
+        if name != LC_CONTINUE:
+            entries.append((name, body))
+        elif not entries:
+            raise ValueError('Not a Houdini .hiplc file (or a damaged one)')
+        elif body:
+            entries[-1] = (entries[-1][0], entries[-1][1] + LC_MARK + chunk)
+        if len(entries) > MAX_ENTRIES:
+            raise ValueError('HIP archive has too many entries')
+    if not entries:
+        raise ValueError('Empty .hiplc file')
+    return entries
+
+
+def archive_entries(data):
+    return hiplc_entries(data) if data.startswith(LC_MARK) else cpio_entries(data)
+
+
+def source_name(name):
+    """Name of the job's copy; a .hiplc stays a .hiplc."""
+    return 'source.hiplc' if name.endswith('.hiplc') else 'source.hip'
+
+
+def _application_line(line):
+    if APPLICATION_LINE.match(line):
+        return True
+    return line.split(' ', 1)[0] in GUI_COMMANDS and not GUI_UNSAFE.search(VPNAME.sub('', line))
+
+
+
 def _lines(raw):
     return [line.strip() for line in raw.decode('latin-1').splitlines() if line.strip()]
 
@@ -139,7 +194,7 @@ def _scan_section(name, raw, reasons):
     """Top-level (dot) sections; returns False for a name that is not one."""
     lines = _lines(raw)
     if name == '.hou.session':
-        if raw.strip():
+        if any(not SESSION_LINE.match(l) for l in lines):
             reasons.add('session_module')
     elif name == '.start':
         if any(not START_LINE.match(l) and l != DEFAULT_PROMPT for l in lines):
@@ -168,11 +223,17 @@ def _scan_section(name, raw, reasons):
     elif name == '.takes':
         if not DEFAULT_TAKES.match(raw):
             reasons.add('take_overrides')
+    elif name == '.application':
+        if not all(_application_line(l) for l in lines):
+            reasons.add('startup_commands')
     elif name in RULES:
         pattern, reason = RULES[name]
         if any(not pattern.match(l) for l in lines):
             reasons.add(reason)
-    elif name in ('.OPdummydefs', 'TRAILER!!!', '.styles', '.contextoptions'):
+    elif name == '.scenefilevisualizers':
+        if raw.strip():
+            reasons.add('unknown_section')
+    elif name in ('.OPdummydefs', 'TRAILER!!!', '.styles', '.contextoptions', '.userdata'):
         pass
     elif name.startswith('.'):
         reasons.add('unknown_section')
@@ -208,7 +269,7 @@ def _scan_node_entry(name, raw, reasons):
 def scan_hip(data):
     """Sorted reasons this .hip file needs the user's approval before it is loaded (empty when clean)."""
     reasons = set()
-    entries = cpio_entries(data)
+    entries = archive_entries(data)
     fallback_types, dummy = set(), b''
     for name, raw in entries:
         if name == '.OPfallbacks':
@@ -304,7 +365,7 @@ def copy_checked(cwd, request):
     data = read_hip(hip_path(request['file']))
     folder = os.path.join(cwd, FOLDER)
     os.mkdir(folder)
-    target = os.path.join(folder, 'source.hip')
+    target = os.path.join(folder, source_name(request['file']))
     with open(target, 'wb') as handle:
         handle.write(data)
     digest = hashlib.sha256(data).hexdigest()
@@ -397,7 +458,7 @@ def finish_inspection(run, args):
         report = json.load(handle)
     if report.get('version') != 1 or report.get('file') != args['file'] or not isinstance(report.get('nodes'), list):
         raise ValueError('Malformed HIP inspection report')
-    with open(os.path.join(str(run), FOLDER, 'source.hip'), 'rb') as handle:
+    with open(os.path.join(str(run), FOLDER, source_name(args['file'])), 'rb') as handle:
         if hashlib.sha256(handle.read()).hexdigest() != report['sha256']:
             raise ValueError('HIP copy changed during inspection')
     report['note'] = ('Read-only: nothing was cooked. Expression parms show their expression and string parms their raw '

@@ -13,7 +13,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `textured_soil_job` | 固定 UV の箱または平面に土素材を割り当てた HIP を保存 |
 | `list_import_files` | 読み込みフォルダのジオメトリ（bgeo・obj・ply・stl・abc）の一覧。Houdini は起動しません |
 | `hda_library_job` | 自分の HDA フォルダを調べ、`sop_graph_job` で使える資産と変えてよいパラメータを返します |
-| `list_hip_files` | 自分の HIP フォルダの一覧と、開く前の安全チェックの結果 |
+| `list_hip_files` | 自分の HIP フォルダ（.hip と .hiplc）の一覧と、開く前の安全チェックの結果 |
 | `hip_inspect_job` | HIP のコピーを調理せずに開き、ノード構成・パラメータ・カメラ・ライトを返します |
 | `hip_edit_job` | HIP のコピーのパラメータを範囲内で変えて別名で保存し、任意で Mantra の PNG を出します |
 

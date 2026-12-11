@@ -257,11 +257,11 @@ def edit_hip(hou, cwd, out, request):
     except ValueError as error:
         _write(out, {'version': 1, 'file': request['file'], 'sha256': digest, 'refused': str(error)[:500]})
         return None
-    saved = os.path.join(out, SAVED)
+    saved = os.path.join(out, saved_name(request['file']))
     hou.hipFile.save(saved)
     hou.hipFile.load(saved, suppress_save_prompt=True, ignore_load_warnings=True)
     check_edits(hou, request['edits'])
-    saved_record = {'file': SAVED, 'sha256': _sha(saved), 'reopened_and_checked': True}
+    saved_record = {'file': os.path.basename(saved), 'sha256': _sha(saved), 'reopened_and_checked': True}
     report = {'version': 1, 'file': request['file'], 'sha256': digest, 'approval_reasons': reasons,
               'edits': records, 'saved': saved_record}
     if request.get('render'):
@@ -273,6 +273,10 @@ def edit_hip(hou, cwd, out, request):
     return report
 
 
+def saved_name(name):
+    return 'edited.hiplc' if name.endswith('.hiplc') else SAVED
+
+
 def _write(out, report):
     text = json.dumps(report, sort_keys=True)
     with io.open(os.path.join(out, 'hip_edit.json'), 'w', encoding='utf-8') as handle:
@@ -281,7 +285,7 @@ def _write(out, report):
 
 def finish_edit(run, args):
     """Parent: tie the worker's report to the saved file, its source copy and the render image."""
-    from hip_library import FOLDER, MAX_REPORT_BYTES
+    from hip_library import FOLDER, source_name, MAX_REPORT_BYTES
     out = os.path.join(str(run), 'artifacts')
     path = os.path.join(out, 'hip_edit.json')
     if os.path.getsize(path) > MAX_REPORT_BYTES:
@@ -292,9 +296,9 @@ def finish_edit(run, args):
         raise ValueError('Malformed HIP edit report')
     if 'refused' in report:
         raise ValueError('Edit refused, nothing was saved: ' + str(report['refused'])[:500])
-    if _sha(os.path.join(str(run), FOLDER, 'source.hip')) != report['sha256']:
+    if _sha(os.path.join(str(run), FOLDER, source_name(args['file']))) != report['sha256']:
         raise ValueError('HIP copy changed during the edit')
-    if _sha(os.path.join(out, SAVED)) != report['saved']['sha256']:
+    if _sha(os.path.join(out, saved_name(args['file']))) != report['saved']['sha256']:
         raise ValueError('Saved HIP differs from the report')
     wanted = [(e['node'], e['parm']) for e in args['edits']]
     if [(r['node'], r['parm']) for r in report['edits']] != wanted:
@@ -306,6 +310,6 @@ def finish_edit(run, args):
         if [info['width'], info['height']] != args['render']['resolution']:
             raise ValueError('Render image does not match the request')
         report['render']['verified_outside_houdini'] = True
-    report['note'] = ('artifacts/edited.hip is the edited copy; the original file is unchanged. '
+    report['note'] = ('artifacts/' + saved_name(args['file']) + ' is the edited copy; the original file is unchanged. '
                       'The render used a new Mantra driver; the scene ROPs and their scripts did not run.')
     return report
