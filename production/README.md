@@ -1,12 +1,12 @@
 # Houdini 17.5 MCP 制作ジョブのローカル配布候補
 
-**配布前の検証用です。** WindowsのHoudini Core 17.5.460を、外部Python 3のMCPサーバーからローカルstdioで呼び出す隔離ジョブ版です。起動中のHoudiniへ接続する旧GUI試作とは別です。この候補は隔離制作ジョブ v0.5.0 から制作ツール3件を収録した版です。
+**配布前の検証用です。** WindowsのHoudini Core 17.5.460を、外部Python 3のMCPサーバーからローカルstdioで呼び出す隔離ジョブ版です。起動中のHoudiniへ接続する旧GUI試作とは別です。ツールの一覧はリポジトリの [README](../README.md) にあります。
 
 ## 動作範囲
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 138種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 184種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 
@@ -26,7 +26,7 @@ MCP初期化後、次のJSONを `tools/call` の `params` に渡します。
 
 `recipe` と `size` は必須で、`seed` は0〜65535の省略可能な整数です。成果は `runs/<ジョブID>/artifacts` に保存されます。生成した素材、HIP、実行ログは候補の配布対象から外します。
 
-軽量テストは `py -3.12 -B -m unittest discover -v` で実行できます。制作ツール3件の登録と未収録の照会の拒否も検査します。
+軽量テストは `py -3.12 -B -m unittest discover -v` で実行できます。ツールの登録と未収録の照会の拒否も検査します。
 
 ## 既知の制約
 

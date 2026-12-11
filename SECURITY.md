@@ -4,7 +4,7 @@ This is a developer prototype, not a security sandbox or a supported live-GUI pr
 
 - Same-OS-user processes are trusted. DPAPI/HMAC do not isolate malicious code with the same identity or debug privileges. Python buffers are not guaranteed to be securely erased.
 - Owner/reparse checks fail closed, but retain path TOCTOU races. DACLs are not audited or altered. Cooperative file/count limits do not prevent a hostile user from filling disk or flooding directories.
-- There is no TCP listener, arbitrary Python/HScript, arbitrary node/path input, scene save/load/delete or persistent client registration.
+- There is no TCP listener, arbitrary Python/HScript, arbitrary node types or file paths, scene deletion or persistent client registration. User files are read only from folders configured at server start, and scenes are saved only as new files.
 - Each directory is claimed once. Do not restart a queue or resend a create under a new ID after a crash or uncertain result. An effect may occur before a response is persisted; exactly-once execution across crashes is not guaranteed.
 - Owner callbacks never wait for filesystem locks. Native HOM cooking can still stall, is not hard-real-time, and cannot safely be forcibly interrupted or rolled back by this code.
 - Stop revokes the lease and removes only the owned callbacks. Geometry stays. It never closes the user's Houdini or removes another callback/stop handle.
