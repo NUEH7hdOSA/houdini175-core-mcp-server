@@ -27,8 +27,24 @@ def needs_group(kind):
     return bool(required_groups(kind))
 
 
+def loop_job(kind, params):
+    """A grid run through a per-piece loop; the node under test is 'n'."""
+    other = 'le' if kind == 'loop_begin' else 'lb'
+    begin, end = ('n', other) if kind == 'loop_begin' else (other, 'n')
+    nodes = [{'id': 'src', 'type': 'grid', 'params': {'rows': 4, 'cols': 4}},
+             {'id': 'cn', 'type': 'connectivity', 'params': {}},
+             {'id': begin, 'type': 'loop_begin', 'params': {'end': end}},
+             {'id': end, 'type': 'loop_end', 'params': {'begin': begin}}]
+    nodes[2 if kind == 'loop_begin' else 3]['params'].update(params)
+    return {'nodes': nodes, 'connections': [{'src': 'src', 'dst': 'cn', 'input': 0}, {'src': 'cn', 'dst': begin, 'input': 0},
+                                            {'src': begin, 'dst': end, 'input': 0}],
+            'output': end}
+
+
 def job(kind, params=None):
     params = dict(params or {})
+    if kind in ('loop_begin', 'loop_end'):
+        return loop_job(kind, params)
     nodes = source_for(kind)
     links = []
     feed = 'src'
@@ -406,6 +422,81 @@ class LabsLibraryTests(unittest.TestCase):
             if saved is not None:
                 os.environ[LABS_ENV] = saved
 
+
+
+def loop(body, mode='piece', extra=None, begin=None, end=None, connectivity=True):
+    """src -> (connectivity) -> lb -> body chain -> le; body is a list of (id, type, params)."""
+    nodes = [{'id': 'src', 'type': 'grid', 'params': {'rows': 4, 'cols': 4}}]
+    links, feed = [], 'src'
+    if connectivity:
+        nodes.append({'id': 'cn', 'type': 'connectivity', 'params': {}})
+        links.append({'src': 'src', 'dst': 'cn', 'input': 0})
+        feed = 'cn'
+    nodes.append({'id': 'lb', 'type': 'loop_begin', 'params': dict({'end': 'le', 'mode': mode}, **(begin or {}))})
+    links.append({'src': feed, 'dst': 'lb', 'input': 0})
+    feed = 'lb'
+    for nid, kind, params in body:
+        nodes.append({'id': nid, 'type': kind, 'params': params})
+        links.append({'src': feed, 'dst': nid, 'input': 0})
+        feed = nid
+    nodes.append({'id': 'le', 'type': 'loop_end', 'params': dict({'begin': 'lb', 'mode': mode}, **(end or {}))})
+    links.append({'src': feed, 'dst': 'le', 'input': 0})
+    for node, link in extra or ():
+        nodes.insert(-1, node)
+        links.append(link)
+    return {'nodes': nodes, 'connections': links, 'output': 'le'}
+
+
+class LoopTests(unittest.TestCase):
+    def test_piece_loop_keeps_the_input_projection(self):
+        graph = validate_graph(loop([('x', 'xform', {}), ('s', 'smooth', {})]))
+        self.assertEqual(graph['projected_points'], graph['node_points']['src'])
+
+    def test_feedback_loop_with_steady_body(self):
+        validate_graph(loop([('x', 'xform', {}), ('s', 'smooth', {})], mode='feedback', connectivity=False,
+                            end={'iterations': 10}))
+
+    def test_feedback_refuses_growing_body(self):
+        with self.assertRaisesRegex(ValueError, 'Feedback loop bodies'):
+            validate_graph(loop([('d', 'subdivide', {})], mode='feedback'))
+
+    def test_piece_refuses_nonlinear_body(self):
+        with self.assertRaisesRegex(ValueError, 'size follows their input'):
+            validate_graph(loop([('sc', 'scatter', {})]))
+
+    def test_piece_loop_needs_connectivity(self):
+        with self.assertRaisesRegex(ValueError, 'connectivity'):
+            validate_graph(loop([('x', 'xform', {})], connectivity=False))
+
+    def test_ends_must_name_each_other_and_match_mode(self):
+        with self.assertRaisesRegex(ValueError, 'name each other'):
+            validate_graph(loop([], begin={'end': 'src'}))
+        with self.assertRaisesRegex(ValueError, 'same mode'):
+            validate_graph(loop([], end={'mode': 'feedback'}))
+
+    def test_body_cannot_read_outside_geometry(self):
+        graph = loop([('m', 'merge', {})])
+        graph['nodes'].insert(1, {'id': 'b', 'type': 'box', 'params': {}})
+        graph['connections'].append({'src': 'b', 'dst': 'm', 'input': 1})
+        with self.assertRaisesRegex(ValueError, 'only read and feed'):
+            validate_graph(graph)
+
+    def test_body_cannot_leak_out_of_the_loop(self):
+        graph = loop([('x', 'xform', {})])
+        graph['nodes'].append({'id': 'out', 'type': 'merge', 'params': {}})
+        graph['connections'] += [{'src': 'le', 'dst': 'out', 'input': 0}, {'src': 'x', 'dst': 'out', 'input': 1}]
+        graph['output'] = 'out'
+        with self.assertRaisesRegex(ValueError, 'only read and feed'):
+            validate_graph(graph)
+
+    def test_nested_loops_are_refused(self):
+        inner = [({'id': 'ib', 'type': 'loop_begin', 'params': {'end': 'ie'}}, {'src': 'x', 'dst': 'ib', 'input': 0}),
+                 ({'id': 'ie', 'type': 'loop_end', 'params': {'begin': 'ib'}}, {'src': 'ib', 'dst': 'ie', 'input': 0})]
+        graph = loop([('x', 'xform', {})], extra=inner)
+        graph['connections'] = [l for l in graph['connections'] if not (l['src'] == 'x' and l['dst'] == 'le')]
+        graph['connections'].append({'src': 'ie', 'dst': 'le', 'input': 0})
+        with self.assertRaises(ValueError):
+            validate_graph(graph)
 
 if __name__ == '__main__':
     unittest.main()

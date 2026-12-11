@@ -89,6 +89,7 @@ def validate_graph(v):
  from vex_policy import check_vex_totals
  check_vex_totals({'nodes':result})
  check_group_refs(result,indices,incoming)
+ check_loops(result,indices,incoming)
  check_volume_flow(result,indices,links,v['output'])
  for node in result:
   name=node['id'];kind=node['type'];p=node['params'];ins=incoming[name]
@@ -138,6 +139,38 @@ def check_group_refs(result,indices,incoming):
    ref=node['params'][key] if typ=='groupref' else ''
    if ref and (ref not in indices or result[indices[ref]]['type'] not in lo or ref not in upstream(node['id'],incoming)):
     raise ValueError('Group reference must name an upstream group node')
+
+LOOP_LINEAR_NATIVE=('xform','color','normal','polyextrude','mirror','subdivide','copyxform','merge')
+LOOP_STEADY_NATIVE=('xform','color')
+def check_loops(result,indices,incoming):
+ """loop_begin and loop_end name each other; the body between them only reads the loop and only feeds it,
+ holds nodes whose cost is linear in their input (feedback bodies: one input and no growth), and
+ holds no other loop, so the projection of the whole input bounds every piece and every iteration."""
+ kind=lambda n:result[indices[n]]['type'];params=lambda n:result[indices[n]]['params'];consumers={}
+ for name,ins in incoming.items():
+  for src in ins.values():consumers.setdefault(src,set()).add(name)
+ for node in result:
+  if node['type']=='loop_end' and params(node['params']['begin'])['end']!=node['id']:raise ValueError('loop_begin and loop_end must name each other')
+  if node['type']!='loop_begin':continue
+  b=node['id'];e=node['params']['end'];mode=node['params']['mode']
+  if e not in indices or kind(e)!='loop_end' or params(e)['begin']!=b:raise ValueError('loop_begin and loop_end must name each other')
+  if params(e)['mode']!=mode:raise ValueError('loop_begin and loop_end must use the same mode')
+  down=set();todo=[b]
+  while todo:
+   for c in consumers.get(todo.pop(),()):
+    if c not in down:down.add(c);todo.append(c)
+  if e not in down:raise ValueError('loop_end must be downstream of its loop_begin')
+  body=(down&upstream(e,incoming))-set((e,));inside=body|set((b,))
+  if not consumers.get(b,set())<=body|set((e,)):raise ValueError('Loop body nodes may only feed the loop')
+  for n in body:
+   rule=CATALOG.get(kind(n),{}).get('cost',('',))
+   linear=kind(n) in LOOP_LINEAR_NATIVE or (kind(n) not in ('loop_begin','loop_end') and rule[0] in ('scale','scale_param'))
+   steady=kind(n) in LOOP_STEADY_NATIVE or (rule==('scale',1) and CATALOG[kind(n)]['inputs']==1)
+   if not linear:raise ValueError('Loop body nodes must be nodes whose size follows their input; '+kind(n)+' is not')
+   if mode=='feedback' and not steady:raise ValueError('Feedback loop bodies only take one-input nodes that keep the point count; '+kind(n)+' does not')
+   if not set(incoming[n].values())<=inside or not consumers.get(n,set())<=body|set((e,)):raise ValueError('Loop body nodes may only read and feed the loop')
+  if mode=='piece' and not any(kind(u)=='connectivity' and params(u)['by']=='prim' for u in upstream(b,incoming)):
+   raise ValueError("Piece loops need an upstream connectivity node with by 'prim'")
 
 def validate_sop_request(arguments):
     """The output choice belongs to the request; the SOP graph keeps its existing vocabulary."""
