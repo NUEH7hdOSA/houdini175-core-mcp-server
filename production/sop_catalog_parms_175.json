@@ -789,6 +789,113 @@
     }
    }
   },
+  "block_begin": {
+   "inputs": [
+    0,
+    1
+   ],
+   "parms": {
+    "blockpath": {
+     "n": 1,
+     "type": "String"
+    },
+    "method": {
+     "menu": [
+      "feedback",
+      "piece",
+      "metadata",
+      "input"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "block_end": {
+   "inputs": [
+    0,
+    2
+   ],
+   "parms": {
+    "attrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "blockpath": {
+     "n": 1,
+     "type": "String"
+    },
+    "class": {
+     "menu": [
+      "primitive",
+      "point"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "dosinglepass": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "increment": {
+     "n": 1,
+     "type": "Float"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "itermethod": {
+     "menu": [
+      "auto",
+      "pieces",
+      "count"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "maxiter": {
+     "n": 1,
+     "type": "Int"
+    },
+    "method": {
+     "menu": [
+      "feedback",
+      "merge"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "multithread": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "singlepass": {
+     "n": 1,
+     "type": "Int"
+    },
+    "startvalue": {
+     "n": 1,
+     "type": "Float"
+    },
+    "stopcondition": {
+     "n": 1,
+     "type": "Int"
+    },
+    "templatepath": {
+     "n": 1,
+     "type": "String"
+    },
+    "useattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "usemaxiter": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
   "boolean::2.0": {
    "inputs": [
     1,

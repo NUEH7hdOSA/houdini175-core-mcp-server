@@ -1200,6 +1200,29 @@ CATALOG.update({
                      'params': {'lod': FLOAT(.1, 4, 1.)},
                      'controls': [('group', 'text', ''), ('lod', 'scalar', P('lod')), ('buildpolysoup', 'scalar', 0)]},
 })
+# For-each loops (Block Begin / Block End).  The two nodes name each other by node id, and
+# schema.check_loops keeps the body linear, so the usual projection still bounds every cook.
+NODE_NAME = ('text', 24, r'^[a-z][a-z0-9_]{0,23}\Z', '')
+LOOP_MODE = ENUM(('piece', 'feedback'), 'piece')
+CATALOG.update({
+    'loop_begin': {'op': 'block_begin', 'inputs': 1, 'cost': ('scale', 1),
+                   'params': {'end': NODE_NAME, 'mode': LOOP_MODE},
+                   'controls': [('method', 'menu', P('mode')), ('blockpath', 'text', P('end', lambda v: '../' + v))]},
+    # mode piece: run the body once per connected piece (the prim 'class' attribute of an upstream connectivity
+    # node) and merge; pieces share no points, so splitting keeps the point count.  mode feedback: run it
+    # 'iterations' times on its own output.
+    'loop_end': {'op': 'block_end', 'inputs': 1, 'cost': ('scale', 1),
+                 'params': {'begin': ('groupref', ('loop_begin',), 'required', ''), 'mode': LOOP_MODE,
+                            'iterations': INT(1, 50, 4)},
+                 'controls': [('blockpath', 'text', P('begin', lambda v: '../' + v)),
+                              ('templatepath', 'text', P('begin', lambda v: '../' + v)),
+                              ('itermethod', 'menu', P('mode', {'piece': 'pieces', 'feedback': 'count'})),
+                              ('method', 'menu', P('mode', {'piece': 'merge', 'feedback': 'feedback'})),
+                              ('iterations', 'scalar', P('iterations')), ('class', 'menu', 'primitive'),
+                              ('useattrib', 'scalar', 1),
+                              ('attrib', 'text', 'class'), ('usemaxiter', 'scalar', 0), ('dosinglepass', 'scalar', 0),
+                              ('multithread', 'scalar', 0)]},
+})
 # Measured point counts in Houdini 17.5.460 (largest offered difficulty; scale does not change them).
 TEST_SHAPE_POINTS = {'testgeometry_rubbertoy': 12874, 'testgeometry_pighead': 2886,
                      'testgeometry_squab': 5015, 'testgeometry_shaderball': 5418}

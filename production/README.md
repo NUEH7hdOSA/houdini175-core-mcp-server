@@ -336,6 +336,8 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `blend_shape` | `blendshapes::2.0` | 2 | `weight` -2〜2（入力0の形を、同じ点数の入力1の形へ混ぜる。1で入力1の形） |
 | `falloff` | `falloff` | 1 | `group` group_* の id（必須）, `radius` 0.001〜1000, `metric` edge/global/surface, `reverse` 0〜1（グループからの距離を 0〜1 の falloff 属性に） |
 | `group_promote` | `grouppromote` | 1 | `group` group_* の id（必須）, `to` points/prims, `only_full` 0〜1（同じ名前のまま点／面のグループに変える） |
+| `loop_begin` | `block_begin` | 1 | `end` 対応する loop_end の id（必須）, `mode` piece/feedback。For-Each ループの入口 |
+| `loop_end` | `block_end` | 1 | `begin` 対応する loop_begin の id（必須）, `mode` piece/feedback（loop_begin と同じ）, `iterations` 1〜50（feedback の回数）。piece は上流の connectivity（by prim）でつながったピースごとに中身を実行してまとめ、feedback は中身を自分の結果に繰り返し適用する。中身はループの中だけを読み書きし、点数が入力に比例するノード（feedback は入力1つで点数を変えないノード）に限る。入れ子は不可 |
 | `meta_merge` | `merge` | 2 | なし（メタボールどうしをまとめる。まとめたものは影響し合う） |
 | `meta_to_mesh` | `convertmeta` | 1 | `lod` 0.1〜4（メタボールをポリゴンにする） |
 | `metaball` | `metaball` | 0 | `radius`, `center`, `weight` -10〜10（既定2。負の値は形をへこませる）。metaball・meta_merge のあとは meta_to_mesh でポリゴンにする |
