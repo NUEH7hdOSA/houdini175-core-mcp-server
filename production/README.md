@@ -307,6 +307,14 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `vex_wrangle` | `attribwrangle` | 1 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `vex_wrangle2` | `attribwrangle` | 2 | `code` VEX（最大4000文字、使用者の承認が必要）, `max_points` 1〜20000, `run_over` point/primitive/vertex/detail |
 | `voronoifracture` | `voronoifracture::2.0` | 2 | `inside_faces` 0〜1 |
+| `cluster_points` | `clusterpoints` | 1 | `clusters` 1〜500, `iterations` 1〜200, `seed` 0〜9999, `as_color` 0〜1（点に cluster 属性、色分け） |
+| `crease` | `crease` | 1 | `weight` 0〜10（全エッジに creaseweight をつける。Subdivide で効く） |
+| `delete_bounds` | `delete` | 1 | `entity` primitive/point, `size`・`center`（箱の範囲）, `mode` delete/keep（箱の中を消す・残す） |
+| `point_deform` | `pointdeform` | 3 | `radius` 0.001〜100, `min_points` 1〜64, `max_points` 1〜200（入力0の形を、入力1の点から入力2の点への動きで変形） |
+| `point_replicate` | `pointreplicate` | 1 | `per_point` 1〜100, `shape` box/sphere/cylinder/cone/grid/circle, `size`, `seed`（各点のまわりに点をばらまく。点だけなので Copy to Points などにつなぐ） |
+| `poly_stitch` | `polystitch` | 1 | `tolerance` 0〜1 |
+| `shortest_path` | `findshortestpath` | 1 | `start`・`end` 点番号（最短経路の線。線なので PolyWire などにつなぐ） |
+| `trail_velocity` | `trail` | 1 | `scale` 0〜100, `method` backward/central/forward（動きから速度 v を計算） |
 | `windingnumber` | `windingnumber` | 2 | `mode` xyz/xy/yz/zx, `solid_angle` 0〜1（1つ目の入力の点に、2つ目のメッシュの winding_number 属性をつける） |
 | `xformaxis` | `xformaxis` | 1 | `dir` -1〜1, `origin` -50〜50, `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
 

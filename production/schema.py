@@ -26,6 +26,7 @@ for _kind in sorted(CATALOG):
 GENERATORS+=tuple(k for k in sorted(CATALOG) if CATALOG[k]['inputs']==0)
 ONE_INPUT+=tuple(k for k in sorted(CATALOG) if CATALOG[k]['inputs']==1)
 TWO_INPUT=tuple(k for k in sorted(CATALOG) if CATALOG[k]['inputs']==2)
+THREE_INPUT=tuple(k for k in sorted(CATALOG) if CATALOG[k]['inputs']==3)
 # Assets from the user's inspected HDA library (hda_library.py); parms are checked against its manifest.
 USER_HDA={'asset':('text',96,r'^[A-Za-z_][A-Za-z0-9_.:]{0,95}$',''),'parms':('hdaparms',None,None,{}),'max_points':('int',1,20000,5000)}
 USER_HDA_KINDS=('user_hda0','user_hda1','user_hda2')
@@ -81,7 +82,7 @@ def validate_graph(v):
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
  for link in links:
   if type(link) is not dict or set(link)!=set(('src','dst','input')) or not ident(link['src']) or not ident(link['dst']) or link['src'] not in indices or link['dst'] not in indices or indices[link['src']]>=indices[link['dst']] or type(link['input']) is not int:raise ValueError('Only forward in-job edges permitted')
-  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 1 if kind in TWO_INPUT else 0
+  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 2 if kind in THREE_INPUT else 1 if kind in TWO_INPUT else 0
   if kind in GENERATORS or not 0<=slot<=limit or slot in incoming[link['dst']]:raise ValueError('Invalid or duplicate input')
   incoming[link['dst']][slot]=link['src']
  if not ident(v['output']) or v['output'] not in indices:raise ValueError('Output node not in job')
@@ -93,6 +94,7 @@ def validate_graph(v):
   name=node['id'];kind=node['type'];p=node['params'];ins=incoming[name]
   if kind in ONE_INPUT and set(ins)!=set((0,)):raise ValueError('Exactly one input required')
   if kind in TWO_INPUT and set(ins)!=set((0,1)):raise ValueError('Exactly two inputs required')
+  if kind in THREE_INPUT and set(ins)!=set((0,1,2)):raise ValueError('Exactly three inputs required')
   if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise ValueError('Contiguous merge inputs required')
   cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
