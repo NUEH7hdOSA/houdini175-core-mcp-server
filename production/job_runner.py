@@ -89,7 +89,7 @@ def run_admitted_job(name, args, job):
   logs = WorkerLogs()
   try:
    completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
-                          env=env, request=request, timeout=(240 if 'wedge' in args else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args) else 45, job=job, capture=logs)
+                          env=env, request=request, timeout=(240 if 'wedge' in args else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args or 'rig' in args) else 45, job=job, capture=logs)
   except CleanupUnconfirmed:
    CLEANUP_UNCONFIRMED.set()
    with (run/'CLEANUP-UNCONFIRMED.json').open('x',encoding='utf-8') as out:
@@ -218,6 +218,10 @@ def run_admitted_job(name, args, job):
     wedged = verified_wedge(str(run), request, report)
     if wedged is not None:
      info['wedge'] = report['wedge'] = wedged
+    from rig_build import verified_rig
+    rigged = verified_rig(str(run), request, report)
+    if rigged is not None:
+     info['rig'] = rigged
     from file_export import verified_exports, deliver_exports
     exported = verified_exports(str(run), request, report)
     if exported is not None:
