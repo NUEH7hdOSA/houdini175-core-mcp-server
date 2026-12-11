@@ -1200,6 +1200,29 @@ CATALOG.update({
                      'params': {'lod': FLOAT(.1, 4, 1.)},
                      'controls': [('group', 'text', ''), ('lod', 'scalar', P('lod')), ('buildpolysoup', 'scalar', 0)]},
 })
+# Surface editing SOPs.
+CATALOG.update({
+    # Pushes an upstream group along its normals with a soft falloff; needs point normals (put normal upstream).
+    'soft_peak': {'op': 'softpeak', 'inputs': 1, 'cost': ('scale', 1),
+                  'params': {'group': GROUPREF(required=True), 'distance': FLOAT(-100, 100, .5), 'radius': FLOAT(.001, 1000, 1.),
+                             'falloff': ENUM(('linear', 'quadratic', 'cubic', 'meta'), 'cubic'),
+                             'metric': ENUM(('edges', 'global', 'surface'), 'surface')},
+                  'controls': [('group', 'text', P('group')), ('dist', 'scalar', P('distance')), ('rad', 'scalar', P('radius')),
+                               ('type', 'menu', P('falloff')), ('distmetric', 'menu', P('metric')), ('applyrolloff', 'scalar', 0),
+                               ('distattr', 'text', ''), ('leadptattr', 'text', ''), ('kernel', 'text', 'wyvill'),
+                               ('leadnml', 'scalar', 1), ('updatenmls', 'scalar', 0), ('updateaffectednmls', 'scalar', 1)]},
+    # Cuts both inputs along their intersection lines and stitches them into one triangulated mesh.
+    'intersection_stitch': {'op': 'intersectionstitch', 'inputs': 2, 'cost': ('scale', 2),
+                            'params': {'tolerance': FLOAT(0, 1, .01)},
+                            'controls': [('agroup', 'text', ''), ('bgroup', 'text', ''), ('useproxtol', 'scalar', 1),
+                                         ('proxtol', 'scalar', P('tolerance')), ('splitcurves', 'scalar', 1),
+                                         ('keeppointattribs', 'scalar', 1), ('inputnumattrib', 'text', 'sourceinput'),
+                                         ('primnumattrib', 'text', 'sourceprim'), ('primuvwattrib', 'text', 'sourceprimuv')]},
+    # Rotates shared edges between triangles (triangulate first).
+    'edge_flip': {'op': 'edgeflip', 'inputs': 1, 'cost': ('scale', 1),
+                  'params': {'cycles': INT(1, 10, 1)},
+                  'controls': [('group', 'text', ''), ('cycles', 'scalar', P('cycles')), ('cycleattribs', 'scalar', 0)]},
+})
 # For-each loops (Block Begin / Block End).  The two nodes name each other by node id, and
 # schema.check_loops keeps the body linear, so the usual projection still bounds every cook.
 NODE_NAME = ('text', 24, r'^[a-z][a-z0-9_]{0,23}\Z', '')
