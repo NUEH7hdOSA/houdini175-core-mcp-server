@@ -11,7 +11,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `sop_graph_job` | 基本 SOP 14 種と標準 SOP カタログ（Core 184 種・Labs 25 種）で最大 64 ノードのネットワークを組み、HIP・BGEO・OBJ（任意で GLB）を保存して読み戻しを検証 |
 | `cop2_soil_job` | 128×128 の COP2 土素材。PNG 6 枚とソース HIP を保存 |
 | `textured_soil_job` | 固定 UV の箱または平面に土素材を割り当てた HIP を保存 |
-| `list_import_files` | 読み込みフォルダのジオメトリ（bgeo・obj・ply・stl・abc）の一覧。Houdini は起動しません |
+| `list_import_files` | 読み込みフォルダのジオメトリ（bgeo・obj・ply・stl・fbx・abc）の一覧。Houdini は起動しません |
 | `hda_library_job` | 自分の HDA フォルダを調べ、`sop_graph_job` で使える資産と変えてよいパラメータを返します |
 | `list_hip_files` | 自分の HIP フォルダ（.hip と .hiplc）の一覧と、開く前の安全チェックの結果 |
 | `hip_inspect_job` | HIP のコピーを調理せずに開き、ノード構成・パラメータ・カメラ・ライトを返します |

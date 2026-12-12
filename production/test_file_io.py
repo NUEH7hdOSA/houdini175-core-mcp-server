@@ -25,11 +25,13 @@ class ImportValidationTests(unittest.TestCase):
         self.assertEqual(import_controls(graph['nodes'][0]), [('filemode', 'menu', 'read'), ('file', 'text', '$HIP/imports/torus.obj')])
         graph, _ = validate_sop_request(job(N('a', 'alembic_import', file='Shot 01.abc', frame=12)))
         self.assertEqual(dict((k, v) for k, _, v in import_controls(graph['nodes'][0]))['frame'], 12.)
+        graph, _ = validate_sop_request(job(N('f', 'file_import', file='Rig 2.FBX')))
+        self.assertEqual(graph['imports'], ['Rig 2.FBX'])
 
     def test_refusals(self):
         for node in (N('f', 'file_import', file='../x.obj'), N('f', 'file_import', file='a/b.obj'), N('f', 'file_import', file='C:x.obj'),
                      N('f', 'file_import', file='$HOME.obj'), N('f', 'file_import', file='`x`.obj'), N('f', 'file_import', file='a.abc'),
-                     N('f', 'file_import', file='a.fbx'), N('f', 'alembic_import', file='a.obj'), N('f', 'file_import', file=''),
+                     N('f', 'alembic_import', file='a.fbx'), N('f', 'alembic_import', file='a.obj'), N('f', 'file_import', file=''),
                      N('f', 'alembic_import', file='a.abc', frame=0), N('f', 'file_import', file='a..obj')):
             with self.subTest(node=node), self.assertRaises(ValueError):
                 validate_sop_request(job(node))
