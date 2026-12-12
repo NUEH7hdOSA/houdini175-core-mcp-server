@@ -15,7 +15,8 @@ import re
 IMPORT_DIR_ENV = 'BOUNDED_MCP_IMPORT_DIR'
 FILE = r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,95}$'
 FILE_RE = re.compile(FILE)
-GEOMETRY_EXTENSIONS = ('.bgeo', '.bgeo.sc', '.obj', '.ply', '.stl')
+# .fbx: the File SOP reads every mesh of the file in world space, with a name primitive attribute per object.
+GEOMETRY_EXTENSIONS = ('.bgeo', '.bgeo.sc', '.obj', '.ply', '.stl', '.fbx')
 ALEMBIC_EXTENSIONS = ('.abc',)
 MAX_FILES = 64
 MAX_BYTES = 256 * 1024 * 1024
@@ -54,7 +55,7 @@ def import_listing():
         files.append({'file': name, 'bytes': size, 'too_large': size > MAX_BYTES,
                       'node': 'alembic_import' if name.lower().endswith(ALEMBIC_EXTENSIONS) else 'file_import'})
     return {'import_files': files,
-            'note': 'Use file_import (bgeo, bgeo.sc, obj, ply, stl) or alembic_import (abc) nodes with file set to one '
+            'note': 'Use file_import (bgeo, bgeo.sc, obj, ply, stl, fbx) or alembic_import (abc) nodes with file set to one '
                     'of these names and a max_points budget. Files are copied into the job before they are read.'}
 
 
