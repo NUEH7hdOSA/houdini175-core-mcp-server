@@ -296,13 +296,34 @@ def _approve(self, name, args):
  return records or None
 ProductionServer.approve=_approve
 
+APPROVAL_WAIT_SECONDS=240
+IDLE_TIMEOUT_ENV='BOUNDED_MCP_IDLE_TIMEOUT_SECONDS'
+MAX_IDLE_TIMEOUT_SECONDS=7*24*3600
+
+def idle_timeout_from_env(environ=None):
+ """Seconds without any client message before the server exits; None means no idle limit (the default).
+
+ The value is read once at start-up from BOUNDED_MCP_IDLE_TIMEOUT_SECONDS and never from a request. Unset,
+ empty or 0 keeps the server running until the client closes stdin. Other values must be whole seconds from
+ 60 to 604800."""
+ raw=(os.environ if environ is None else environ).get(IDLE_TIMEOUT_ENV,'').strip()
+ if raw in ('','0'):return None
+ try:value=int(raw)
+ except ValueError:raise SystemExit('%s must be a whole number of seconds' % IDLE_TIMEOUT_ENV)
+ if not 60<=value<=MAX_IDLE_TIMEOUT_SECONDS:
+  raise SystemExit('%s must be 0 or from 60 to %d' % (IDLE_TIMEOUT_ENV,MAX_IDLE_TIMEOUT_SECONDS))
+ return value
+
 def make_ask(incoming, deadline, write):
- """Send one request to the client and wait for its reply; other traffic meanwhile gets a busy error."""
+ """Send one request to the client and wait for its reply; other traffic meanwhile gets a busy error.
+
+ deadline is a one-item list holding a time.monotonic() limit, or None for no limit beyond the approval wait."""
  counter=[0]
  def ask(method, params):
   counter[0]+=1;ident='bounded-mcp-approval-%d' % counter[0]
   write({'jsonrpc':'2.0','id':ident,'method':method,'params':params})
-  limit=min(deadline[0], time.monotonic()+240)
+  limit=time.monotonic()+APPROVAL_WAIT_SECONDS
+  if deadline is not None and deadline[0] is not None:limit=min(deadline[0],limit)
   while time.monotonic()<limit:
    try:raw=incoming.get(timeout=.1)
    except queue.Empty:continue
@@ -319,8 +340,24 @@ def make_ask(incoming, deadline, write):
   return None
  return ask
 
+def serve(server, incoming, write, idle_timeout=None, clock=time.monotonic):
+ """Answer client messages until stdin closes, an oversized line arrives, or the optional idle limit passes.
+
+ The idle limit restarts after every message has been answered, so a long job never counts as idle time."""
+ deadline=[None if idle_timeout is None else clock()+idle_timeout]
+ server.ask=make_ask(incoming,deadline,write)
+ while deadline[0] is None or clock()<deadline[0]:
+  try:raw=incoming.get(timeout=.1)
+  except queue.Empty:continue
+  if not raw or len(raw)>32768:break
+  try:value=server.handle(json.loads(raw.decode('utf-8')))
+  except (ValueError,UnicodeError,RecursionError):value={'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Invalid JSON'}}
+  if value is not None:write(value)
+  if idle_timeout is not None:deadline[0]=clock()+idle_timeout
+
 def main(server=None):
  if len(sys.argv)!=1:raise SystemExit('No arguments supported')
+ idle_timeout=idle_timeout_from_env()
  from job_runner import run_job
  if server is None:server=ProductionServer(run_job)
  incoming=queue.Queue(maxsize=1);stream=os.fdopen(sys.stdin.fileno(),'rb',buffering=0,closefd=False)
@@ -328,13 +365,6 @@ def main(server=None):
   while True:
    raw=stream.readline(32769);incoming.put(raw)
    if not raw or len(raw)>32768:break
- threading.Thread(target=read,daemon=True).start();deadline=[time.monotonic()+300]
- server.ask=make_ask(incoming,deadline,lambda value:print(json.dumps(value,allow_nan=False),flush=True))
- while time.monotonic()<deadline[0]:
-  try:raw=incoming.get(timeout=.1)
-  except queue.Empty:continue
-  if not raw or len(raw)>32768:break
-  try:value=server.handle(json.loads(raw.decode('utf-8')))
-  except (ValueError,UnicodeError,RecursionError):value={'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Invalid JSON'}}
-  if value is not None:print(json.dumps(value,allow_nan=False),flush=True)
+ threading.Thread(target=read,daemon=True).start()
+ serve(server,incoming,lambda value:print(json.dumps(value,allow_nan=False),flush=True),idle_timeout)
 if __name__=='__main__':main()
