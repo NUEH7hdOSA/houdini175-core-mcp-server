@@ -136,3 +136,4 @@ test_hip_library.py
 hip_edit.py
 hip_edit_worker.py
 test_hip_edit.py
+test_idle_timeout.py
