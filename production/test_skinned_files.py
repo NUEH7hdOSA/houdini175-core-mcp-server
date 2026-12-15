@@ -15,7 +15,7 @@ import skinned_files
 from assembly_spec import MAX_PART_POINTS, estimate, resolve_sources, validate_assembly
 from input_errors import InputError
 from test_assembly_fbx import FAKE
-from test_glb_io import scene
+from test_glb_io import ROLL, scene
 
 KEYS = ('Vertices', 'PolygonVertexIndex', 'Indexes', 'Weights', 'TransformLink')
 
@@ -108,7 +108,10 @@ class SummaryTests(unittest.TestCase):
 
     def test_glb_summary(self):
         found = skinned_files.summary('arm.GLB', glb_io.write_glb(scene()))
-        self.assertEqual(found['joints'], [{'name': 'b0', 'parent': None}, {'name': 'b1', 'parent': 'b0'}])
+        self.assertEqual([(j['name'], j['parent'], j['head']) for j in found['joints']],
+                         [('b0', None, [0., 0., 0.]), ('b1', 'b0', [round(v, 6) for v in ROLL[12:15]])])
+        tube = [m for m in found['meshes'] if m['name'] == 'part_tube'][0]
+        self.assertEqual(tube['bounds'], [[0., 0., 0.], [1., 1., 0.]])
         self.assertEqual((found['points'], found['skinned_points'], found['max_influences']), (7, 4, 2))
         self.assertEqual(found['morphs'], {'part_tube': ['open']})
         self.assertLess(found['rest_bind_max_difference'], 1e-12)

@@ -712,7 +712,7 @@ def assembly_schema():
                                    'head': vec, 'tail': vec}}}}}},
         'chain_weights': {
             'type': 'array', 'minItems': 1, 'maxItems': 32,
-            'description': 'needs add_chains. Each range reweights only the points of one skinned part in a point group '
+            'description': 'needs add_chains. Each range reweights only the points of one skinned part in a point group (a .glb part has none: one name value per mesh) '
                            'or in primitives with the listed name values; every other point keeps its weights to the bit '
                            '(checked). Either computed (chains, root_blend, from, radius, max_influences) or copied from '
                            'weights_from, a geometry with the same points',
