@@ -16,10 +16,14 @@ from input_errors import InputError, shown
 
 IDENT = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
 MAX_PARTS = 32
-MAX_PART_POINTS = 50000
+MAX_PART_POINTS = 80000
 MAX_SCENE_POINTS = 250000
-PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points'))
-KEYS = set(('parts', 'delivery'))
+PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'skin'))
+NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
+MAX_NAMES = 64
+MAX_BONES = 128
+RIG_KEYS = set(('skeleton', 'test_pose'))
+KEYS = set(('parts', 'delivery', 'rig'))
 FOLDER = 'parts'
 TEXT = (str, type(u''))
 
@@ -82,14 +86,101 @@ def validate_assembly(args):
         scale = part.get('scale', 1.)
         if type(scale) not in (int, float) or not .001 <= scale <= 1000:
             raise InputError(here + '.scale', 'needs a number from 0.001 to 1000', allowed_min=.001, allowed_max=1000)
-        out.append({'id': str(part['id']), 'source': _source(part['source'], here + '.source'),
+        names = part.get('names', [])
+        if not isinstance(names, list) or len(names) > MAX_NAMES or len(set(names)) != len(names) or \
+                any(not isinstance(n, TEXT) or not NAME.match(n) for n in names):
+            raise InputError(here + '.names', 'needs up to %d different primitive name values (letters, digits, _)' % MAX_NAMES)
+        skin = part.get('skin', False)
+        if type(skin) is not bool:
+            raise InputError(here + '.skin', 'needs true or false')
+        if skin and 'rig' not in args:
+            raise InputError(here + '.skin', 'a skinned part needs a rig')
+        out.append({'id': str(part['id']), 'names': [str(n) for n in names], 'skin': skin,
+                    'source': _source(part['source'], here + '.source'),
                     'translate': _vector(part.get('translate'), -1000, 1000, (0., 0., 0.), here + '.translate'),
                     'rotate': _vector(part.get('rotate'), -360, 360, (0., 0., 0.), here + '.rotate'),
                     'scale': float(scale), 'max_points': points})
     if total > MAX_SCENE_POINTS:
         raise InputError('parts', 'the parts declare %d points together, at most %d for the scene' % (total, MAX_SCENE_POINTS),
                          projected_points=total, limit=MAX_SCENE_POINTS)
-    return {'parts': out, 'delivery': 'hip_bgeo', 'declared_points': total}
+    spec = {'parts': out, 'delivery': 'hip_bgeo', 'declared_points': total}
+    for index, part in enumerate(out):
+        if part['skin'] and (part['translate'] != [0., 0., 0.] or part['rotate'] != [0., 0., 0.] or part['scale'] != 1.):
+            raise InputError('parts[%d]' % index, 'a skinned part keeps the rig space: leave translate, rotate and scale out')
+    if 'rig' in args:
+        spec['rig'] = _rig(args['rig'])
+        if not any(p['skin'] for p in out):
+            raise InputError('rig', 'a rig needs at least one part with skin true')
+    return spec
+
+
+def _rig(value):
+    from job_outputs import SHA_RE
+    from file_io import FILE_RE
+    if not isinstance(value, dict) or set(value) - RIG_KEYS or 'skeleton' not in value:
+        raise InputError('rig', 'takes skeleton and optional test_pose')
+    skeleton = value['skeleton']
+    if not isinstance(skeleton, dict) or set(skeleton) != set(('file', 'sha256')) or \
+            not isinstance(skeleton['file'], TEXT) or not FILE_RE.match(skeleton['file']) or \
+            '..' in skeleton['file'] or not skeleton['file'].lower().endswith('.json') or \
+            not isinstance(skeleton['sha256'], TEXT) or not SHA_RE.match(skeleton['sha256']):
+        raise InputError('rig.skeleton', 'needs {"file": <.json name in the import folder>, "sha256": <64 hex>}')
+    rig = {'skeleton': {'file': str(skeleton['file']), 'sha256': str(skeleton['sha256'])}}
+    pose = value.get('test_pose')
+    if pose is not None:
+        if not isinstance(pose, dict) or set(pose) != set(('bone', 'rotate')) or \
+                not isinstance(pose['bone'], TEXT) or not NAME.match(pose['bone']):
+            raise InputError('rig.test_pose', 'needs {"bone": <bone name>, "rotate": [x, y, z] degrees}')
+        rig['test_pose'] = {'bone': str(pose['bone']),
+                            'rotate': _vector(pose['rotate'], -90, 90, (0., 0., 0.), 'rig.test_pose.rotate')}
+    return rig
+
+
+def parse_skeleton(data):
+    """[{id, parent, head, tail, basis}] in parent-first order from a rig.json array; ValueError says what is wrong."""
+    import json
+    import math
+    try:
+        bones = json.loads(data.decode('utf-8') if isinstance(data, bytes) else data)
+    except ValueError:
+        raise InputError('rig.skeleton', 'the skeleton file is not valid JSON')
+    if not isinstance(bones, list) or not 1 <= len(bones) <= MAX_BONES:
+        raise InputError('rig.skeleton', 'the skeleton is a list of 1 to %d bones' % MAX_BONES)
+
+    def vec(v, n, where):
+        if not isinstance(v, list) or len(v) != n or any(type(x) not in (int, float) or x != x or not abs(x) <= 1000
+                                                         for x in v):
+            raise InputError('rig.skeleton', '%s needs %d finite numbers' % (where, n))
+        return [float(x) for x in v]
+    found = {}
+    for index, bone in enumerate(bones):
+        where = 'bone %d' % index
+        if not isinstance(bone, dict) or not set(('id', 'head', 'tail')) <= set(bone) or \
+                set(bone) - set(('id', 'head', 'tail', 'basis', 'parent')):
+            raise InputError('rig.skeleton', where + ' needs id, head, tail and optional basis, parent')
+        if not isinstance(bone['id'], TEXT) or not NAME.match(bone['id']) or bone['id'] in found:
+            raise InputError('rig.skeleton', where + ' has a missing, invalid or repeated id')
+        basis = bone.get('basis')
+        found[bone['id']] = {'id': str(bone['id']), 'parent': bone.get('parent'),
+                             'head': vec(bone['head'], 3, where + ' head'), 'tail': vec(bone['tail'], 3, where + ' tail'),
+                             'basis': [vec(row, 3, where + ' basis') for row in basis] if basis is not None else None}
+        if basis is not None and (not isinstance(basis, list) or len(basis) != 3):
+            raise InputError('rig.skeleton', where + ' basis is 3 rows of 3 numbers')
+    roots = [b for b in found.values() if b['parent'] is None]
+    if len(roots) != 1:
+        raise InputError('rig.skeleton', 'the skeleton needs exactly one root bone (no parent), found %d' % len(roots))
+    for bone in found.values():
+        if bone['parent'] is not None and (not isinstance(bone['parent'], TEXT) or bone['parent'] not in found):
+            raise InputError('rig.skeleton', 'bone %s names an unknown parent' % bone['id'])
+    ordered, placed = [], set()
+    while len(ordered) < len(found):
+        ready = [b for b in found.values() if b['id'] not in placed and (b['parent'] is None or b['parent'] in placed)]
+        if not ready:
+            raise InputError('rig.skeleton', 'the skeleton parents form a loop')
+        for bone in sorted(ready, key=lambda b: [x['id'] for x in found.values()].index(b['id'])):
+            ordered.append(bone)
+            placed.add(bone['id'])
+    return ordered
 
 
 def _sha256(path):
@@ -130,7 +221,29 @@ def resolve_sources(spec, runs, import_folder=None):
                              % (record['points'], part['max_points']), part=part['id'], projected_points=record['points'])
         records.append({'id': part['id'], 'path': record['path'], 'bytes': record['bytes'],
                         'points': record['points'], 'primitives': record['primitives']})
+    if 'rig' in spec:
+        skeleton_bones(spec, import_folder or import_dir())
     return records
+
+
+def skeleton_path(spec, folder):
+    from file_io import MAX_BYTES
+    name = spec['rig']['skeleton']['file']
+    path = os.path.join(folder, name)
+    if name not in os.listdir(folder) or not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > 4 * 1024 * 1024:
+        raise InputError('rig.skeleton.file', 'not a skeleton file of at most 4 MB in the import folder: ' + name)
+    if _sha256(path) != spec['rig']['skeleton']['sha256']:
+        raise InputError('rig.skeleton.sha256', '%s does not have the given SHA-256' % name)
+    return path
+
+
+def skeleton_bones(spec, folder):
+    with open(skeleton_path(spec, folder), 'rb') as handle:
+        bones = parse_skeleton(handle.read())
+    pose = spec['rig'].get('test_pose')
+    if pose and pose['bone'] not in [b['id'] for b in bones]:
+        raise InputError('rig.test_pose.bone', 'no bone %s in the skeleton' % pose['bone'])
+    return bones
 
 
 def estimate(spec, records):
@@ -143,6 +256,7 @@ def estimate(spec, records):
             'totals': {'recorded_points': known, 'declared_points': spec['declared_points'],
                        'scene_limit': MAX_SCENE_POINTS, 'headroom': MAX_SCENE_POINTS - spec['declared_points'],
                        'parts': len(records), 'part_count_limit': MAX_PARTS},
+            'rig': spec.get('rig'),
             'note': 'points is the count the earlier job recorded (null for import files: their max_points is checked '
                     'after loading).'}
 
@@ -164,6 +278,11 @@ def copy_parts(spec, out, runs, import_folder):
         if record['sha256'] != source['sha256']:
             raise ValueError('part %s: the copy does not have the requested SHA-256' % part['id'])
         copied.append(dict(record, id=part['id']))
+    if 'rig' in spec:
+        os.mkdir(os.path.join(out, 'rig'))
+        record = _copy(skeleton_path(spec, import_folder), os.path.join(out, 'rig', 'skeleton.json'))
+        if record['sha256'] != spec['rig']['skeleton']['sha256']:
+            raise ValueError('the copied skeleton does not have the requested SHA-256')
     return copied
 
 
@@ -194,8 +313,17 @@ def assembly_schema():
             'properties': {'id': {'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}$'}, 'source': source,
                            'translate': vec, 'rotate': vec, 'scale': {'type': 'number', 'minimum': .001, 'maximum': 1000},
                            'max_points': {'type': 'integer', 'minimum': 1, 'maximum': MAX_PART_POINTS}}}
+    part['properties']['names'] = {'type': 'array', 'maxItems': MAX_NAMES,
+                                   'items': {'type': 'string', 'pattern': '^[A-Za-z][A-Za-z0-9_]{0,47}$'},
+                                   'description': 'keep only primitives whose name attribute is one of these (empty = all)'}
+    part['properties']['skin'] = {'type': 'boolean', 'description': 'deform with the rig by the boneCapture weights already in the geometry'}
+    rig = {'type': 'object', 'required': ['skeleton'], 'additionalProperties': False, 'properties': {
+        'skeleton': {'type': 'object', 'required': ['file', 'sha256'], 'additionalProperties': False,
+                     'properties': {'file': {'type': 'string', 'maxLength': 96}, 'sha256': sha}},
+        'test_pose': {'type': 'object', 'required': ['bone', 'rotate'], 'additionalProperties': False,
+                      'properties': {'bone': {'type': 'string', 'maxLength': 48}, 'rotate': vec}}}}
     return {'type': 'object', 'required': ['parts'], 'additionalProperties': False,
-            'properties': {'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
+            'properties': {'rig': rig, 'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
                            'delivery': {'type': 'string', 'enum': ['hip_bgeo']}}}
 
 
@@ -224,4 +352,19 @@ def finish_assembly(run, args):
             raise ValueError('part %s point count is outside its max_points' % part['id'])
     if report['points'] > MAX_SCENE_POINTS:
         raise ValueError('scene exceeds its point limit')
+    if 'rig' in spec:
+        from assembly_rig import REST_TOLERANCE, POSE_TOLERANCE
+        rig = report.get('rig') or {}
+        skeleton = os.path.join(out, 'rig', 'skeleton.json')
+        if os.listdir(os.path.join(out, 'rig')) != ['skeleton.json'] or _sha256(skeleton) != spec['rig']['skeleton']['sha256'] \
+                or (rig.get('skeleton') or {}).get('sha256') != spec['rig']['skeleton']['sha256']:
+            raise ValueError('the rig skeleton copy differs from the request')
+        for part, item in zip(spec['parts'], listed):
+            if part['skin'] and not (item.get('rest_max_error', 1.) <= REST_TOLERANCE and item.get('weights')):
+                raise ValueError('part %s was not checked in the rest pose' % part['id'])
+        pose = rig.get('test_pose')
+        if spec['rig'].get('test_pose') and not (pose and all(v <= POSE_TOLERANCE for v in pose['max_error'].values())):
+            raise ValueError('the test pose was not checked')
+    elif os.path.exists(os.path.join(out, 'rig')):
+        raise ValueError('a rig folder appeared without a rig request')
     return report

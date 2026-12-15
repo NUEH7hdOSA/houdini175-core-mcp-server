@@ -147,3 +147,5 @@ test_sop_estimate.py
 assembly_spec.py
 assembly_worker.py
 test_assembly.py
+assembly_rig.py
+test_assembly_rig.py

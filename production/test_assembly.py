@@ -42,7 +42,7 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(value['totals']['scene_limit'], MAX_SCENE_POINTS)
 
     def test_refusals_are_located(self):
-        cases = [(dict(max_points=60000), 'parts[0].max_points'), (dict(translate=[0, 0, 5000]), 'parts[0].translate[2]'),
+        cases = [(dict(max_points=90000), 'parts[0].max_points'), (dict(translate=[0, 0, 5000]), 'parts[0].translate[2]'),
                  (dict(source={'job': 'x', 'sha256': self.sha}), 'parts[0].source.job'),
                  (dict(source={'file': 'a.obj', 'sha256': self.sha}), 'parts[0].source.file')]
         for change, path in cases:
@@ -94,7 +94,7 @@ class AssemblyTests(unittest.TestCase):
         server.handle({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26'}})
         server.handle({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
         reply = server.handle({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
-                               'params': {'name': 'assembly_estimate', 'arguments': self.args(max_points=60000)}})
+                               'params': {'name': 'assembly_estimate', 'arguments': self.args(max_points=90000)}})
         self.assertEqual(reply['error']['data']['path'], 'parts[0].max_points')
         self.assertEqual(calls, [])
 

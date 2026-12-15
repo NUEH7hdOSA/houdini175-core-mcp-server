@@ -105,7 +105,7 @@ def run_admitted_job(name, args, job):
   logs = WorkerLogs()
   try:
    completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
-                          env=env, request=request, timeout=(240 if 'wedge' in args else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args or 'rig' in args or name in ('hip_inspect_job', 'hip_edit_job', 'assembly_job')) else 45, job=job, capture=logs)
+                          env=env, request=request, timeout=(240 if 'wedge' in args or (name == 'assembly_job' and 'rig' in args) else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args or 'rig' in args or name in ('hip_inspect_job', 'hip_edit_job', 'assembly_job')) else 45, job=job, capture=logs)
   except CleanupUnconfirmed:
    CLEANUP_UNCONFIRMED.set()
    with (run/'CLEANUP-UNCONFIRMED.json').open('x',encoding='utf-8') as out:
