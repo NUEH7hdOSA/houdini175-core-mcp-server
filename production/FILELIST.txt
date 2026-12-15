@@ -153,3 +153,6 @@ assembly_morphs.py
 test_assembly_morphs.py
 assembly_variants.py
 test_assembly_variants.py
+assembly_fbx.py
+fbx_ascii.py
+test_assembly_fbx.py

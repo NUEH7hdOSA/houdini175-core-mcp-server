@@ -236,7 +236,7 @@ def verified_exports(job, request, report):
     return claimed
 
 
-def deliver_exports(job, job_id, environ=None):
+def deliver_exports(job, job_id, environ=None, folder=FOLDER):
     """Parent, after verification: copy into a new <export dir>/<job id> folder when the server has one."""
     target_root = (os.environ if environ is None else environ).get(EXPORT_DIR_ENV, '')
     if not target_root:
@@ -245,7 +245,7 @@ def deliver_exports(job, job_id, environ=None):
         raise ValueError(EXPORT_DIR_ENV + ' is not an existing absolute folder')
     target = os.path.join(target_root, job_id)
     os.mkdir(target)
-    source = os.path.join(job, 'artifacts', FOLDER)
+    source = os.path.join(job, 'artifacts', folder)
     for name in sorted(os.listdir(source)):
         shutil.copyfile(os.path.join(source, name), os.path.join(target, name))
     return target

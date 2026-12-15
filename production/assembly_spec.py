@@ -26,7 +26,7 @@ RIG_KEYS = set(('skeleton', 'test_pose', 'unit'))
 BONE_NAME = re.compile(u'^[^/\\x00-\\x1f]{1,64}\\Z')
 UNITS = {'m': 1., 'cm': .01, 'mm': .001}
 HEAD_KEYS = ('head', 'position', 'origin', 'translate')
-KEYS = set(('parts', 'delivery', 'rig', 'variants', 'rules'))
+KEYS = set(('parts', 'delivery', 'rig', 'variants', 'rules', 'export'))
 FOLDER = 'parts'
 TEXT = (str, type(u''))
 
@@ -65,7 +65,7 @@ def _source(value, where):
 
 def validate_assembly(args):
     if not isinstance(args, dict) or set(args) - KEYS or 'parts' not in args:
-        raise InputError('', 'assembly_job takes parts and optional delivery, rig, variants, rules')
+        raise InputError('', 'assembly_job takes parts and optional delivery, rig, variants, rules, export')
     if args.get('delivery', 'hip_bgeo') != 'hip_bgeo':
         raise InputError('delivery', 'only hip_bgeo for now')
     parts = args['parts']
@@ -126,6 +126,9 @@ def validate_assembly(args):
         for item in spec['variants']:
             if not item['parts']:
                 raise InputError('variants', 'variant %s shows nothing after the rules' % item['id'])
+    if 'export' in args:
+        from assembly_fbx import validate_export
+        spec['export'] = validate_export(args['export'])
     return spec
 
 
@@ -443,7 +446,16 @@ def assembly_schema():
              'items': {'type': 'object', 'required': ['hide'], 'additionalProperties': False,
                        'properties': {'hide': selectors, 'when': selectors, 'unless': selectors}}}
     return {'type': 'object', 'required': ['parts'], 'additionalProperties': False,
-            'properties': {'variants': variants, 'rules': rules, 'rig': rig, 'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
+            'properties': {'export': {'type': 'object', 'required': ['format'], 'additionalProperties': False,
+                                      'description': 'write artifacts/export/assembly.fbx (ASCII) after reopening: the rig bones, '
+                                                     'each visible part as a mesh part_<id> (skinned parts with their weights and a blend '
+                                                     'shape channel per morph), read back from the file; with variants also variants.json '
+                                                     '(the meshes each variant shows). split_names: one mesh per name instead (parts without names stay one mesh) '
+                                                     '(part_<id>__<Name>), so a game can show and hide names by mesh. Copied to a new '
+                                                     '<export folder>/<job id> when the server was started with BOUNDED_MCP_EXPORT_DIR.',
+                                      'properties': {'format': {'type': 'string', 'enum': ['fbx']},
+                                                     'split_names': {'type': 'boolean'}}},
+                           'variants': variants, 'rules': rules, 'rig': rig, 'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
                            'delivery': {'type': 'string', 'enum': ['hip_bgeo']}}}
 
 
@@ -512,4 +524,13 @@ def finish_assembly(run, args):
             raise ValueError('the test pose was not checked')
     elif os.path.exists(os.path.join(out, 'rig')):
         raise ValueError('a rig folder appeared without a rig request')
+    from assembly_fbx import FOLDER as EXPORT_FOLDER, check_report
+    if 'export' in spec:
+        check_report(spec, report, os.path.join(out, EXPORT_FOLDER))
+        from file_export import deliver_exports
+        delivered = deliver_exports(str(run), os.path.basename(str(run)), folder=EXPORT_FOLDER)
+        if delivered is not None:
+            report['export']['delivered_to'] = delivered
+    elif os.path.exists(os.path.join(out, EXPORT_FOLDER)) or 'export' in report:
+        raise ValueError('export files appeared without an export request')
     return report

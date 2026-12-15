@@ -8,8 +8,8 @@ BASE=os.path.dirname(os.path.abspath(__file__))
 def _fingerprint(path):
  with open(path,'rb') as handle:data=handle.read()
  return {'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
-def _build_part(parent,part,folder_name):
- obj=parent.createNode('geo','part_'+part['id'],run_init_scripts=False)
+def _build_part(parent,part,folder_name,obj_name=None,morph_filter=None):
+ obj=parent.createNode('geo',obj_name or 'part_'+part['id'],run_init_scripts=False)
  obj.parmTuple('t').set(part['translate']);obj.parmTuple('r').set(part['rotate']);obj.parm('scale').set(part['scale'])
  load=obj.createNode('file','load')
  load.parm('file').set('$HIP/%s/%s.bgeo.sc'%(folder_name,part['id']))
@@ -25,7 +25,8 @@ def _build_part(parent,part,folder_name):
   attributes=[(a.name(),a.size(),a.dataType()==hou.attribData.Float) for a in geo.pointAttribs()]
   try:pairs=morph_names(part['morphs'],attributes)
   except ValueError as error:raise ValueError('part %s morphs: %s'%(part['id'],error))
-  blend=build_morphs(obj,last,pairs,part['morphs']['kind']);last=blend
+  if morph_filter is not None:pairs=morph_filter(geo,pairs)
+  if pairs:blend=build_morphs(obj,last,pairs,part['morphs']['kind']);last=blend
   part['morph_pairs']=pairs
  if part['skin']:
   from assembly_rig import renew_capture,CALIBRATION
@@ -191,10 +192,16 @@ def main():
  reopened=_measure(spec,reopened_nodes,reopened_bones,regions,from_regions)
  if reopened!=parts:raise ValueError('reopened parts differ from the saved scene')
  if variants is not None and _variants(spec,reopened_nodes,True)!=variants:raise ValueError('reopened variants differ from the saved scene')
+ exported=None
+ if 'export' in spec:
+  from assembly_fbx import export_fbx
+  build=lambda parent,piece,name,keep:_build_part(parent,piece,FOLDER,name,keep)
+  exported=export_fbx(hou,spec,reopened_nodes,reopened_bones,regions,out,build,_cook,variants)
  report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
          'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}
  if variants is not None:report['variants']=variants
+ if exported is not None:report['export']=exported
  if skeleton:
   from assembly_rig import region_offsets
   report['rig']={'bones':len(skeleton),'captured_bones':len(regions),'test_pose':pose,
