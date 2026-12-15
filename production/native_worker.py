@@ -360,7 +360,7 @@ def main():
  report['written_obj_geometry'] = written_layers['geometry']
  report['obj_normals'] = compare_normals(source_normals, returned_normals,
                                          obj_reference[1], returned_shape[1], point_map)
- for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop', 'hda', 'imports', 'exports', 'wedge', 'rig'])):
+ for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop', 'hda', 'imports', 'exports', 'wedge', 'rig', 'turntable', 'contact_sheet.png'])):
   path=os.path.join(out,name);report['files'][name]={'bytes':os.path.getsize(path),'sha256':hashlib.sha256(open(path,'rb').read()).hexdigest()}
  if render_info is not None:
   report['render'] = render_info
