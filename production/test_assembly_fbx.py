@@ -139,7 +139,7 @@ class RequestTests(unittest.TestCase):
 
     def test_validation(self):
         self.assertEqual(validate_assembly(self.request({'format': 'fbx'}))['export'],
-                         {'formats': ['fbx'], 'split_names': False, 'joint_axes': 'bone'})
+                         {'formats': ['fbx'], 'split_names': False, 'joint_axes': 'bone', 'mesh_names': 'part', 'textures': 'embed'})
         both = validate_assembly(self.request({'formats': ['glb', 'fbx'], 'joint_axes': 'world'}))['export']
         self.assertEqual((both['formats'], both['joint_axes']), (['fbx', 'glb'], 'world'))
         for bad, path in (({'format': 'obj'}, 'export.format'), ({'format': 'fbx', 'split_names': 1}, 'export.split_names'),

@@ -159,3 +159,6 @@ test_assembly_fbx.py
 glb_io.py
 assembly_glb.py
 test_glb_io.py
+assembly_joints.py
+assembly_materials.py
+test_glb_materials.py

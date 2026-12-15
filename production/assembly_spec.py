@@ -128,7 +128,7 @@ def validate_assembly(args):
                 raise InputError('variants', 'variant %s shows nothing after the rules' % item['id'])
     if 'export' in args:
         from assembly_fbx import validate_export
-        spec['export'] = validate_export(args['export'])
+        spec['export'] = validate_export(args['export'], [p['id'] for p in spec['parts']], spec.get('rig'))
     return spec
 
 
@@ -203,6 +203,21 @@ def _file_unit(value):
     return dict((k, v) for k, v in value.items() if k != 'unit'), str(unit)
 
 
+def _rotation_keys(bone, where, vec):
+    """Optional rest rotation keys besides basis (used by export.joint_axes "skeleton"): rotation or matrix as 3 rows
+    of 3 numbers (or 4 rows of 4, the upper 3x3 taken), quaternion as [x, y, z, w]."""
+    out = {}
+    for key in ('rotation', 'matrix'):
+        if key in bone and 'rotation' not in out:
+            rows = bone[key]
+            if not isinstance(rows, list) or len(rows) not in (3, 4) or any(not isinstance(r, list) or len(r) != len(rows) for r in rows):
+                raise InputError('rig.skeleton', '%s %s is 3 rows of 3 numbers or 4 rows of 4' % (where, key))
+            out['rotation'] = [vec(row, len(rows), '%s %s' % (where, key))[:3] for row in rows[:3]]
+    if 'quaternion' in bone:
+        out['quaternion'] = vec(bone['quaternion'], 4, where + ' quaternion')
+    return out
+
+
 def parse_skeleton(data, unit=None, info=None):
     """[{id, name, parent, head, tail, basis}] in parent-first order; id is the Houdini node name.
 
@@ -256,6 +271,7 @@ def parse_skeleton(data, unit=None, info=None):
         found[bone['id']] = {'id': node, 'name': bone['id'], 'parent': parent, 'head': head,
                              'tail': vec(bone['tail'], 3, where + ' tail', factor) if 'tail' in bone else None,
                              'basis': [vec(row, 3, where + ' basis') for row in basis] if basis is not None else None}
+        found[bone['id']].update(_rotation_keys(bone, where, vec))
         order.append(bone['id'])
     if len(found) != len(bones):
         raise InputError('rig.skeleton', 'bone names repeat')
@@ -320,7 +336,22 @@ def resolve_sources(spec, runs, import_folder=None):
         records.append({'id': part['id'], 'path': record['path'], 'bytes': record['bytes'],
                         'points': record['points'], 'primitives': record['primitives']})
     if 'skeleton' in spec.get('rig', {}):
-        skeleton_bones(spec, import_folder or import_dir())
+        bones = skeleton_bones(spec, import_folder or import_dir())
+        if 'export' in spec and spec['export']['joint_axes'] == 'skeleton':
+            from assembly_joints import skeleton_frames
+            try:
+                skeleton_frames(bones)
+            except ValueError as error:
+                raise InputError('export.joint_axes', '"skeleton": %s' % error)
+    if 'export' in spec:
+        from assembly_fbx import export_inputs
+        wanted = export_inputs(spec)
+        if wanted:
+            from assembly_fbx import import_input
+            for name, digest in sorted(wanted.items()):
+                path = import_input(import_folder or import_dir(), name)
+                if path is None or _sha256(path) != digest:
+                    raise InputError('export', '%s is not in the import folder with the given SHA-256' % name)
     return records
 
 
@@ -404,6 +435,7 @@ def geometry_digest(geo):
 
 
 def assembly_schema():
+    from assembly_materials import materials_schema
     vec = {'type': 'array', 'items': {'type': 'number'}, 'minItems': 3, 'maxItems': 3}
     sha = {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}
     source = {'oneOf': [
@@ -457,17 +489,51 @@ def assembly_schema():
                                                      'each file read back and compared with the scene; with variants also variants.json '
                                                      '(the meshes each variant shows). split_names: one mesh per name instead '
                                                      '(part_<id>__<Name>; parts without names stay one mesh), so a game can show and hide '
-                                                     'names by mesh. Give format or formats. Copied to a new <export folder>/<job id> when '
-                                                     'the server was started with BOUNDED_MCP_EXPORT_DIR.',
+                                                     'names by mesh. Give format or formats. Materials (materials with material_assign, or a '
+                                                     'shop_materialpath the parts already carry) become one GLB primitive each, mapped from '
+                                                     'Principled Shader 2.0 to pbrMetallicRoughness (values glTF cannot hold are reported); '
+                                                     'primitives without one share a default material; a uv2 attribute becomes TEXCOORD_1. '
+                                                     'ROP FBX writes the same materials as Phong with their texture files. Copied to a new '
+                                                     '<export folder>/<job id> when the server was started with BOUNDED_MCP_EXPORT_DIR.',
                                       'properties': {'format': {'type': 'string', 'enum': ['fbx', 'glb']},
                                                      'formats': {'type': 'array', 'minItems': 1, 'maxItems': 2, 'uniqueItems': True,
                                                                  'items': {'type': 'string', 'enum': ['fbx', 'glb']}},
                                                      'split_names': {'type': 'boolean'},
-                                                     'joint_axes': {'type': 'string', 'enum': ['bone', 'world'],
-                                                                    'description': 'GLB joint rest frames: bone (default, the Houdini '
-                                                                                   'bone frames, -Z along the bone, as in the FBX) or '
-                                                                                   'world (joints only placed at the bone heads, no rest '
-                                                                                   'rotation)'}}},
+                                                     'joint_axes': {'description': 'GLB joint rest frames: "bone" (default, the Houdini '
+                                                                                   'bone frames, -Z along the bone, as in the FBX), '
+                                                                                   '"world" (joints only placed at the bone heads, no rest '
+                                                                                   'rotation), "skeleton" (the rotations in rig.skeleton: '
+                                                                                   'basis, rotation or matrix, rows or columns found from '
+                                                                                   'the bone directions, or quaternion [x, y, z, w]) or '
+                                                                                   '{"reference": a .glb in the import folder}: the world '
+                                                                                   'rotation of each joint with a bone\'s name, and the '
+                                                                                   'nodes above its root, with unmatched names and position '
+                                                                                   'differences reported. The skin is the same either way: '
+                                                                                   'inverse binds follow the joints and the test pose is '
+                                                                                   'checked on the GLB.',
+                                                                    'oneOf': [{'type': 'string', 'enum': ['bone', 'world', 'skeleton']},
+                                                                              {'type': 'object', 'additionalProperties': False, 'required': ['reference'],
+                                                                               'properties': {'reference': {'type': 'object', 'additionalProperties': False,
+                                                                                                            'required': ['file', 'sha256'],
+                                                                                                            'properties': {'file': {'type': 'string', 'pattern': '^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\\.glb$'},
+                                                                                                                           'sha256': sha}}}}]},
+                                                     'mesh_names': {'type': 'string', 'enum': ['part', 'name'],
+                                                                    'description': 'part (default): part_<id> or part_<id>__<Name>; name: '
+                                                                                   'the name value alone with split_names, else the part '
+                                                                                   'id (a name another mesh or bone has is refused)'},
+                                                     'materials': materials_schema(sha),
+                                                     'material_assign': {'type': 'array', 'minItems': 1, 'maxItems': 64,
+                                                                         'description': 'materials on parts, later entries winning: a '
+                                                                                        'whole part, or only its primitives with these '
+                                                                                        'name values',
+                                                                         'items': {'type': 'object', 'additionalProperties': False,
+                                                                                   'required': ['part', 'material'],
+                                                                                   'properties': {'part': {'type': 'string'}, 'material': {'type': 'string'},
+                                                                                                  'names': {'type': 'array', 'minItems': 1, 'maxItems': 64,
+                                                                                                            'items': {'type': 'string'}}}}},
+                                                     'textures': {'type': 'string', 'enum': ['embed', 'file'],
+                                                                  'description': 'GLB textures: embed (default, PNG inside the GLB) '
+                                                                                 'or file (the GLB refers to the PNG copied next to it)'}}},
                            'variants': variants, 'rules': rules, 'rig': rig, 'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
                            'delivery': {'type': 'string', 'enum': ['hip_bgeo']}}}
 

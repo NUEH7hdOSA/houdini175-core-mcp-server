@@ -11,6 +11,7 @@ run in the parent.
 """
 import json
 import os
+import re
 
 FOLDER = 'export'
 FILE = 'assembly.fbx'
@@ -18,23 +19,44 @@ GLB_FILE = 'assembly.glb'
 FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'formats', 'split_names', 'joint_axes'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
 DELTA_TOLERANCE = 1e-5
 DROPPED_TOLERANCE = 1e-5
 SPLIT = '__'
+GLB_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\.glb\Z')
+HEX = re.compile(r'^[0-9a-f]{64}\Z')
 try:
     TEXT = basestring  # Python 2.7 worker: JSON strings are unicode
 except NameError:
     TEXT = str
 
 
-def validate_export(value):
-    """{"format": "fbx"|"glb"} or {"formats": ["fbx", "glb"]}, optional split_names; InputError says where."""
+def _joint_axes(value, formats):
     from input_errors import InputError
-    usage = 'takes {"format": "fbx" or "glb"} or {"formats": ["fbx", "glb"]} and optional split_names (true or false)'
+    usage = ('needs "bone" (the Houdini bone frames), "world" (no rest rotation), "skeleton" (the rotations of the '
+             'skeleton file) or {"reference": {"file": a .glb in the import folder, "sha256"}}')
+    if isinstance(value, dict):
+        ref = value.get('reference')
+        if set(value) != set(('reference',)) or not isinstance(ref, dict) or set(ref) != set(('file', 'sha256')) \
+                or not isinstance(ref['file'], TEXT) or not GLB_NAME.match(ref['file']) \
+                or not isinstance(ref['sha256'], TEXT) or not HEX.match(ref['sha256']):
+            raise InputError('export.joint_axes', usage)
+        value = {'reference': {'file': str(ref['file']), 'sha256': str(ref['sha256'])}}
+    elif value not in ('bone', 'world', 'skeleton'):
+        raise InputError('export.joint_axes', usage)
+    if 'glb' not in formats:
+        raise InputError('export.joint_axes', 'only changes the GLB joints: add "glb" to the formats')
+    return value if isinstance(value, dict) else str(value)
+
+
+def validate_export(value, part_ids=(), rig=None):
+    """The export block: format(s), split_names, joint_axes, mesh_names, materials; InputError says where."""
+    from input_errors import InputError
+    usage = ('takes {"format": "fbx" or "glb"} or {"formats": ["fbx", "glb"]} and optional split_names, joint_axes, '
+             'mesh_names, materials with material_assign, textures')
     if not isinstance(value, dict) or set(value) - KEYS or ('format' in value) == ('formats' in value):
         raise InputError('export', usage)
     formats = [value['format']] if 'format' in value else value['formats']
@@ -44,33 +66,85 @@ def validate_export(value):
     split = value.get('split_names', False)
     if not isinstance(split, bool):
         raise InputError('export.split_names', 'needs true or false')
-    axes = value.get('joint_axes', 'bone')
-    if axes not in ('bone', 'world'):
-        raise InputError('export.joint_axes', 'needs "bone" (the Houdini bone frames) or "world" (joints keep the world axes)')
-    if 'joint_axes' in value and 'glb' not in formats:
-        raise InputError('export.joint_axes', 'only changes the GLB joints: add "glb" to the formats')
-    return {'formats': sorted(str(f) for f in formats), 'split_names': split, 'joint_axes': str(axes)}
+    axes = _joint_axes(value['joint_axes'], formats) if 'joint_axes' in value else 'bone'
+    if axes == 'skeleton' and 'skeleton' not in (rig or {}):
+        raise InputError('export.joint_axes', '"skeleton" needs rig.skeleton (a skeleton file with rotations)')
+    names = value.get('mesh_names', 'part')
+    if names not in ('part', 'name'):
+        raise InputError('export.mesh_names', 'needs "part" (part_<id>, part_<id>__<name>) or "name" (the name value '
+                                              'alone with split_names, else the part id)')
+    result = {'formats': sorted(str(f) for f in formats), 'split_names': split, 'joint_axes': axes,
+              'mesh_names': str(names)}
+    if ('materials' in value) != ('material_assign' in value):
+        raise InputError('export.materials', 'materials and material_assign go together')
+    if 'materials' in value:
+        from assembly_materials import validate_materials
+        result['materials'], result['material_assign'] = validate_materials(value['materials'], value['material_assign'],
+                                                                            part_ids)
+    textures = value.get('textures', 'embed')
+    if textures not in ('embed', 'file'):
+        raise InputError('export.textures', 'needs "embed" (PNG inside the GLB) or "file" (the GLB refers to the PNG '
+                                            'next to it)')
+    if 'textures' in value and 'glb' not in formats:
+        raise InputError('export.textures', 'only changes the GLB: add "glb" to the formats')
+    result['textures'] = str(textures)
+    return result
+
+
+def export_inputs(spec):
+    """{file name: sha256} the export reads from the import folder (reference GLB, textures)."""
+    from assembly_materials import texture_files
+    found = texture_files(spec)
+    axes = spec['export']['joint_axes']
+    if isinstance(axes, dict):
+        found[axes['reference']['file']] = axes['reference']['sha256']
+    return found
+
+
+INPUT_LIMIT = 64 * 1024 * 1024
+
+
+def import_input(folder, name):
+    """Path of a reference GLB or texture PNG named by the export (its name already checked), or None."""
+    path = os.path.join(folder, name)
+    if name not in os.listdir(folder) or not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > INPUT_LIMIT:
+        return None
+    return path
+
+
+def expected_files(spec):
+    from assembly_materials import texture_files
+    return [FILES[f] for f in spec['export']['formats']] + ([VARIANTS] if 'variants' in spec else []) \
+        + sorted(texture_files(spec))
+
+
+def naming(mode):
+    """Mesh (and object) name of a part, or of one name of it with split_names."""
+    if mode == 'part':
+        return mesh_name
+    return lambda part_id, name=None: part_id if name is None else name
 
 
 def mesh_name(part_id, name=None):
     return 'part_' + part_id + ('' if name is None else SPLIT + name)
 
 
-def variant_meshes(variants, split, names, files=(FILE,)):
+def variant_meshes(variants, split, names, files=(FILE,), name_of=None):
     """variants.json content: per variant the meshes it shows. Without split_names a part shown with some names
     hidden is still one mesh; those names are listed so a game can see that it cannot hide them by mesh."""
+    name_of = name_of or mesh_name
     out = []
     for variant in variants:
         shown, partial = [], {}
         for part, entry in sorted(variant['visible'].items()):
             mode, listed = entry['mode'], set(entry['names'])
             if split and names[part]:
-                shown.extend(mesh_name(part, n) for n in sorted(names[part])
+                shown.extend(name_of(part, n) for n in sorted(names[part])
                              if (n not in listed if mode == 'all' else n in listed))
             else:
-                shown.append(mesh_name(part))
+                shown.append(name_of(part))
                 if listed:
-                    partial[mesh_name(part)] = {'hidden_names' if mode == 'all' else 'only_names': sorted(listed)}
+                    partial[name_of(part)] = {'hidden_names' if mode == 'all' else 'only_names': sorted(listed)}
         item = {'id': variant['id'], 'meshes': shown}
         if partial:
             item['not_hideable_by_mesh'] = partial
@@ -137,7 +211,7 @@ def check_report(spec, report, folder):
     if not isinstance(export, dict) or export.get('checked') is not True:
         raise ValueError('the export was not read back')
     formats = spec['export']['formats']
-    expected = [FILES[f] for f in formats] + ([VARIANTS] if 'variants' in spec else [])
+    expected = expected_files(spec)
     if not os.path.isdir(folder) or sorted(os.listdir(folder)) != sorted(expected) or sorted(export.get('files') or {}) != sorted(expected):
         raise ValueError('export files differ from the request')
     for name in expected:
@@ -157,6 +231,8 @@ def check_report(spec, report, folder):
             read = read_glb(handle.read())
         if sorted(read['meshes']) != sorted(m['name'] for m in meshes):
             raise ValueError('the GLB meshes differ from the report')
+        if any(isinstance(i, TEXT) and i not in expected for i in read['images']):
+            raise ValueError('the GLB refers to a texture that is not next to it')
     return export
 
 
@@ -174,14 +250,22 @@ def _offsets(geo, attribute, kind):
     return [a - b for a, b in zip(values, P)]
 
 
-def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, variants=None):
+def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, variants=None, skeleton=None,
+                    import_folder=None):
     """Worker, after the reopened scene was compared: write, read back and report the requested export files.
 
     nodes: {part id: (obj, source, last, pack, blend)} of the reopened scene; build_part(parent, part, obj_name,
     morph_filter) builds one more part object like the job's own (used per name with split_names)."""
-    split = spec['export']['split_names']
+    export = spec['export']
+    split = export['split_names']
+    name_of = naming(export['mesh_names'])
     folder = os.path.join(out, FOLDER)
     os.mkdir(folder)
+    made, rules = {}, export.get('material_assign') or []
+    if export.get('materials'):
+        from assembly_materials import build_materials
+        made = build_materials(hou, export['materials'], folder, import_folder)
+    from assembly_materials import assign_materials
     plan, names = [], {}
     for part in spec['parts']:
         obj, source, last, pack, blend = nodes[part['id']]
@@ -189,8 +273,11 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
         present = sorted(set(geo.primStringAttribValues('name'))) if geo.findPrimAttrib('name') else []
         names[part['id']] = present
         if not split or not present:
+            if obj.name() != name_of(part['id']):
+                _rename(hou, obj, name_of(part['id']), part['id'])
             if blend is not None:
                 blend.setName(obj.name())
+            source = assign_materials(hou, obj, source, part['id'], rules, made)
             plan.append((obj.name(), part, source, blend, obj))
             continue
         if '' in present:
@@ -200,26 +287,37 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
             def keep(geo, pairs, kind=(part.get('morphs') or {}).get('kind')):
                 return [p for p in pairs if any(abs(v) > 0. for v in _offsets(geo, p[1], kind))]
             piece = dict(part, names=[name])
-            made = build_part(obj.parent(), piece, mesh_name(part['id'], name), keep)
-            if made[4] is not None:
-                made[4].setName(made[0].name())
-            plan.append((made[0].name(), piece, made[1], made[4], made[0]))
+            target = name_of(part['id'], name)
+            _free(hou, target, part['id'], name)
+            piece_nodes = build_part(obj.parent(), piece, target, keep)
+            if piece_nodes[0].name() != target:
+                raise ValueError('export.mesh_names: the mesh name %s of part %s could not be used' % (target, part['id']))
+            if piece_nodes[4] is not None:
+                piece_nodes[4].setName(piece_nodes[0].name())
+            piece_source = assign_materials(hou, piece_nodes[0], piece_nodes[1], part['id'], rules, made, True)
+            plan.append((piece_nodes[0].name(), piece, piece_source, piece_nodes[4], piece_nodes[0]))
     report = {'formats': spec['export']['formats'], 'split_names': split, 'checked': True}
     files = {}
     if 'fbx' in report['formats']:
         files[FILE] = os.path.join(folder, FILE)
         report['fbx'] = _export_fbx(hou, plan, bones, regions, cook, files[FILE], split)
+        report['fbx']['materials'] = _fbx_materials(files[FILE], plan)
     if 'glb' in report['formats']:
         from assembly_glb import export_glb
         glb_plan = [(name, part, source, obj, (part.get('morph_pairs') or []) if blend is not None else [],
                      (part.get('morphs') or {}).get('kind')) for name, part, source, blend, obj in plan]
         files[GLB_FILE] = os.path.join(folder, GLB_FILE)
-        report['glb'] = export_glb(hou, glb_plan, bones, regions, cook, folder, spec['export']['joint_axes'])
+        report['glb'] = export_glb(hou, glb_plan, bones, regions, cook, folder, export, skeleton, import_folder,
+                                   (spec.get('rig') or {}).get('test_pose'))
     if variants is not None:
-        listing = variant_meshes(variants, split, names, [FILES[f] for f in report['formats']])
+        listing = variant_meshes(variants, split, names, [FILES[f] for f in report['formats']], name_of)
         files[VARIANTS] = os.path.join(folder, VARIANTS)
         with open(files[VARIANTS], 'w') as handle:
             json.dump(listing, handle, indent=2, sort_keys=True)
+    from assembly_materials import texture_files
+    for name in texture_files(spec):
+        files[name] = os.path.join(folder, name)
+    report['mesh_names'] = export['mesh_names']
     import hashlib
     report['files'] = {}
     for name, file_path in files.items():
@@ -227,6 +325,36 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
             data = handle.read()
         report['files'][name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
     return report
+
+
+def _free(hou, target, part_id, name=None):
+    """export.mesh_names: refuse a mesh name that is not a node name or that another node in /obj already has."""
+    from assembly_spec import node_name
+    where = 'part %s' % part_id + ('' if name is None else ' name %s' % name)
+    if node_name(target) != target:
+        raise ValueError('export.mesh_names: %s gives the mesh name %s, which is not a Houdini node name' % (where, target))
+    for parent in ('/obj', '/obj/Rig'):
+        node = hou.node(parent)
+        if node is not None and node.node(target) is not None:
+            raise ValueError('export.mesh_names: %s gives the mesh name %s, which another mesh or bone already has '
+                             '(%s)' % (where, target, node.node(target).path()))
+
+
+def _rename(hou, obj, target, part_id):
+    _free(hou, target, part_id)
+    obj.setName(target)
+
+
+def _fbx_materials(path, plan):
+    """Materials and textures ROP FBX wrote (it writes Principled Shaders as Phong with colors and texture files)."""
+    with open(path, 'rb') as handle:
+        text = handle.read().decode('utf-8', 'replace')
+    materials = sorted(set(re.findall(r'\n\tMaterial: \d+, "Material::([^"]*)"', text)))
+    textures = sorted(set(os.path.basename(t.replace('\\\\', '/').replace('\\', '/'))
+                          for t in re.findall(r'\n\t\tRelativeFilename: "([^"]*)"', text)))
+    return {'materials': materials, 'texture_files': textures,
+            'note': 'ROP FBX writes Phong materials (diffuse, emissive, opacity, texture file paths); roughness and '
+                    'metallic are not carried'}
 
 
 def _export_fbx(hou, plan, bones, regions, cook, path, split):
