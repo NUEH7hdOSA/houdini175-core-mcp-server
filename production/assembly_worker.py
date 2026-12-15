@@ -96,6 +96,9 @@ def _variants(spec,nodes,reopened=False):
   if absent:raise ValueError('variants name primitives that part %s does not have: %s'%(part,', '.join(absent[:8])))
  present=dict((k,set(v)) for k,v in counts.items())
  resolved=resolve(spec['variant_requests'],spec['variant_rules'],present)
+ for variant in resolved:
+  for part,(mode,names) in list(variant['parts'].items()):
+   if mode=='all' and set(counts[part])<=set(names):del variant['parts'][part]
  out=[]
  for variant in resolved:
   if not variant['parts']:raise ValueError('variant %s shows nothing after the rules'%variant['id'])
