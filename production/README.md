@@ -9,6 +9,9 @@
 | `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 184種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
+| `assembly_job` | 検証済みの部品を1つのHIPにまとめ、骨・スキン・モーフ・表示の組み合わせを引き継ぎ、任意でFBX・GLBを書き出す。詳しくは「部品を1つのシーンに並べる」の節。 |
+
+ほかのツール（一覧、見積り、状態、HDA・HIP）はリポジトリの [README](../README.md) の表を見てください。
 
 SOPの例は [平面と小物](example_field.json)、[プリミティブの人型](example_character.json)、[平面UV](example_uv_ground.json)、[箱UV](example_uv_box.json)、[押し出し](example_extrude.json)、[円柱のミラーと細分化](example_modeling.json)、[標準SOPカタログ](example_catalog.json)、[Labs SOP](example_labs.json)、[グループ選択と部分編集](example_groups.json)、[破壊とランダム化](example_fracture.json)、[VDBのSDFブーリアン](example_sdf.json)、[グループ間のブリッジ](example_bridge.json)、[超二次曲面と文字](example_text.json)、[グループの組み合わせと属性](example_attributes.json)、[部品のパックと分解図](example_pieces.json) です。ファイルのJSON全体を `sop_graph_job` の `arguments` に渡します。人型例は静的な形状で、リグ・アニメーションは未検証です。
 
