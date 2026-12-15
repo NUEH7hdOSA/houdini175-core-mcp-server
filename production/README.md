@@ -399,6 +399,16 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ワーカーはカメラ・ライト・Mantra ROP をジョブのHIPに保存し、そのHIPを開き直して全設定が要求どおりであることを確かめてから、開き直したHIPでレンダーします。出力先は `$HIP/render.png` 固定です。親プロセスはPNGを Houdini の外で読み直し、解像度、SHA-256、真っ黒でないことを照合します。応答の `render` に、明るさの平均・最大と、形が写った画素の割合（`coverage`）が入ります。`coverage` が小さすぎるときはカメラを近づけてください。レンダーを含むジョブの時間上限は105秒です。Core 17.5.460 では、ラバートイを最大設定（640×480、4×4サンプル、PBR、面光源）でレンダーして約27秒でした。例は [example_render.json](example_render.json) です。
 
+#### ターンテーブルとコンタクトシート（turntable）
+
+`render.turntable` に 2〜12 の数を書くと、`render.png` のあとで、カメラを `look_at` のまわりに同じ高さ・同じ距離で等間隔に回して、その数だけレンダーします。1枚目は `camera` の位置そのままです。画像は `artifacts/turntable/view_00.png` から順に保存し、全部を左上から並べた `artifacts/contact_sheet.png` も作ります（6枚なら3列×2段）。
+
+- 枚数×幅×高さは 921,600 画素まで（320×240 なら12枚、640×480 なら3枚）です。
+- カメラが `look_at` の真上にあると回せないので断ります。
+- 回したカメラは保存済みの HIP には残りません。HIP はいつもの1枚目の構図のままです。
+- 親プロセスは各画像の大きさ・SHA-256・真っ黒でないことと、コンタクトシートの各マスが対応する画像と1画素ずつ同じであることを、Houdini の外で確かめます。
+- ターンテーブルを含むジョブの時間上限は240秒です。Core 17.5.460 では、豚の頭を 160×120・2×2 サンプルで6方向レンダーして、ジョブ全体で約57秒でした。
+
 ### オブジェクトの配置と親子付け（scene）
 
 `sop_graph_job` に任意の `scene` を付けると、ジョブ内のSOPノードを `/obj` のオブジェクトとして並べます（最大16個）。各オブジェクトは次の値だけを持ちます。
@@ -568,14 +578,40 @@ Houdini 17.5 の glTF ROP は骨もモーフも書けないので、GLB はサ�
 - スキンのある部品は JOINTS_0 / WEIGHTS_0 を持ちます。影響が5つ以上の点は大きい順に4つを残して合計 1 にし直し、そうした点の数（`trimmed_points`）と、捨てたウェイトの割合の最大（`largest_trimmed_share`）を書きます。
 - モーフは POSITION の morph target になります。名前は `mesh.extras.targetNames` に入れます。
 - スキンの無い部品は、オブジェクトの変換を持つ動かないメッシュです。
-- 単位はメートル、Y が上です（Houdini と同じなので変換しません）。マテリアルは書きません。
+- 単位はメートル、Y が上です（Houdini と同じなので変換しません）。
+- `uv2` 属性（2つ目の UV）があれば TEXCOORD_1 にします。
 
 `"joint_axes"` で骨の向きを選べます（GLB だけに効きます）。
 
 - `"bone"`（既定）：Houdini の骨の向きのままです（骨に沿って -Z）。FBX と同じです。
 - `"world"`：骨の頭の位置だけを持ち、回転の無い骨にします。静止時に回転を持たない骨を前提にしたゲームのスケルトンに合わせやすくなります。
+- `"skeleton"`：`rig.skeleton` の骨格ファイルにある回転を使います。骨ごとに `basis`・`rotation`・`matrix`（3×3、または 4×4 の左上）か `quaternion`（`[x, y, z, w]`）を書きます。3×3 が行で書かれているか列で書かれているかは、骨の向き（head から tail）から骨格全体でまとめて判定します。読み方（行か列）と、骨に沿う軸（±X・±Y・±Z）の組み合わせのうち、すべての骨で 60 度以内に沿い、もう一方の読み方より 0.2 以上よく合うものを選びます。決まらないとき、回転の無い骨があるとき、回転になっていないときは、`export.joint_axes` の場所と理由を付けて断ります。応答の `joint_axes_detail` に読み方（`read_as`）、骨に沿う軸（`along_bone`）、いちばん合わない骨の cos（`worst_alignment`）を書きます。
+- `{"reference": {"file": "<読み込みフォルダの .glb>", "sha256": "..."}}`：既にある GLB の骨に合わせます。同じ名前の骨のワールドの回転をそのまま使い、骨格の根より上にあるノード（骨でない親、たとえば Armature）もその変換ごと引き継いで、メッシュをその下に置きます。名前が合わない骨（`unmatched_bones`、これらは `"bone"` の向きのまま）、参照にしか無い骨（`reference_only_joints`）、骨の位置の差の最大（`position_max_difference`）と 1e-4 を超えた骨（`bones_over_tolerance`）を `joint_axes_detail` に書きます。参照の位置は比べるだけで、骨の位置はこのシーンのものです。
 
-書いた GLB は自前の読み取りで開き直し、glTF 2.0 の決まり（チャンクと 4 バイト境界、bufferView と accessor の範囲、POSITION の min/max、インデックスと骨番号の範囲、ウェイトの合計 1、targetNames の数）を確かめます。そのうえで、ポリゴンの角ごとの位置、法線、UV、ウェイト、モーフのずれ、骨の行列と inverseBindMatrices をシーンと比べます。親プロセスも GLB をもう一度読んで、同じ決まりとメッシュの名前を確かめます。`variants.json` の `files` には書いたファイル（FBX と GLB）を並べます。メッシュ名は両方で同じです。
+どの向きでも、inverseBindMatrices は骨の静止時の行列の逆にするので、静止時にはどの点も動きません（骨の行列と inverseBindMatrices の積が単位行列であることを確かめます）。`rig.test_pose` があれば GLB でもポーズを確かめます。Houdini で骨を回したのと同じだけ、GLB ではその骨のローカルの回転だけを変え、子の骨は階層でついてきます。読み直した頂点・JOINTS_0・WEIGHTS_0・inverseBindMatrices でスキンをかけた位置を、Houdini の Bone Deform の結果と比べます（`test_pose.vertex_max_error`、影響を4つに減らした点が無ければ 1e-3 以内）。
+
+#### マテリアル
+
+`"materials"` と `"material_assign"` を一緒に付けると、部品にマテリアルを付けて書き出します。
+
+- `materials`：最大 32 個。`name`（英字で始まる英数字と `_`、32 字まで。`default` は使えません）、`base_color`（リニアの RGB、既定 0.8）、`opacity`（既定 1）、`roughness`（既定 0.5）、`metallic`（既定 0）、`emission`（RGB、既定 0）と `emission_intensity`（既定 1）、`double_sided`（既定 false、GLB だけ）、`base_color_texture`・`emission_texture`（読み込みフォルダの PNG、`{"file", "sha256"}`）。開き直したシーンの `/mat/<name>` に Principled Shader 2.0 として作り、PNG は書き出しフォルダにコピーします。
+- `material_assign`：最大 64 個の `{"part", "material", "names"?}`。`names` が無ければ部品全体に、あればその name 属性の値を持つプリミティブにだけ付けます（Material SOP）。後の項目が勝ちます。部品に無い名前は断ります。
+- `"textures"`：GLB のテクスチャを `"embed"`（既定、GLB の中に PNG を入れる）か `"file"`（GLB の隣の PNG を `uri` で指す）にします。応答の `glb.textures` にどちらにしたかを書きます。
+
+GLB は、プリミティブの `shop_materialpath`（無ければ `material`）属性ごとに、メッシュの中を primitive に分けます（頂点は共有します）。要求で付けたものだけでなく、部品が元から持っているマテリアルの割り当ても同じように扱います。Principled Shader 2.0（またはそれを `shader` という名前で持つ Material Builder）を pbrMetallicRoughness に写します。
+
+- base color と opacity（1 未満なら alphaMode BLEND）、roughness、metallic、emission の色×強さ、base color と emission の PNG
+- glTF の基本の決まりで持てない値は、マテリアルごとに `unmapped` に書きます（coat、sheen、transparency、roughness・metallic・opacity のテクスチャ、バンプ・法線マップ、1 を超える emission（1 に切り詰め）、点の色を掛ける設定、書き出しフォルダの PNG でないテクスチャ）。
+- マテリアルの無いプリミティブは `default` マテリアル（灰色）にまとめます。マテリアルが1つも無いときも `default` を1つ書きます。
+- 要求したマテリアルは、使われなくても要求の順に先頭から並べます。
+
+FBX は ROP FBX が同じマテリアルを Phong として書きます（拡散色、発光、不透明度、テクスチャのファイル名）。roughness と metallic は FBX には入りません。応答の `fbx.materials` に、FBX に入ったマテリアルとテクスチャのファイル名を書きます。
+
+#### メッシュの名前
+
+`"mesh_names"` が `"part"`（既定）なら `part_<id>`・`part_<id>__<名前>` です。`"name"` なら、`split_names` のときは name 属性の値そのもの、そうでなければ部品の ID をメッシュ名にします。ほかのメッシュや骨と同じ名前になるとき、Houdini のノード名に使えない名前のときは、どの部品のどの名前かを付けて断ります。
+
+書いた GLB は自前の読み取りで開き直し、glTF 2.0 の決まり（チャンクと 4 バイト境界、bufferView と accessor の範囲、POSITION の min/max、インデックスと骨番号の範囲、ウェイトの合計 1、targetNames の数、primitive の頂点の共有、マテリアル・テクスチャ・画像の参照先、埋め込み PNG）を確かめます。そのうえで、ポリゴンの角ごとの位置、法線、UV と TEXCOORD_1、primitive ごとのマテリアルと三角形の数、ウェイト、モーフのずれ、骨と親ノードの行列、inverseBindMatrices をシーンと比べます。親プロセスも GLB をもう一度読んで、同じ決まりとメッシュの名前を確かめます。`variants.json` の `files` には書いたファイル（FBX と GLB）を並べます。メッシュ名は両方で同じです。
 ### コードを書かずに属性を作る（attrib_vop、Attribute VOP）
 
 `attrib_vop` ノードは Attribute VOP です。中のネットワークを `params.vop` に書きます。VEX のコードは使わないので、承認は要りません。

@@ -18,6 +18,8 @@ SPEC = {
     'resolution': ('v2i', 16, 640, [320, 240]),
     'samples': ('int', 1, 4, 3),
     'engine': ('enum', ('raytrace', 'pbrraytrace', 'opengl'), None, 'raytrace'),
+    # 0 = off; 2-12 extra views orbiting look_at, tiled into contact_sheet.png.
+    'turntable': ('int', 0, 12, 0),
 }
 MAX_HEIGHT = 480
 MAX_EXTRA_LIGHTS = 3
@@ -92,6 +94,13 @@ def validate_render(value):
         raise ValueError('Render height is limited to %d pixels' % MAX_HEIGHT)
     for part in [result['camera'], result['light']] + result['extra_lights']:
         part['rotate'] = aim(part['position'], part['look_at'])
+    if result['turntable']:
+        from contact_sheet import MAX_PIXELS, orbit
+        width, height = result['resolution']
+        if result['turntable'] < 2 or result['turntable'] * width * height > MAX_PIXELS:
+            raise ValueError('turntable takes 2-12 views and at most %d pixels in all' % MAX_PIXELS)
+        result['turntable_views'] = [{'position': p, 'rotate': aim(p, look)}
+                                     for p, look in orbit(result['camera'], result['turntable'])]
     return result
 
 
@@ -158,4 +167,4 @@ def render_schema():
     properties['extra_lights'] = {'type': 'array', 'maxItems': MAX_EXTRA_LIGHTS, 'items': properties['light'],
                                   'description': 'Up to 3 more lights with the same fields as light'}
     return {'type': 'object', 'additionalProperties': False, 'properties': properties,
-            'description': 'Optional Mantra render of the job output to render.png (<=640x480, <=4x4 pixel samples). Camera and lights aim at look_at; camera projection perspective (focal mm) or ortho (ortho_width). distant light has no falloff; point and area lights fade with distance squared, so raise intensity with distance. Result render.coverage is the share of pixels the geometry covers.'}
+            'description': 'Optional Mantra render of the job output to render.png (<=640x480, <=4x4 pixel samples). Camera and lights aim at look_at; camera projection perspective (focal mm) or ortho (ortho_width). distant light has no falloff; point and area lights fade with distance squared, so raise intensity with distance. Result render.coverage is the share of pixels the geometry covers. turntable N (2-12, N x width x height <= 921600) also renders N views orbiting look_at at the camera height and distance to turntable/view_NN.png and tiles them into contact_sheet.png.'}
