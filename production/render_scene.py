@@ -2,13 +2,18 @@
 import os
 
 from render_png import read_png
-from render_spec import render_controls, render_nodes
+from render_spec import AOV_FOLDER, aov_file, render_controls, render_nodes
 
 PARENTS = {'Object': '/obj', 'Driver': '/out'}
 
 
 def _parm(node, name, mode):
     return node.parmTuple(name) if mode == 'tuple' else node.parm(name)
+
+
+def _string_menu(hou, parm):
+    """Mantra's plane and image-format menus store the token itself, not its index."""
+    return parm.parmTemplate().dataType() == hou.parmData.String
 
 
 def build_render_scene(hou, render):
@@ -24,7 +29,7 @@ def build_render_scene(hou, render):
         parm = _parm(nodes[key], name, mode)
         for channel in (parm if mode == 'tuple' else [parm]):
             channel.deleteAllKeyframes()
-        if mode == 'menu':
+        if mode == 'menu' and not _string_menu(hou, parm):
             value = parm.parmTemplate().menuItems().index(value)
         parm.set(value)
     return nodes
@@ -51,6 +56,8 @@ def verify_render_scene(hou, render):
             raise ValueError('Saved render control is locked or animated: %s/%s' % (key, name))
         if mode == 'tuple':
             actual = list(parm.eval())
+        elif mode == 'menu' and _string_menu(hou, parm):
+            actual = parm.unexpandedString()
         elif mode == 'menu':
             actual = parm.parmTemplate().menuItems()[parm.evalAsInt()]
         elif mode == 'text':
@@ -69,9 +76,15 @@ def run_render(hou, render, nodes, out):
         raise ValueError('Render output already exists')
     if os.path.normcase(os.path.dirname(hou.hipFile.path()).replace('/', os.sep)) != os.path.normcase(out):
         raise ValueError('Render must run from the job HIP')
+    if render.get('aovs'):
+        os.mkdir(os.path.join(out, AOV_FOLDER))
     nodes['render'].render(verbose=False, output_progress=False)
     with open(path, 'rb') as handle:
         info = read_png(handle.read())
+    if render.get('aovs'):
+        info['aovs'] = aov_evidence(render, out)
+        # Turntable views write only their beauty image.
+        nodes['render'].parm('vm_numaux').set(0)
     width, height = render['resolution']
     if (info['width'], info['height']) != (width, height):
         raise ValueError('Render resolution mismatch')
@@ -82,6 +95,25 @@ def run_render(hou, render, nodes, out):
     if render.get('turntable'):
         info['turntable'] = run_turntable(render, nodes, out)
     return info
+
+
+def aov_evidence(render, out):
+    """Name, size, SHA-256 and header layout of each AOV file; the parent decodes every pixel again."""
+    import hashlib
+    from exr_read import read_header
+    folder = os.path.join(out, AOV_FOLDER)
+    if sorted(os.listdir(folder)) != sorted(aov_file(name) for name in render['aovs']):
+        raise ValueError('Mantra did not write exactly the requested AOV files')
+    evidence = []
+    for name in render['aovs']:
+        with open(os.path.join(folder, aov_file(name)), 'rb') as handle:
+            blob = handle.read()
+        header = read_header(blob)
+        if (header['width'], header['height']) != tuple(render['resolution']) or header['compression'] != 0:
+            raise ValueError('AOV %s has the wrong size or compression' % name)
+        evidence.append({'aov': name, 'file': AOV_FOLDER + '/' + aov_file(name), 'bytes': len(blob),
+                         'sha256': hashlib.sha256(blob).hexdigest(), 'channels': [c for c, _ in header['channels']]})
+    return evidence
 
 
 def run_turntable(render, nodes, out):

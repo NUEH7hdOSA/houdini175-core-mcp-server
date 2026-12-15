@@ -265,6 +265,8 @@ def validate_sop_request(arguments):
         result['node_ops'] = validate_node_ops(node_ops, result, geometry_class)
     if wedge is not None:
         from top_wedge import validate_wedge
+        if (result.get('render') or {}).get('aovs'):
+            raise ValueError('render.aovs cannot be combined with wedge')
         result['wedge'] = validate_wedge(wedge, result)
     if exports is not None:
         from file_export import validate_exports
