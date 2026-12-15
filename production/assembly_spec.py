@@ -18,7 +18,7 @@ IDENT = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
 MAX_PARTS = 32
 MAX_PART_POINTS = 80000
 MAX_SCENE_POINTS = 250000
-PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'skin'))
+PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'skin', 'morphs'))
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 MAX_NAMES = 64
 MAX_BONES = 256
@@ -102,7 +102,8 @@ def validate_assembly(args):
                     'source': _source(part['source'], here + '.source'),
                     'translate': _vector(part.get('translate'), -1000, 1000, (0., 0., 0.), here + '.translate'),
                     'rotate': _vector(part.get('rotate'), -360, 360, (0., 0., 0.), here + '.rotate'),
-                    'scale': float(scale), 'max_points': points})
+                    'scale': float(scale), 'max_points': points,
+                    'morphs': _morphs(part.get('morphs'), here + '.morphs')})
     if total > MAX_SCENE_POINTS:
         raise InputError('parts', 'the parts declare %d points together, at most %d for the scene' % (total, MAX_SCENE_POINTS),
                          projected_points=total, limit=MAX_SCENE_POINTS)
@@ -115,6 +116,13 @@ def validate_assembly(args):
         if not any(p['skin'] for p in out):
             raise InputError('rig', 'a rig needs at least one part with skin true')
     return spec
+
+
+def _morphs(value, where):
+    if value is None:
+        return None
+    from assembly_morphs import validate_morphs
+    return validate_morphs(value, where)
 
 
 def _rig(value):
@@ -393,6 +401,14 @@ def assembly_schema():
     part['properties']['names'] = {'type': 'array', 'maxItems': MAX_NAMES,
                                    'items': {'type': 'string', 'pattern': '^[A-Za-z][A-Za-z0-9_]{0,47}$'},
                                    'description': 'keep only primitives whose name attribute is one of these (empty = all)'}
+    part['properties']['morphs'] = {
+        'type': 'object', 'additionalProperties': False,
+        'description': 'blend shapes from point attributes already in the geometry: a list of attributes or a prefix '
+                       '(morph name = the rest of the name); kind delta (offset from P, default) or position (target)',
+        'properties': {'attributes': {'type': 'array', 'minItems': 1, 'maxItems': 16,
+                                      'items': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,31}$'}},
+                       'prefix': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,23}$'},
+                       'kind': {'type': 'string', 'enum': ['delta', 'position']}}}
     part['properties']['skin'] = {'type': 'boolean', 'description': 'deform with the rig by the boneCapture weights already in the geometry'}
     rig = {'type': 'object', 'additionalProperties': False, 'properties': {
         'unit': {'type': 'string', 'enum': ['m', 'cm', 'mm'],
@@ -439,6 +455,11 @@ def finish_assembly(run, args):
         path = os.path.join(out, FOLDER, part['id'] + '.bgeo.sc')
         if _sha256(path) != part['source']['sha256'] or item['copy']['sha256'] != part['source']['sha256']:
             raise ValueError('part %s copy does not have the requested SHA-256' % part['id'])
+        if part['morphs']:
+            from assembly_morphs import TOLERANCE
+            morphs = item.get('morphs') or []
+            if not morphs or any(not m.get('max_error', 1.) <= TOLERANCE for m in morphs):
+                raise ValueError('part %s morphs were not checked' % part['id'])
         if not 0 < item['points'] <= part['max_points']:
             raise ValueError('part %s point count is outside its max_points' % part['id'])
     if report['points'] > MAX_SCENE_POINTS:

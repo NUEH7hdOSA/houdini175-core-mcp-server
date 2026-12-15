@@ -149,3 +149,5 @@ assembly_worker.py
 test_assembly.py
 assembly_rig.py
 test_assembly_rig.py
+assembly_morphs.py
+test_assembly_morphs.py

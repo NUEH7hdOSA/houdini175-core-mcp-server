@@ -18,13 +18,21 @@ def _build_part(parent,part,folder_name):
   keep=obj.createNode('blast','keep_names');keep.setFirstInput(last)
   keep.parm('group').set(' '.join('@name=%s'%n for n in part['names']));keep.parm('grouptype').set('prims');keep.parm('negate').set(1)
   last=keep
- source=last;pack=None
+ source=last;pack=None;blend=None
+ if part.get('morphs'):
+  from assembly_morphs import morph_names,build_morphs
+  geo=_cook(last,'part '+part['id'])
+  attributes=[(a.name(),a.size(),a.dataType()==hou.attribData.Float) for a in geo.pointAttribs()]
+  try:pairs=morph_names(part['morphs'],attributes)
+  except ValueError as error:raise ValueError('part %s morphs: %s'%(part['id'],error))
+  blend=build_morphs(obj,last,pairs,part['morphs']['kind']);last=blend
+  part['morph_pairs']=pairs
  if part['skin']:
   from assembly_rig import renew_capture,CALIBRATION
   pack=renew_capture(obj,last,'/obj/Rig/%s/regions'%CALIBRATION)
   deform=obj.createNode('bonedeform','skin');deform.setFirstInput(pack);last=deform
  last.setDisplayFlag(True);last.setRenderFlag(True)
- return obj,source,last,pack
+ return obj,source,last,pack,blend
 def _cook(node,label):
  node.cook(force=True)
  if node.errors():raise ValueError('%s could not cook: %s'%(label,' '.join(node.errors())[:300]))
@@ -34,7 +42,7 @@ def _measure(spec,nodes,bones,regions,from_regions=False):
  from assembly_rig import weights,deform_error,capture_regions,capture_change,region_names,REST_TOLERANCE
  parts={}
  for part in spec['parts']:
-  obj,source,last,pack=nodes[part['id']]
+  obj,source,last,pack,blend=nodes[part['id']]
   geo=_cook(source,'part '+part['id'])
   digest=geometry_digest(geo)
   if digest['points']>part['max_points']:raise ValueError('part %s has %d points, more than max_points %d'%(part['id'],digest['points'],part['max_points']))
@@ -42,6 +50,8 @@ def _measure(spec,nodes,bones,regions,from_regions=False):
    found=set(geo.primStringAttribValues('name')) if geo.findPrimAttrib('name') else set()
    absent=sorted(set(part['names'])-found)
    if absent:raise ValueError('part %s has no primitives named %s'%(part['id'],', '.join(absent[:8])))
+  if blend is not None:
+   digest['morphs']=_check_morphs(part,geo,blend)
   if part['skin']:
    if capture_regions(geo)!=regions:raise ValueError('part %s has different capture regions from the first skinned part'%part['id'])
    pairs,summary=weights(geo,len(regions))
@@ -57,6 +67,22 @@ def _measure(spec,nodes,bones,regions,from_regions=False):
    if digest['rest_max_error']>REST_TOLERANCE:raise ValueError('part %s moves in the rest pose by %.6g m after its capture transforms were renewed'%(part['id'],digest['rest_max_error']))
   parts[part['id']]=digest
  return parts
+def _check_morphs(part,geo,blend):
+ from assembly_morphs import morph_error,TOLERANCE
+ base=geo.pointFloatAttribValues('P');out=[]
+ for index,(name,attribute) in enumerate(part['morph_pairs']):
+  values=geo.pointFloatAttribValues(attribute)
+  blend.parm('blend%d'%(index+1)).set(1.)
+  try:shaped=_cook(blend,'morph %s of %s'%(name,part['id'])).pointFloatAttribValues('P')
+  finally:blend.parm('blend%d'%(index+1)).set(0.)
+  if len(shaped)!=len(base):raise ValueError('part %s morph %s changed the point count'%(part['id'],name))
+  error=morph_error(base,shaped,values,part['morphs']['kind'])
+  if error>TOLERANCE:raise ValueError('part %s morph %s differs from its attribute %s by %.6g m'%(part['id'],name,attribute,error))
+  largest=max([sum(v*v for v in values[i:i+3])**.5 for i in range(0,len(values),3)] or [0.]) if part['morphs']['kind']=='delta' else None
+  out.append({'name':name,'attribute':attribute,'max_error':error,'max_offset':largest})
+ rest=_cook(blend,'morphs of '+part['id']).pointFloatAttribValues('P')
+ if max([abs(a-b) for a,b in zip(rest,base)] or [0.])>TOLERANCE:raise ValueError('part %s moves with every morph weight 0'%part['id'])
+ return out
 def _test_pose(spec,nodes,bones,regions):
  from assembly_rig import weights,deform_error,skin_matrices,POSE_TOLERANCE
  pose=spec['rig'].get('test_pose')
@@ -70,7 +96,7 @@ def _test_pose(spec,nodes,bones,regions):
   matrices=skin_matrices(regions,rest,bones);result={}
   for part in spec['parts']:
    if not part['skin']:continue
-   obj,source,last,pack=nodes[part['id']]
+   obj,source,last,pack,blend=nodes[part['id']]
    geo=_cook(source,'part '+part['id']);pairs,summary=weights(geo,len(regions))
    result[part['id']]=deform_error(geo,_cook(last,'skin of '+part['id']),pairs,matrices)
    if result[part['id']]>POSE_TOLERANCE:raise ValueError('part %s test pose differs from linear blend skinning by %.6g'%(part['id'],result[part['id']]))
@@ -123,7 +149,7 @@ def main():
   obj=hou.node(base+part['id'])
   if obj is None:raise ValueError('part %s missing after reopening'%part['id'])
   source=obj.node('keep_names') or obj.node('load')
-  reopened_nodes[part['id']]=(obj,source,obj.displayNode(),obj.node('capture_pack'))
+  reopened_nodes[part['id']]=(obj,source,obj.displayNode(),obj.node('capture_pack'),obj.node('morphs'))
   t=[round(v,6) for v in obj.parmTuple('t').eval()];r=[round(v,6) for v in obj.parmTuple('r').eval()]
   transforms[part['id']]={'translate':t,'rotate':r,'scale':obj.parm('scale').eval()}
   if t!=[round(v,6) for v in part['translate']] or r!=[round(v,6) for v in part['rotate']] or abs(obj.parm('scale').eval()-part['scale'])>1e-9:
