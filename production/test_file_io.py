@@ -56,6 +56,8 @@ class ImportFolderTests(unittest.TestCase):
     def test_listing_only_shows_readable_plain_files(self):
         files = import_listing()['import_files']
         self.assertEqual([(f['file'], f['node']) for f in files], [('a.obj', 'file_import'), ('b.abc', 'alembic_import')])
+        import hashlib
+        self.assertEqual(files[0]['sha256'], hashlib.sha256(b'x' * 10).hexdigest())
 
     def test_existence_is_checked_before_the_worker(self):
         check_imports_exist({'imports': ['a.obj']})
