@@ -51,7 +51,11 @@ def import_listing():
     folder = import_dir()
     files = []
     for name, path in import_files(folder):
-        size = os.path.getsize(path)
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            files.append({'file': name, 'readable': False, 'error': 'file_unreadable'})
+            continue
         files.append({'file': name, 'bytes': size, 'too_large': size > MAX_BYTES,
                       'node': 'alembic_import' if name.lower().endswith(ALEMBIC_EXTENSIONS) else 'file_import'})
     return {'import_files': files,

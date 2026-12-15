@@ -16,7 +16,7 @@ class Tests(unittest.TestCase):
   return self.s.handle({'jsonrpc':'2.0','id':self.next_id,'method':'tools/call','params':{'name':name,'arguments':args}})
  def test_list(self):
   value=self.s.handle({'jsonrpc':'2.0','id':2,'method':'tools/list'})
-  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files','list_hip_files','hip_inspect_job','hip_edit_job'})
+  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files','list_hip_files','hip_inspect_job','hip_edit_job','server_status','job_result'})
  def test_valid_graph_dispatch(self):
   v=self.call('sop_graph_job',sample());self.assertFalse(v['result']['isError']);self.assertEqual(len(self.calls),1)
  def test_readme_soil_example_matches_advertised_tool_contract(self):
@@ -294,10 +294,11 @@ Path('PRE_GEOMETRY.json').write_text(json.dumps(pre))
     def test_early_failure_keeps_generic_error(self):
         response, job, files, process = self.invoke("import sys; sys.exit(1)")
         self.assertTrue(response['result']['isError'])
-        self.assertEqual(response['result']['content'], [{
-            'type': 'text',
-            'text': 'Isolated job unavailable/failed; partial files retained, do not automatically retry.'
-        }])
+        text, = response['result']['content']
+        self.assertEqual(text['type'], 'text')
+        first, second = text['text'].split('\n')
+        self.assertEqual(first, 'Isolated job unavailable/failed; partial files retained, do not automatically retry.')
+        self.assertTrue(second.startswith('Request SHA-256: '))
         self.assertEqual(files, set())
         self.assertEqual(process['exit'], 1)
 

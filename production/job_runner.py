@@ -22,12 +22,18 @@ def run_job(name,args,hip_approval=None):
   from file_io import check_imports_exist
   check_imports_exist(graph)
  if name=='list_import_files':
+  from server_status import require_library
+  require_library('import')
   from file_io import import_listing
   return import_listing()
  if name=='hda_library_job':
+  from server_status import require_library
+  require_library('hda')
   from hda_library import library_dir, library_files
   library_files(library_dir())
  if name=='list_hip_files':
+  from server_status import require_library
+  require_library('hip')
   from hip_library import hip_listing
   return hip_listing()
  if name in ('hip_inspect_job','hip_edit_job'):
