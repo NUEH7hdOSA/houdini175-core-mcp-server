@@ -163,6 +163,13 @@ def _finish_chains(spec, rig, out):
         raise ValueError('the added bones differ from the request')
     if (rig.get('existing_bones') or {}).get('names_parents_unchanged') is not True:
         raise ValueError('the existing bones were not checked')
+    from assembly_chains import WEIGHTS
+    wanted = dict(('%s_%d.bgeo.sc' % (e['part'], r), e['weights_from']['sha256'])
+                  for r, e in enumerate(spec['rig'].get('chain_weights', [])) if 'weights_from' in e)
+    weights = os.path.join(out, WEIGHTS)
+    if sorted(os.listdir(weights) if os.path.isdir(weights) else []) != sorted(wanted) or \
+            any(_sha256(os.path.join(weights, n)) != sha for n, sha in wanted.items()):
+        raise ValueError('the weight source copies differ from the request')
     reports = rig.get('chain_weights') or {}
     for pid in skinned:
         item = reports.get(pid) or {}
@@ -375,6 +382,7 @@ def resolve_sources(spec, runs, import_folder=None):
                              % (record['points'], part['max_points']), part=part['id'], projected_points=record['points'])
         records.append(dict(dict((k, v) for k, v in record.items() if k == 'skinned_file'), id=part['id'], path=record['path'],
                             bytes=record['bytes'], points=record['points'], primitives=record['primitives']))
+    _check_weight_sources(spec, records, runs, import_folder)
     if 'skeleton' in spec.get('rig', {}):
         bones = skeleton_bones(spec, import_folder or import_dir())
         if 'export' in spec and spec['export']['joint_axes'] == 'skeleton':
@@ -393,6 +401,34 @@ def resolve_sources(spec, runs, import_folder=None):
                 if path is None or _sha256(path) != digest:
                     raise InputError('export', '%s is not in the import folder with the given SHA-256' % name)
     return records
+
+
+def _check_weight_sources(spec, records, runs, import_folder):
+    """Parent: each chain_weights weights_from source exists with its SHA-256, and has the part's point count
+    when both counts are known before Houdini starts."""
+    from file_io import MAX_BYTES, import_dir, import_files
+    points = dict((r['id'], r['points']) for r in records)
+    files = None
+    for index, entry in enumerate((spec.get('rig') or {}).get('chain_weights', [])):
+        source = entry.get('weights_from')
+        if not source:
+            continue
+        here = 'rig.chain_weights[%d].weights_from' % index
+        try:
+            if 'job' in source:
+                from job_outputs import source_record
+                count = source_record(runs, source['job'], source['sha256'])['points']
+            else:
+                if files is None:
+                    files = dict(import_files(import_folder or import_dir()))
+                path = files.get(source['file'])
+                if path is None or os.path.getsize(path) > MAX_BYTES or _sha256(path) != source['sha256']:
+                    raise ValueError('%s is not in the import folder with the given SHA-256' % source['file'])
+                count = None
+        except ValueError as error:
+            raise InputError(here, str(error))
+        if count is not None and points.get(entry['part']) is not None and count != points[entry['part']]:
+            raise InputError(here, 'the weight source has %d points, part %s has %d' % (count, entry['part'], points[entry['part']]))
 
 
 def _skinned_record(part, index, path):
