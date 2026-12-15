@@ -139,13 +139,13 @@ class RigTests(unittest.TestCase):
                  (self.args(rig={'skeleton': {'file': '../rig.json', 'sha256': 'a' * 64}}), 'rig.skeleton'),
                  (self.args(rig={'skeleton': {'file': 'rig.json', 'sha256': 'a' * 64},
                                  'test_pose': {'bone': 'Arm', 'rotate': [0, 120, 0]}}), 'rig.test_pose.rotate[1]'),
-                 (self.args(names=['Hair', 'Hair']), 'parts[0].names'), (self.args(names=['bad name']), 'parts[0].names')]
+                 (self.args(names=['Cap', 'Cap']), 'parts[0].names'), (self.args(names=['bad name']), 'parts[0].names')]
         for request, path in cases:
             with self.subTest(path=path), self.assertRaises(ValueError) as caught:
                 validate_assembly(request)
             self.assertEqual(caught.exception.path, path)
-        spec = validate_assembly(self.args(names=['Body', 'Hair']))
-        self.assertEqual(spec['parts'][0]['names'], ['Body', 'Hair'])
+        spec = validate_assembly(self.args(names=['Torso', 'Cap']))
+        self.assertEqual(spec['parts'][0]['names'], ['Torso', 'Cap'])
 
     def test_skeleton_file_is_checked_before_a_worker(self):
         spec = validate_assembly(self.args())
