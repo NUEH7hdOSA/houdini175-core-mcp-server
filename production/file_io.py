@@ -18,6 +18,7 @@ FILE_RE = re.compile(FILE)
 # .fbx: the File SOP reads every mesh of the file in world space, with a name primitive attribute per object.
 GEOMETRY_EXTENSIONS = ('.bgeo', '.bgeo.sc', '.obj', '.ply', '.stl', '.fbx')
 ALEMBIC_EXTENSIONS = ('.abc',)
+SKINNED_EXTENSIONS = ('.glb',)
 MAX_FILES = 64
 MAX_BYTES = 256 * 1024 * 1024
 KINDS = ('file_import', 'alembic_import', 'job_output')
@@ -34,7 +35,7 @@ def import_dir(environ=None):
 
 def _allowed(name):
     lower = name.lower()
-    return lower.endswith(GEOMETRY_EXTENSIONS + ALEMBIC_EXTENSIONS)
+    return lower.endswith(GEOMETRY_EXTENSIONS + ALEMBIC_EXTENSIONS + SKINNED_EXTENSIONS)
 
 
 def import_files(folder):
@@ -57,10 +58,12 @@ def import_listing():
             files.append({'file': name, 'readable': False, 'error': 'file_unreadable'})
             continue
         files.append({'file': name, 'bytes': size, 'too_large': size > MAX_BYTES,
-                      'node': 'alembic_import' if name.lower().endswith(ALEMBIC_EXTENSIONS) else 'file_import'})
+                      'node': 'alembic_import' if name.lower().endswith(ALEMBIC_EXTENSIONS) else
+                      'assembly_job' if name.lower().endswith(SKINNED_EXTENSIONS) else 'file_import'})
     return {'import_files': files,
             'note': 'Use file_import (bgeo, bgeo.sc, obj, ply, stl, fbx) or alembic_import (abc) nodes with file set to one '
-                    'of these names and a max_points budget. Files are copied into the job before they are read.'}
+                    'of these names and a max_points budget. Files are copied into the job before they are read. .fbx and .glb '
+                    'files with skins are also assembly_job part sources and skeletons (bones and weights kept).'}
 
 
 def import_path(name):

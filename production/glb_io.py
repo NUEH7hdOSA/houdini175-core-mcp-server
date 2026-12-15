@@ -351,7 +351,7 @@ def _accessor(document, blob, index, cache):
     return cache[index]
 
 
-def read_glb(data):
+def read_glb(data, weight_tolerance=WEIGHT_SUM_TOLERANCE):
     """Parse and check a GLB: header, chunks and 4-byte alignment, buffer views and accessors in range, POSITION
     min/max, indices and joints in range, weight sums of 1, morph target names. Returns {'document', 'joints':
     {name: world matrix}, 'inverse_bind': {name: matrix}, 'meshes': {name: {'POSITION', ..., 'indices', 'primitives':
@@ -443,7 +443,7 @@ def read_glb(data):
                 raise ValueError('mesh %s points to a joint outside the skin' % mesh['name'])
             w = out['WEIGHTS_0']
             worst = max([abs(sum(w[i:i + 4]) - 1.) for i in range(0, len(w), 4)] or [0.])
-            if worst > WEIGHT_SUM_TOLERANCE:
+            if worst > weight_tolerance:
                 raise ValueError('mesh %s weights add up to 1 only within %.3g' % (mesh['name'], worst))
         targets = primitive.get('targets', [])
         names = mesh.get('extras', {}).get('targetNames', [])

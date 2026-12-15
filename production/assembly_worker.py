@@ -170,7 +170,8 @@ def main():
   build_calibration(hou,rig_net,region_paths(first_geo))
  from_regions=rig_net is not None and 'skeleton' not in spec['rig']
  parts=_measure(spec,nodes,bones,regions,from_regions)
- if sum(d['points'] for d in parts.values())>250000:raise ValueError('scene exceeds 250000 points')
+ from assembly_spec import MAX_SCENE_POINTS
+ if sum(d['points'] for d in parts.values())>MAX_SCENE_POINTS:raise ValueError('scene exceeds %d points'%MAX_SCENE_POINTS)
  pose=_test_pose(spec,nodes,bones,regions) if rig_net is not None else None
  variants=_variants(spec,nodes) if 'variants' in spec else None
  hip=os.path.join(out,'assembly.hip')
@@ -214,7 +215,8 @@ def main():
                  'original_capture_rest_max_error':dict((p['id'],parts[p['id']]['original_capture_rest_error']) for p in spec['parts'] if p['skin'])}
   report['rig'].update(basis)
   if 'skeleton' in spec['rig']:
-   report['rig']['skeleton']=_fingerprint(os.path.join(out,'rig','skeleton.json'))
+   from skinned_files import kind
+   report['rig']['skeleton']=_fingerprint(os.path.join(out,'rig','skeleton'+(kind(spec['rig']['skeleton']['file']) or '.json')))
    report['rig'].update(unit_info)
  with open(os.path.join(out,'ASSEMBLY.json'),'w') as handle:json.dump(report,handle,indent=2)
 if __name__=='__main__':main()
