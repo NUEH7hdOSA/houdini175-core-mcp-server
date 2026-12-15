@@ -22,7 +22,7 @@ PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', '
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 MAX_NAMES = 64
 MAX_BONES = 256
-RIG_KEYS = set(('skeleton', 'test_pose', 'unit'))
+RIG_KEYS = set(('skeleton', 'test_pose', 'unit', 'add_chains', 'chain_weights'))
 BONE_NAME = re.compile(u'^[^/\\x00-\\x1f]{1,64}\\Z')
 UNITS = {'m': 1., 'cm': .01, 'mm': .001}
 HEAD_KEYS = ('head', 'position', 'origin', 'translate')
@@ -116,6 +116,7 @@ def validate_assembly(args):
         spec['rig'] = _rig(args['rig'])
         if not any(p['skin'] for p in out):
             raise InputError('rig', 'a rig needs at least one part with skin true')
+        _chains(args['rig'], spec, out)
     if 'variants' in args or 'rules' in args:
         from assembly_variants import resolve, validate_variants
         if 'variants' not in args:
@@ -133,6 +134,43 @@ def validate_assembly(args):
     return spec
 
 
+def _chains(value, spec, parts):
+    from assembly_chains import validate_chains, validate_ranges
+    if 'chain_weights' in value and 'add_chains' not in value:
+        raise InputError('rig.chain_weights', 'chain weights need rig.add_chains')
+    if 'add_chains' not in value:
+        return
+    if 'skeleton' not in spec['rig']:
+        raise InputError('rig.add_chains', 'adding chains needs rig.skeleton (the existing bones to keep)')
+    spec['rig']['add_chains'] = validate_chains(value['add_chains'])
+    if 'chain_weights' in value:
+        spec['rig']['chain_weights'] = validate_ranges(value['chain_weights'], spec['rig']['add_chains'],
+                                                       set(p['id'] for p in parts if p['skin']))
+
+
+def _finish_chains(spec, rig, out):
+    """Parent: the chain copies of the skinned parts match the report; existing bones and outside weights kept."""
+    from assembly_chains import FOLDER as CHAINS
+    folder = os.path.join(out, CHAINS)
+    if 'add_chains' not in spec['rig']:
+        if os.path.exists(folder) or 'added_bones' in rig:
+            raise ValueError('chain files appeared without rig.add_chains')
+        return
+    skinned = [p['id'] for p in spec['parts'] if p['skin']]
+    if not os.path.isdir(folder) or sorted(os.listdir(folder)) != sorted(i + '.bgeo.sc' for i in skinned):
+        raise ValueError('the chain copies of the skinned parts differ from the request')
+    if len(rig.get('added_bones') or []) != sum(len(c['bones']) for c in spec['rig']['add_chains']):
+        raise ValueError('the added bones differ from the request')
+    if (rig.get('existing_bones') or {}).get('names_parents_unchanged') is not True:
+        raise ValueError('the existing bones were not checked')
+    reports = rig.get('chain_weights') or {}
+    for pid in skinned:
+        item = reports.get(pid) or {}
+        path = os.path.join(folder, pid + '.bgeo.sc')
+        if item.get('outside_unchanged') is not True or (item.get('file') or {}).get('sha256') != _sha256(path):
+            raise ValueError('part %s chain weights were not checked' % pid)
+
+
 def _morphs(value, where):
     if value is None:
         return None
@@ -144,7 +182,7 @@ def _rig(value):
     from job_outputs import SHA_RE
     from file_io import FILE_RE
     if not isinstance(value, dict) or set(value) - RIG_KEYS:
-        raise InputError('rig', 'takes optional skeleton, unit and test_pose')
+        raise InputError('rig', 'takes optional skeleton, unit, test_pose, add_chains and chain_weights')
     rig = {}
     skeleton = value.get('skeleton')
     if skeleton is not None:
@@ -406,8 +444,15 @@ def skeleton_bones(spec, folder, info=None):
     else:
         with open(skeleton_path(spec, folder), 'rb') as handle:
             bones = parse_skeleton(handle.read(), spec['rig'].get('unit'), info)
+    known = [b['id'] for b in bones]
+    if 'add_chains' in spec['rig']:
+        from assembly_chains import chain_bones
+        try:
+            known += [b['id'] for b in chain_bones(bones, spec['rig']['add_chains'])]
+        except ValueError as error:
+            raise InputError('rig.add_chains', str(error))
     pose = spec['rig'].get('test_pose')
-    if pose and node_name(pose['bone']) not in [b['id'] for b in bones]:
+    if pose and node_name(pose['bone']) not in known:
         raise InputError('rig.test_pose.bone', 'no bone %s in the skeleton' % shown(pose['bone']))
     return bones
 
@@ -698,6 +743,7 @@ def finish_assembly(run, args):
                 raise ValueError('part %s weights were not checked after its capture was renewed' % part['id'])
         if rig.get('recaptured') is not True:
             raise ValueError('the capture transforms were not renewed')
+        _finish_chains(spec, rig, out)
         pose = rig.get('test_pose')
         if spec['rig'].get('test_pose') and not (pose and all(v <= POSE_TOLERANCE for v in pose['max_error'].values())):
             raise ValueError('the test pose was not checked')
