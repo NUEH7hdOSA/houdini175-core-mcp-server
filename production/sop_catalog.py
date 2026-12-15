@@ -70,6 +70,21 @@ def VEX_WRANGLE(inputs):
 
 
 TEXT_PATTERN = r'^[A-Za-z0-9 .,!?:;()+=*/_-]{1,32}$'
+# keep_names / keep_groups: 1 to 16 plain identifiers separated by single spaces (no wildcards, no expressions).
+NAMES_PATTERN = r'^[A-Za-z_][A-Za-z0-9_]{0,47}( [A-Za-z_][A-Za-z0-9_]{0,47}){0,15}$'
+SELECT_KINDS = ('keep_names', 'keep_groups')
+
+
+def _name_pattern(value):
+    return ' '.join('@name=%s' % n for n in value.split(' '))
+
+
+def SELECT(group):
+    """Blast that keeps (or deletes) primitives by name value or by primitive group of the input; declared max_points."""
+    return {'op': 'blast', 'inputs': 1, 'cost': ('declared', 'max_points'),
+            'params': {'names': ('text', 800, NAMES_PATTERN, 'piece'), 'keep_selected': TOGGLE(1), 'max_points': INT(1, 20000, 5000)},
+            'controls': [('group', 'text', P('names', group)), ('grouptype', 'menu', 'prims'),
+                         ('negate', 'scalar', P('keep_selected')), ('removegrp', 'scalar', 0)]}
 
 
 def TEXT(default):
@@ -315,6 +330,8 @@ CATALOG.update({
                                   ('groupbounding', 'scalar', 0), ('groupnormal', 'scalar', 1),
                                   ('dir', 'tuple', P('dir')), ('angle', 'scalar', P('angle')),
                                   ('groupedges', 'scalar', 0)]},
+    'keep_names': SELECT(_name_pattern),
+    'keep_groups': SELECT(lambda value: value),
     'blast': {'op': 'blast', 'inputs': 1, 'cost': ('scale', 1),
               'params': {'group': GROUPREF(required=True), 'keep_selected': TOGGLE(0)},
               'controls': [('group', 'text', P('group')), ('grouptype', 'menu', 'guess'),

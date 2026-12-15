@@ -18,7 +18,7 @@ IDENT = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
 MAX_PARTS = 32
 MAX_PART_POINTS = 300000
 MAX_SCENE_POINTS = 300000
-PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'skin', 'morphs'))
+PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'groups', 'skin', 'morphs'))
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 MAX_NAMES = 64
 MAX_BONES = 256
@@ -94,12 +94,16 @@ def validate_assembly(args):
         if not isinstance(names, list) or len(names) > MAX_NAMES or len(set(names)) != len(names) or \
                 any(not isinstance(n, TEXT) or not NAME.match(n) for n in names):
             raise InputError(here + '.names', 'needs up to %d different primitive name values (letters, digits, _)' % MAX_NAMES)
+        groups = part.get('groups', [])
+        if not isinstance(groups, list) or len(groups) > MAX_NAMES or len(set(groups)) != len(groups) or \
+                any(not isinstance(n, TEXT) or not NAME.match(n) for n in groups):
+            raise InputError(here + '.groups', 'needs up to %d different primitive group names of the source (letters, digits, _)' % MAX_NAMES)
         skin = part.get('skin', False)
         if type(skin) is not bool:
             raise InputError(here + '.skin', 'needs true or false')
         if skin and 'rig' not in args:
             raise InputError(here + '.skin', 'a skinned part needs a rig')
-        out.append({'id': str(part['id']), 'names': [str(n) for n in names], 'skin': skin,
+        out.append({'id': str(part['id']), 'names': [str(n) for n in names], 'groups': [str(g) for g in groups], 'skin': skin,
                     'source': _source(part['source'], here + '.source'),
                     'translate': _vector(part.get('translate'), -1000, 1000, (0., 0., 0.), here + '.translate'),
                     'rotate': _vector(part.get('rotate'), -360, 360, (0., 0., 0.), here + '.rotate'),
@@ -619,6 +623,10 @@ def assembly_schema():
     part['properties']['names'] = {'type': 'array', 'maxItems': MAX_NAMES,
                                    'items': {'type': 'string', 'pattern': '^[A-Za-z][A-Za-z0-9_]{0,47}$'},
                                    'description': 'keep only primitives whose name attribute is one of these (empty = all)'}
+    part['properties']['groups'] = {'type': 'array', 'maxItems': MAX_NAMES,
+                                    'items': {'type': 'string', 'pattern': '^[A-Za-z][A-Za-z0-9_]{0,47}$'},
+                                    'description': 'keep only primitives in one of these primitive groups of the source; with names, '
+                                                   'a primitive is kept when it matches either (empty = all)'}
     part['properties']['morphs'] = {
         'type': 'object', 'additionalProperties': False,
         'description': 'blend shapes from point attributes already in the geometry: a list of attributes or a prefix '
@@ -706,7 +714,11 @@ def assembly_schema():
                                                      'render': {'type': 'object', 'description': 'one Mantra image render.png next to the files, '
                                                                                   'after they were checked: sop_graph_job render settings (no turntable, '
                                                                                   'aovs or environment map; raytrace or pbrraytrace) and pose: up to 16 '
-                                                                                  '{bone, rotate [x, y, z] degrees} added to the rest rotations'}}},
+                                                                                  '{bone, rotate [x, y, z] degrees} added to the rest rotations'},
+                                                     'colliders': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {'type': 'object'},
+                                                                   'description': 'collision shapes on bones for spring bones: {bone, shape "sphere", '
+                                                                                  'radius, center} or {bone, shape "capsule", radius, start, end}, world '
+                                                                                  'metres at rest; in the GLB joint extras (read back) and colliders.json'}}},
                            'variants': variants, 'rules': rules, 'rig': rig, 'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
                            'delivery': {'type': 'string', 'enum': ['hip_bgeo']}}}
 

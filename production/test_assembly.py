@@ -41,10 +41,17 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(value['parts'][0]['points'], 300)
         self.assertEqual(value['totals']['scene_limit'], MAX_SCENE_POINTS)
 
+    def test_groups_are_kept(self):
+        spec = validate_assembly(self.args(groups=['lid', 'base'], names=['Side']))
+        self.assertEqual((spec['parts'][0]['groups'], spec['parts'][0]['names']), (['lid', 'base'], ['Side']))
+        self.assertEqual(validate_assembly(self.args())['parts'][0]['groups'], [])
+
     def test_refusals_are_located(self):
         cases = [(dict(max_points=MAX_PART_POINTS + 1), 'parts[0].max_points'), (dict(translate=[0, 0, 5000]), 'parts[0].translate[2]'),
                  (dict(source={'job': 'x', 'sha256': self.sha}), 'parts[0].source.job'),
-                 (dict(source={'file': 'a.obj', 'sha256': self.sha}), 'parts[0].source.file')]
+                 (dict(source={'file': 'a.obj', 'sha256': self.sha}), 'parts[0].source.file'),
+                 (dict(groups=['ok', 'ok']), 'parts[0].groups'), (dict(groups=['bad group']), 'parts[0].groups'),
+                 (dict(groups='lid'), 'parts[0].groups')]
         for change, path in cases:
             with self.subTest(path=path), self.assertRaises(ValueError) as caught:
                 validate_assembly(self.args(**change))

@@ -388,6 +388,13 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
         mesh, info = mesh_data(geo, name, skin, offsets, None if part['skin'] else tuple(obj.worldTransform().asTuple()), table)
         meshes.append(mesh)
         infos.append(info)
+    shapes = None
+    if export.get('colliders'):
+        from assembly_colliders import local_shapes
+        shapes = local_shapes(export['colliders'], dict((j['name'], j['world']) for j in joints if j.get('skin', True)))
+        for joint in joints:
+            if joint['name'] in shapes:
+                joint['extras'] = {'colliders': shapes[joint['name']]}
     scene = {'joints': joints, 'meshes': meshes, 'materials': table.materials, 'images': table.images}
     if wrappers:
         scene['mesh_parent'] = len(joints) - len(wrappers)  # the top parent node, as the reference holds its meshes
@@ -435,6 +442,10 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
         result['parent_nodes'] = [n for n, _ in wrappers]
     if bones:
         result['skeleton'] = skeleton_match(read['document'], bones)
+    if shapes is not None:
+        from assembly_colliders import check_readback
+        result['collider_max_error'] = check_readback(export['colliders'], read['document'], read['joints'])
+        result['collider_shapes'] = shapes
     if pose and bones:
         result['test_pose'] = _pose_check(hou, plan, bones, joints, read, meshes, infos, pose)
     return result
