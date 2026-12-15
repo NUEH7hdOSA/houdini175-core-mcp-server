@@ -211,6 +211,8 @@ def tools():
  ('list_hip_files','List the .hip files in the user HIP folder (the folder the user set with BOUNDED_MCP_HIP_DIR when starting the server). No Houdini is started. Each file is scanned without loading it: needs_approval with reasons (session module, startup commands, Python expressions or nodes, command-running HScript, embedded or extra asset libraries) means Houdini opens it only after the user approves that exact file.',{'type':'object','properties':{},'additionalProperties':False}),
  ('hip_inspect_job','NEW isolated Core job that loads a copy of one .hip file from the user HIP folder, named as list_hip_files lists it; the original is never changed. Without cooking anything it reports the node tree: path, type, inputs, display/render/bypass/lock flags and parms that differ from their defaults (expressions as text, strings unexpanded), plus fps, frame range, cameras and lights. HIP files with code need the user approval (an elicitation prompt, or BOUNDED_MCP_HIP_AUTO_APPROVE=1 at server start).',{'type':'object','required':['file'],'properties':{'file':{'type':'string','maxLength':96}},'additionalProperties':False}),
  ('hip_edit_job','NEW isolated Core job that changes up to 32 parms of a copy of one .hip file from the user HIP folder and saves it as artifacts/edited.hip (the original is never changed), then reopens it and checks every value. Each edit names a node path and parm as hip_inspect_job reports them; only Float, Int, Toggle and Menu parms that are not locked, animated or expression-driven, outside locked assets; numbers inside strict limits and near the UI range (floats within 100 range-widths, ints within 2), menu tokens, a list for tuple parms. Optional render: a Mantra PNG (artifacts/render.png, <=640x480, 1-4 samples) through the given camera at a frame, with a new driver (the scene ROPs and their scripts never run); refused when nodes would write files while cooking. Same approval as hip_inspect_job.',{'type': 'object', 'required': ['file', 'edits'], 'additionalProperties': False, 'properties': {'file': {'type': 'string', 'maxLength': 96}, 'edits': {'type': 'array', 'items': {'type': 'object', 'required': ['node', 'parm', 'value'], 'additionalProperties': False, 'properties': {'node': {'type': 'string', 'maxLength': 800}, 'parm': {'type': 'string', 'maxLength': 64}, 'value': {'type': ['number', 'string', 'array'], 'items': {'type': 'number'}, 'maxItems': 4}}}, 'minItems': 1, 'maxItems': 32}, 'render': {'type': 'object', 'required': ['camera'], 'additionalProperties': False, 'properties': {'camera': {'type': 'string', 'maxLength': 800}, 'resolution': {'type': 'array', 'items': {'type': 'integer'}, 'minItems': 2, 'maxItems': 2}, 'frame': {'type': 'number'}, 'samples': {'type': 'integer', 'minimum': 1, 'maximum': 4}}}}}),
+ ('server_status','Light status of this MCP server; starts no Houdini and does not use the job budget. Returns server_instance (new for every server process) and process_id, started_at, uptime, idle time before this call, idle_timeout_seconds (null = no idle limit), the job budget used and remaining, the last job (tool, request_sha256, succeeded/failed, job_id) and, for each folder library (import, hip, hda, export, labs), enabled/readable and a state: ready, directory_unset, not_absolute, not_found, not_a_directory, not_a_file, access_denied, not_writable or scan_failed, with the action the user takes first. No paths or file names. Use it to tell a dropped client connection from a failed worker.',{'type':'object','properties':{},'additionalProperties':False}),
+ ('job_result','Look up the finished result of an earlier tools/call in this server process by its request_sha256 (every job reply carries it; it is SHA-256 of {"arguments":...,"name":...} as JSON with sorted keys, no spaces, UTF-8). Returns the same result content, or status unknown when this process never finished that request. Use it after a lost reply instead of sending the job again. Starts no Houdini; the last 32 results are kept in memory only.',{'type':'object','required':['request_sha256'],'properties':{'request_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'}},'additionalProperties':False}),
  ('hda_library_job','NEW isolated Core job that reads the user\'s HDA library (the folder the user set with BOUNDED_MCP_HDA_DIR when starting the server; no paths from the AI). Lists each asset with its label, input count, the Float/Int/Toggle/Menu parms that sop_graph_job may set (with min/max and menu tokens), and needs_approval with reasons (Python, event scripts, callbacks, command-running HScript, file references). Run it again after editing an HDA.',{'type':'object','properties':{},'additionalProperties':False}))]
 class ProductionServer(Server):
  server_name = 'houdini175-isolated-production-spike'
@@ -233,6 +235,8 @@ class ProductionServer(Server):
   self.hip_auto_approve = hip_auto_approve_setting()
   self.client_elicitation = False
   self.ask = None
+  from server_status import StatusBook
+  self.book = StatusBook()
 
  def handle(self, message):
   if not isinstance(message, list):
@@ -275,30 +279,103 @@ class ProductionServer(Server):
    response['result']['serverInfo']={'name':self.server_name,'version':'0.5.0'}
    if params.get('protocolVersion') in ELICITATION_VERSIONS:response['result']['protocolVersion']=params['protocolVersion']
    self.client_elicitation=response['result']['protocolVersion'] in ELICITATION_VERSIONS and client_can_elicit(params)
-  if method=='tools/list' and 'result' in response:response['result']['tools']=self.tool_catalog()
+  if method=='initialize' and 'result' in response:response['result']['instructions']=startup_instructions()
+  if method=='tools/list' and 'result' in response:response['result']['tools']=with_library_states(self.tool_catalog())
   if method=='tools/call' and response.get('error',{}).get('message')=='Only the fixed argument-free read tools are allowed':
+   if params.get('name') in ('server_status','job_result') and not set(params)-{'name','arguments','_meta'}:
+    return self.status_call(message['id'],params.get('name'),params.get('arguments',{}))
    try:
     if set(params)-{'name','arguments','_meta'}:raise ValueError()
     name=params.get('name');args=params.get('arguments',{});self.validate_job(name,args)
    except (ValueError,TypeError,OverflowError) as refused:return {'jsonrpc':'2.0','id':message['id'],'error':validation_refusal(self.validation_error,refused)}
-   try:
-    approval=self.approve(name,args)
-   except Exception as refused:
-    return {'jsonrpc':'2.0','id':message['id'],'result':{'content':[{'type':'text','text':str(refused)}],'isError':True}}
-   try:
-    if self.jobs>=self.job_budget:raise RuntimeError('Job budget exhausted')
-    self.jobs+=1
-    hip_approval=(approval or {}).get('hip_approval')
-    value=self.runner(name,args,hip_approval=hip_approval) if hip_approval else self.runner(name,args)
-    if approval is not None:value.update(approval)
-    result={'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}
-   except (WorkerBusy, WorkerDirectoryTooLong, WorkerDirectoryEncodingError) as busy:
-    self.jobs -= 1
-    result = {'content': [{'type': 'text', 'text': failure_text(busy)}], 'isError': True}
-   except Exception as failure:
-    result = {'content': [{'type': 'text', 'text': failure_text(failure)}], 'isError': True}
+   from server_status import request_sha256
+   digest=request_sha256(name,args)
+   result,job_id=self.run_call(name,args)
+   self.book.finish(name,digest,result,job_id)
+   result['content'][0]['text']=with_hash(result['content'][0]['text'],digest,self.book.instance)
    return {'jsonrpc':'2.0','id':message['id'],'result':result}
   return response
+
+ def status_call(self, ident, name, args):
+  if name=='server_status':
+   if args!={}:return {'jsonrpc':'2.0','id':ident,'error':{'code':-32602,'message':'server_status takes no arguments'}}
+   value=self.book.status(self)
+  else:
+   digest=args.get('request_sha256') if isinstance(args,dict) else None
+   if set(args if isinstance(args,dict) else {'x'})-{'request_sha256'} or not isinstance(digest,str) or len(digest)!=64 or set(digest)-set('0123456789abcdef'):
+    return {'jsonrpc':'2.0','id':ident,'error':{'code':-32602,'message':'job_result takes request_sha256: 64 lowercase hex digits','data':{'path':'request_sha256'}}}
+   value=self.book.lookup(digest)
+  return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}}
+
+ def run_call(self, name, args):
+  """(tools/call result, job id or None) for a validated job request."""
+  from server_status import LibraryUnavailable, refusal_text
+  job_id=None
+  try:
+   approval=self.approve(name,args)
+  except Exception as refused:
+   return {'content':[{'type':'text','text':str(refused)}],'isError':True},None
+  counted=name not in LIST_TOOLS
+  try:
+   if counted and self.jobs>=self.job_budget:raise BudgetExhausted()
+   if counted:self.jobs+=1
+   hip_approval=(approval or {}).get('hip_approval')
+   value=self.runner(name,args,hip_approval=hip_approval) if hip_approval else self.runner(name,args)
+   if approval is not None:value.update(approval)
+   job_id=value.get('job_id') if isinstance(value,dict) else None
+   result={'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}
+  except BudgetExhausted:
+   result={'content':[{'type':'text','text':budget_text(self.job_budget)}],'isError':True}
+  except LibraryUnavailable as missing:
+   if counted:self.jobs-=1
+   result={'content':[{'type':'text','text':refusal_text(missing,name)}],'isError':True}
+  except (WorkerBusy, WorkerDirectoryTooLong, WorkerDirectoryEncodingError) as busy:
+   if counted:self.jobs-=1
+   result={'content':[{'type':'text','text':failure_text(busy)}],'isError':True}
+  except Exception as failure:
+   if name in LIST_TOOLS:
+    from server_status import LibraryUnavailable as Missing, ACTIONS
+    result={'content':[{'type':'text','text':refusal_text(Missing(LIST_TOOLS[name],'scan_failed',ACTIONS['scan_failed']),name)}],'isError':True}
+   else:
+    job_id=getattr(failure,'job_id',None)
+    result={'content':[{'type':'text','text':failure_text(failure)}],'isError':True}
+  return result,job_id
+
+LIST_TOOLS={'list_import_files':'import','list_hip_files':'hip'}
+
+def with_hash(text, digest, instance):
+ """The reply text with the request hash: inside a JSON object reply, else on a last line."""
+ try:value=json.loads(text)
+ except ValueError:value=None
+ if isinstance(value,dict):
+  value.update(request_sha256=digest,server_instance=instance)
+  return json.dumps(value,allow_nan=False)
+ return text+'\nRequest SHA-256: %s (server_instance %s). Look it up with job_result before sending this job again.'%(digest,instance)
+
+class BudgetExhausted(Exception):
+ pass
+
+def budget_text(budget):
+ return json.dumps({'error':'job_budget_exhausted','budget':budget,'started_houdini':False,
+                    'action':'This server process has run its %d Houdini jobs. The user restarts the MCP server (or reconnects the client) to run more; list tools, server_status and job_result still work.'%budget,
+                    'retry':'Calling again in this server process is refused the same way.'},allow_nan=False)
+
+def startup_instructions():
+ """initialize instructions: which folder libraries this server process can use, without their paths."""
+ from server_status import libraries
+ parts=['%s %s'%(name,state['state']) for name,state in libraries().items()]
+ return ('Bounded Houdini Core 17.5 jobs. Folder libraries at start: '+', '.join(parts)+
+         '. server_status gives details and the action for any library that is not ready. '
+         'Refused requests name the field (error.data.path) and its allowed range.')
+
+def with_library_states(catalog):
+ from server_status import library_status
+ owners={'list_import_files':'import','list_hip_files':'hip','hda_library_job':'hda'}
+ for tool in catalog:
+  if tool['name'] in owners:
+   state=library_status(owners[tool['name']])
+   tool['description']+=' Now: library %s (%s).'%(state['state'],'enabled' if state['enabled'] else state['action'])
+ return catalog
 
 def _approve(self, name, args):
  if name in ('hip_inspect_job','hip_edit_job'):
@@ -367,6 +444,8 @@ def serve(server, incoming, write, idle_timeout=None, clock=time.monotonic):
  The idle limit restarts after every message has been answered, so a long job never counts as idle time."""
  deadline=[None if idle_timeout is None else clock()+idle_timeout]
  server.ask=make_ask(incoming,deadline,write)
+ book=getattr(server,'book',None)
+ if book is not None:book.idle_timeout=idle_timeout
  while deadline[0] is None or clock()<deadline[0]:
   try:raw=incoming.get(timeout=.1)
   except queue.Empty:continue
@@ -374,6 +453,7 @@ def serve(server, incoming, write, idle_timeout=None, clock=time.monotonic):
   try:value=server.handle(json.loads(raw.decode('utf-8')))
   except (ValueError,UnicodeError,RecursionError):value={'jsonrpc':'2.0','id':None,'error':{'code':-32700,'message':'Invalid JSON'}}
   if value is not None:write(value)
+  if book is not None:book.touch()
   if idle_timeout is not None:deadline[0]=clock()+idle_timeout
 
 def main(server=None):

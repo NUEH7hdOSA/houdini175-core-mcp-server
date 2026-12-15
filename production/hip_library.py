@@ -286,10 +286,13 @@ def scan_hip(data):
 
 def file_report(name, path):
     """list_hip_files entry: size, hash and the scan result."""
-    size = os.path.getsize(path)
-    if size > MAX_BYTES:
-        return {'file': name, 'bytes': size, 'too_large': True}
-    data = read_hip(path)
+    try:
+        size = os.path.getsize(path)
+        if size > MAX_BYTES:
+            return {'file': name, 'bytes': size, 'too_large': True}
+        data = read_hip(path)
+    except (IOError, OSError):
+        return {'file': name, 'readable': False, 'error': 'file_unreadable'}
     try:
         reasons = scan_hip(data)
     except ValueError as error:

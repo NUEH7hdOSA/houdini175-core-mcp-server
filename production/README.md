@@ -87,6 +87,16 @@ SOPジョブは保存したHIPを開き直し、要求した各ノードの型�
 
 使っていないアダプターを自動で終わらせたいときは、起動時の環境変数 `BOUNDED_MCP_IDLE_TIMEOUT_SECONDS` に秒数（60〜604800）を設定します。最後の応答を返してからその秒数のあいだ要求が来なければ終了します。ジョブの実行中や承認待ちの時間はアイドルに数えません。未設定・空・`0` は上限なしです。それ以外の値ではアダプターは起動しません。値は起動時に1回だけ読み、MCPのツール呼び出しからは変えられません。VEX・HScript などの承認待ちは、これとは別に1回240秒までです。
 
+### サーバーの状態と、応答を失ったときの結果照会（server_status と job_result）
+
+`server_status`（引数なし）は Houdini を起動せず、ジョブ枠も使いません。`server_instance`（サーバープロセスごとに新しい値）と `process_id`、`started_at`、`uptime_seconds`、この照会の前のアイドル秒数、`idle_timeout_seconds`（`null` は上限なし）、ジョブ枠の上限・使用数・残り、直近のジョブ（ツール名、`request_sha256`、成功か失敗か、ジョブID）を返します。`server_instance` が前と同じならサーバーは再起動していないので、切断はクライアント側の問題と判断できます。サーバーは1回に1つの呼び出しだけを処理するため、この応答が返った時点で実行中のジョブはありません。
+
+`libraries` には import・hip・hda・export・labs の各フォルダーについて、`enabled`、`readable`、`state` と、ユーザーが先にすべき対応（`action`）が入ります。`state` は `ready`、`directory_unset`（環境変数が未設定）、`not_absolute`、`not_found`、`not_a_directory`、`not_a_file`、`access_denied`（読み取り権限なし）、`not_writable`（export のみ）、`scan_failed`（一覧を取れない）のどれかです。パスやファイル名は含みません。同じ内容の要約が初期化応答の `instructions` と、`list_import_files`・`list_hip_files`・`hda_library_job` の説明文の末尾にも入ります。
+
+`list_import_files` と `list_hip_files` がフォルダーを使えないときは、`{"error": "access_denied", "library": "import", "action": ..., "started_houdini": false}` のような JSON を返します。個々のファイルが読めないときは、そのファイルの項目だけが `"readable": false, "error": "file_unreadable"` になります。この2つと `server_status`・`job_result` はジョブ枠（1プロセス6ジョブ）に数えません。枠を使い切ったときは `job_budget_exhausted` を返します。
+
+ジョブの応答にはすべて `request_sha256` と `server_instance` が入ります（JSON の応答はその中に、文字列の応答は最後の行に）。値は `{"arguments": 引数, "name": ツール名}` をキー順・空白なし・UTF-8 の JSON にした SHA-256 なので、クライアントが送信前に計算することもできます。応答を受け取れなかったときは、同じジョブを送り直す前に `job_result` にこの値を渡すと、終わっていれば同じ結果が返り、終わっていなければ `status: unknown` が返ります。結果はこのサーバープロセスのメモリーに直近32件だけ残り、再起動すると消えます。
+
 ### MCP要求の再送と一括送信
 
 同一セッションの要求IDには、未使用の整数または文字列を指定します。すでに受け取ったIDで制作ジョブを再送すると、ワーカーの起動前にエラー `-32600` を返します。失敗後もこのIDは使用済みです。別セッションでの重複検出や過去の結果の再配信は行いません。
