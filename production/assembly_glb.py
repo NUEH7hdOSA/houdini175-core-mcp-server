@@ -363,7 +363,7 @@ def _same_tree(label, read, bones):
     return {'bones': len(read), 'names_parents_match': True}
 
 
-STILL_TOLERANCE = 1e-5
+STILL_TOLERANCE = 1e-4  # as the rest check (assembly_rig.REST_TOLERANCE): float32 skinning of large meshes rounds near 1e-5
 IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
 
 

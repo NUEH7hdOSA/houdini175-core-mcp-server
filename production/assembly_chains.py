@@ -26,7 +26,7 @@ INFLUENCES = (4, 8)
 FROM = ('parent', 'original')
 CHAIN_KEYS = set(('parent', 'bones'))
 BONE_KEYS = set(('name', 'head', 'tail'))
-RANGE_KEYS = set(('part', 'group', 'names', 'chains', 'root_blend', 'from', 'max_influences', 'weights_from'))
+RANGE_KEYS = set(('part', 'group', 'names', 'chains', 'root_blend', 'from', 'max_influences', 'weights_from', 'radius'))
 WEIGHT_SOURCE_KEYS = set(('job', 'file', 'sha256', 'prefix'))
 PREFIX = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,23}\Z')
 WEIGHTS = 'weights'
@@ -120,6 +120,10 @@ def validate_ranges(value, chains, skinned):
         if type(blend) not in (int, float) or not 0 <= blend <= 100:
             raise _error(here + '.root_blend', 'needs a length in metres from 0 to 100')
         entry['root_blend'] = float(blend)
+        radius = item.get('radius', 0.)
+        if type(radius) not in (int, float) or not 0 <= radius <= 100:
+            raise _error(here + '.radius', 'needs a distance in metres from 0 (no limit) to 100')
+        entry['radius'] = float(radius)
         entry['from'] = item.get('from', 'parent')
         if entry['from'] not in FROM:
             raise _error(here + '.from', 'needs parent or original')
@@ -246,18 +250,23 @@ def point_weights(p, original, chains, parent_region, entry):
         weights, distance, arc = chain_weight(p, bones)
         if best is None or distance < best[0] - 1e-12:
             best = (distance, c, weights, arc, regions)
-    _, c, weights, arc, regions = best
+    distance, c, weights, arc, regions = best
     share = min(arc / entry['root_blend'], 1.) if entry['root_blend'] > 0 else 1.
+    # radius: full effect up to half the radius from the nearest chain, fading to the point's own weights at it
+    near = min(max(2. * (entry['radius'] - distance) / entry['radius'], 0.), 1.) if entry.get('radius') else 1.
     out = {}
-    for k, w in weights.items():
-        out[regions[k]] = out.get(regions[k], 0.) + share * w
-    if share < 1.:
-        rest = original if entry['from'] == 'original' else {parent_region[c]: 1.}
-        total = sum(rest.values())
+
+    def add(weights, amount):
+        total = sum(weights.values())
+        if amount <= 0:
+            return
         if total <= 0:
             raise ValueError('a point in range has no imported weight to blend from')
-        for region, w in rest.items():
-            out[region] = out.get(region, 0.) + (1. - share) * w / total
+        for region, w in weights.items():
+            out[region] = out.get(region, 0.) + amount * w / total
+    add(dict((regions[k], w) for k, w in weights.items()), near * share)
+    add(original if entry['from'] == 'original' else {parent_region[c]: 1.}, near * (1. - share))
+    add(original, 1. - near)
     return capped(out, entry['max_influences'])
 
 
