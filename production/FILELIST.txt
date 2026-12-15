@@ -138,6 +138,7 @@ hip_edit_worker.py
 test_hip_edit.py
 test_idle_timeout.py
 input_errors.py
+test_import_select.py
 test_input_errors.py
 server_status.py
 test_server_status.py
@@ -154,6 +155,8 @@ test_assembly_morphs.py
 assembly_variants.py
 test_assembly_variants.py
 assembly_chains.py
+assembly_colliders.py
+assembly_render.py
 assembly_fbx.py
 fbx_ascii.py
 fbx_binary.py
@@ -164,6 +167,8 @@ test_skinned_files.py
 test_cloth_pins.py
 test_assembly_chains.py
 test_chain_export.py
+test_assembly_render.py
+test_colliders.py
 test_weights_and_fbx_pose.py
 test_assembly_fbx.py
 glb_io.py

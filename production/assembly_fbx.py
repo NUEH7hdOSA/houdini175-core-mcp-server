@@ -19,7 +19,7 @@ GLB_FILE = 'assembly.glb'
 FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
@@ -88,6 +88,14 @@ def validate_export(value, part_ids=(), rig=None):
     if 'textures' in value and 'glb' not in formats:
         raise InputError('export.textures', 'only changes the GLB: add "glb" to the formats')
     result['textures'] = str(textures)
+    if 'colliders' in value:
+        if not rig:
+            raise InputError('export.colliders', 'needs a rig')
+        from assembly_colliders import validate_colliders
+        result['colliders'] = validate_colliders(value['colliders'])
+    if 'render' in value:
+        from assembly_render import validate_assembly_render
+        result['render'] = validate_assembly_render(value['render'], rig)
     return result
 
 
@@ -114,8 +122,11 @@ def import_input(folder, name):
 
 def expected_files(spec):
     from assembly_materials import texture_files
+    from assembly_colliders import FILE as COLLIDERS
+    from assembly_render import FILE as RENDER
     return [FILES[f] for f in spec['export']['formats']] + ([VARIANTS] if 'variants' in spec else []) \
-        + sorted(texture_files(spec))
+        + ([COLLIDERS] if spec['export'].get('colliders') else []) \
+        + ([RENDER] if 'render' in spec['export'] else []) + sorted(texture_files(spec))
 
 
 def naming(mode):
@@ -233,6 +244,13 @@ def check_report(spec, report, folder):
             raise ValueError('the GLB meshes differ from the report')
         if any(isinstance(i, TEXT) and i not in expected for i in read['images']):
             raise ValueError('the GLB refers to a texture that is not next to it')
+    if 'render' in spec['export']:
+        from assembly_render import FILE as RENDER
+        from render_png import read_png
+        with open(os.path.join(folder, RENDER), 'rb') as handle:
+            image = read_png(handle.read())
+        if [image['width'], image['height']] != list(spec['export']['render']['settings']['resolution']) or image['max'] <= 0:
+            raise ValueError('the render image differs from the request or is black')
     return export
 
 
@@ -312,6 +330,16 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
         files[GLB_FILE] = os.path.join(folder, GLB_FILE)
         report['glb'] = export_glb(hou, glb_plan, bones, regions, cook, folder, export, skeleton, import_folder,
                                    (spec.get('rig') or {}).get('test_pose'))
+    if export.get('colliders'):
+        from assembly_colliders import FILE as COLLIDERS, write_listing
+        files[COLLIDERS] = os.path.join(folder, COLLIDERS)
+        from assembly_spec import node_name
+        unknown = sorted(c['bone'] for c in export['colliders'] if node_name(c['bone']) not in (bones or {}))
+        if unknown:
+            raise ValueError('export.colliders: %s are not bones of the rig' % ', '.join(unknown[:8]))
+        write_listing(files[COLLIDERS], export['colliders'], (report.get('glb') or {}).pop('collider_shapes', None))
+        report['colliders'] = {'count': len(export['colliders']),
+                               'glb_max_error': (report.get('glb') or {}).get('collider_max_error')}
     if variants is not None:
         listing = variant_meshes(variants, split, names, [FILES[f] for f in report['formats']], name_of)
         files[VARIANTS] = os.path.join(folder, VARIANTS)
@@ -321,6 +349,10 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
     for name in texture_files(spec):
         files[name] = os.path.join(folder, name)
     report['mesh_names'] = export['mesh_names']
+    if 'render' in export:
+        from assembly_render import FILE as RENDER, render_assembly
+        report['render'] = render_assembly(hou, export['render'], bones, out, folder)
+        files[RENDER] = os.path.join(folder, RENDER)
     import hashlib
     report['files'] = {}
     for name, file_path in files.items():
