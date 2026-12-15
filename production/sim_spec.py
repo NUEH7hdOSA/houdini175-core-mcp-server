@@ -12,7 +12,7 @@ Vellum SOPs run there, so only Vellum-based simulations are offered.
 import json
 import math
 
-SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains')
+SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver')
 _COMMON = {'frame': ('int', 2, 120, 48), 'ground': ('int', 0, 1, 1), 'substeps': ('int', 1, 5, 2)}
 PARAMS = {
     'sim_cloth': dict(_COMMON, bend_stiffness=('float', .0001, 100, .1), thickness=('float', .001, .2, .01),
@@ -21,8 +21,16 @@ PARAMS = {
     'sim_softbody': dict(_COMMON, bend_stiffness=('float', .0001, 100, 1.), pressure=('float', .5, 3, 1.),
                          thickness=('float', .001, .2, .01)),
     'sim_grains': dict(_COMMON, grain_size=('float', .02, .5, .1)),
+    # Solver SOP: each frame applies the same fixed steps to the previous frame's shape (per-frame amounts).
+    'sim_solver': {'frame': ('int', 2, 120, 48), 'translate': ('v3', -1, 1, [0., 0., 0.]),
+                   'rotate': ('v3', -30, 30, [0., 0., 0.]), 'scale': ('float', .9, 1.1, 1.),
+                   'smooth': ('float', 0, 5, 0.), 'push': ('float', -.05, .05, 0.)},
 }
-MAX_SIM_POINTS = {'sim_cloth': 4000, 'sim_softbody': 4000, 'sim_grains': 5000}
+MAX_SIM_POINTS = {'sim_cloth': 4000, 'sim_softbody': 4000, 'sim_grains': 5000, 'sim_solver': 10000}
+# Fixed children Houdini puts inside a Solver SOP, by path relative to it; sim_solver adds its steps to 'd/s' only.
+SOLVER_DEFAULTS = {'': ('d', 'null1', 'null2', 'null3', 'null4'), 'd': ('emptyobject1', 'sopgeo1', 's'),
+                   'd/s': ('Prev_Frame', 'Input_1', 'Input_2', 'Input_3', 'Input_4')}
+MAX_SOLVER_WORK = 600000
 MAX_GRAINS = 2000
 GRAIN_SHAPE_POINTS = 6  # one octahedron per grain
 # Cost grows with points x frames; 900 points x 48 frames over a sphere took about 7 s in Core 17.5.460.
@@ -51,7 +59,11 @@ def check_sim(kind, params, points):
     """Schema side: points is the projected input point count."""
     if points > MAX_SIM_POINTS[kind]:
         raise ValueError('%s simulates at most %d points; its input projects %d' % (kind, MAX_SIM_POINTS[kind], points))
-    if kind == 'sim_grains':
+    if kind == 'sim_solver':
+        if points * params['frame'] > MAX_SOLVER_WORK:
+            raise ValueError('sim_solver points x frame must stay within %d (%d x %d asked)'
+                             % (MAX_SOLVER_WORK, points, params['frame']))
+    elif kind == 'sim_grains':
         if MAX_GRAINS * params['frame'] > MAX_GRAIN_WORK:
             raise ValueError('sim_grains runs at most %d frames' % (MAX_GRAIN_WORK // MAX_GRAINS))
     elif points * params['frame'] > MAX_WORK:
@@ -95,7 +107,21 @@ def _skin(p):
                                            ('bendstiffness', 'scalar', p['bend_stiffness'])], [(0, 'IN', 0)])
 
 
+def solver_steps(item):
+    """Nodes inside the Solver SOP's d/s network, after Prev_Frame; the last one is displayed.
+    Every step keeps the point count."""
+    p = item['params']
+    return [('step', 'xform', [('tx', 'scalar', p['translate'][0]), ('ty', 'scalar', p['translate'][1]),
+                               ('tz', 'scalar', p['translate'][2]), ('rx', 'scalar', p['rotate'][0]),
+                               ('ry', 'scalar', p['rotate'][1]), ('rz', 'scalar', p['rotate'][2]),
+                               ('scale', 'scalar', p['scale'])], [(0, 'Prev_Frame', 0)]),
+            ('relax', 'smooth::2.0', [('strength', 'scalar', p['smooth'])], [(0, 'step', 0)]),
+            ('push', 'peak', [('dist', 'scalar', p['push'])], [(0, 'relax', 0)])]
+
+
 def _simulate(kind, p, collider):
+    if kind == 'sim_solver':
+        return [('solver', 'solver', [('startframe', 'scalar', 1.), ('substep', 'scalar', 1)], [(0, 'IN', 0)])]
     if kind == 'sim_cloth':
         return [_skin(p), _solver(p, 'cloth', collider, p['self_collisions'])]
     if kind == 'sim_softbody':
