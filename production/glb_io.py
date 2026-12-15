@@ -228,6 +228,8 @@ def write_glb(scene):
         parent = IDENTITY if joint['parent'] is None else joints[joint['parent']]['world']
         node = _transform(multiply(inverse(parent), joint['world']))
         node['name'] = joint['name']
+        if joint.get('extras'):
+            node['extras'] = joint['extras']
         nodes.append(node)
     for index, joint in enumerate(joints):
         if joint['parent'] is not None:

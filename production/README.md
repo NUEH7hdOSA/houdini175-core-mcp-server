@@ -619,6 +619,8 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 ROP FBX は 1e-6 ほどより小さいずれを書かないので、それは許し、`dropped_points` と `largest_dropped` に数を書きます。親プロセスは、`export` フォルダのファイルが要求どおりで、ハッシュが報告と同じかを確かめます。サーバーを `BOUNDED_MCP_EXPORT_DIR` 付きで起動したときは、確かめたあと `<そのフォルダ>/<ジョブ ID>` にコピーし、`export.delivered_to` に場所を書きます。
 
+`export.colliders` を付けると、揺れ骨の当たり判定に使う形を骨ごとに書き出します（64個まで）。形は `{"bone", "shape": "sphere", "radius", "center": [x, y, z]}` か `{"bone", "shape": "capsule", "radius", "start", "end"}` で、点は休止姿勢のワールド座標（m）です。骨は既存の骨でも足した骨でもかまいません。GLB では、その骨のノードの `extras.colliders` に骨のローカル座標へ直した形（`shape`・`radius`・`offset`・カプセルなら `tail`）を入れ、書いたあとで読み直して、ローカルの点を読んだ骨の行列でワールドへ戻すと要求の点に 1e-5 m 以内で戻ることを確かめます（`export.colliders.glb_max_error`）。どの形式でも `colliders.json`（骨・ワールドの点・GLB のローカルの点）を同じフォルダに書くので、FBX を使うエンジンはこれを読みます。どのエンジンの揺れ骨の形式に合わせるかは決めていないので、取り込み側で読み替えてください。リグに無い骨は断ります。Core 17.5.460 で、円柱の腕の骨に球、足した骨にカプセルを付けて書き出し、読み直しの差が 8e-16 であることを確かめました。
+
 #### GLB（glTF 2.0 バイナリ）
 
 Houdini 17.5 の glTF ROP は骨もモーフも書けないので、GLB はサーバーが自分で書きます（Python の標準ライブラリだけを使います）。`artifacts/export/assembly.glb` の中身は FBX と同じメッシュです。
