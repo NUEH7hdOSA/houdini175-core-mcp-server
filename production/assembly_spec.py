@@ -26,7 +26,7 @@ RIG_KEYS = set(('skeleton', 'test_pose', 'unit'))
 BONE_NAME = re.compile(u'^[^/\\x00-\\x1f]{1,64}\\Z')
 UNITS = {'m': 1., 'cm': .01, 'mm': .001}
 HEAD_KEYS = ('head', 'position', 'origin', 'translate')
-KEYS = set(('parts', 'delivery', 'rig'))
+KEYS = set(('parts', 'delivery', 'rig', 'variants', 'rules'))
 FOLDER = 'parts'
 TEXT = (str, type(u''))
 
@@ -65,7 +65,7 @@ def _source(value, where):
 
 def validate_assembly(args):
     if not isinstance(args, dict) or set(args) - KEYS or 'parts' not in args:
-        raise InputError('', 'assembly_job takes parts and optional delivery')
+        raise InputError('', 'assembly_job takes parts and optional delivery, rig, variants, rules')
     if args.get('delivery', 'hip_bgeo') != 'hip_bgeo':
         raise InputError('delivery', 'only hip_bgeo for now')
     parts = args['parts']
@@ -115,6 +115,17 @@ def validate_assembly(args):
         spec['rig'] = _rig(args['rig'])
         if not any(p['skin'] for p in out):
             raise InputError('rig', 'a rig needs at least one part with skin true')
+    if 'variants' in args or 'rules' in args:
+        from assembly_variants import resolve, validate_variants
+        if 'variants' not in args:
+            raise InputError('rules', 'rules need variants')
+        variants, rules = validate_variants(args['variants'], args.get('rules', []), set(p['id'] for p in out))
+        spec['variants'] = resolve(variants, rules)
+        spec['variant_rules'] = rules
+        spec['variant_requests'] = variants
+        for item in spec['variants']:
+            if not item['parts']:
+                raise InputError('variants', 'variant %s shows nothing after the rules' % item['id'])
     return spec
 
 
@@ -342,6 +353,7 @@ def estimate(spec, records):
                        'scene_limit': MAX_SCENE_POINTS, 'headroom': MAX_SCENE_POINTS - spec['declared_points'],
                        'parts': len(records), 'part_count_limit': MAX_PARTS},
             'rig': spec.get('rig'),
+            'variants': spec.get('variants'),
             'note': 'points is the count the earlier job recorded (null for import files: their max_points is checked '
                     'after loading).'}
 
@@ -418,8 +430,20 @@ def assembly_schema():
                      'properties': {'file': {'type': 'string', 'maxLength': 96}, 'sha256': sha}},
         'test_pose': {'type': 'object', 'required': ['bone', 'rotate'], 'additionalProperties': False,
                       'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'rotate': vec}}}}
+    selectors = {'type': 'array', 'maxItems': 64,
+                 'items': {'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}(:[A-Za-z][A-Za-z0-9_]{0,47})?$'},
+                 'description': '"part" (a whole part) or "part:Name" (its primitives with that name attribute)'}
+    variants = {'type': 'array', 'minItems': 1, 'maxItems': 32,
+                'description': 'visibility sets, each built as a hidden /obj/variant_<id> object from the final part outputs',
+                'items': {'type': 'object', 'required': ['id', 'show'], 'additionalProperties': False,
+                          'properties': {'id': {'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}$'}, 'show': selectors}}}
+    rules = {'type': 'array', 'maxItems': 64,
+             'description': 'applied once each in order to every variant: hide when any when selector is visible '
+                            '(empty when = always) unless any unless selector is visible',
+             'items': {'type': 'object', 'required': ['hide'], 'additionalProperties': False,
+                       'properties': {'hide': selectors, 'when': selectors, 'unless': selectors}}}
     return {'type': 'object', 'required': ['parts'], 'additionalProperties': False,
-            'properties': {'rig': rig, 'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
+            'properties': {'variants': variants, 'rules': rules, 'rig': rig, 'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
                            'delivery': {'type': 'string', 'enum': ['hip_bgeo']}}}
 
 
@@ -464,6 +488,8 @@ def finish_assembly(run, args):
             raise ValueError('part %s point count is outside its max_points' % part['id'])
     if report['points'] > MAX_SCENE_POINTS:
         raise ValueError('scene exceeds its point limit')
+    if 'variants' in spec and [v.get('id') for v in report.get('variants') or []] != [v['id'] for v in spec['variants']]:
+        raise ValueError('assembly variants differ from the request')
     if 'rig' in spec:
         from assembly_rig import REST_TOLERANCE, POSE_TOLERANCE
         rig = report.get('rig') or {}

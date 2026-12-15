@@ -83,6 +83,37 @@ def _check_morphs(part,geo,blend):
  rest=_cook(blend,'morphs of '+part['id']).pointFloatAttribValues('P')
  if max([abs(a-b) for a,b in zip(rest,base)] or [0.])>TOLERANCE:raise ValueError('part %s moves with every morph weight 0'%part['id'])
  return out
+def _name_counts(geo):
+ counts={}
+ values=geo.primStringAttribValues('name') if geo.findPrimAttrib('name') else ['']*len(geo.iterPrims())
+ for value in values:counts[value]=counts.get(value,0)+1
+ return counts
+def _variants(spec,nodes,reopened=False):
+ from assembly_variants import resolve,referenced_names,expected_prims,build_variant
+ counts=dict((p['id'],_name_counts(_cook(nodes[p['id']][1],'part '+p['id']))) for p in spec['parts'])
+ for part,names in referenced_names(spec['variant_requests'],spec['variant_rules']).items():
+  absent=sorted(n for n in names if n not in counts[part])
+  if absent:raise ValueError('variants name primitives that part %s does not have: %s'%(part,', '.join(absent[:8])))
+ present=dict((k,set(v)) for k,v in counts.items())
+ resolved=resolve(spec['variant_requests'],spec['variant_rules'],present)
+ for variant in resolved:
+  for part,(mode,names) in list(variant['parts'].items()):
+   if mode=='all' and set(counts[part])<=set(names):del variant['parts'][part]
+ out=[]
+ for variant in resolved:
+  if not variant['parts']:raise ValueError('variant %s shows nothing after the rules'%variant['id'])
+  if reopened:
+   obj=hou.node('/obj/variant_'+variant['id']);merge=obj.node('variant') if obj else None
+   if merge is None:raise ValueError('variant %s missing after reopening'%variant['id'])
+  else:
+   obj,merge=build_variant(hou,variant,dict((k,nodes[k][2]) for k in variant['parts']))
+  geo=_cook(merge,'variant '+variant['id'])
+  expected=expected_prims(variant['parts'],counts)
+  prims=len(geo.iterPrims())
+  if prims!=expected:raise ValueError('variant %s has %d primitives, the visible parts have %d'%(variant['id'],prims,expected))
+  out.append({'id':variant['id'],'points':len(geo.iterPoints()),'primitives':prims,'rules_applied':variant['rules_applied'],
+              'visible':dict((k,{'mode':m,'names':n}) for k,(m,n) in variant['parts'].items())})
+ return out
 def _test_pose(spec,nodes,bones,regions):
  from assembly_rig import weights,deform_error,skin_matrices,POSE_TOLERANCE
  pose=spec['rig'].get('test_pose')
@@ -139,6 +170,7 @@ def main():
  parts=_measure(spec,nodes,bones,regions,from_regions)
  if sum(d['points'] for d in parts.values())>250000:raise ValueError('scene exceeds 250000 points')
  pose=_test_pose(spec,nodes,bones,regions) if rig_net is not None else None
+ variants=_variants(spec,nodes) if 'variants' in spec else None
  hip=os.path.join(out,'assembly.hip')
  hou.hipFile.save(hip.replace('\\','/'))
  hou.hipFile.clear(suppress_save_prompt=True)
@@ -158,9 +190,11 @@ def main():
  if skeleton and any(n is None for n in reopened_bones.values()):raise ValueError('bones missing after reopening')
  reopened=_measure(spec,reopened_nodes,reopened_bones,regions,from_regions)
  if reopened!=parts:raise ValueError('reopened parts differ from the saved scene')
+ if variants is not None and _variants(spec,reopened_nodes,True)!=variants:raise ValueError('reopened variants differ from the saved scene')
  report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
          'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}
+ if variants is not None:report['variants']=variants
  if skeleton:
   from assembly_rig import region_offsets
   report['rig']={'bones':len(skeleton),'captured_bones':len(regions),'test_pose':pose,
