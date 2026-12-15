@@ -14,9 +14,9 @@ def _build_part(parent,part,folder_name,obj_name=None,morph_filter=None):
  load=obj.createNode('file','load')
  load.parm('file').set('$HIP/%s/%s.bgeo.sc'%(part.get('folder',folder_name),part['id']))
  last=load
- if part['names']:
+ if part['names'] or part.get('groups'):
   keep=obj.createNode('blast','keep_names');keep.setFirstInput(last)
-  keep.parm('group').set(' '.join('@name=%s'%n for n in part['names']));keep.parm('grouptype').set('prims');keep.parm('negate').set(1)
+  keep.parm('group').set(' '.join(['@name=%s'%n for n in part['names']]+list(part.get('groups',[]))));keep.parm('grouptype').set('prims');keep.parm('negate').set(1)
   last=keep
  source=last;pack=None;blend=None
  if part.get('morphs'):
@@ -55,6 +55,10 @@ def _measure(spec,nodes,bones,regions,from_regions=False):
  parts={}
  for part in spec['parts']:
   obj,source,last,pack,blend=nodes[part['id']]
+  if part.get('groups'):
+   loaded=_cook(obj.node('load'),'part '+part['id'])
+   absent=sorted(g for g in part['groups'] if loaded.findPrimGroup(g) is None or not loaded.findPrimGroup(g).prims())
+   if absent:raise ValueError('part %s has no primitive group %s'%(part['id'],', '.join(absent[:8])))
   geo=_cook(source,'part '+part['id'])
   digest=geometry_digest(geo)
   if digest['points']>part['max_points']:raise ValueError('part %s has %d points, more than max_points %d'%(part['id'],digest['points'],part['max_points']))
