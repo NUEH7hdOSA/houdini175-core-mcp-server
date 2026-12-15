@@ -16,7 +16,10 @@ def _label(name):
 
 
 def array(body, key):
-    """The numbers of `key: *N { a: ... }` in an object body ([] when absent)."""
+    """The numbers of `key: *N { a: ... }` in an object body ([] when absent); a binary FBX node (fbx_binary) too."""
+    if isinstance(body, dict):
+        from fbx_binary import array as binary_array
+        return binary_array(body, key)
     match = re.search(r'\n\t+%s: \*(\d+) \{\s*a: ([^}]*)\}' % re.escape(key), body)
     if not match:
         return []

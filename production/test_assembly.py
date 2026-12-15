@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import unittest
 
-from assembly_spec import MAX_SCENE_POINTS, estimate, finish_assembly, resolve_sources, validate_assembly
+from assembly_spec import MAX_PART_POINTS, MAX_SCENE_POINTS, estimate, finish_assembly, resolve_sources, validate_assembly
 from production_adapter import ProductionServer
 
 JOB = 'a' * 32
@@ -42,14 +42,14 @@ class AssemblyTests(unittest.TestCase):
         self.assertEqual(value['totals']['scene_limit'], MAX_SCENE_POINTS)
 
     def test_refusals_are_located(self):
-        cases = [(dict(max_points=90000), 'parts[0].max_points'), (dict(translate=[0, 0, 5000]), 'parts[0].translate[2]'),
+        cases = [(dict(max_points=MAX_PART_POINTS + 1), 'parts[0].max_points'), (dict(translate=[0, 0, 5000]), 'parts[0].translate[2]'),
                  (dict(source={'job': 'x', 'sha256': self.sha}), 'parts[0].source.job'),
                  (dict(source={'file': 'a.obj', 'sha256': self.sha}), 'parts[0].source.file')]
         for change, path in cases:
             with self.subTest(path=path), self.assertRaises(ValueError) as caught:
                 validate_assembly(self.args(**change))
             self.assertEqual(caught.exception.path, path)
-        many = {'parts': [dict(self.args()['parts'][0], id='p%d' % i, max_points=50000) for i in range(6)]}
+        many = {'parts': [dict(self.args()['parts'][0], id='p%d' % i, max_points=MAX_SCENE_POINTS // 5) for i in range(6)]}
         with self.assertRaises(ValueError) as caught:
             validate_assembly(many)
         self.assertEqual(caught.exception.detail['limit'], MAX_SCENE_POINTS)
@@ -94,7 +94,7 @@ class AssemblyTests(unittest.TestCase):
         server.handle({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26'}})
         server.handle({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
         reply = server.handle({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
-                               'params': {'name': 'assembly_estimate', 'arguments': self.args(max_points=90000)}})
+                               'params': {'name': 'assembly_estimate', 'arguments': self.args(max_points=MAX_PART_POINTS + 1)}})
         self.assertEqual(reply['error']['data']['path'], 'parts[0].max_points')
         self.assertEqual(calls, [])
 

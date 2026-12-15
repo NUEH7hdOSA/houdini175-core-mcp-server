@@ -16,8 +16,8 @@ from input_errors import InputError, shown
 
 IDENT = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
 MAX_PARTS = 32
-MAX_PART_POINTS = 80000
-MAX_SCENE_POINTS = 250000
+MAX_PART_POINTS = 300000
+MAX_SCENE_POINTS = 300000
 PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'skin', 'morphs'))
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 MAX_NAMES = 64
@@ -28,6 +28,7 @@ UNITS = {'m': 1., 'cm': .01, 'mm': .001}
 HEAD_KEYS = ('head', 'position', 'origin', 'translate')
 KEYS = set(('parts', 'delivery', 'rig', 'variants', 'rules', 'export'))
 FOLDER = 'parts'
+SOURCES = 'sources'
 TEXT = (str, type(u''))
 
 
@@ -57,8 +58,8 @@ def _source(value, where):
     if set(value) == set(('file', 'sha256')):
         name = value['file']
         if not isinstance(name, TEXT) or not FILE_RE.match(name) or '..' in name or \
-                not name.lower().endswith(('.bgeo', '.bgeo.sc')):
-            raise InputError(where + '.file', 'needs a plain .bgeo or .bgeo.sc name from list_import_files')
+                not name.lower().endswith(('.bgeo', '.bgeo.sc', '.fbx', '.glb')):
+            raise InputError(where + '.file', 'needs a plain .bgeo, .bgeo.sc, .fbx or .glb name from list_import_files')
         return {'file': str(name), 'sha256': str(value['sha256'])}
     raise InputError(where, 'takes job and sha256, or file and sha256')
 
@@ -149,9 +150,9 @@ def _rig(value):
     if skeleton is not None:
         if not isinstance(skeleton, dict) or set(skeleton) != set(('file', 'sha256')) or \
                 not isinstance(skeleton['file'], TEXT) or not FILE_RE.match(skeleton['file']) or \
-                '..' in skeleton['file'] or not skeleton['file'].lower().endswith('.json') or \
+                '..' in skeleton['file'] or not skeleton['file'].lower().endswith(('.json', '.fbx', '.glb')) or \
                 not isinstance(skeleton['sha256'], TEXT) or not SHA_RE.match(skeleton['sha256']):
-            raise InputError('rig.skeleton', 'needs {"file": <.json name in the import folder>, "sha256": <64 hex>}')
+            raise InputError('rig.skeleton', 'needs {"file": <.json, .fbx or .glb name in the import folder>, "sha256": <64 hex>}')
         rig['skeleton'] = {'file': str(skeleton['file']), 'sha256': str(skeleton['sha256'])}
     unit = value.get('unit')
     if unit is not None:
@@ -310,6 +311,7 @@ def resolve_sources(spec, runs, import_folder=None):
                 if os.path.getsize(path) > MAX_BYTES or _sha256(path) != source['sha256']:
                     raise ValueError('%s does not have the given SHA-256 (or is too large)' % source['file'])
                 record = {'path': path, 'bytes': os.path.getsize(path), 'points': None, 'primitives': None}
+                record.update(_skinned_record(part, index, path))
         except InputError:
             raise
         except ValueError as error:
@@ -317,19 +319,47 @@ def resolve_sources(spec, runs, import_folder=None):
         if record['points'] is not None and record['points'] > part['max_points']:
             raise InputError('parts[%d].max_points' % index, 'source has %d points, more than max_points %d'
                              % (record['points'], part['max_points']), part=part['id'], projected_points=record['points'])
-        records.append({'id': part['id'], 'path': record['path'], 'bytes': record['bytes'],
-                        'points': record['points'], 'primitives': record['primitives']})
+        records.append(dict(dict((k, v) for k, v in record.items() if k == 'skinned_file'), id=part['id'], path=record['path'],
+                            bytes=record['bytes'], points=record['points'], primitives=record['primitives']))
     if 'skeleton' in spec.get('rig', {}):
         skeleton_bones(spec, import_folder or import_dir())
     return records
+
+
+def _skinned_record(part, index, path):
+    """Points, polygons and the summary of a skinned .fbx/.glb part source (read without Houdini)."""
+    from skinned_files import kind, public, summary
+    if kind(path) is None:
+        return {}
+    with open(path, 'rb') as handle:
+        data = handle.read()
+    try:
+        found = summary(path, data)
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        raise InputError('parts[%d].source' % index, 'the file cannot be read as a skinned file: %s' % error, part=part['id'])
+    shown_summary = dict(public(found, part['skin']), sha256=part['source']['sha256'])
+    if part['skin'] and not found['skinned_points']:
+        raise InputError('parts[%d].skin' % index, 'the file has no skinned mesh', part=part['id'])
+    morphs = dict((m['name'], m['morphs']) for m in found['meshes'] if m['morphs'] and (m['skinned'] or not part['skin']))
+    if morphs and part['skin'] and not part['morphs']:
+        raise InputError('parts[%d].morphs' % index, 'the file has blend shapes (%s); add "morphs": {"prefix": "morph_"} to keep '
+                         'them as morphs, or remove them from the file' % '; '.join('%s: %s' % (k, ', '.join(v[:8])) for k, v in sorted(morphs.items())),
+                         part=part['id'])
+    if morphs and not part['skin']:
+        raise InputError('parts[%d].skin' % index, 'the file has blend shapes, which only skinned parts keep', part=part['id'])
+    return {'points': shown_summary['loaded_points'], 'primitives': sum(m['polygons'] for m in found['meshes']
+                                                                       if m['skinned'] or not part['skin']),
+            'skinned_file': shown_summary}
 
 
 def skeleton_path(spec, folder):
     from file_io import MAX_BYTES
     name = spec['rig']['skeleton']['file']
     path = os.path.join(folder, name)
-    if name not in os.listdir(folder) or not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > 4 * 1024 * 1024:
-        raise InputError('rig.skeleton.file', 'not a skeleton file of at most 4 MB in the import folder: ' + name)
+    from skinned_files import kind
+    limit = MAX_BYTES if kind(name) else 4 * 1024 * 1024
+    if name not in os.listdir(folder) or not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > limit:
+        raise InputError('rig.skeleton.file', 'not a skeleton file of at most %d MB in the import folder: %s' % (limit // (1024 * 1024), name))
     if _sha256(path) != spec['rig']['skeleton']['sha256']:
         raise InputError('rig.skeleton.sha256', '%s does not have the given SHA-256' % name)
     return path
@@ -339,11 +369,38 @@ def skeleton_bones(spec, folder, info=None):
     """The skeleton file's bones, or None when the rig takes its bones from the capture regions."""
     if 'skeleton' not in spec['rig']:
         return None
-    with open(skeleton_path(spec, folder), 'rb') as handle:
-        bones = parse_skeleton(handle.read(), spec['rig'].get('unit'), info)
+    from skinned_files import kind
+    if kind(spec['rig']['skeleton']['file']):
+        bones = _file_joints(spec, folder, info)
+    else:
+        with open(skeleton_path(spec, folder), 'rb') as handle:
+            bones = parse_skeleton(handle.read(), spec['rig'].get('unit'), info)
     pose = spec['rig'].get('test_pose')
     if pose and node_name(pose['bone']) not in [b['id'] for b in bones]:
         raise InputError('rig.test_pose.bone', 'no bone %s in the skeleton' % shown(pose['bone']))
+    return bones
+
+
+def _file_joints(spec, folder, info):
+    """Joints of a .fbx/.glb skeleton: the worker's conversion when it ran, else (parent) names and parents only."""
+    if spec['rig'].get('unit') is not None:
+        raise InputError('rig.unit', 'a .fbx or .glb skeleton keeps its own unit: leave rig.unit out')
+    if spec['rig'].get('converted') is not None:
+        bones = spec['rig']['converted']
+    else:
+        from skinned_files import summary
+        path = skeleton_path(spec, folder)
+        with open(path, 'rb') as handle:
+            try:
+                found = summary(path, handle.read())
+            except (ValueError, KeyError, IndexError, TypeError) as error:
+                raise InputError('rig.skeleton', 'the file cannot be read for its joints: %s' % error)
+        bones = [{'id': node_name(j['name']), 'name': j['name'], 'parent': None if j['parent'] is None else node_name(j['parent'])}
+                 for j in found['joints']]
+    if not 1 <= len(bones) <= MAX_BONES:
+        raise InputError('rig.skeleton', 'the skeleton needs 1 to %d joints, has %d' % (MAX_BONES, len(bones)))
+    if info is not None:
+        info.update(unit='m', unit_from='the file (converted by Houdini FBX import)' if spec['rig']['skeleton']['file'].lower().endswith('.fbx') else 'the file (glTF metres)')
     return bones
 
 
@@ -351,8 +408,9 @@ def estimate(spec, records):
     """What assembly_job would load, without a worker."""
     known = sum(r['points'] for r in records if r['points'] is not None)
     return {'valid': True, 'started_houdini': False,
-            'parts': [{'id': r['id'], 'points': r['points'], 'primitives': r['primitives'], 'bytes': r['bytes'],
-                       'max_points': p['max_points'], 'part_limit': MAX_PART_POINTS}
+            'parts': [dict({'id': r['id'], 'points': r['points'], 'primitives': r['primitives'], 'bytes': r['bytes'],
+                            'max_points': p['max_points'], 'part_limit': MAX_PART_POINTS},
+                           **dict((k, r[k]) for k in ('skinned_file',) if k in r))
                       for r, p in zip(records, spec['parts'])],
             'totals': {'recorded_points': known, 'declared_points': spec['declared_points'],
                        'scene_limit': MAX_SCENE_POINTS, 'headroom': MAX_SCENE_POINTS - spec['declared_points'],
@@ -370,22 +428,52 @@ def copy_parts(spec, out, runs, import_folder):
     folder = os.path.join(out, FOLDER)
     os.mkdir(folder)
     files = dict(import_files(import_folder)) if import_folder else {}
-    copied = []
+    copied, converted = [], {}
     for part in spec['parts']:
         source = part['source']
         path = worker_source(out, source['job'], source['sha256']) if 'job' in source else files.get(source['file'])
         if not path:
             raise ValueError('part %s: source not found' % part['id'])
-        record = _copy(path, os.path.join(folder, part['id'] + '.bgeo.sc'))
+        from skinned_files import kind
+        ext = kind(source.get('file', ''))
+        if ext:
+            sources = os.path.join(out, SOURCES)
+            if not os.path.isdir(sources):
+                os.mkdir(sources)
+            record = _copy(path, os.path.join(sources, part['id'] + ext))
+        else:
+            record = _copy(path, os.path.join(folder, part['id'] + '.bgeo.sc'))
         if record['sha256'] != source['sha256']:
             raise ValueError('part %s: the copy does not have the requested SHA-256' % part['id'])
+        if ext:
+            import hou
+            from skinned_import import convert
+            target = os.path.join(folder, part['id'] + '.bgeo.sc')
+            bones, info = convert(hou, os.path.join(out, SOURCES, part['id'] + ext), target, part['skin'])
+            converted[source['sha256']] = bones
+            record = dict(record, converted=dict(_copy_record(target), **info))
         copied.append(dict(record, id=part['id']))
     if 'skeleton' in spec.get('rig', {}):
+        from skinned_files import kind
+        ext = kind(spec['rig']['skeleton']['file']) or '.json'
         os.mkdir(os.path.join(out, 'rig'))
-        record = _copy(skeleton_path(spec, import_folder), os.path.join(out, 'rig', 'skeleton.json'))
+        record = _copy(skeleton_path(spec, import_folder), os.path.join(out, 'rig', 'skeleton' + ext))
         if record['sha256'] != spec['rig']['skeleton']['sha256']:
             raise ValueError('the copied skeleton does not have the requested SHA-256')
+        if ext != '.json':
+            bones = converted.get(record['sha256'])
+            if bones is None:
+                import hou
+                from skinned_import import convert
+                scratch = os.path.join(out, 'rig', '_joints.bgeo.sc')
+                bones, _ = convert(hou, os.path.join(out, 'rig', 'skeleton' + ext), scratch, True)
+                os.remove(scratch)
+            spec['rig']['converted'] = bones
     return copied
+
+
+def _copy_record(path):
+    return {'bytes': os.path.getsize(path), 'sha256': _sha256(path)}
 
 
 def geometry_digest(geo):
@@ -500,9 +588,20 @@ def finish_assembly(run, args):
         raise ValueError('assembly parts differ from the request')
     if sorted(os.listdir(os.path.join(out, FOLDER))) != sorted(p['id'] + '.bgeo.sc' for p in spec['parts']):
         raise ValueError('part copies differ from the request')
+    from skinned_files import kind
+    kinds = dict((p['id'], kind(p['source'].get('file', ''))) for p in spec['parts'])
+    expected = sorted(i + k for i, k in kinds.items() if k)
+    if sorted(os.listdir(os.path.join(out, SOURCES)) if os.path.isdir(os.path.join(out, SOURCES)) else []) != expected:
+        raise ValueError('skinned file copies differ from the request')
     for part, item in zip(spec['parts'], listed):
         path = os.path.join(out, FOLDER, part['id'] + '.bgeo.sc')
-        if _sha256(path) != part['source']['sha256'] or item['copy']['sha256'] != part['source']['sha256']:
+        if kinds[part['id']]:
+            original = os.path.join(out, SOURCES, part['id'] + kinds[part['id']])
+            converted = (item.get('copy') or {}).get('converted') or {}
+            if _sha256(original) != part['source']['sha256'] or item['copy']['sha256'] != part['source']['sha256'] \
+                    or converted.get('sha256') != _sha256(path):
+                raise ValueError('part %s copy or its converted geometry differs from the report' % part['id'])
+        elif _sha256(path) != part['source']['sha256'] or item['copy']['sha256'] != part['source']['sha256']:
             raise ValueError('part %s copy does not have the requested SHA-256' % part['id'])
         if part['morphs']:
             from assembly_morphs import TOLERANCE
@@ -518,11 +617,12 @@ def finish_assembly(run, args):
     if 'rig' in spec:
         from assembly_rig import REST_TOLERANCE, POSE_TOLERANCE
         rig = report.get('rig') or {}
-        skeleton = os.path.join(out, 'rig', 'skeleton.json')
+        ext = (kind(spec['rig']['skeleton']['file']) if 'skeleton' in spec['rig'] else None) or '.json'
+        skeleton = os.path.join(out, 'rig', 'skeleton' + ext)
         if 'skeleton' not in spec['rig']:
             if os.path.exists(os.path.join(out, 'rig')):
                 raise ValueError('a skeleton copy appeared without a skeleton file')
-        elif os.listdir(os.path.join(out, 'rig')) != ['skeleton.json'] or _sha256(skeleton) != spec['rig']['skeleton']['sha256'] \
+        elif os.listdir(os.path.join(out, 'rig')) != ['skeleton' + ext] or _sha256(skeleton) != spec['rig']['skeleton']['sha256'] \
                 or (rig.get('skeleton') or {}).get('sha256') != spec['rig']['skeleton']['sha256']:
             raise ValueError('the rig skeleton copy differs from the request')
         for part, item in zip(spec['parts'], listed):
