@@ -141,7 +141,7 @@ def verified_native_delivery(job, worker_pid, request):
         listed = listed - {'cop'}
     if 'make_hda' in json.loads(request):
         listed = listed - {'hda'}
-    if any(n.get('type') in ('file_import', 'alembic_import') for n in json.loads(request).get('nodes', [])):
+    if any(n.get('type') in ('file_import', 'alembic_import', 'job_output') for n in json.loads(request).get('nodes', [])):
         listed = listed - {'imports'}
     if 'exports' in json.loads(request):
         listed = listed - {'exports'}

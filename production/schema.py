@@ -36,8 +36,10 @@ GENERATORS+=('user_hda0',);ONE_INPUT+=('user_hda1',);TWO_INPUT+=('user_hda2',)
 from file_io import FILE as IMPORT_FILE
 PARAMS['file_import']={'file':('text',96,IMPORT_FILE,''),'max_points':('int',1,20000,5000)}
 PARAMS['alembic_import']={'file':('text',96,IMPORT_FILE,''),'frame':('int',1,240,1),'max_points':('int',1,20000,5000)}
-GENERATORS+=('file_import','alembic_import')
-DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import')
+from job_outputs import JOB as _JOB, SHA256 as _SHA256
+PARAMS['job_output']={'job':('text',32,_JOB,''),'sha256':('text',64,_SHA256,''),'max_points':('int',1,20000,5000)}
+GENERATORS+=('file_import','alembic_import','job_output')
+DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import','job_output')
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 from input_errors import InputError, at, shown as _shown
 def number(v,kind,lo,hi):
@@ -50,7 +52,7 @@ def _param(kind,key,typ,lo,hi,value,params):
   if not isinstance(value,STRING) or (value!='' and not ident(value)) or (value=='' and hi=='required'):raise ValueError('Group reference must name an upstream group node')
   return str(value)
  if typ=='text':
-  if not isinstance(value,STRING) or not re.match(hi,value):raise ValueError('Text must be 1-32 plain characters')
+  if not isinstance(value,STRING) or not re.match(hi,value):raise ValueError('Text must be 1-32 plain characters matching %s, got %s'%(hi,_shown(value)))
   return str(value)
  if typ=='curvepoints':
   from sop_catalog import curve_points

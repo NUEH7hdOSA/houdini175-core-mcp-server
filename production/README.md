@@ -492,6 +492,14 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 読み込み・SOP での編集・`exports` での書き出しを1つのジョブで行えば、OBJ や FBX を「読んで直して別名で保存する」流れになります。元のファイルは書き換えません。
 
+### 前のジョブの出力を使う（job_output）
+
+`job_output` ノードは、このサーバーで先に成功したジョブの `geometry.bgeo.sc` を、ジョブID（32桁の16進）と、そのジョブの応答の `files` にある SHA-256（64桁の16進）だけで指定して読み込みます。パスは受け取りません。ワーカーを起動する前に、そのジョブの PROCESS.json の `sop_readback_verified` が true、RESULT.json の `own_bgeo_reloaded` が true で同じ SHA-256 を記録していること、ファイルがいまも同じ SHA-256 であること、記録された点数が `max_points` 以下であることを確かめます。どれかが違えば理由を返して止めます。ワーカーはファイルを `artifacts/imports/job_<ジョブID>.bgeo.sc` にコピーし（ここでも SHA-256 を照合）、File SOP がそのコピーを読みます。読み込みフォルダーの設定は要りません。
+
+```json
+{"id": "part_a", "type": "job_output", "params": {"job": "<ジョブID>", "sha256": "<geometry.bgeo.sc の SHA-256>", "max_points": 4000}}
+```
+
 ### コードを書かずに属性を作る（attrib_vop、Attribute VOP）
 
 `attrib_vop` ノードは Attribute VOP です。中のネットワークを `params.vop` に書きます。VEX のコードは使わないので、承認は要りません。
