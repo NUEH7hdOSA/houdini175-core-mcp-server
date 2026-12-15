@@ -1,0 +1,105 @@
+"""Worker side of the simulation SOPs (Python 2.7, inside hython 17.5): build, check and cook the subnet."""
+import hou
+
+from sim_spec import MAX_COLLIDER_POINTS, MAX_SIM_POINTS, inner_nodes
+
+STRING = (str, type(u''))
+
+
+def _set(node, controls):
+    for name, mode, value in controls:
+        parm = node.parm(name)
+        if parm is None:
+            raise ValueError('Simulation control missing: %s/%s' % (node.name(), name))
+        try:
+            if parm.keyframes():
+                parm.deleteAllKeyframes()
+            if mode == 'menu' and not isinstance(parm.eval(), STRING):
+                value = parm.parmTemplate().menuItems().index(value)
+            parm.set(value)
+        except hou.Error as error:
+            raise ValueError('Simulation control %s/%s could not be set: %s' % (node.path(), name, error))
+
+
+def build_sim(subnet, item, collider):
+    """Create the fixed inner network of one simulation subnet."""
+    indirect = subnet.indirectInputs()
+    for name, kind, controls, links in inner_nodes(item, collider):
+        node = subnet.createNode(kind, name)
+        if node.type().name() != kind:
+            raise ValueError('Unexpected simulation node type: ' + node.type().name())
+        _set(node, controls)
+        for slot, source, output in links:
+            if source == 'IN':
+                node.setInput(slot, indirect[output])
+            else:
+                node.setInput(slot, subnet.node(source), output)
+    subnet.node('output0').setDisplayFlag(True)
+    return subnet
+
+
+def _value(parm, mode):
+    if mode == 'menu' and not isinstance(parm.eval(), STRING):
+        return parm.parmTemplate().menuItems()[parm.evalAsInt()]
+    if mode in ('text', 'menu'):
+        return parm.unexpandedString()
+    value = parm.eval()
+    return int(value) if isinstance(value, bool) else value
+
+
+def _same(actual, expected):
+    if isinstance(expected, float) or isinstance(actual, float):
+        return abs(float(actual) - float(expected)) <= 1e-6 * max(1.0, abs(float(expected)))
+    return actual == expected
+
+
+def _wiring(node, indirect):
+    wired = []
+    for wire in node.inputConnections():
+        source = wire.inputItem()
+        if source in indirect:
+            wired.append((wire.inputIndex(), 'IN', indirect.index(source)))
+        else:
+            wired.append((wire.inputIndex(), wire.inputNode().name(), wire.outputIndex()))
+    return sorted(wired)
+
+
+def observe_sim(subnet, item, collider):
+    """The reopened subnet holds exactly the fixed network, unlocked, with the requested values and wires."""
+    specs = inner_nodes(item, collider)
+    children = dict((n.name(), n) for n in subnet.children())
+    indirect = list(subnet.indirectInputs())
+    if set(children) != set(s[0] for s in specs):
+        raise ValueError('Saved %s nodes differ from the request' % item['id'])
+    for name, kind, controls, links in specs:
+        node = children[name]
+        if node.type().name() != kind or node.isBypassed() or node.isHardLocked() or node.isSoftLocked():
+            raise ValueError('Saved %s node changed: %s' % (item['id'], name))
+        for parm_name, mode, expected in controls:
+            parm = node.parm(parm_name)
+            if parm.isLocked() or parm.keyframes() or not _same(_value(parm, mode), expected):
+                raise ValueError('Saved %s control changed: %s/%s' % (item['id'], name, parm_name))
+        if _wiring(node, indirect) != sorted(links):
+            raise ValueError('Saved %s wiring changed: %s' % (item['id'], name))
+    if subnet.displayNode() is None or subnet.displayNode().name() != 'output0':
+        raise ValueError('Saved %s output changed' % item['id'])
+
+
+def check_sim_cook(item, subnet, collider_node):
+    """Cook to the requested frame within the point limits; report what came out."""
+    source = subnet.inputs()[0].geometry()
+    limit = MAX_SIM_POINTS[item['type']]
+    if len(source.points()) > limit:
+        raise ValueError('%s input has %d points, more than %d' % (item['id'], len(source.points()), limit))
+    if collider_node is not None and len(collider_node.geometry().points()) > MAX_COLLIDER_POINTS:
+        raise ValueError('%s collider has more than %d points' % (item['id'], MAX_COLLIDER_POINTS))
+    subnet.cook(force=True)
+    for node in subnet.allSubChildren():
+        if node.errors():
+            raise ValueError('Simulation node %s/%s failed: %s' % (item['id'], node.name(), node.errors()[0][:200]))
+    geo = subnet.geometry()
+    if len(geo.points()) != len(source.points()):
+        raise ValueError('%s returned %d points from %d' % (item['id'], len(geo.points()), len(source.points())))
+    box = geo.boundingBox()
+    return {'id': item['id'], 'type': item['type'], 'frame': item['params']['frame'], 'points': len(geo.points()),
+            'bounds_min': list(box.minvec()), 'bounds_max': list(box.maxvec())}

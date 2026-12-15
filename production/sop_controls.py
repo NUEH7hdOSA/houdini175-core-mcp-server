@@ -2,6 +2,7 @@
 import math
 
 from sop_catalog import CATALOG, controls as catalog_controls
+from sim_spec import SIM_KINDS
 
 try:
     string_types = (basestring,)
@@ -12,6 +13,7 @@ except NameError:
 # Request vocabulary -> versioned Houdini 17.5 operator name, where they differ.
 HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material', 'file_import': 'file', 'job_output': 'file',
                  'alembic_import': 'alembic', 'attrib_vop': 'attribvop'}
+HOUDINI_TYPES.update((kind, 'subnet') for kind in SIM_KINDS)
 VOP_COMPILER = 'vcc -q $VOP_INCLUDEPATH -o $VOP_OBJECTFILE -e $VOP_ERRORFILE $VOP_SOURCEFILE'
 
 
@@ -79,7 +81,8 @@ def settings(item):
         return [('num_materials', 'scalar', 1), ('shop_materialpath1', 'text', '/mat/' + item['id'])]
     if kind == 'normal':
         return [('type', 'menu', 'typevertex')]
-    if kind == 'merge':
+    if kind == 'merge' or kind in SIM_KINDS:
+        # A simulation's controls live on its fixed inner network (sim_build.observe_sim).
         return []
     if kind == 'attrib_vop':
         return [('bindclass', 'menu', p['run_over']), ('vexsrc', 'menu', 'myself'), ('vop_compiler', 'text', VOP_COMPILER)]
@@ -114,6 +117,10 @@ def observe(root, graph):
         if specs[name]['type'] == 'attrib_vop':
             from vop_graph import observe_vop
             observe_vop(node, specs[name]['params']['vop'])
+        if specs[name]['type'] in SIM_KINDS:
+            from sim_build import observe_sim
+            inputs = node.inputs()
+            observe_sim(node, specs[name], len(inputs) > 1 and inputs[1] is not None)
         controls = {}
         for key, mode, _ in settings(specs[name]):
             parm = node.parmTuple(key) if mode == 'tuple' else node.parm(key)

@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None, wedge_info=None, rig_info=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None, wedge_info=None, rig_info=None, sim_info=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -132,6 +132,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['wedge'] = wedge_info
     if rig_info is not None:
         report['rig'] = rig_info
+    if sim_info:
+        report['simulations'] = sim_info
     if graph.get('user_hdas'):
         report['user_hdas'] = [{'asset': u['asset'], 'file': u['file'], 'sha256': u['sha256']} for u in graph['user_hdas']]
     encoded = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
@@ -180,6 +182,8 @@ def main():
  from file_io import copy_imports, check_import_budgets
  import_info=copy_imports(hou, graph, out)
  root=hou.node('/obj').createNode('geo','job_geometry',run_init_scripts=False);nodes={}
+ from sim_spec import SIM_KINDS
+ colliders=dict((l['dst'],l['src']) for l in graph['connections'] if l['input']==1)
  for item in graph['nodes']:
   kind=houdini_type(item['type'],item['params']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
   assert n.type().name()==kind
@@ -187,7 +191,15 @@ def main():
   if item['type']=='attrib_vop':
    from vop_graph import build_vop
    build_vop(n, p['vop'])
+  if item['type'] in SIM_KINDS:
+   from sim_build import build_sim
+   build_sim(n, item, colliders.get(item['id']) is not None)
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
+ sim_info=[]
+ for item in graph['nodes']:
+  if item['type'] in SIM_KINDS:
+   from sim_build import check_sim_cook
+   sim_info.append(check_sim_cook(item, nodes[item['id']], nodes.get(colliders.get(item['id']))))
  from vop_graph import check_vop_cook
  for item in graph['nodes']:
   if item['type']=='attrib_vop':check_vop_cook(item['id'], nodes[item['id']])
@@ -294,7 +306,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info, sim_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -386,6 +398,8 @@ def main():
   report['wedge'] = wedge_info
  if rig_info is not None:
   report['rig'] = rig_info
+ if sim_info:
+  report['simulations'] = sim_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000
  result_bytes = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
  record_readback(cwd, 'geometry.obj', obj_before, result_bytes)
