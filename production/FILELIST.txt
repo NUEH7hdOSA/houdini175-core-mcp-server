@@ -138,6 +138,7 @@ hip_edit_worker.py
 test_hip_edit.py
 test_idle_timeout.py
 input_errors.py
+test_import_select.py
 test_input_errors.py
 server_status.py
 test_server_status.py
