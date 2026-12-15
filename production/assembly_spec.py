@@ -268,12 +268,14 @@ def parse_skeleton(data, unit=None, info=None):
             bone['tail'] = children[0] if children else [bone['head'][0], bone['head'][1] + .05, bone['head'][2]]
     ordered, placed = [], set()
     while len(ordered) < len(found):
-        ready = [n for n in order if n not in placed and (found[n]['parent'] is None or found[n]['parent'] in placed)]
-        if not ready:
+        # one pass in file order places every bone whose parent is placed: a parent-first file keeps its order
+        before = len(ordered)
+        for name in order:
+            if name not in placed and (found[name]['parent'] is None or found[name]['parent'] in placed):
+                ordered.append(found[name])
+                placed.add(name)
+        if len(ordered) == before:
             raise InputError('rig.skeleton', 'the skeleton parents form a loop')
-        for name in ready:
-            ordered.append(found[name])
-            placed.add(name)
     for bone in ordered:
         bone['parent'] = found[bone['parent']]['id'] if bone['parent'] is not None else None
     return ordered
@@ -446,15 +448,26 @@ def assembly_schema():
              'items': {'type': 'object', 'required': ['hide'], 'additionalProperties': False,
                        'properties': {'hide': selectors, 'when': selectors, 'unless': selectors}}}
     return {'type': 'object', 'required': ['parts'], 'additionalProperties': False,
-            'properties': {'export': {'type': 'object', 'required': ['format'], 'additionalProperties': False,
-                                      'description': 'write artifacts/export/assembly.fbx (ASCII) after reopening: the rig bones, '
-                                                     'each visible part as a mesh part_<id> (skinned parts with their weights and a blend '
-                                                     'shape channel per morph), read back from the file; with variants also variants.json '
-                                                     '(the meshes each variant shows). split_names: one mesh per name instead (parts without names stay one mesh) '
-                                                     '(part_<id>__<Name>), so a game can show and hide names by mesh. Copied to a new '
-                                                     '<export folder>/<job id> when the server was started with BOUNDED_MCP_EXPORT_DIR.',
-                                      'properties': {'format': {'type': 'string', 'enum': ['fbx']},
-                                                     'split_names': {'type': 'boolean'}}},
+            'properties': {'export': {'type': 'object', 'additionalProperties': False,
+                                      'description': 'after reopening, write artifacts/export/assembly.fbx (ROP FBX, ASCII) and/or '
+                                                     'assembly.glb (glTF 2.0 binary written by the server: triangles, normals and uv when '
+                                                     'present, JOINTS_0/WEIGHTS_0 with the 4 largest weights renormalised, morph targets '
+                                                     'named in mesh.extras.targetNames, metres, Y up): the rig bones and each visible part '
+                                                     'as a mesh part_<id> (skinned parts with their weights and one blend shape per morph), '
+                                                     'each file read back and compared with the scene; with variants also variants.json '
+                                                     '(the meshes each variant shows). split_names: one mesh per name instead '
+                                                     '(part_<id>__<Name>; parts without names stay one mesh), so a game can show and hide '
+                                                     'names by mesh. Give format or formats. Copied to a new <export folder>/<job id> when '
+                                                     'the server was started with BOUNDED_MCP_EXPORT_DIR.',
+                                      'properties': {'format': {'type': 'string', 'enum': ['fbx', 'glb']},
+                                                     'formats': {'type': 'array', 'minItems': 1, 'maxItems': 2, 'uniqueItems': True,
+                                                                 'items': {'type': 'string', 'enum': ['fbx', 'glb']}},
+                                                     'split_names': {'type': 'boolean'},
+                                                     'joint_axes': {'type': 'string', 'enum': ['bone', 'world'],
+                                                                    'description': 'GLB joint rest frames: bone (default, the Houdini '
+                                                                                   'bone frames, -Z along the bone, as in the FBX) or '
+                                                                                   'world (joints only placed at the bone heads, no rest '
+                                                                                   'rotation)'}}},
                            'variants': variants, 'rules': rules, 'rig': rig, 'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
                            'delivery': {'type': 'string', 'enum': ['hip_bgeo']}}}
 

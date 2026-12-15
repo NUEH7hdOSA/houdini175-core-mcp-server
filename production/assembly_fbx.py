@@ -1,4 +1,4 @@
-"""assembly_job export: the reopened scene written as one ASCII FBX (ROP FBX) and read back from the file itself.
+"""assembly_job export: the reopened scene written as an ASCII FBX (ROP FBX) and/or a GLB (assembly_glb), each read back.
 
 Every visible part is its own mesh named after its object (part_<id>, or part_<id>__<Name> per name with split_names):
 skinned parts carry their Bone Deform skin (a Cluster per bone) and, with morphs, a blend shape channel per morph;
@@ -6,40 +6,57 @@ other parts are static meshes. Hidden objects (the capture calibration, variant 
 split meshes) are not written. The file is read back as text (fbx_ascii): bones and their bind positions, every mesh's
 vertex count and positions, every point's weights, and every morph's per-point offsets. ROP FBX leaves out offsets
 below about 1e-6; those are allowed and counted. With variants, variants.json lists the meshes each variant shows.
-Worker side is Python 2.7; validate_export and check_report also run in the parent.
+The GLB holds the same meshes (see assembly_glb). Worker side is Python 2.7; validate_export and check_report also
+run in the parent.
 """
 import json
 import os
 
 FOLDER = 'export'
 FILE = 'assembly.fbx'
+GLB_FILE = 'assembly.glb'
+FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'split_names'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
 DELTA_TOLERANCE = 1e-5
 DROPPED_TOLERANCE = 1e-5
 SPLIT = '__'
+try:
+    TEXT = basestring  # Python 2.7 worker: JSON strings are unicode
+except NameError:
+    TEXT = str
 
 
 def validate_export(value):
-    """{"format": "fbx", "split_names": bool}; InputError says where."""
+    """{"format": "fbx"|"glb"} or {"formats": ["fbx", "glb"]}, optional split_names; InputError says where."""
     from input_errors import InputError
-    if not isinstance(value, dict) or set(value) - KEYS or value.get('format') != 'fbx':
-        raise InputError('export', 'takes {"format": "fbx"} and optional split_names (true or false)')
+    usage = 'takes {"format": "fbx" or "glb"} or {"formats": ["fbx", "glb"]} and optional split_names (true or false)'
+    if not isinstance(value, dict) or set(value) - KEYS or ('format' in value) == ('formats' in value):
+        raise InputError('export', usage)
+    formats = [value['format']] if 'format' in value else value['formats']
+    if not isinstance(formats, list) or not formats or not all(f in FILES for f in formats if isinstance(f, TEXT)) \
+            or not all(isinstance(f, TEXT) for f in formats) or len(set(formats)) != len(formats):
+        raise InputError('export.format' if 'format' in value else 'export.formats', usage)
     split = value.get('split_names', False)
     if not isinstance(split, bool):
         raise InputError('export.split_names', 'needs true or false')
-    return {'format': 'fbx', 'split_names': split}
+    axes = value.get('joint_axes', 'bone')
+    if axes not in ('bone', 'world'):
+        raise InputError('export.joint_axes', 'needs "bone" (the Houdini bone frames) or "world" (joints keep the world axes)')
+    if 'joint_axes' in value and 'glb' not in formats:
+        raise InputError('export.joint_axes', 'only changes the GLB joints: add "glb" to the formats')
+    return {'formats': sorted(str(f) for f in formats), 'split_names': split, 'joint_axes': str(axes)}
 
 
 def mesh_name(part_id, name=None):
     return 'part_' + part_id + ('' if name is None else SPLIT + name)
 
 
-def variant_meshes(variants, split, names):
+def variant_meshes(variants, split, names, files=(FILE,)):
     """variants.json content: per variant the meshes it shows. Without split_names a part shown with some names
     hidden is still one mesh; those names are listed so a game can see that it cannot hide them by mesh."""
     out = []
@@ -58,7 +75,7 @@ def variant_meshes(variants, split, names):
         if partial:
             item['not_hideable_by_mesh'] = partial
         out.append(item)
-    return {'file': FILE, 'split_names': split, 'variants': out}
+    return {'files': list(files), 'split_names': split, 'variants': out}
 
 
 def _distance(a, b, i, j):
@@ -118,8 +135,9 @@ def check_report(spec, report, folder):
     import hashlib
     export = report.get('export')
     if not isinstance(export, dict) or export.get('checked') is not True:
-        raise ValueError('the FBX export was not read back')
-    expected = [FILE] + ([VARIANTS] if 'variants' in spec else [])
+        raise ValueError('the export was not read back')
+    formats = spec['export']['formats']
+    expected = [FILES[f] for f in formats] + ([VARIANTS] if 'variants' in spec else [])
     if not os.path.isdir(folder) or sorted(os.listdir(folder)) != sorted(expected) or sorted(export.get('files') or {}) != sorted(expected):
         raise ValueError('export files differ from the request')
     for name in expected:
@@ -127,8 +145,18 @@ def check_report(spec, report, folder):
             data = handle.read()
         if export['files'][name] != {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}:
             raise ValueError('%s differs from the report' % name)
-    if any(m.get('vertex_max_error', 1.) > VERTEX_TOLERANCE for m in export.get('meshes') or []) or not export.get('meshes'):
+    if 'fbx' in formats and (not (export.get('fbx') or {}).get('meshes')
+                             or any(m.get('vertex_max_error', 1.) > VERTEX_TOLERANCE for m in export['fbx']['meshes'])):
         raise ValueError('the FBX meshes were not checked')
+    if 'glb' in formats:
+        from glb_io import read_glb
+        meshes = (export.get('glb') or {}).get('meshes') or []
+        if not meshes or any(m.get('position_max_error', 1.) > VERTEX_TOLERANCE for m in meshes):
+            raise ValueError('the GLB meshes were not checked')
+        with open(os.path.join(folder, GLB_FILE), 'rb') as handle:
+            read = read_glb(handle.read())
+        if sorted(read['meshes']) != sorted(m['name'] for m in meshes):
+            raise ValueError('the GLB meshes differ from the report')
     return export
 
 
@@ -146,12 +174,11 @@ def _offsets(geo, attribute, kind):
     return [a - b for a, b in zip(values, P)]
 
 
-def export_fbx(hou, spec, nodes, bones, regions, out, build_part, cook, variants=None):
-    """Worker, after the reopened scene was compared: write, read back and report the FBX export.
+def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, variants=None):
+    """Worker, after the reopened scene was compared: write, read back and report the requested export files.
 
     nodes: {part id: (obj, source, last, pack, blend)} of the reopened scene; build_part(parent, part, obj_name,
     morph_filter) builds one more part object like the job's own (used per name with split_names)."""
-    import fbx_ascii
     split = spec['export']['split_names']
     folder = os.path.join(out, FOLDER)
     os.mkdir(folder)
@@ -164,7 +191,7 @@ def export_fbx(hou, spec, nodes, bones, regions, out, build_part, cook, variants
         if not split or not present:
             if blend is not None:
                 blend.setName(obj.name())
-            plan.append((obj.name(), part, source, blend))
+            plan.append((obj.name(), part, source, blend, obj))
             continue
         if '' in present:
             raise ValueError('split_names: part %s has primitives without a name' % part['id'])
@@ -176,9 +203,36 @@ def export_fbx(hou, spec, nodes, bones, regions, out, build_part, cook, variants
             made = build_part(obj.parent(), piece, mesh_name(part['id'], name), keep)
             if made[4] is not None:
                 made[4].setName(made[0].name())
-            plan.append((made[0].name(), piece, made[1], made[4]))
+            plan.append((made[0].name(), piece, made[1], made[4], made[0]))
+    report = {'formats': spec['export']['formats'], 'split_names': split, 'checked': True}
+    files = {}
+    if 'fbx' in report['formats']:
+        files[FILE] = os.path.join(folder, FILE)
+        report['fbx'] = _export_fbx(hou, plan, bones, regions, cook, files[FILE], split)
+    if 'glb' in report['formats']:
+        from assembly_glb import export_glb
+        glb_plan = [(name, part, source, obj, (part.get('morph_pairs') or []) if blend is not None else [],
+                     (part.get('morphs') or {}).get('kind')) for name, part, source, blend, obj in plan]
+        files[GLB_FILE] = os.path.join(folder, GLB_FILE)
+        report['glb'] = export_glb(hou, glb_plan, bones, regions, cook, folder, spec['export']['joint_axes'])
+    if variants is not None:
+        listing = variant_meshes(variants, split, names, [FILES[f] for f in report['formats']])
+        files[VARIANTS] = os.path.join(folder, VARIANTS)
+        with open(files[VARIANTS], 'w') as handle:
+            json.dump(listing, handle, indent=2, sort_keys=True)
+    import hashlib
+    report['files'] = {}
+    for name, file_path in files.items():
+        with open(file_path, 'rb') as handle:
+            data = handle.read()
+        report['files'][name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    return report
+
+
+def _export_fbx(hou, plan, bones, regions, cook, path, split):
+    """ROP FBX of the visible objects, read back mesh by mesh."""
+    import fbx_ascii
     driver = hou.node('/out').createNode('filmboxfbx', DRIVER)
-    path = os.path.join(folder, FILE)
     for parm, value in (('sopoutput', path.replace('\\', '/')), ('startnode', '/obj'), ('exportkind', 1),
                         ('forceskindeform', 1), ('forceblendshape', 1), ('invisobj', 'nonodes'), ('exportendeffectors', 0)):
         driver.parm(parm).set(value)
@@ -191,7 +245,7 @@ def export_fbx(hou, spec, nodes, bones, regions, out, build_part, cook, variants
     if sorted(read_meshes) != sorted(m[0] for m in plan):
         raise ValueError('FBX meshes %s differ from the parts %s' % (', '.join(sorted(read_meshes)[:8]), ', '.join(sorted(m[0] for m in plan)[:8])))
     report_meshes = []
-    for name, part, source, blend in plan:
+    for name, part, source, blend, _ in plan:
         geo = cook(source, 'mesh ' + name)
         kind = (part.get('morphs') or {}).get('kind')
         pairs = part.get('morph_pairs') or []
@@ -214,17 +268,4 @@ def export_fbx(hou, spec, nodes, bones, regions, out, build_part, cook, variants
             worst = max(worst, max(abs(cluster['link'][12 + k] - head[k]) for k in range(3)))
     if worst > BONE_TOLERANCE:
         raise ValueError('FBX bind positions of the bones differ by %.6g' % worst)
-    files = {FILE: path}
-    if variants is not None:
-        listing = variant_meshes(variants, split, names)
-        files[VARIANTS] = os.path.join(folder, VARIANTS)
-        with open(files[VARIANTS], 'w') as handle:
-            json.dump(listing, handle, indent=2, sort_keys=True)
-    import hashlib
-    fingerprints = {}
-    for name, file_path in files.items():
-        with open(file_path, 'rb') as handle:
-            data = handle.read()
-        fingerprints[name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
-    return {'format': 'fbx', 'split_names': split, 'checked': True, 'files': fingerprints, 'bones': len(read_bones),
-            'bone_position_max_error': worst, 'meshes': report_meshes}
+    return {'bones': len(read_bones), 'bone_position_max_error': worst, 'meshes': report_meshes}

@@ -194,9 +194,9 @@ def main():
  if variants is not None and _variants(spec,reopened_nodes,True)!=variants:raise ValueError('reopened variants differ from the saved scene')
  exported=None
  if 'export' in spec:
-  from assembly_fbx import export_fbx
+  from assembly_fbx import export_assembly
   build=lambda parent,piece,name,keep:_build_part(parent,piece,FOLDER,name,keep)
-  exported=export_fbx(hou,spec,reopened_nodes,reopened_bones,regions,out,build,_cook,variants)
+  exported=export_assembly(hou,spec,reopened_nodes,reopened_bones,regions,out,build,_cook,variants)
  report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
          'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}
