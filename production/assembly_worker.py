@@ -18,21 +18,23 @@ def _build_part(parent,part,folder_name):
   keep=obj.createNode('blast','keep_names');keep.setFirstInput(last)
   keep.parm('group').set(' '.join('@name=%s'%n for n in part['names']));keep.parm('grouptype').set('prims');keep.parm('negate').set(1)
   last=keep
- source=last
+ source=last;pack=None
  if part['skin']:
-  deform=obj.createNode('bonedeform','skin');deform.setFirstInput(last);last=deform
+  from assembly_rig import renew_capture,CALIBRATION
+  pack=renew_capture(obj,last,'/obj/Rig/%s/regions'%CALIBRATION)
+  deform=obj.createNode('bonedeform','skin');deform.setFirstInput(pack);last=deform
  last.setDisplayFlag(True);last.setRenderFlag(True)
- return obj,source,last
+ return obj,source,last,pack
 def _cook(node,label):
  node.cook(force=True)
  if node.errors():raise ValueError('%s could not cook: %s'%(label,' '.join(node.errors())[:300]))
  return node.geometry()
-def _measure(spec,nodes,bones,regions):
+def _measure(spec,nodes,bones,regions,from_regions=False):
  from assembly_spec import geometry_digest
- from assembly_rig import weights,deform_error
+ from assembly_rig import weights,deform_error,capture_regions,capture_change,region_names,REST_TOLERANCE
  parts={}
  for part in spec['parts']:
-  obj,source,last=nodes[part['id']]
+  obj,source,last,pack=nodes[part['id']]
   geo=_cook(source,'part '+part['id'])
   digest=geometry_digest(geo)
   if digest['points']>part['max_points']:raise ValueError('part %s has %d points, more than max_points %d'%(part['id'],digest['points'],part['max_points']))
@@ -41,12 +43,18 @@ def _measure(spec,nodes,bones,regions):
    absent=sorted(set(part['names'])-found)
    if absent:raise ValueError('part %s has no primitives named %s'%(part['id'],', '.join(absent[:8])))
   if part['skin']:
-   from assembly_rig import capture_regions
    if capture_regions(geo)!=regions:raise ValueError('part %s has different capture regions from the first skinned part'%part['id'])
    pairs,summary=weights(geo,len(regions))
    digest['weights']=summary
+   packed=_cook(pack,'renewed capture of '+part['id'])
+   renewed=capture_regions(packed)
+   if [r[0] for r in renewed]!=[r[0] for r in regions]:raise ValueError('part %s: the renewed capture names other regions'%part['id'])
+   if weights(packed,len(renewed))[1]['pairs_sha256']!=summary['pairs_sha256']:raise ValueError('part %s: renewing the capture transforms changed the weights'%part['id'])
+   digest['weights_unchanged']=True
+   digest['original_capture_rest_error']=deform_error(geo,geo,pairs,capture_change(hou,regions,renewed))
+   if from_regions and digest['original_capture_rest_error']>REST_TOLERANCE:raise ValueError('part %s: the bones placed from its capture regions miss its capture transforms by %.6g m; without a skeleton file only capture regions left at their defaults can be used; give a skeleton file'%(part['id'],digest['original_capture_rest_error']))
    digest['rest_max_error']=deform_error(geo,_cook(last,'skin of '+part['id']))
-   if digest['rest_max_error']>1e-4:raise ValueError('part %s moves in the rest pose by %.6g m: the bones do not match its capture transforms (check the skeleton positions and unit, or leave the skeleton out to place bones from the capture regions)'%(part['id'],digest['rest_max_error']))
+   if digest['rest_max_error']>REST_TOLERANCE:raise ValueError('part %s moves in the rest pose by %.6g m after its capture transforms were renewed'%(part['id'],digest['rest_max_error']))
   parts[part['id']]=digest
  return parts
 def _test_pose(spec,nodes,bones,regions):
@@ -62,7 +70,7 @@ def _test_pose(spec,nodes,bones,regions):
   matrices=skin_matrices(regions,rest,bones);result={}
   for part in spec['parts']:
    if not part['skin']:continue
-   obj,source,last=nodes[part['id']]
+   obj,source,last,pack=nodes[part['id']]
    geo=_cook(source,'part '+part['id']);pairs,summary=weights(geo,len(regions))
    result[part['id']]=deform_error(geo,_cook(last,'skin of '+part['id']),pairs,matrices)
    if result[part['id']]>POSE_TOLERANCE:raise ValueError('part %s test pose differs from linear blend skinning by %.6g'%(part['id'],result[part['id']]))
@@ -90,13 +98,19 @@ def main():
   nodes[part['id']]=_build_part(rig_net if part['skin'] else hou.node('/obj'),part,FOLDER)
  bones,regions,skeleton={},None,None
  if rig_net is not None:
-  from assembly_rig import capture_regions,build_bones
-  from assembly_rig import skeleton_from_regions
+  from assembly_rig import capture_regions,build_bones,build_calibration,region_bone_distance,skeleton_from_regions
   first=[p for p in spec['parts'] if p['skin']][0]
-  regions=capture_regions(_cook(nodes[first['id']][1],'part '+first['id']))
-  skeleton=skeleton_bones(spec,folder) or skeleton_from_regions(hou,rig_net,regions)
-  bones=build_bones(hou,rig_net,skeleton,regions)
- parts=_measure(spec,nodes,bones,regions)
+  first_geo=_cook(nodes[first['id']][1],'part '+first['id'])
+  regions=capture_regions(first_geo)
+  unit_info={}
+  skeleton=skeleton_bones(spec,folder,unit_info) or skeleton_from_regions(hou,rig_net,regions)
+  bones,basis=build_bones(hou,rig_net,skeleton,regions)
+  distance=region_bone_distance(skeleton,regions,hou)
+  if 'skeleton' in spec['rig'] and distance[0]>max(distance[2],.01)+.01:raise ValueError('the capture region of bone %s lies %.6g m from that bone (length %.6g m): the skeleton does not fit the geometry (check its positions and unit: rig.unit or a top-level "unit" in the skeleton file)'%(distance[1],distance[0],distance[2]))
+  from assembly_rig import region_paths
+  build_calibration(hou,rig_net,region_paths(first_geo))
+ from_regions=rig_net is not None and 'skeleton' not in spec['rig']
+ parts=_measure(spec,nodes,bones,regions,from_regions)
  if sum(d['points'] for d in parts.values())>250000:raise ValueError('scene exceeds 250000 points')
  pose=_test_pose(spec,nodes,bones,regions) if rig_net is not None else None
  hip=os.path.join(out,'assembly.hip')
@@ -109,14 +123,14 @@ def main():
   obj=hou.node(base+part['id'])
   if obj is None:raise ValueError('part %s missing after reopening'%part['id'])
   source=obj.node('keep_names') or obj.node('load')
-  reopened_nodes[part['id']]=(obj,source,obj.displayNode())
+  reopened_nodes[part['id']]=(obj,source,obj.displayNode(),obj.node('capture_pack'))
   t=[round(v,6) for v in obj.parmTuple('t').eval()];r=[round(v,6) for v in obj.parmTuple('r').eval()]
   transforms[part['id']]={'translate':t,'rotate':r,'scale':obj.parm('scale').eval()}
   if t!=[round(v,6) for v in part['translate']] or r!=[round(v,6) for v in part['rotate']] or abs(obj.parm('scale').eval()-part['scale'])>1e-9:
    raise ValueError('part %s transform changed after reopening'%part['id'])
  reopened_bones=dict((b['id'],hou.node('/obj/Rig/'+b['id'])) for b in skeleton) if skeleton else {}
  if skeleton and any(n is None for n in reopened_bones.values()):raise ValueError('bones missing after reopening')
- reopened=_measure(spec,reopened_nodes,reopened_bones,regions)
+ reopened=_measure(spec,reopened_nodes,reopened_bones,regions,from_regions)
  if reopened!=parts:raise ValueError('reopened parts differ from the saved scene')
  report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
@@ -126,7 +140,13 @@ def main():
   report['rig']={'bones':len(skeleton),'captured_bones':len(regions),'test_pose':pose,
                  'bones_from':'skeleton_file' if 'skeleton' in spec['rig'] else 'capture_regions',
                  'renamed_bones':dict((b['name'],b['id']) for b in skeleton if b['name']!=b['id']),
-                 'region_centre_max_offset':region_offsets(skeleton,regions,hou)}
-  if 'skeleton' in spec['rig']:report['rig']['skeleton']=_fingerprint(os.path.join(out,'rig','skeleton.json'))
+                 'region_centre_max_offset':region_offsets(skeleton,regions,hou),
+                 'region_centre_max_distance_to_bone':distance[0],'recaptured':True,
+                 'weights_unchanged':all(parts[p['id']].get('weights_unchanged') for p in spec['parts'] if p['skin']),
+                 'original_capture_rest_max_error':dict((p['id'],parts[p['id']]['original_capture_rest_error']) for p in spec['parts'] if p['skin'])}
+  report['rig'].update(basis)
+  if 'skeleton' in spec['rig']:
+   report['rig']['skeleton']=_fingerprint(os.path.join(out,'rig','skeleton.json'))
+   report['rig'].update(unit_info)
  with open(os.path.join(out,'ASSEMBLY.json'),'w') as handle:json.dump(report,handle,indent=2)
 if __name__=='__main__':main()
