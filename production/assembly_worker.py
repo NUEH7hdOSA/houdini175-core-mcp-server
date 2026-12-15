@@ -66,12 +66,6 @@ def _test_pose(spec,nodes,bones,regions):
  finally:
   bone.parmTuple('r').set(before)
  return {'bone':pose['bone'],'rotate':pose['rotate'],'max_error':result}
-def _head_distance(skeleton,bones,regions):
- heads=dict((b['id'],b['head']) for b in skeleton);worst=0.
- for name,_ in regions:
-  at=bones[name].worldTransform().extractTranslates()
-  worst=max(worst,sum((a-b)**2 for a,b in zip(at,heads[name]))**.5)
- return worst
 def main():
  raw=sys.stdin.read(32769)
  from assembly_spec import validate_assembly,copy_parts,FOLDER,skeleton_bones
@@ -124,8 +118,9 @@ def main():
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
          'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}
  if skeleton:
+  from assembly_rig import region_offsets
   report['rig']={'bones':len(skeleton),'captured_bones':len(regions),'test_pose':pose,
                  'skeleton':_fingerprint(os.path.join(out,'rig','skeleton.json')),
-                 'head_vs_capture_max_distance':_head_distance(skeleton,bones,regions)}
+                 'region_centre_max_offset':region_offsets(skeleton,regions,hou)}
  with open(os.path.join(out,'ASSEMBLY.json'),'w') as handle:json.dump(report,handle,indent=2)
 if __name__=='__main__':main()

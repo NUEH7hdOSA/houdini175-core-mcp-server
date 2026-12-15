@@ -341,6 +341,13 @@ def run_admitted_job(name, args, job):
     raise SopObjReadbackFailed(run.name, completed.returncode, checkpoint)
    if name == 'sop_graph_job' and 0x80000000 <= completed.returncode <= 0xffffffff:
     raise SopWorkerAbnormalExit(run.name, completed.returncode, checkpoint)
+   if name == 'assembly_job':
+    from assembly_spec import worker_error
+    reason = worker_error(info['stderr'])
+    if reason:
+     failure = RuntimeError('Assembly worker refused: ' + reason)
+     failure.job_id, failure.hip_refusal = run.name, 'assembly worker refused: ' + reason
+     raise failure
    raise RuntimeError('Native job failed; private PROCESS.json retained; no retry')
   if name == 'sop_graph_job':
    if not info['sop_readback_verified']:

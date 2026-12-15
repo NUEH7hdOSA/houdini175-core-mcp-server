@@ -327,6 +327,15 @@ def assembly_schema():
                            'delivery': {'type': 'string', 'enum': ['hip_bgeo']}}}
 
 
+def worker_error(stderr):
+    """The worker's last ValueError line (its own located refusal), printable ASCII, for the AI to act on."""
+    lines = [line.strip() for line in (stderr or '').splitlines() if line.strip()]
+    match = re.match(r'^(?:\w+\.)*(?:ValueError|InputError): (.+)$', lines[-1]) if lines else None
+    if not match:
+        return None
+    return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900]
+
+
 def finish_assembly(run, args):
     """Parent, after the worker stopped: the report, the saved HIP and every part copy agree with the request."""
     import json

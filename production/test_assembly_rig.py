@@ -6,8 +6,8 @@ import shutil
 import tempfile
 import unittest
 
-from assembly_rig import deform_error
-from assembly_spec import parse_skeleton, resolve_sources, validate_assembly
+from assembly_rig import capture_regions, deform_error
+from assembly_spec import parse_skeleton, resolve_sources, validate_assembly, worker_error
 
 JOB = 'b' * 32
 BONES = [{'id': 'Root', 'head': [0, 0, 0], 'tail': [0, 1, 0]},
@@ -26,6 +26,39 @@ class FakeGeo(object):
 
     def pointFloatAttribValues(self, name):
         return self.points
+
+
+class FakeTable(object):
+    """The Houdini 17.5 hou.IndexPairPropertyTable methods capture_regions uses (names as in 17.5.460)."""
+    def __init__(self, rows):
+        self.rows = rows
+
+    def numIndices(self):
+        return len(self.rows)
+
+    def stringPropertyValueAtIndex(self, name, row):
+        assert name == 'pCaptPath'
+        return self.rows[row][0]
+
+    def floatListPropertyValueAtIndex(self, name, row):
+        assert name == 'pCaptData'
+        return self.rows[row][1]
+
+
+class FakeCapture(object):
+    def __init__(self, rows):
+        self.table = FakeTable(rows)
+
+    def indexPairPropertyTables(self):
+        return [self.table]
+
+
+class FakeCaptured(object):
+    def __init__(self, rows):
+        self.attrib = FakeCapture(rows)
+
+    def findPointAttrib(self, name):
+        return self.attrib if name == 'boneCapture' else None
 
 
 class RigTests(unittest.TestCase):
@@ -105,6 +138,17 @@ class RigTests(unittest.TestCase):
         self.assertAlmostEqual(deform_error(source, expected, pairs, [identity, moved]), 0.)
         self.assertAlmostEqual(deform_error(source, FakeGeo([(1, 0, 0), (0, 1, 0)]), pairs, [identity, moved]), 1.)
         self.assertEqual(deform_error(source, source), 0.)
+
+    def test_capture_regions_and_worker_refusal(self):
+        data = list(range(20))
+        regions = capture_regions(FakeCaptured([('Root/cregion 0', data), ('Arm/cregion 0', data)]))
+        self.assertEqual([r[0] for r in regions], ['Root', 'Arm'])
+        self.assertEqual(len(regions[0][1]), 16)
+        with self.assertRaises(ValueError):
+            capture_regions(FakeCaptured([('/obj/Rig/Root/cregion 0', data)]))
+        stderr = 'Traceback (most recent call last):\n  File "x"\nValueError: bone Root could not be placed\n'
+        self.assertEqual(worker_error(stderr), 'bone Root could not be placed')
+        self.assertIsNone(worker_error('Segmentation fault'))
 
 
 if __name__ == '__main__':

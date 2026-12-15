@@ -1,9 +1,10 @@
 """Worker side of assembly_job rigs (Houdini 17.5): bones from the captured regions, Bone Deform, and checks.
 
 The skinned geometry keeps its own boneCapture weights. Each region path is "<bone>/cregion 0" relative to the
-capture root "../..", so bones and skinned part objects live together in /obj/Rig. A bone's rest world transform is
-the inverse of its region's capture transform (pCaptData), with the region centred on the bone, so the rest pose
-leaves every point in place. The checks: the rest pose error, the weights (sums, influences, hash) and, for an
+capture root "../..", so bones and skinned part objects live together in /obj/Rig. Bones are placed from the skeleton
+(head, -Z towards the tail); each capture region (cregion, which carries the region's own non-uniform scale and offset)
+is placed so that its world transform is the inverse of its capture transform (pCaptData), so the rest pose leaves
+every point in place. The checks: the rest pose error, the weights (sums, influences, hash) and, for an
 optional test pose, Houdini's deformed points against linear blend skinning computed here from the same weights.
 
 Python 2.7 (worker).
@@ -27,10 +28,10 @@ def capture_regions(geo):
     table = tables[0]
     regions = []
     for row in range(table.numIndices()):
-        path = table.stringPropValueAtIndex('pCaptPath', row)
+        path = table.stringPropertyValueAtIndex('pCaptPath', row)
         if not path.endswith('/cregion 0') or '/' in path[:-len('/cregion 0')]:
             raise ValueError('capture region %r is not "<bone>/cregion 0"' % path)
-        data = table.floatListPropValueAtIndex('pCaptData', row)
+        data = table.floatListPropertyValueAtIndex('pCaptData', row)
         regions.append((path[:-len('/cregion 0')], tuple(data[:16])))
     return regions
 
@@ -56,8 +57,20 @@ def weights(geo, region_count):
                    'max_sum': max(sums) if sums else 0., 'sha256': digest.hexdigest()}
 
 
+def _bone_world(hou, bone):
+    """Bone world transform from the skeleton: at the head, its -Z axis pointing to the tail (Houdini bones)."""
+    head = hou.Vector3(bone['head'])
+    direction = hou.Vector3(bone['tail']) - head
+    rotate = hou.hmath.identityTransform()
+    if direction.length() > 1e-9:
+        rows = hou.Vector3((0., 0., -1.)).matrixToRotateTo(direction.normalized()).asTupleOfTuples()
+        rotate = hou.Matrix4(tuple(tuple(row) + (0.,) for row in rows) + ((0., 0., 0., 1.),))
+    return rotate * hou.hmath.buildTranslate(head)
+
+
 def build_bones(hou, rig_net, skeleton, regions):
-    """Bones in parent-first order under rig_net, each placed at the inverse of its region's capture transform."""
+    """Bones in parent-first order under rig_net, placed from the skeleton; each captured bone's region is set so
+    that its world transform is the inverse of the capture transform (pCaptData), which keeps the rest pose."""
     captured = dict(regions)
     missing = sorted(set(captured) - set(b['id'] for b in skeleton))
     if missing:
@@ -69,24 +82,32 @@ def build_bones(hou, rig_net, skeleton, regions):
             node.setFirstInput(nodes[bone['parent']])
         length = sum((t - h) ** 2 for t, h in zip(bone['tail'], bone['head'])) ** .5
         node.parm('length').set(max(length, 1e-4))
-        region = node.node('cregion')
-        if region is not None:
-            for name in ('t', 'r'):
-                tup = region.parmTuple(name)
-                if tup is not None:
-                    tup.deleteAllKeyframes()
-                    tup.set((0., 0., 0.))
-        nodes[bone['id']] = node
-    for bone in skeleton:
-        node = nodes[bone['id']]
-        if bone['id'] in captured:
-            target = hou.Matrix4(captured[bone['id']]).inverted()
-        else:
-            target = hou.hmath.buildTranslate(hou.Vector3(bone['head']))
+        target = _bone_world(hou, bone)
         node.setWorldTransform(target)
         if not node.worldTransform().isAlmostEqual(target, 1e-5):
-            raise ValueError('bone %s could not be placed at its capture transform' % bone['id'])
+            raise ValueError('bone %s could not be placed at its skeleton head' % bone['id'])
+        nodes[bone['id']] = node
+    for name, capture in regions:
+        region = nodes[name].node('cregion')
+        if region is None:
+            raise ValueError('bone %s has no cregion' % name)
+        for parm in region.parms():
+            parm.deleteAllKeyframes()
+        target = hou.Matrix4(capture).inverted()
+        region.setWorldTransform(target)
+        if not region.worldTransform().isAlmostEqual(target, 1e-5):
+            raise ValueError('capture region of bone %s could not be placed at its capture transform' % name)
     return nodes
+
+
+def region_offsets(skeleton, regions, hou):
+    """Largest distance between a capture region centre and its bone head (information only)."""
+    heads = dict((b['id'], b['head']) for b in skeleton)
+    worst = 0.
+    for name, capture in regions:
+        centre = hou.Matrix4(capture).inverted().extractTranslates()
+        worst = max(worst, sum((a - b) ** 2 for a, b in zip(centre, heads[name])) ** .5)
+    return worst
 
 
 def deform_error(source, deformed, pairs=None, matrices=None):
@@ -115,8 +136,8 @@ def deform_error(source, deformed, pairs=None, matrices=None):
 
 
 def skin_matrices(hou, regions, nodes):
-    """Per region: capture transform times the bone's current world transform, as 16 floats (row vectors)."""
+    """Per region: capture transform times the region's current world transform, as 16 floats (row vectors)."""
     out = []
     for bone, capture in regions:
-        out.append((hou.Matrix4(capture) * nodes[bone].worldTransform()).asTuple())
+        out.append((hou.Matrix4(capture) * nodes[bone].node('cregion').worldTransform()).asTuple())
     return out
