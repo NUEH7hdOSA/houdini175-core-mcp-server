@@ -40,7 +40,7 @@ def main():
  hou.hipFile.save(hip.replace('\\','/'))
  hou.hipFile.clear(suppress_save_prompt=True)
  hou.hipFile.load(hip.replace('\\','/'),suppress_save_prompt=True,ignore_load_warnings=True)
- reopened={}
+ reopened={};transforms={}
  for part in spec['parts']:
   obj=hou.node('/obj/part_'+part['id'])
   load=obj.node('load') if obj else None
@@ -48,11 +48,13 @@ def main():
   load.cook(force=True)
   reopened[part['id']]=geometry_digest(load.geometry())
   t=[round(v,6) for v in obj.parmTuple('t').eval()];r=[round(v,6) for v in obj.parmTuple('r').eval()]
+  reopened[part['id']]=dict(reopened[part['id']])
+  transforms[part['id']]={'translate':t,'rotate':r,'scale':obj.parm('scale').eval()}
   if t!=[round(v,6) for v in part['translate']] or r!=[round(v,6) for v in part['rotate']] or abs(obj.parm('scale').eval()-part['scale'])>1e-9:
    raise ValueError('part %s transform changed after reopening'%part['id'])
  if reopened!=parts:raise ValueError('reopened parts differ from the saved scene')
- report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c) for p,c in zip(spec['parts'],copied)],
+ report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
-         'files':{'assembly.hip':_fingerprint(hip)},'request_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}
+         'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}
  with open(os.path.join(out,'ASSEMBLY.json'),'w') as handle:json.dump(report,handle,indent=2)
 if __name__=='__main__':main()

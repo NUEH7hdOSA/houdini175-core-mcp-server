@@ -12,6 +12,11 @@ from production_adapter import ProductionServer
 JOB = 'a' * 32
 
 
+def write(path, data):
+    with open(path, 'wb') as handle:
+        handle.write(data)
+
+
 class AssemblyTests(unittest.TestCase):
     def setUp(self):
         self.runs = tempfile.mkdtemp()
@@ -20,10 +25,10 @@ class AssemblyTests(unittest.TestCase):
         self.sha = hashlib.sha256(self.data).hexdigest()
         art = os.path.join(self.runs, JOB, 'artifacts')
         os.makedirs(art)
-        open(os.path.join(art, 'geometry.bgeo.sc'), 'wb').write(self.data)
-        json.dump({'sop_readback_verified': True}, open(os.path.join(self.runs, JOB, 'PROCESS.json'), 'w'))
-        json.dump({'own_bgeo_reloaded': True, 'points': 300, 'primitives': 100,
-                   'files': {'geometry.bgeo.sc': {'sha256': self.sha}}}, open(os.path.join(art, 'RESULT.json'), 'w'))
+        write(os.path.join(art, 'geometry.bgeo.sc'), self.data)
+        write(os.path.join(self.runs, JOB, 'PROCESS.json'), json.dumps({'sop_readback_verified': True}).encode())
+        write(os.path.join(art, 'RESULT.json'), json.dumps({'own_bgeo_reloaded': True, 'points': 300, 'primitives': 100,
+                   'files': {'geometry.bgeo.sc': {'sha256': self.sha}}}).encode())
 
     def args(self, **part):
         base = {'id': 'tube_a', 'source': {'job': JOB, 'sha256': self.sha}, 'max_points': 400, 'translate': [1, 0, 0]}
@@ -61,7 +66,7 @@ class AssemblyTests(unittest.TestCase):
     def test_import_file_needs_the_given_hash(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder)
-        open(os.path.join(folder, 'rig.bgeo.sc'), 'wb').write(self.data)
+        write(os.path.join(folder, 'rig.bgeo.sc'), self.data)
         spec = validate_assembly(self.args(source={'file': 'rig.bgeo.sc', 'sha256': self.sha}))
         self.assertIsNone(resolve_sources(spec, self.runs, folder)[0]['points'])
         spec = validate_assembly(self.args(source={'file': 'rig.bgeo.sc', 'sha256': '0' * 64}))
@@ -72,14 +77,14 @@ class AssemblyTests(unittest.TestCase):
         run = os.path.join(self.runs, 'f' * 32)
         out = os.path.join(run, 'artifacts')
         os.makedirs(os.path.join(out, 'parts'))
-        open(os.path.join(out, 'parts', 'tube_a.bgeo.sc'), 'wb').write(self.data)
-        open(os.path.join(out, 'assembly.hip'), 'wb').write(b'hip')
+        write(os.path.join(out, 'parts', 'tube_a.bgeo.sc'), self.data)
+        write(os.path.join(out, 'assembly.hip'), b'hip')
         report = {'own_hip_reloaded': True, 'points': 300, 'primitives': 100,
                   'files': {'assembly.hip': {'bytes': 3, 'sha256': hashlib.sha256(b'hip').hexdigest()}},
                   'parts': [{'id': 'tube_a', 'points': 300, 'copy': {'sha256': self.sha}}]}
-        json.dump(report, open(os.path.join(out, 'ASSEMBLY.json'), 'w'))
+        write(os.path.join(out, 'ASSEMBLY.json'), json.dumps(report).encode())
         self.assertEqual(finish_assembly(run, self.args())['points'], 300)
-        open(os.path.join(out, 'assembly.hip'), 'ab').write(b'!')
+        write(os.path.join(out, 'assembly.hip'), b'hip!')
         with self.assertRaisesRegex(ValueError, 'differs'):
             finish_assembly(run, self.args())
 
