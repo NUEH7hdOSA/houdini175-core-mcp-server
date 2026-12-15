@@ -1,7 +1,7 @@
 """Worker side of the simulation SOPs (Python 2.7, inside hython 17.5): build, check and cook the subnet."""
 import hou
 
-from sim_spec import MAX_COLLIDER_POINTS, MAX_SIM_POINTS, inner_nodes
+from sim_spec import GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_SIM_POINTS, inner_nodes
 
 STRING = (str, type(u''))
 
@@ -93,13 +93,23 @@ def check_sim_cook(item, subnet, collider_node):
         raise ValueError('%s input has %d points, more than %d' % (item['id'], len(source.points()), limit))
     if collider_node is not None and len(collider_node.geometry().points()) > MAX_COLLIDER_POINTS:
         raise ValueError('%s collider has more than %d points' % (item['id'], MAX_COLLIDER_POINTS))
+    expected = len(source.points())
+    if item['type'] == 'sim_grains':
+        # Count the grains before any frame is solved, so a fine grain size never reaches the solver.
+        grains = subnet.node('grains')
+        grains.cook(force=True)
+        count = len(grains.geometry().points())
+        if not 0 < count <= MAX_GRAINS:
+            raise ValueError('%s makes %d grains; it needs 1 to %d (raise grain_size or shrink the input)'
+                             % (item['id'], count, MAX_GRAINS))
+        expected = count * GRAIN_SHAPE_POINTS
     subnet.cook(force=True)
     for node in subnet.allSubChildren():
         if node.errors():
             raise ValueError('Simulation node %s/%s failed: %s' % (item['id'], node.name(), node.errors()[0][:200]))
     geo = subnet.geometry()
-    if len(geo.points()) != len(source.points()):
-        raise ValueError('%s returned %d points from %d' % (item['id'], len(geo.points()), len(source.points())))
+    if len(geo.points()) != expected or not geo.prims():
+        raise ValueError('%s returned %d points, expected %d' % (item['id'], len(geo.points()), expected))
     box = geo.boundingBox()
     return {'id': item['id'], 'type': item['type'], 'frame': item['params']['frame'], 'points': len(geo.points()),
             'bounds_min': list(box.minvec()), 'bounds_max': list(box.maxvec())}
