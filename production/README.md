@@ -393,6 +393,11 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 - `light`：`type`（`distant` 既定・`point`・`area`）、`position`・`look_at`、`intensity`（0〜200）、`color`（各0〜1）。`distant` は距離で暗くなりませんが、`point` と `area` は距離の2乗で暗くなるので、遠いときは強さを上げてください。
 - `extra_lights`：`light` と同じ項目のライトを最大3つ追加します（ライトは合計4つまで）。Core 17.5.460 で、点光源と面光源を足すと同じ構図の画像の平均の明るさが約2倍になることを確かめました。
 - `environment`：一様な環境光の強さ（0〜2、既定0.3、0で無し）。
+- `environment_map`：環境光に貼る画像（HDRI）。Houdini 17.5 に付いている `kiara_noon`（晴れた昼の屋外）・`lenong`（街中）・`skylit_garage`（天窓のある屋内）のどれかか、読み込みフォルダにある画像（hdr・exr・rat・pic・tif・png・jpg）のファイル名を書きます。フォルダの画像はジョブにコピーしてハッシュを記録してから使います。`environment` が0より大きいときだけ使え、`environment` がその明るさになります。
+- `environment_rotate`：環境画像を縦軸まわりに回す角度（-360〜360度、既定0）。
+- `environment_background`：1にするとカメラにも環境画像が背景として写ります（既定0、背景は透明）。1のときは背景も写った画素に数えるので `coverage` は1になります。
+
+Core 17.5.460 で、豚の頭を 200×150 でレンダーして確かめました。`kiara_noon` で形の部分の色合いが一様な環境光のときと変わり、読み込みフォルダの .rat を背景つきで使うと背景まで写りました（どちらもジョブ全体で約17秒）。
 - `resolution`：[幅, 高さ]（幅16〜640、高さ16〜480、既定 [320, 240]）。
 - `samples`：画素あたりのサンプル数（1〜4、縦横同数、既定3）。
 - `engine`：`raytrace`（既定）・`pbrraytrace`・`opengl`。`opengl` は Mantra の代わりに OpenGL ROP でビューポート品質の画を出します（速い下書き向け、`samples` は使いません、TOP の wedge ではレンダーできません）。

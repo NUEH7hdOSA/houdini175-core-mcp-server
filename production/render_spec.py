@@ -20,7 +20,16 @@ SPEC = {
     'engine': ('enum', ('raytrace', 'pbrraytrace', 'opengl'), None, 'raytrace'),
     # 0 = off; 2-12 extra views orbiting look_at, tiled into contact_sheet.png.
     'turntable': ('int', 0, 12, 0),
+    # Image on the environment light: a stock HDRI name below, or an image file name in the import folder.
+    'environment_map': ('map', None, None, ''),
+    'environment_rotate': ('float', -360, 360, 0.),
+    # 1 = the camera also sees the map as the background (Render Light Geometry); coverage then counts every pixel.
+    'environment_background': ('int', 0, 1, 0),
 }
+# The 2k HDRIs that ship with Houdini 17.5 in $HFS/houdini/pic/hdri.
+STOCK_HDRI = {'kiara_noon': 'HDRIHaven_kiara_5_noon_2k.rat', 'lenong': 'HDRIHaven_lenong_1_2k.rat',
+              'skylit_garage': 'HDRIHaven_skylit_garage_2k.rat'}
+MAP_EXTENSIONS = ('.hdr', '.exr', '.rat', '.pic', '.tif', '.tiff', '.png', '.jpg', '.jpeg')
 MAX_HEIGHT = 480
 MAX_EXTRA_LIGHTS = 3
 LIGHT_TYPES = {'point': 'point', 'distant': 'distant', 'area': 'grid', 'spot': 'point'}
@@ -48,12 +57,40 @@ def _value(spec, value):
         if value not in lo:
             raise ValueError('Approved render token required')
         return str(value)
+    if typ == 'map':
+        return _map(value)
     if typ in ('v2i', 'v3'):
         size = 2 if typ == 'v2i' else 3
         if type(value) is not list or len(value) != size:
             raise ValueError('Fixed render vector required')
         return [_number(v, 'int' if typ == 'v2i' else 'float', lo, hi) for v in value]
     return _number(value, typ, lo, hi)
+
+
+def _map(value):
+    from file_io import FILE_RE
+    if not isinstance(value, str if str is not bytes else basestring):  # noqa: F821 (Python 2 worker)
+        raise ValueError('environment_map is a stock HDRI name or an image file name')
+    value = str(value)
+    if value == '' or value in STOCK_HDRI:
+        return value
+    if '..' in value or not FILE_RE.match(value) or not value.lower().endswith(MAP_EXTENSIONS) or value.lower().startswith('job_'):
+        raise ValueError('environment_map is one of %s or an image (%s) in the import folder'
+                         % (', '.join(sorted(STOCK_HDRI)), ', '.join(MAP_EXTENSIONS)))
+    return value
+
+
+def map_import(render):
+    """The import-folder file the environment light reads, or None."""
+    name = (render or {}).get('environment_map') or ''
+    return name if name and name not in STOCK_HDRI else None
+
+
+def map_path(name):
+    if name in STOCK_HDRI:
+        return '$HFS/houdini/pic/hdri/' + STOCK_HDRI[name]
+    from file_io import import_path
+    return import_path(name)
 
 
 def _section(spec, value):
@@ -90,6 +127,8 @@ def validate_render(value):
     result = {'extra_lights': [_section(SPEC['light'], item if isinstance(item, dict) else 0) for item in extra]}
     for key, spec in SPEC.items():
         result[key] = _section(spec, value.get(key)) if isinstance(spec, dict) else _value(spec, value.get(key))
+    if (result['environment_map'] or result['environment_background']) and result['environment'] <= 0:
+        raise ValueError('environment_map and environment_background need environment above 0 (its intensity)')
     if result['resolution'][1] > MAX_HEIGHT:
         raise ValueError('Render height is limited to %d pixels' % MAX_HEIGHT)
     for part in [result['camera'], result['light']] + result['extra_lights']:
@@ -121,7 +160,10 @@ def render_controls(render):
         if light['type'] == 'spot':
             controls += [(key, 'coneangle', 'scalar', light['cone_angle'])]
     if render['environment'] > 0:
-        controls += [('environment', 'light_enable', 'scalar', 1), ('environment', 'env_map', 'text', ''),
+        env_map = map_path(render['environment_map']) if render.get('environment_map') else ''
+        controls += [('environment', 'light_enable', 'scalar', 1), ('environment', 'env_map', 'text', env_map),
+                     ('environment', 'r', 'tuple', [0., render.get('environment_rotate', 0.), 0.]),
+                     ('environment', 'light_contribprimary', 'scalar', render.get('environment_background', 0)),
                      ('environment', 'light_color', 'tuple', [1., 1., 1.]),
                      ('environment', 'light_intensity', 'scalar', render['environment']),
                      ('environment', 'shadow_type', 'menu', 'raytrace')]
@@ -152,6 +194,11 @@ def render_schema():
         typ, lo, hi, default = spec
         if typ == 'enum':
             return {'type': 'string', 'enum': list(lo), 'default': default}
+        if typ == 'map':
+            return {'type': 'string', 'default': default, 'maxLength': 96,
+                    'description': 'Image on the environment light (needs environment > 0): a stock HDRI that ships with '
+                                   'Houdini (%s) or an image file name in the import folder (%s)'
+                                   % (', '.join(sorted(STOCK_HDRI)), ', '.join(MAP_EXTENSIONS))}
         if typ in ('v2i', 'v3'):
             item = {'type': 'integer' if typ == 'v2i' else 'number', 'minimum': lo, 'maximum': hi}
             size = 2 if typ == 'v2i' else 3
