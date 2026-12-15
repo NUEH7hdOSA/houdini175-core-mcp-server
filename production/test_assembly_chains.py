@@ -40,7 +40,8 @@ class ValidationTests(unittest.TestCase):
     def test_ranges(self):
         chains = validate_chains([chain(), chain(prefix='d', z=-.3)])
         ranges = validate_ranges([{'part': 'arm', 'group': 'plates', 'root_blend': .05}], chains, {'arm'})
-        self.assertEqual(ranges[0], {'part': 'arm', 'group': 'plates', 'chains': [0, 1], 'root_blend': .05, 'from': 'parent', 'max_influences': 4})
+        self.assertEqual(ranges[0], {'part': 'arm', 'group': 'plates', 'chains': [0, 1], 'root_blend': .05, 'radius': 0.,
+                                     'from': 'parent', 'max_influences': 4})
         for item, path in (({'part': 'body', 'group': 'g'}, '.part'), ({'part': 'arm'}, ''),
                            ({'part': 'arm', 'group': 'g', 'chains': [2]}, '.chains'),
                            ({'part': 'arm', 'names': ['a'], 'max_influences': 6}, '.max_influences'),
@@ -90,6 +91,18 @@ class WeightTests(unittest.TestCase):
         got = point_weights([.1, 0., 0.], {5: .5, 6: .5}, [(self.BONES, [7, 8])], {0: 2}, dict(self.ENTRY, **{'from': 'original'}))
         self.assertAlmostEqual(got[5], .4)
         self.assertEqual(point_weights([1.5, 0., 0.], {5: 1.}, [(self.BONES, [7, 8])], {0: 2}, self.ENTRY), {8: 1.})
+
+    def test_radius_fades_back_to_the_points_own_weights(self):
+        entry = dict(self.ENTRY, radius=.2)
+        near = point_weights([1.5, .05, 0.], {5: 1.}, [(self.BONES, [7, 8])], {0: 2}, entry)
+        self.assertEqual(near, {8: 1.})
+        far = point_weights([1.5, .5, 0.], {5: .25, 6: .75}, [(self.BONES, [7, 8])], {0: 2}, entry)
+        self.assertEqual(far, {5: .25, 6: .75})
+        half = point_weights([1.5, .15, 0.], {5: 1.}, [(self.BONES, [7, 8])], {0: 2}, entry)
+        self.assertAlmostEqual(half[8], .5)
+        self.assertAlmostEqual(half[5], .5)
+        with self.assertRaises(InputError):
+            validate_ranges([{'part': 'arm', 'names': ['a'], 'radius': -1}], [chain()], set(['arm']))
 
     def test_the_nearest_chain_wins(self):
         other = [{'head': [0., 0., 1.], 'tail': [1., 0., 1.]}]
