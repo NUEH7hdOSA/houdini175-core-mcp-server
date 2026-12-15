@@ -250,6 +250,12 @@ def validate_sop_request(arguments):
     if render is not None:
         from render_spec import validate_render
         result['render'] = validate_render(render)
+        from render_spec import map_import
+        if map_import(result['render']):
+            imports = list(result.get('imports') or [])
+            if map_import(result['render']) not in imports:
+                imports.append(map_import(result['render']))
+            result['imports'] = imports
     if animation is not None:
         from anim_spec import validate_animation
         objects = tuple(o['id'] for o in result['scene']['objects']) if result.get('scene') else ()

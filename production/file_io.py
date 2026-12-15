@@ -34,8 +34,19 @@ def import_dir(environ=None):
 
 
 def _allowed(name):
+    from render_spec import MAP_EXTENSIONS
     lower = name.lower()
-    return lower.endswith(GEOMETRY_EXTENSIONS + ALEMBIC_EXTENSIONS + SKINNED_EXTENSIONS)
+    return lower.endswith(GEOMETRY_EXTENSIONS + ALEMBIC_EXTENSIONS + SKINNED_EXTENSIONS + MAP_EXTENSIONS)
+
+
+def _node(name):
+    from render_spec import MAP_EXTENSIONS
+    lower = name.lower()
+    if lower.endswith(ALEMBIC_EXTENSIONS):
+        return 'alembic_import'
+    if lower.endswith(SKINNED_EXTENSIONS):
+        return 'assembly_job'
+    return 'render.environment_map' if lower.endswith(MAP_EXTENSIONS) else 'file_import'
 
 
 def import_files(folder):
@@ -58,11 +69,11 @@ def import_listing():
             files.append({'file': name, 'readable': False, 'error': 'file_unreadable'})
             continue
         files.append({'file': name, 'bytes': size, 'too_large': size > MAX_BYTES,
-                      'node': 'alembic_import' if name.lower().endswith(ALEMBIC_EXTENSIONS) else
-                      'assembly_job' if name.lower().endswith(SKINNED_EXTENSIONS) else 'file_import'})
+                      'node': _node(name)})
     return {'import_files': files,
             'note': 'Use file_import (bgeo, bgeo.sc, obj, ply, stl, fbx) or alembic_import (abc) nodes with file set to one '
-                    'of these names and a max_points budget. Files are copied into the job before they are read. .fbx and .glb '
+                    'of these names and a max_points budget; images (hdr, exr, rat, pic, tif, png, jpg) go in '
+                    'render.environment_map. Files are copied into the job before they are read. .fbx and .glb '
                     'files with skins are also assembly_job part sources and skeletons (bones and weights kept).'}
 
 
