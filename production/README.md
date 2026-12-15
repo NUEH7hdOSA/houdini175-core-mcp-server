@@ -28,6 +28,10 @@ MCP初期化後、次のJSONを `tools/call` の `params` に渡します。
 
 軽量テストは `py -3.12 -B -m unittest discover -v` で実行できます。ツールの登録と未収録の照会の拒否も検査します。
 
+## 起動前検査の拒否内容
+
+`sop_graph_job` の引数が起動前検査で拒否されると、エラーコード -32602 のメッセージに、どのフィールドがなぜ通らなかったかが続きます。`error.data` には `path`（例 `nodes[0].params.points[1].y`）、`reason`、ノードの `node`・`type`・`parameter`、許容範囲（`allowed_min`・`allowed_max`・`allowed_decimals`・`limit` など）、点数見積り（`projected_points`）が入ります。ワーカーは起動していないので、そのフィールドを直して新しい要求を送ります。
+
 ## 既知の制約
 
 ベンチのHIP・BGEOは制作ジョブv5の別試験で再読込を確認しました。標準OBJの直接読み戻し（`own_obj_reloaded`）は、2026-12-08 に通常のWindowsセッションから固定の箱ジョブで成功しました（8点・6面一致）。Codex などのサンドボックス内からこのアダプターを起動すると、Houdiniが読込変換器との名前付きパイプを開けず、ワーカーが 0xC0000409 で終了することがあります。標準OBJを使う場合はサンドボックス外で起動してください。起動済みGUIの直接編集、リグ、ゲーム本体への統合は未検証です。
@@ -176,7 +180,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `convertline` | `convertline` | 1 | — |
 | `convex_decomposition` | `convexdecomposition` | 1 | `max_concavity` 0.001〜10, `solid` 0〜1 |
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
-| `curve` | `curve` | 0 | `points` "x,y,z x,y,z ..."（2〜32点の数値）, `closed` 0〜1 |
+| `curve` | `curve` | 0 | `points` "x,y,z x,y,z ..." の文字列または `[[x,y,z], ...]` の数値配列（2〜32点、各成分は小数点以下6桁まで、±999 m 以内）, `unit` m/cm/mm（既定 m、メートルへ厳密に換算）, `closed` 0〜1 |
 | `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1 |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
 | `edge_flip` | `edgeflip` | 1 | `cycles` 1〜10（三角形どうしの共有エッジを回す。先に triangulate） |
