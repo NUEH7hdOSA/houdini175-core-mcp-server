@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from assembly_rig import capture_regions, deform_error
-from assembly_spec import parse_skeleton, resolve_sources, validate_assembly, worker_error
+from assembly_spec import node_name, parse_skeleton, resolve_sources, validate_assembly, worker_error
 
 JOB = 'b' * 32
 BONES = [{'id': 'Root', 'head': [0, 0, 0], 'tail': [0, 1, 0]},
@@ -60,6 +60,9 @@ class FakeCaptured(object):
     def findPointAttrib(self, name):
         return self.attrib if name == 'boneCapture' else None
 
+    def findGlobalAttrib(self, name):
+        return None
+
 
 class RigTests(unittest.TestCase):
     def setUp(self):
@@ -90,8 +93,7 @@ class RigTests(unittest.TestCase):
         bones = parse_skeleton(json.dumps(list(reversed(BONES))))
         self.assertEqual([b['id'] for b in bones], ['Root', 'Arm', 'Hand'])
         self.assertIsNone(bones[0]['parent'])
-        bad = [BONES + [{'id': 'Other', 'head': [0, 0, 0], 'tail': [0, 1, 0]}],
-               BONES[:1] + [dict(BONES[1], parent='Missing')],
+        bad = [BONES[:1] + [dict(BONES[1], parent='Missing')],
                [dict(BONES[0], head=[0, 0])], BONES + [BONES[1]], 'not json']
         for data in bad:
             with self.subTest(data=str(data)[:40]), self.assertRaises(ValueError) as caught:
@@ -101,6 +103,34 @@ class RigTests(unittest.TestCase):
                 {'id': 'B', 'parent': 'A', 'head': [0, 0, 0], 'tail': [0, 1, 0]}]
         with self.assertRaises(ValueError):
             parse_skeleton(json.dumps(loop))
+
+    def test_other_skeleton_layouts(self):
+        mixamo = {'bones': [{'name': 'mixamorig:Hips', 'position': [0, 100, 0]},
+                            {'name': 'mixamorig:Spine', 'parent': 'mixamorig:Hips', 'position': [0, 110, 0]},
+                            {'name': 'spine.001', 'parent': 'mixamorig:Spine', 'translate': [0, 120, 0], 'roll': 0},
+                            {'name': 'Prop', 'parent': '', 'origin': [50, 0, 0]}]}
+        bones = parse_skeleton(json.dumps(mixamo), 'cm')
+        self.assertEqual([b['id'] for b in bones], ['mixamorig_Hips', 'Prop', 'mixamorig_Spine', 'spine_001'])
+        self.assertEqual(bones[0]['head'], [0., 1., 0.])
+        self.assertEqual(bones[0]['tail'], [0., 1.1, 0.])
+        self.assertEqual(bones[2]['parent'], 'mixamorig_Hips')
+        self.assertAlmostEqual(bones[3]['tail'][1], 1.25)
+        by_name = parse_skeleton(json.dumps({'Root': {'head': [0, 0, 0]}, 'Tip': {'parent': 'Root', 'head': [0, 1, 0]}}))
+        self.assertEqual([b['id'] for b in by_name], ['Root', 'Tip'])
+        self.assertEqual(node_name('2nd bone'), '_2nd_bone')
+        with self.assertRaises(ValueError) as caught:
+            parse_skeleton(json.dumps([{'name': 'a:b', 'head': [0, 0, 0]}, {'name': 'a.b', 'head': [0, 0, 0]}]))
+        self.assertIn('same Houdini name', str(caught.exception))
+        with self.assertRaises(ValueError):
+            parse_skeleton(json.dumps([{'name': 'NoPosition'}]))
+
+    def test_rig_from_capture_regions_needs_no_file(self):
+        spec = validate_assembly(self.args(rig={'test_pose': {'bone': 'mixamorig:LeftArm', 'rotate': [0, 0, 20]}}))
+        self.assertNotIn('skeleton', spec['rig'])
+        self.assertEqual(len(resolve_sources(spec, self.runs, self.imports)), 1)
+        with self.assertRaises(ValueError) as caught:
+            validate_assembly(self.args(rig={'unit': 'cm'}))
+        self.assertEqual(caught.exception.path, 'rig.unit')
 
     def test_skinned_parts_need_a_rig_and_rig_space(self):
         value = self.args()
@@ -144,8 +174,10 @@ class RigTests(unittest.TestCase):
         regions = capture_regions(FakeCaptured([('Root/cregion 0', data), ('Arm/cregion 0', data)]))
         self.assertEqual([r[0] for r in regions], ['Root', 'Arm'])
         self.assertEqual(len(regions[0][1]), 16)
-        with self.assertRaises(ValueError):
-            capture_regions(FakeCaptured([('/obj/Rig/Root/cregion 0', data)]))
+        self.assertEqual(capture_regions(FakeCaptured([('Hips/cregion', data)]))[0][0], 'Hips')
+        for path in ('/obj/Rig/Root/cregion 0', 'Rig/Root/cregion 0'):
+            with self.assertRaises(ValueError):
+                capture_regions(FakeCaptured([(path, data)]))
         stderr = 'Traceback (most recent call last):\n  File "x"\nValueError: bone Root could not be placed\n'
         self.assertEqual(worker_error(stderr), 'bone Root could not be placed')
         self.assertIsNone(worker_error('Segmentation fault'))

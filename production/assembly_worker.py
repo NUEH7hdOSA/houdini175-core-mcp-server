@@ -46,17 +46,20 @@ def _measure(spec,nodes,bones,regions):
    pairs,summary=weights(geo,len(regions))
    digest['weights']=summary
    digest['rest_max_error']=deform_error(geo,_cook(last,'skin of '+part['id']))
-   if digest['rest_max_error']>1e-4:raise ValueError('part %s moves in the rest pose by %.6g'%(part['id'],digest['rest_max_error']))
+   if digest['rest_max_error']>1e-4:raise ValueError('part %s moves in the rest pose by %.6g m: the bones do not match its capture transforms (check the skeleton positions and unit, or leave the skeleton out to place bones from the capture regions)'%(part['id'],digest['rest_max_error']))
   parts[part['id']]=digest
  return parts
 def _test_pose(spec,nodes,bones,regions):
  from assembly_rig import weights,deform_error,skin_matrices,POSE_TOLERANCE
  pose=spec['rig'].get('test_pose')
  if not pose:return None
- bone=bones[pose['bone']];before=bone.parmTuple('r').eval()
+ from assembly_spec import node_name
+ if node_name(pose['bone']) not in bones:raise ValueError('test_pose bone %s is not a bone of the rig'%pose['bone'])
+ rest=dict((name,node.worldTransform()) for name,node in bones.items())
+ bone=bones[node_name(pose['bone'])];before=bone.parmTuple('r').eval()
  bone.parmTuple('r').set([a+b for a,b in zip(before,pose['rotate'])])
  try:
-  matrices=skin_matrices(hou,regions,bones);result={}
+  matrices=skin_matrices(regions,rest,bones);result={}
   for part in spec['parts']:
    if not part['skin']:continue
    obj,source,last=nodes[part['id']]
@@ -75,7 +78,7 @@ def main():
  assert hou.applicationVersion()==(17,5,460)
  out=os.path.join(cwd,'artifacts');os.mkdir(out);check_path(cwd,out)
  folder=None
- if 'rig' in spec or any('file' in p['source'] for p in spec['parts']):
+ if 'skeleton' in spec.get('rig',{}) or any('file' in p['source'] for p in spec['parts']):
   from file_io import import_dir
   folder=import_dir()
  copied=copy_parts(spec,out,os.path.dirname(cwd),folder)
@@ -88,9 +91,10 @@ def main():
  bones,regions,skeleton={},None,None
  if rig_net is not None:
   from assembly_rig import capture_regions,build_bones
-  skeleton=skeleton_bones(spec,folder)
+  from assembly_rig import skeleton_from_regions
   first=[p for p in spec['parts'] if p['skin']][0]
   regions=capture_regions(_cook(nodes[first['id']][1],'part '+first['id']))
+  skeleton=skeleton_bones(spec,folder) or skeleton_from_regions(hou,rig_net,regions)
   bones=build_bones(hou,rig_net,skeleton,regions)
  parts=_measure(spec,nodes,bones,regions)
  if sum(d['points'] for d in parts.values())>250000:raise ValueError('scene exceeds 250000 points')
@@ -120,7 +124,9 @@ def main():
  if skeleton:
   from assembly_rig import region_offsets
   report['rig']={'bones':len(skeleton),'captured_bones':len(regions),'test_pose':pose,
-                 'skeleton':_fingerprint(os.path.join(out,'rig','skeleton.json')),
+                 'bones_from':'skeleton_file' if 'skeleton' in spec['rig'] else 'capture_regions',
+                 'renamed_bones':dict((b['name'],b['id']) for b in skeleton if b['name']!=b['id']),
                  'region_centre_max_offset':region_offsets(skeleton,regions,hou)}
+  if 'skeleton' in spec['rig']:report['rig']['skeleton']=_fingerprint(os.path.join(out,'rig','skeleton.json'))
  with open(os.path.join(out,'ASSEMBLY.json'),'w') as handle:json.dump(report,handle,indent=2)
 if __name__=='__main__':main()
