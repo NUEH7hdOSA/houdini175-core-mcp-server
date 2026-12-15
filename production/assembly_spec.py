@@ -494,6 +494,13 @@ def skeleton_bones(spec, folder, info=None):
     pose = spec['rig'].get('test_pose')
     if pose and node_name(pose['bone']) not in known:
         raise InputError('rig.test_pose.bone', 'no bone %s in the skeleton' % shown(pose['bone']))
+    export = spec.get('export') or {}
+    named = [('export.colliders[%d].bone' % i, c['bone']) for i, c in enumerate(export.get('colliders') or [])]
+    named += [('export.render.pose[%d].bone' % i, p['bone']) for i, p in enumerate((export.get('render') or {}).get('pose', []))]
+    for where, bone in named:
+        if node_name(bone) not in known:
+            raise InputError(where, 'no bone %s in the skeleton or rig.add_chains (bones: %s)'
+                             % (shown(bone), ', '.join(sorted(known)[:12]) + (' ...' if len(known) > 12 else '')))
     return bones
 
 
@@ -522,6 +529,7 @@ def _file_joints(spec, folder, info):
 
 def estimate(spec, records):
     """What assembly_job would load, without a worker."""
+    _check_glb_selectors(spec, records)
     known = sum(r['points'] for r in records if r['points'] is not None)
     return {'valid': True, 'started_houdini': False,
             'parts': [dict({'id': r['id'], 'points': r['points'], 'primitives': r['primitives'], 'bytes': r['bytes'],
@@ -533,8 +541,56 @@ def estimate(spec, records):
                        'parts': len(records), 'part_count_limit': MAX_PARTS},
             'rig': spec.get('rig'),
             'variants': spec.get('variants'),
+            'export': spec.get('export'),
             'note': 'points is the count the earlier job recorded (null for import files: their max_points is checked '
                     'after loading).'}
+
+
+def _render_schema():
+    """export.render: the sop_graph_job render settings an assembly render takes, plus pose."""
+    from assembly_render import REFUSED, MAX_POSED
+    from render_spec import render_schema
+    value = render_schema()
+    value['properties'] = dict((k, v) for k, v in value['properties'].items() if k not in REFUSED)
+    value['properties']['engine'] = dict(value['properties']['engine'], enum=['raytrace', 'pbrraytrace'])
+    value['properties']['pose'] = {
+        'type': 'array', 'maxItems': MAX_POSED,
+        'description': 'bones of the rig to turn for the image only (the exported files stay at rest): rotate [x, y, z] '
+                       'degrees on the own rotate of the bone object, added to its rest rotation (bones point along -Z, '
+                       'so x or y swings a bone, z twists it)',
+        'items': {'type': 'object', 'required': ['bone', 'rotate'], 'additionalProperties': False,
+                  'properties': {'bone': {'type': 'string', 'maxLength': 64},
+                                 'rotate': {'type': 'array', 'items': {'type': 'number', 'minimum': -360, 'maximum': 360},
+                                            'minItems': 3, 'maxItems': 3}}}}
+    value['description'] = ('one Mantra image render.png next to the exported files, after they were checked; the '
+                            'sop_graph_job render settings without turntable, aovs or environment maps')
+    return value
+
+
+def _check_glb_selectors(spec, records):
+    """A skinned .glb part becomes one name value per skinned mesh (the mesh name) and has no groups: refuse a
+    selector it cannot meet before any worker, and say what it can select."""
+    ranges = (spec.get('rig') or {}).get('chain_weights') or []
+    for i, (part, record) in enumerate(zip(spec['parts'], records)):
+        found = record.get('skinned_file') or {}
+        if found.get('format') != 'glb':
+            continue
+        names = sorted(m['name'] for m in found.get('meshes', []) if m.get('skinned') or not part.get('skin'))
+        hint = ('a .glb part has one name value per mesh it uses (%s) and no groups; select by names, limit '
+                'chain_weights with radius, or import a .bgeo/.fbx that has the group' % ', '.join(names[:16]))
+        if part.get('groups'):
+            raise InputError('parts[%d].groups' % i, hint)
+        missing = sorted(set(part.get('names') or []) - set(names))
+        if missing:
+            raise InputError('parts[%d].names' % i, '%s not found: %s' % (', '.join(missing[:8]), hint))
+        for r, entry in enumerate(ranges):
+            if entry['part'] != part['id']:
+                continue
+            if 'group' in entry:
+                raise InputError('rig.chain_weights[%d].group' % r, hint)
+            missing = sorted(set(entry['names']) - set(names))
+            if missing:
+                raise InputError('rig.chain_weights[%d].names' % r, '%s not found: %s' % (', '.join(missing[:8]), hint))
 
 
 def copy_parts(spec, out, runs, import_folder):
@@ -643,7 +699,48 @@ def assembly_schema():
         'skeleton': {'type': 'object', 'required': ['file', 'sha256'], 'additionalProperties': False,
                      'properties': {'file': {'type': 'string', 'maxLength': 96}, 'sha256': sha}},
         'test_pose': {'type': 'object', 'required': ['bone', 'rotate'], 'additionalProperties': False,
-                      'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'rotate': vec}}}}
+                      'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'rotate': vec}},
+        'add_chains': {
+            'type': 'array', 'minItems': 1, 'maxItems': 32,
+            'description': 'new bone chains (128 bones at most) hung from bones of rig.skeleton, in metres; the first bone '
+                           'hangs from parent, each next one from the bone before; the existing bones are checked unchanged',
+            'items': {'type': 'object', 'required': ['parent', 'bones'], 'additionalProperties': False, 'properties': {
+                'parent': {'type': 'string', 'maxLength': 64, 'description': 'an existing bone of the skeleton'},
+                'bones': {'type': 'array', 'minItems': 1, 'maxItems': 32, 'items': {
+                    'type': 'object', 'required': ['name', 'head', 'tail'], 'additionalProperties': False,
+                    'properties': {'name': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,63}$'},
+                                   'head': vec, 'tail': vec}}}}}},
+        'chain_weights': {
+            'type': 'array', 'minItems': 1, 'maxItems': 32,
+            'description': 'needs add_chains. Each range reweights only the points of one skinned part in a point group '
+                           'or in primitives with the listed name values; every other point keeps its weights to the bit '
+                           '(checked). Either computed (chains, root_blend, from, radius, max_influences) or copied from '
+                           'weights_from, a geometry with the same points',
+            'items': {'type': 'object', 'required': ['part'], 'additionalProperties': False, 'properties': {
+                'part': {'type': 'string', 'description': 'id of a part with skin true'},
+                'group': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,63}$',
+                          'description': 'a point group of the part (give group or names, not both)'},
+                'names': {'type': 'array', 'minItems': 1, 'maxItems': 64,
+                          'items': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,63}$'},
+                          'description': 'primitive name values of the part'},
+                'chains': {'type': 'array', 'minItems': 1, 'items': {'type': 'integer', 'minimum': 0},
+                           'description': 'indexes into add_chains (default all); each point follows its nearest chain'},
+                'root_blend': {'type': 'number', 'minimum': 0, 'maximum': 100,
+                               'description': 'metres from the chain root over which its weight rises from 0 to 1'},
+                'from': {'type': 'string', 'enum': ['parent', 'original'],
+                         'description': 'where the rest of the weight stays near the root: the chain parent bone '
+                                        '(default) or the point\'s own imported weights'},
+                'radius': {'type': 'number', 'minimum': 0, 'maximum': 100,
+                           'description': 'metres; full effect up to half of it from the nearest chain, fading to the '
+                                          'point\'s own weights at it (0 = no limit, default)'},
+                'max_influences': {'type': 'integer', 'enum': [4, 8], 'description': 'largest weights kept, renormalised'},
+                'weights_from': {
+                    'type': 'object', 'additionalProperties': False,
+                    'description': 'copy weights point by point (same count and positions) from an earlier job output '
+                                   '{job, sha256} or a .bgeo/.bgeo.sc of the import folder {file, sha256}: its '
+                                   'boneCapture, or float point attributes <prefix><bone>; leave chains, root_blend and from out',
+                    'properties': {'job': {'type': 'string', 'pattern': '^[0-9a-f]{32}$'}, 'file': {'type': 'string', 'maxLength': 96},
+                                   'sha256': sha, 'prefix': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,23}$'}}}}}}}}
     selectors = {'type': 'array', 'maxItems': 64,
                  'items': {'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}(:[A-Za-z][A-Za-z0-9_]{0,47})?$'},
                  'description': '"part" (a whole part) or "part:Name" (its primitives with that name attribute)'}
@@ -711,11 +808,15 @@ def assembly_schema():
                                                      'textures': {'type': 'string', 'enum': ['embed', 'file'],
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
-                                                     'render': {'type': 'object', 'description': 'one Mantra image render.png next to the files, '
-                                                                                  'after they were checked: sop_graph_job render settings (no turntable, '
-                                                                                  'aovs or environment map; raytrace or pbrraytrace) and pose: up to 16 '
-                                                                                  '{bone, rotate [x, y, z] degrees} added to the rest rotations'},
-                                                     'colliders': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {'type': 'object'},
+                                                     'render': _render_schema(),
+                                                     'colliders': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
+                                                         'type': 'object', 'required': ['bone', 'shape', 'radius'], 'additionalProperties': False,
+                                                         'properties': {'bone': {'type': 'string', 'maxLength': 64, 'description': 'a bone of the rig (an added one too)'},
+                                                                        'shape': {'type': 'string', 'enum': ['sphere', 'capsule']},
+                                                                        'radius': {'type': 'number', 'exclusiveMinimum': 0},
+                                                                        'center': dict(vec, description='sphere only'),
+                                                                        'start': dict(vec, description='capsule only'),
+                                                                        'end': dict(vec, description='capsule only')}},
                                                                    'description': 'collision shapes on bones for spring bones: {bone, shape "sphere", '
                                                                                   'radius, center} or {bone, shape "capsule", radius, start, end}, world '
                                                                                   'metres at rest; in the GLB joint extras (read back) and colliders.json'}}},

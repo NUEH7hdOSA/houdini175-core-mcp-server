@@ -94,6 +94,10 @@ SOPジョブは保存したHIPを開き直し、要求した各ノードの型�
 
 `sop_graph_estimate` は `sop_graph_job` と同じ引数を受け取り、Houdini を起動せずジョブ枠も使わずに、各ノードの見積り点数と上限までの余裕、出力ノードとグラフ全体の合計、ノード数と接続数を上限と並べて返します。上限を超える要求には `sop_graph_job` と同じ位置付きの拒否（`error.data.path`）を返します。`file_import`・ユーザーHDA・VEX・`remesh` などは宣言した `max_points` で数えます。
 
+### AI が最初に読む手順（初期化応答の instructions）
+
+初期化応答の `instructions` には、フォルダーの状態に続けて目的別の手順が入ります。手順は、最初に `server_status` を呼ぶこと、ジョブの前に同じ引数で見積りを通すこと、応答を失ったら `job_result` を使うこと、そして目的ごとのツールの順番（形を作る、組み立ててリグを付けて書き出す、既存の .hip を見る・変える、HDA を使う）と、承認が要る操作です。手順に出てくるツール名と、検査が受け付けるキーが説明文と型定義に載っていることは、`test_tool_guide.py` で確かめています。
+
 ### サーバーの状態と、応答を失ったときの結果照会（server_status と job_result）
 
 `server_status`（引数なし）は Houdini を起動せず、ジョブ枠も使いません。`server_instance`（サーバープロセスごとに新しい値）と `process_id`、`started_at`、`uptime_seconds`、この照会の前のアイドル秒数、`idle_timeout_seconds`（`null` は上限なし）、ジョブ枠の上限・使用数・残り、直近のジョブ（ツール名、`request_sha256`、成功か失敗か、ジョブID）を返します。`server_instance` が前と同じならサーバーは再起動していないので、切断はクライアント側の問題と判断できます。サーバーは1回に1つの呼び出しだけを処理するため、この応答が返った時点で実行中のジョブはありません。
@@ -515,7 +519,7 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 決めたフォルダにあるジオメトリのファイルを、ジョブの中で読み込めます。フォルダはサーバーを起動するときに環境変数 `BOUNDED_MCP_IMPORT_DIR` で指定します。AI が指定できるのは、そのフォルダの直下にあるファイルの名前だけです。
 
-- `list_import_files`（引数なし）：フォルダの中の読めるファイルの名前と大きさを返します。Houdini は起動しません。.glb は `assembly_job` の部品と骨格にだけ使えます（`node` が `assembly_job`）。
+- `list_import_files`（引数なし）：フォルダの中の読めるファイルの名前と大きさ、`sha256` を返します。`assembly_job` の部品・骨格、`weights_from`、`joint_axes` の参照、テクスチャは、ファイルを `{"file", "sha256"}` で指定するので、ここで得た値をそのまま使えます（256 MB を超えるファイルは `too_large` になり、`sha256` は `null` です）。Houdini は起動しません。.glb は `assembly_job` の部品と骨格にだけ使えます（`node` が `assembly_job`）。
 - `file_import`：File SOP で bgeo・bgeo.sc・obj・ply・stl・fbx を読みます。FBX は、中のメッシュをすべてワールド座標（オブジェクトの位置と親子の変換を反映）で読み、オブジェクトごとに `name` 属性が付きます。骨・アニメーション・カメラ・ライトは読みません。
 - `alembic_import`：Alembic SOP で abc を、Houdini のポリゴンとして `frame` のフレームで読みます。
 - どちらも `max_points` に点数の上限を書きます。読んだ点数がこれを超えるとジョブが止まります。
@@ -555,7 +559,7 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 読み込みフォルダーのスキン付きの .fbx（バイナリでも ASCII でも）と .glb を、部品の `source` と `rig.skeleton` にそのまま指定できます（`{"file": 名前, "sha256": ...}`）。同じファイルを両方に指定するのがふつうの使い方です。
 
-- **Houdini を起動する前**（`assembly_estimate` でも同じ）に、サーバーが Python だけでファイルを読み、部品ごとに `skinned_file` を返します：形式、メッシュごとの点数・面数・スキンの有無・モーフ名、骨の数と親子の木（`joints`・`roots`）、ウェイトを持つ骨（`weighted_joints`）、1点あたりの最大影響数（`max_influences`）、読み込む点数（`loaded_points`）、ファイルの SHA-256。点数が `max_points` や上限を超えると、ここで断ります。
+- **Houdini を起動する前**（`assembly_estimate` でも同じ）に、サーバーが Python だけでファイルを読み、部品ごとに `skinned_file` を返します：形式、メッシュごとの点数・面数・スキンの有無・モーフ名、骨の数と親子の木（`joints`・`roots`）、ウェイトを持つ骨（`weighted_joints`）、1点あたりの最大影響数（`max_influences`）、読み込む点数（`loaded_points`）、ファイルの SHA-256。点数が `max_points` や上限を超えると、ここで断ります。GLB の部品は、使うメッシュごとにそのメッシュ名が name の値になり、グループは持ちません。そのため、部品の `names`・`groups` と `rig.chain_weights` の `names`・`group` が満たせないときも、ここで断ります。断るときは、選べるメッシュ名を示します。`export.colliders` と `export.render.pose` の骨が骨格にも `rig.add_chains` にも無いときも、ここで断ります。見積りの応答には、検査した `export` も入ります。
 - **モーフ**：ファイルにブレンドシェイプがあるのに部品に `morphs` が無いときは、どのメッシュのどのモーフかを書いて断ります（黙って捨てません）。`"morphs": {"prefix": "morph_"}` を付けると、各ターゲットを `morph_<名前>` の点属性（休止形からのずれ）として取り込み、下の「形状に入っているモーフを使う」と同じ仕組みで Blend Shapes にします。
 - **FBX**：ワーカーの中で Houdini 17.5 の FBX 読み込み（`hou.hipFile.importFBX`。アニメーション・カメラ・ライト・マテリアルは読まない）を使います。スキンの付いたメッシュごとに、捕捉済みの休止形（Capture Override の出力）を点の順番のまま取り出し、メッシュ名を `name` に入れてまとめます。骨はファイルの骨（null）の位置と向きで作ります。骨のワールド変換がファイルのバインド行列（Cluster の TransformLink）と 1e-3 より違うとき（バインド姿勢で保存されていないとき）は断ります。取り込んだウェイトはファイルの値と点ごとに比べます（1e-5 以内、結果の `copy.converted.meshes[].weight_max_error`）。
 - **GLB**：サーバーの GLB 読み取り（`glb_io`）で、skin・joints・weights・inverseBindMatrices を読みます。骨の休止姿勢とバインド行列が 1e-3 より違うときは断ります。三角形はファイルの順番のまま（Houdini の時計回りに向きを直して）作り、ウェイトは Capture Attribute Pack で捕捉属性にします。こちらも点ごとにファイルと比べます。
