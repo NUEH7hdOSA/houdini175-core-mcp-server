@@ -40,6 +40,9 @@ from job_outputs import JOB as _JOB, SHA256 as _SHA256
 PARAMS['job_output']={'job':('text',32,_JOB,''),'sha256':('text',64,_SHA256,''),'max_points':('int',1,20000,5000)}
 GENERATORS+=('file_import','alembic_import','job_output')
 DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import','job_output')
+# Bounded Bullet rigid bodies and Vellum cloth (sim_spec.py): input 0 simulated, optional input 1 a static collider.
+from sim_spec import SIM_KINDS,PARAMS as _SIM_PARAMS,MAX_COLLIDER_POINTS,MAX_SIMS,check_sim
+PARAMS.update(_SIM_PARAMS)
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 from input_errors import InputError, at, shown as _shown
 def number(v,kind,lo,hi):
@@ -108,7 +111,7 @@ def validate_graph(v):
  for number_,link in enumerate(links):
   here='connections[%d]'%number_
   if type(link) is not dict or set(link)!=set(('src','dst','input')) or not ident(link['src']) or not ident(link['dst']) or link['src'] not in indices or link['dst'] not in indices or indices[link['src']]>=indices[link['dst']] or type(link['input']) is not int:raise InputError(here,'Only forward in-job edges permitted: src and dst must be ids of nodes in this job, src listed before dst, input a whole number')
-  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 2 if kind in THREE_INPUT else 1 if kind in TWO_INPUT else 0
+  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 2 if kind in THREE_INPUT else 1 if kind in TWO_INPUT+SIM_KINDS else 0
   if kind in GENERATORS:raise InputError(here+'.dst','Invalid or duplicate input: %s (%s) takes no inputs'%(link['dst'],kind))
   if not 0<=slot<=limit or slot in incoming[link['dst']]:raise InputError(here+'.input','Invalid or duplicate input: %s (%s) takes inputs 0 to %d, each once'%(link['dst'],kind,limit))
   incoming[link['dst']][slot]=link['src']
@@ -125,7 +128,8 @@ def validate_graph(v):
   if kind in TWO_INPUT and set(ins)!=set((0,1)):raise InputError(here,'Exactly two inputs required by %s (%s), on inputs 0 and 1'%(name,kind),**where)
   if kind in THREE_INPUT and set(ins)!=set((0,1,2)):raise InputError(here,'Exactly three inputs required by %s (%s), on inputs 0, 1 and 2'%(name,kind),**where)
   if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise InputError(here,'Contiguous merge inputs required by %s, from input 0'%name,**where)
-  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else sum(projected[src] for src in ins.values())
+  if kind in SIM_KINDS:check_sim_inputs(here,name,kind,p,ins,projected,where)
+  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else projected[ins[0]] if kind in SIM_KINDS and 0 in ins else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']
@@ -133,6 +137,8 @@ def validate_graph(v):
   if kind=='uvunwrap' and cost>2048:raise InputError(here,'UV unwrap point budget exceeded: %s projects %d input points, at most 2048'%(name,cost),projected_points=cost,limit=2048,**where)
   if cost>MAX_NODE_POINTS:raise InputError(here,'Projected point budget exceeded: %s (%s) projects %d points, at most %d per node'%(name,kind,cost,MAX_NODE_POINTS),projected_points=cost,limit=MAX_NODE_POINTS,**where)
   projected[name]=cost
+ sims=[n['id'] for n in result if n['type'] in SIM_KINDS]
+ if len(sims)>MAX_SIMS:raise InputError('nodes','At most %d simulation nodes per job; %s asks for %d'%(MAX_SIMS,', '.join(sims),len(sims)),limit=MAX_SIMS)
  if sum(projected.values())>MAX_TOTAL_POINTS:raise InputError('nodes','Total graph point budget exceeded: all nodes together project %d points, at most %d'%(sum(projected.values()),MAX_TOTAL_POINTS),projected_points=sum(projected.values()),limit=MAX_TOTAL_POINTS)
  seen=set();todo=[v['output']]
  while todo:
@@ -141,6 +147,13 @@ def validate_graph(v):
   seen.add(name);todo.extend(incoming[name].values())
  if seen!=set(indices):raise InputError('nodes','Disconnected or unused nodes refused: %s do not feed the output'%', '.join(sorted(set(indices)-seen)))
  return {'nodes':result,'connections':copy.deepcopy(links),'output':v['output'],'projected_points':projected[v['output']],'node_points':dict(projected)}
+
+def check_sim_inputs(here,name,kind,p,ins,projected,where):
+ if 0 not in ins:raise InputError(here,'%s (%s) needs the geometry to simulate on input 0; input 1 is an optional static collider'%(name,kind),**where)
+ if 1 in ins and projected[ins[1]]>MAX_COLLIDER_POINTS:
+  raise InputError(here,'Collider point budget exceeded: %s collider projects %d points, at most %d'%(name,projected[ins[1]],MAX_COLLIDER_POINTS),projected_points=projected[ins[1]],limit=MAX_COLLIDER_POINTS,**where)
+ try:check_sim(kind,p,projected[ins[0]])
+ except ValueError as error:raise at(here,error,**where)
 
 def upstream(name,incoming):
  seen=set();todo=list(incoming[name].values())

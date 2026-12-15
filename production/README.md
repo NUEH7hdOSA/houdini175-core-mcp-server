@@ -899,6 +899,14 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 1つのチャンネルはキーか CHOP のどちらか一方でしか動かせません。保存したHIPを開き直し、キーの値と補間、CHOPの値・接続・エクスポートの印が要求どおりで、範囲内の数フレームで評価した値が保存前と同じことを確かめ、その値を結果に入れます。Core 17.5.460 で補間6種と CHOP 10種すべてを動かし、`render_frame` を変えるとレンダー画像が変わることを確認しました。例は [example_animation.json](example_animation.json) です。
 
+### 布を落として掛ける（sim_cloth、Vellum）
+
+`sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並びで、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
+
+上限は、布の点が4000まで、点の数 × `frame` が150000まで、衝突物の点が5000まで、1つのジョブに2つまでです。シミュレーションを含むジョブは240秒まで動きます。保存した HIP を開き直して中のノード・値・配線が要求どおりかを確かめ、結果の `simulations` に点の数と、そのフレームでの外接箱を入れます。
+
+Houdini Core 17.5 では DOP Network 自体が編集禁止なので、Bullet の剛体や Pyro の煙は作れません。Core 17.5.460 で 32×32 の布を球に掛け、60フレームで約34秒（OBJ とレンダーつき）、GLB でも通ることを確かめました。
+
 ### COP2で画像を作る（textures）
 
 `sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。使えるのは次の42種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
