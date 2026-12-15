@@ -16,6 +16,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `list_hip_files` | 自分の HIP フォルダ（.hip と .hiplc）の一覧と、開く前の安全チェックの結果 |
 | `hip_inspect_job` | HIP のコピーを調理せずに開き、ノード構成・パラメータ・カメラ・ライトを返します |
 | `hip_edit_job` | HIP のコピーのパラメータを範囲内で変えて別名で保存し、任意で Mantra の PNG を出します |
+| `sop_graph_estimate` | `sop_graph_job` と同じ引数で、ノードごとの見積り点数と上限までの余裕を返します。Houdini は起動しません |
 | `server_status` | サーバーの状態（起動からの時間、アイドル上限、ジョブ枠の残り、直近のジョブ、各フォルダーの有効・無効と読み取り可否）。Houdini は起動しません |
 | `job_result` | 要求ハッシュ（`request_sha256`）で、このサーバーで終わったジョブの結果をもう一度受け取ります。Houdini は起動しません |
 
