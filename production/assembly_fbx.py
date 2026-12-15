@@ -19,7 +19,7 @@ GLB_FILE = 'assembly.glb'
 FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
@@ -93,6 +93,9 @@ def validate_export(value, part_ids=(), rig=None):
             raise InputError('export.colliders', 'needs a rig')
         from assembly_colliders import validate_colliders
         result['colliders'] = validate_colliders(value['colliders'])
+    if 'render' in value:
+        from assembly_render import validate_assembly_render
+        result['render'] = validate_assembly_render(value['render'], rig)
     return result
 
 
@@ -120,8 +123,10 @@ def import_input(folder, name):
 def expected_files(spec):
     from assembly_materials import texture_files
     from assembly_colliders import FILE as COLLIDERS
+    from assembly_render import FILE as RENDER
     return [FILES[f] for f in spec['export']['formats']] + ([VARIANTS] if 'variants' in spec else []) \
-        + ([COLLIDERS] if spec['export'].get('colliders') else []) + sorted(texture_files(spec))
+        + ([COLLIDERS] if spec['export'].get('colliders') else []) \
+        + ([RENDER] if 'render' in spec['export'] else []) + sorted(texture_files(spec))
 
 
 def naming(mode):
@@ -239,6 +244,13 @@ def check_report(spec, report, folder):
             raise ValueError('the GLB meshes differ from the report')
         if any(isinstance(i, TEXT) and i not in expected for i in read['images']):
             raise ValueError('the GLB refers to a texture that is not next to it')
+    if 'render' in spec['export']:
+        from assembly_render import FILE as RENDER
+        from render_png import read_png
+        with open(os.path.join(folder, RENDER), 'rb') as handle:
+            image = read_png(handle.read())
+        if [image['width'], image['height']] != list(spec['export']['render']['settings']['resolution']) or image['max'] <= 0:
+            raise ValueError('the render image differs from the request or is black')
     return export
 
 
@@ -337,6 +349,10 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
     for name in texture_files(spec):
         files[name] = os.path.join(folder, name)
     report['mesh_names'] = export['mesh_names']
+    if 'render' in export:
+        from assembly_render import FILE as RENDER, render_assembly
+        report['render'] = render_assembly(hou, export['render'], bones, out, folder)
+        files[RENDER] = os.path.join(folder, RENDER)
     import hashlib
     report['files'] = {}
     for name, file_path in files.items():

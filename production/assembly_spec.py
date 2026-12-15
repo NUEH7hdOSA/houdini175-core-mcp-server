@@ -711,6 +711,10 @@ def assembly_schema():
                                                      'textures': {'type': 'string', 'enum': ['embed', 'file'],
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
+                                                     'render': {'type': 'object', 'description': 'one Mantra image render.png next to the files, '
+                                                                                  'after they were checked: sop_graph_job render settings (no turntable, '
+                                                                                  'aovs or environment map; raytrace or pbrraytrace) and pose: up to 16 '
+                                                                                  '{bone, rotate [x, y, z] degrees} added to the rest rotations'},
                                                      'colliders': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {'type': 'object'},
                                                                    'description': 'collision shapes on bones for spring bones: {bone, shape "sphere", '
                                                                                   'radius, center} or {bone, shape "capsule", radius, start, end}, world '
