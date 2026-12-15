@@ -396,4 +396,12 @@ def _export_fbx(hou, plan, bones, regions, cook, path, split):
             worst = max(worst, max(abs(cluster['link'][12 + k] - head[k]) for k in range(3)))
     if worst > BONE_TOLERANCE:
         raise ValueError('FBX bind positions of the bones differ by %.6g' % worst)
-    return {'bones': len(read_bones), 'bone_position_max_error': worst, 'meshes': report_meshes}
+    from assembly_glb import _same_tree
+    ids = dict((v, k) for k, v in read_bones.items())
+    up = {}
+    for parent_id, kids in fbx['children'].items():
+        for kid in kids:
+            if parent_id in ids:
+                up[kid] = parent_id
+    tree = _same_tree('FBX', dict((n, ids.get(up.get(i))) for n, i in read_bones.items()), bones or {})
+    return {'bones': len(read_bones), 'bone_position_max_error': worst, 'meshes': report_meshes, 'skeleton': tree}
