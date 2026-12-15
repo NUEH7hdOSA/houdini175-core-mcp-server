@@ -167,7 +167,7 @@ def main():
   from assembly_chains import chain_bones,apply_chains,FOLDER as CHAINS
   existing=skeleton_bones(spec,folder,{})
   added=chain_bones(existing,spec['rig']['add_chains'])
-  chain_reports=apply_chains(hou,spec,existing,added,out,FOLDER)
+  chain_reports=apply_chains(hou,spec,existing,added,out,FOLDER,folder)
   for part in spec['parts']:
    if part['skin']:part['folder']=CHAINS
  rig_net=hou.node('/obj').createNode('subnet','Rig') if 'rig' in spec else None

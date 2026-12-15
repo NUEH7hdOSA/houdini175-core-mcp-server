@@ -301,6 +301,9 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
     if 'fbx' in report['formats']:
         files[FILE] = os.path.join(folder, FILE)
         report['fbx'] = _export_fbx(hou, plan, bones, regions, cook, files[FILE], split)
+        pose = (spec.get('rig') or {}).get('test_pose')
+        if pose and bones:
+            report['fbx']['test_pose'] = _fbx_pose(hou, plan, bones, files[FILE], pose)
         report['fbx']['materials'] = _fbx_materials(files[FILE], plan)
     if 'glb' in report['formats']:
         from assembly_glb import export_glb
@@ -355,6 +358,55 @@ def _fbx_materials(path, plan):
     return {'materials': materials, 'texture_files': textures,
             'note': 'ROP FBX writes Phong materials (diffuse, emissive, opacity, texture file paths); roughness and '
                     'metallic are not carried'}
+
+
+def _fbx_pose(hou, plan, bones, path, pose):
+    """Rotate pose['bone'] in Houdini; pose the read-back FBX from its own Models and clusters (fbx_pose) with the
+    same world change, and compare the skinned vertices with Houdini's deform. Vertices weighted to no moved bone must
+    stay put in both. Returns the report numbers."""
+    import fbx_ascii
+    import fbx_pose
+    from assembly_glb import STILL_TOLERANCE
+    from assembly_rig import POSE_TOLERANCE
+    from assembly_spec import node_name
+    from glb_io import inverse, multiply
+    name = node_name(pose['bone'])
+    bone = bones[name]
+    rest = tuple(bone.worldTransform().asTuple())
+    before = bone.parmTuple('r').eval()
+    bone.parmTuple('r').set([a + b for a, b in zip(before, pose['rotate'])])
+    try:
+        delta = multiply(tuple(bone.worldTransform().asTuple()), inverse(rest))
+        shapes = {}
+        for mesh, part, source, blend, obj in plan:
+            if part['skin']:
+                node = obj.displayNode()
+                node.cook(force=True)
+                shapes[mesh] = node.geometry().pointFloatAttribValues('P')
+    finally:
+        bone.parmTuple('r').set(before)
+    with open(path, 'rb') as handle:
+        tree = fbx_ascii.parse(handle.read().decode('utf-8', 'replace'))
+    posed = fbx_pose.pose(tree, fbx_ascii.meshes(tree), name, delta)
+    worst, still, motion, result = 0., 0, 0., []
+    for mesh, (P, Q, unmoved) in sorted(posed['meshes'].items()):
+        target = shapes[mesh]
+        error = max([abs(a - b) for a, b in zip(Q, target)] or [0.])
+        for v, keep in enumerate(unmoved):
+            if keep:
+                still += 1
+                motion = max(motion, max(abs(Q[3 * v + a] - P[3 * v + a]) for a in range(3)),
+                             max(abs(target[3 * v + a] - P[3 * v + a]) for a in range(3)))
+        worst = max(worst, error)
+        result.append({'name': mesh, 'max_error': error})
+    if posed['bind_rest_max_error'] > BONE_TOLERANCE:
+        raise ValueError('FBX bones at rest differ from their cluster binds by %.6g' % posed['bind_rest_max_error'])
+    if worst > POSE_TOLERANCE:
+        raise ValueError('FBX test pose differs from Houdini by %.6g' % worst)
+    if motion > STILL_TOLERANCE:
+        raise ValueError('FBX test pose moves vertices weighted to no moved bone by %.6g' % motion)
+    return {'bone': pose['bone'], 'rotate': pose['rotate'], 'vertex_max_error': worst, 'meshes': result,
+            'bind_rest_max_error': posed['bind_rest_max_error'], 'unmoved_vertices': still, 'unmoved_max_motion': motion}
 
 
 def _export_fbx(hou, plan, bones, regions, cook, path, split):

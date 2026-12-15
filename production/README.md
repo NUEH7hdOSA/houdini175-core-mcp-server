@@ -572,12 +572,19 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
   - そのあと大きい順に `max_influences`（4 か 8、既定 4）個だけ残し、合計を1にします。
 - 範囲の外の点は、元のウェイトを1ビットも変えません。部品ごとに書き換えた形状 `artifacts/chains/<id>.bgeo.sc` を読み直し、範囲外の全点の（骨, ウェイト）が元と同じことを確かめます（結果の `rig.chain_weights.<id>.outside_unchanged`）。範囲どうしが同じ点を含むときは断ります。捕捉の表には足した骨の領域を最後に加えるので、元の領域の番号は変わりません。
 - 確かめた例（汎用の試験データ）：3本の骨の円柱の腕と先端の板2枚（428点）の FBX と GLB それぞれに、先端の骨の子として3本ずつの列を2つ足し、板の名前で範囲を限りました。骨は9本、既存の3本の変化は 0（GLB は 4.4e-16）、範囲外の372点はビット単位で同じ、範囲の56点のうち48点が変わり、合計1からのずれ 3e-8、休止姿勢のずれ 7.6e-7、足した骨を30度回した `test_pose` 7.6e-7。
-- 別のジョブのウェイトを点番号で受け取る機能は、まだありません。
+- **ウェイトを別の形状から受け取る（`weights_from`）**：範囲に `"weights_from": {"job": <32桁のジョブID>, "sha256": ...}`（前のジョブの `geometry.bgeo.sc`、`job_output` と同じ照合）か `{"file": <読み込みフォルダの .bgeo・.bgeo.sc>, "sha256": ...}` を書くと、列から計算する代わりに、その形状のウェイトを点番号で範囲の点に移します（このとき `chains`・`root_blend`・`from` は書きません。`max_influences` は使います）。パスは受け取りません。
+  - ウェイトの形は2つです。`prefix` を省くと、その形状の `boneCapture`（Houdini の捕捉）を読みます。`"prefix": "w_"` のように書くと、`w_<骨の名前>` という1成分の float 点属性を骨ごとのウェイトとして読みます（他のソフトや VEX で作ったウェイトを渡すとき）。
+  - 骨の名前は、その部品に捕捉の領域がある既存の骨か、足した骨に限ります。それ以外の名前があれば断ります。
+  - 点数が部品と違うとき、または同じ番号の点の位置が 1e-5 m より離れているときは断ります（結果の `position_max_difference`）。ジョブの点数は Houdini を起動する前に、位置はワーカーで照合します。範囲の点にウェイトが1つも無いときも断ります。
+  - 受け取った形状は `artifacts/weights/<部品>_<範囲の番号>.bgeo.sc` にコピーして SHA-256 を照合します。範囲外の点が1ビットも変わらないことの照合は同じです。
+  - 確かめた例：上の腕の板の範囲（56点）に、`boneCapture` の形・`w_` 属性の形・前のジョブの出力の3通りでウェイトを渡すと、どれも 48点が変わり、範囲外の 372点は同じ、和の誤差 3e-8 でした。点数の違う形状（336点）と、1点を 1 mm ずらした形状は断りました。
 - **書き出しと読み直し**：`export` を付けると、足した骨も含めて FBX・GLB に書き出します（Houdini 17.5 の glTF ROP はスキンを書けないので、GLB はサーバーが書きます。下の「GLB」の節）。書いたファイルを読み直して、次を確かめて結果に出します。
   - 骨の数・名前・親子（`fbx.skeleton`・`glb.skeleton` の `names_parents_match`）、骨の位置（`fbx.bone_position_max_error`、`glb.joint_matrix_max_error`）
   - 点ごとのウェイト（`weight_max_error`、1e-3 以内）と休止形（`vertex_max_error`・`position_max_error`）
-  - `test_pose` の骨（足した骨でもよい）を回したときの GLB のスキニングと Houdini の変形の差（`glb.test_pose.vertex_max_error`）と、回した骨とその子孫にウェイトを持たない点が GLB でも Houdini でも動かないこと（`unmoved_vertices`・`unmoved_max_motion`、1e-5 以内）。範囲外の点は足した骨にウェイトを持たないので、ここに含まれます。FBX の姿勢は計算せず、骨・ウェイト・形で照合します。
+  - `test_pose` の骨（足した骨でもよい）を回したときの GLB のスキニングと Houdini の変形の差（`glb.test_pose.vertex_max_error`）と、回した骨とその子孫にウェイトを持たない点が GLB でも Houdini でも動かないこと（`unmoved_vertices`・`unmoved_max_motion`、1e-5 以内）。範囲外の点は足した骨にウェイトを持たないので、ここに含まれます。
+  - FBX でも同じ姿勢を、Houdini を使わずにファイルだけから計算して比べます（`fbx.test_pose`）。各 Model の `Lcl Translation`・`Lcl Rotation`（`RotationOrder` どおり）・`Lcl Scaling`・`PreRotation`・`PostRotation` と親子から骨のワールド変換を作り、回した骨にだけ Houdini と同じワールドの変化を与えて、Cluster の `TransformLink`（バインド）とウェイトでスキニングします。差は `vertex_max_error`（1e-3 以内）、休止の骨とバインドの差は `bind_rest_max_error`、動かないはずの点は `unmoved_vertices`・`unmoved_max_motion`（1e-5 以内）です。ピボットやオフセットを持つ FBX は計算できないので断ります（このサーバーの書く FBX は持ちません）。
   - ファイルの大きさと SHA-256（`export.files`）
+- 確かめた例（FBX の姿勢）：同じ書き出しで、FBX から計算した姿勢と Houdini の差は 8.4e-7、休止の骨とバインドの差 1.3e-7、動かないはずの 408〜416 頂点の動き 7.2e-7 でした。
 - 確かめた例（続き）：上の腕に列を足して書き出すと、FBX 約70 KB・GLB 約22 KB、骨 9本で名前と親子が一致、ウェイトの差 2e-8 以下、骨の位置 1.3e-7、足した骨（pa1、pb2）を30度回した差 7.2e-7、動かないはずの 408〜416 頂点の動き 7.2e-7（Houdini の変形の丸め）。書き出した FBX・GLB をもう一度部品として要約すると、骨 9本・ウェイトを持つ骨 9本・428点でした。
 
 #### 形状に入っているモーフを使う（morphs）
