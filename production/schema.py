@@ -40,8 +40,8 @@ from job_outputs import JOB as _JOB, SHA256 as _SHA256
 PARAMS['job_output']={'job':('text',32,_JOB,''),'sha256':('text',64,_SHA256,''),'max_points':('int',1,20000,5000)}
 GENERATORS+=('file_import','alembic_import','job_output')
 DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import','job_output')
-# Bounded Bullet rigid bodies and Vellum cloth (sim_spec.py): input 0 simulated, optional input 1 a static collider.
-from sim_spec import SIM_KINDS,PARAMS as _SIM_PARAMS,MAX_COLLIDER_POINTS,MAX_SIMS,check_sim
+# Bounded Vellum cloth, soft bodies and grains (sim_spec.py): input 0 simulated, optional input 1 a static collider.
+from sim_spec import SIM_KINDS,PARAMS as _SIM_PARAMS,MAX_COLLIDER_POINTS,MAX_SIMS,check_sim,output_points
 PARAMS.update(_SIM_PARAMS)
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 from input_errors import InputError, at, shown as _shown
@@ -129,7 +129,7 @@ def validate_graph(v):
   if kind in THREE_INPUT and set(ins)!=set((0,1,2)):raise InputError(here,'Exactly three inputs required by %s (%s), on inputs 0, 1 and 2'%(name,kind),**where)
   if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise InputError(here,'Contiguous merge inputs required by %s, from input 0'%name,**where)
   if kind in SIM_KINDS:check_sim_inputs(here,name,kind,p,ins,projected,where)
-  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else projected[ins[0]] if kind in SIM_KINDS and 0 in ins else sum(projected[src] for src in ins.values())
+  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]]) if kind in SIM_KINDS and 0 in ins else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']
@@ -150,6 +150,7 @@ def validate_graph(v):
 
 def check_sim_inputs(here,name,kind,p,ins,projected,where):
  if 0 not in ins:raise InputError(here,'%s (%s) needs the geometry to simulate on input 0; input 1 is an optional static collider'%(name,kind),**where)
+ if kind=='sim_solver' and set(ins)!=set((0,)):raise InputError(here,'%s (sim_solver) takes only input 0'%name,**where)
  if 1 in ins and projected[ins[1]]>MAX_COLLIDER_POINTS:
   raise InputError(here,'Collider point budget exceeded: %s collider projects %d points, at most %d'%(name,projected[ins[1]],MAX_COLLIDER_POINTS),projected_points=projected[ins[1]],limit=MAX_COLLIDER_POINTS,**where)
  try:check_sim(kind,p,projected[ins[0]])

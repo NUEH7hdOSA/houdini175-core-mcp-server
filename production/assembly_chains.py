@@ -26,7 +26,11 @@ INFLUENCES = (4, 8)
 FROM = ('parent', 'original')
 CHAIN_KEYS = set(('parent', 'bones'))
 BONE_KEYS = set(('name', 'head', 'tail'))
-RANGE_KEYS = set(('part', 'group', 'names', 'chains', 'root_blend', 'from', 'max_influences', 'radius'))
+RANGE_KEYS = set(('part', 'group', 'names', 'chains', 'root_blend', 'from', 'max_influences', 'weights_from', 'radius'))
+WEIGHT_SOURCE_KEYS = set(('job', 'file', 'sha256', 'prefix'))
+PREFIX = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,23}\Z')
+WEIGHTS = 'weights'
+POSITION_TOLERANCE = 1e-5
 NEW_BONE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}\Z')
 GROUP = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,63}\Z')
 MIN_LENGTH = 1e-4
@@ -105,6 +109,8 @@ def validate_ranges(value, chains, skinned):
                     any(not isinstance(n, TEXT) or not GROUP.match(n) for n in names):
                 raise _error(here + '.names', 'needs 1 to 64 different primitive name values (letters, digits, _)')
             entry['names'] = [str(n) for n in names]
+        if 'weights_from' in item:
+            entry['weights_from'] = _weights_source(item, here)
         picked = item.get('chains', list(range(len(chains))))
         if not isinstance(picked, list) or not picked or len(set(picked)) != len(picked) or \
                 any(type(i) is not int or not 0 <= i < len(chains) for i in picked):
@@ -126,6 +132,59 @@ def validate_ranges(value, chains, skinned):
             raise _error(here + '.max_influences', 'needs 4 or 8')
         out.append(entry)
     return out
+
+
+def _weights_source(item, here):
+    """{"job"|"file", "sha256", optional "prefix"}: an earlier job's verified geometry or a .bgeo/.bgeo.sc of the
+    import folder whose points (same count and positions) carry the weights."""
+    from assembly_spec import _source
+    value = item['weights_from']
+    if set(item) & set(('chains', 'root_blend', 'from')):
+        raise _error(here, 'weights_from gives the weights itself: leave chains, root_blend and from out')
+    if not isinstance(value, dict) or set(value) - WEIGHT_SOURCE_KEYS:
+        raise _error(here + '.weights_from', 'takes job or file, sha256 and optional prefix')
+    prefix = value.get('prefix')
+    if prefix is not None and (not isinstance(prefix, TEXT) or not PREFIX.match(prefix)):
+        raise _error(here + '.weights_from.prefix', 'needs 1-24 letters, digits or _ (float point attributes <prefix><bone>)')
+    source = _source(dict((k, v) for k, v in value.items() if k != 'prefix'), here + '.weights_from')
+    if 'file' in source and not source['file'].lower().endswith(('.bgeo', '.bgeo.sc')):
+        raise _error(here + '.weights_from.file', 'needs a .bgeo or .bgeo.sc name')
+    return dict(source, prefix=None if prefix is None else str(prefix))
+
+
+def source_weights(geo, prefix, bones):
+    """Per point {bone id: weight} from a geometry: float point attributes <prefix><bone id>, or its boneCapture when
+    prefix is None. Only `bones` may be named: the bones with a capture region in the part, the added ones included."""
+    if prefix is None:
+        from assembly_rig import capture_regions, weights
+        regions = capture_regions(geo)
+        unknown = sorted(set(r[0] for r in regions) - set(bones))
+        if unknown:
+            raise ValueError('the weight source names bones the part has no region for: %s' % ', '.join(unknown[:8]))
+        pairs, _ = weights(geo, len(regions))
+        return [dict((regions[r][0], w) for r, w in point) for point in pairs]
+    columns = []
+    for attrib in geo.pointAttribs():
+        name = attrib.name()
+        if not name.startswith(prefix):
+            continue
+        bone = name[len(prefix):]
+        if bone not in bones:
+            raise ValueError('weight attribute %s names a bone the part has no region for' % name)
+        if attrib.size() != 1 or attrib.dataType().name() != 'Float':
+            raise ValueError('weight attribute %s is not a single float' % name)
+        columns.append((bone, geo.pointFloatAttribValues(name)))
+    if not columns:
+        raise ValueError('the weight source has no point attribute starting with %s' % prefix)
+    count = len(columns[0][1])
+    return [dict((bone, values[i]) for bone, values in columns if values[i] > 0) for i in range(count)]
+
+
+def same_positions(a, b):
+    """Largest coordinate difference of two flat position lists of one length (ValueError otherwise)."""
+    if len(a) != len(b):
+        raise ValueError('the weight source has %d points, the part %d' % (len(b) // 3, len(a) // 3))
+    return max([abs(x - y) for x, y in zip(a, b)] or [0.])
 
 
 def chain_bones(skeleton, chains):
@@ -247,7 +306,33 @@ def _named_pairs(geo):
     return [sorted((regions[r][0], w) for r, w in point) for point in pairs]
 
 
-def apply_chains(hou, spec, skeleton, added, out, parts_folder):
+def _load_sources(hou, spec, out, import_folder):
+    """Worker: copy each weights_from source into artifacts/weights/<part>_<range>.bgeo.sc (SHA-256 checked) and load it."""
+    import os
+    from file_io import _copy, import_files
+    from job_outputs import worker_source
+    loaded = {}
+    entries = [(r, e) for r, e in enumerate(spec['rig'].get('chain_weights', [])) if 'weights_from' in e]
+    if not entries:
+        return loaded
+    folder = os.path.join(out, WEIGHTS)
+    os.mkdir(folder)
+    files = dict(import_files(import_folder)) if import_folder else {}
+    for r, entry in entries:
+        source = entry['weights_from']
+        path = worker_source(out, source['job'], source['sha256']) if 'job' in source else files.get(source['file'])
+        if not path:
+            raise ValueError('chain_weights[%d]: the weight source was not found' % r)
+        target = os.path.join(folder, '%s_%d.bgeo.sc' % (entry['part'], r))
+        if _copy(path, target)['sha256'] != source['sha256']:
+            raise ValueError('chain_weights[%d]: the weight source does not have the requested SHA-256' % r)
+        geo = hou.Geometry()
+        geo.loadFromFile(target.replace('\\', '/'))
+        loaded[r] = geo
+    return loaded
+
+
+def apply_chains(hou, spec, skeleton, added, out, parts_folder, import_folder=None):
     """Worker: for every skinned part, a copy in artifacts/chains/<id>.bgeo.sc whose capture table also has the
     added bones' regions (at the end, so the existing region numbers stay) and whose points in range carry chain
     weights. Returns {part id: report}; ValueError when a range is missing, ranges overlap, or a point outside every
@@ -263,6 +348,7 @@ def apply_chains(hou, spec, skeleton, added, out, parts_folder):
     for c in range(len(rig['add_chains'])):
         chains.append([b for b in added if b['chain'] == c])
     reports = {}
+    sources = _load_sources(hou, spec, out, import_folder)
     for part in spec['parts']:
         if not part['skin']:
             continue
@@ -278,7 +364,7 @@ def apply_chains(hou, spec, skeleton, added, out, parts_folder):
             load.cook(force=True)
             before = _named_pairs(load.geometry())
             geo = unpack.geometry().freeze()
-            reports[part['id']] = _reweight(hou, geo, part, rig, chains, by_id, added, probed, load.geometry())
+            reports[part['id']] = _reweight(hou, geo, part, rig, chains, by_id, added, probed, load.geometry(), sources)
             temp = os.path.join(folder, '_' + part['id'] + '.bgeo.sc').replace('\\', '/')
             geo.saveToFile(temp)
             load.parm('file').set(temp)
@@ -300,31 +386,44 @@ def apply_chains(hou, spec, skeleton, added, out, parts_folder):
     return reports
 
 
-def _reweight(hou, geo, part, rig, chains, by_id, added, probed, packed):
+def _reweight(hou, geo, part, rig, chains, by_id, added, probed, packed, sources=None):
     """Change the unpacked capture of geo in place; the report of what changed."""
     paths = list(geo.stringListAttribValue('boneCapture_pCaptPath'))
     data = list(geo.floatListAttribValue('boneCapture_pCaptData'))
+    first = len(paths)
     index = dict((p.split('/')[0], k) for k, p in enumerate(paths))
     for k, bone in enumerate(added):
         index[bone['id']] = len(paths)
         paths.append('%s/cregion 0' % bone['id'])
         data.extend(probed[20 * k:20 * k + 20])
-    entries = [e for e in rig.get('chain_weights', []) if e['part'] == part['id']]
-    for entry in entries:
-        for c in entry['chains']:
+    entries = [(r, e) for r, e in enumerate(rig.get('chain_weights', [])) if e['part'] == part['id']]
+    given = {}
+    for r, entry in entries:
+        if 'weights_from' not in entry:
+            continue
+        found = source_weights(sources[r], entry['weights_from']['prefix'], set(index))
+        gap = same_positions(packed.pointFloatAttribValues('P'), sources[r].pointFloatAttribValues('P'))
+        if gap > POSITION_TOLERANCE:
+            raise ValueError('chain_weights[%d]: the weight source points lie up to %.6g m from the part points' % (r, gap))
+        given[r] = (found, gap)
+    for r, entry in entries:
+        for c in entry.get('chains', []) if 'weights_from' not in entry else []:
             parent = rig_parent(chains[c], by_id)
             if parent not in index:
                 raise ValueError('part %s: the parent bone %s of chain %d has no capture region in the part' % (part['id'], parent, c))
     geo.setGlobalAttribValue('boneCapture_pCaptPath', paths)
     geo.setGlobalAttribValue('boneCapture_pCaptData', data)
-    taken, report = {}, {'ranges': [], 'added_regions': len(added)}
-    for r, entry in enumerate(entries):
+    taken, report = {}, {'ranges': [], 'added_regions': len(paths) - first}
+    for r, entry in entries:
         points = _range_points(packed, entry, part['id'])
         clash = set(points) & set(taken)
         if clash:
             raise ValueError('part %s: chain weight ranges %d and %d share points' % (part['id'], taken[min(clash)], r))
         for p in points:
             taken[p] = r
+        if r in given:
+            report['ranges'].append(_copy_weights(geo, points, given[r], index, entry, r))
+            continue
         picked = [(chains[c], [index[b['id']] for b in chains[c]]) for c in entry['chains']]
         parents = dict((i, index[rig_parent(chains[c], by_id)]) for i, c in enumerate(entry['chains']))
         most = 0
@@ -346,6 +445,24 @@ def _reweight(hou, geo, part, rig, chains, by_id, added, probed, packed):
     report['points_in_range'] = len(taken)
     report['in_range'] = sorted(taken)
     return report
+
+
+def _copy_weights(geo, points, given, index, entry, r):
+    """Set the in-range points' weights from the source, point by point; the range report."""
+    found, gap = given
+    most = 0
+    for number in sorted(points):
+        weights = dict((index[b], w) for b, w in found[number].items() if w > 0)
+        if not weights:
+            raise ValueError('chain_weights[%d]: source point %d has no weight' % (r, number))
+        new = capped(weights, entry['max_influences'])
+        keys = sorted(new)
+        point = geo.point(number)
+        point.setAttribValue('boneCapture_index', keys)
+        point.setAttribValue('boneCapture_data', [new[k] for k in keys])
+        most = max(most, len(keys))
+    return {'range': r, 'points': len(points), 'weights_from': dict(entry['weights_from']), 'max_influences': most,
+            'position_max_difference': gap}
 
 
 def rig_parent(chain, by_id):

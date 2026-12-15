@@ -75,6 +75,66 @@ class InnerNetworkTests(unittest.TestCase):
         self.assertEqual(dict((n[0], n) for n in inner_nodes(item, False))['solver'][3], [(0, 'cloth', 0), (1, 'cloth', 1)])
 
 
+def kind_job(kind, params=None):
+    value = job(params)
+    value['nodes'][0] = {'id': 'src', 'type': 'sphere', 'params': {}}
+    value['nodes'][1]['type'] = kind
+    return value
+
+
+class SoftbodyAndGrainTests(unittest.TestCase):
+    def test_softbody_adds_pressure_after_the_skin(self):
+        item = validate_sop_request(kind_job('sim_softbody', {'pressure': 1.5}))[0]['nodes'][1]
+        nodes = dict((n[0], n) for n in inner_nodes(item, False))
+        self.assertEqual([n[0] for n in inner_nodes(item, False)], ['cloth', 'pressure', 'solver', 'at_frame', 'clean', 'output0'])
+        self.assertIn(('stretchrestscale', 'scalar', 1.5), nodes['pressure'][2])
+        self.assertEqual(nodes['solver'][3], [(0, 'pressure', 0), (1, 'pressure', 1)])
+
+    def test_grains_become_octahedra(self):
+        graph, _ = validate_sop_request(kind_job('sim_grains', {'grain_size': .05}))
+        self.assertEqual(graph['node_points']['sim'], 12000)
+        item = graph['nodes'][1]
+        names = [n[0] for n in inner_nodes(item, True)]
+        self.assertEqual(names, ['grains', 'solver', 'at_frame', 'shape', 'copy', 'clean', 'output0'])
+        copy = dict((n[0], n) for n in inner_nodes(item, True))['copy']
+        self.assertEqual(copy[3], [(0, 'shape', 0), (1, 'at_frame', 0)])
+
+    def test_refusals(self):
+        for value in (kind_job('sim_grains', {'grain_size': .01}), kind_job('sim_grains', {'thickness': .1}),
+                      kind_job('sim_softbody', {'pressure': 4}), kind_job('sim_softbody', {'self_collisions': 0})):
+            with self.subTest(value=value['nodes'][1]), self.assertRaises(ValueError):
+                validate_sop_request(value)
+
+    def test_grain_summary_limit(self):
+        request = json.dumps(kind_job('sim_grains'))
+        self.assertTrue(verified_simulations(request, {'simulations': [dict(summary(), type='sim_grains', points=12000)]}))
+        with self.assertRaises(ValueError):
+            verified_simulations(request, {'simulations': [dict(summary(), type='sim_grains', points=12006)]})
+
+
+class SolverTests(unittest.TestCase):
+    def solver_job(self, params=None):
+        return kind_job('sim_solver', params)
+
+    def test_steps_inside_the_solver(self):
+        from sim_spec import solver_steps
+        item = validate_sop_request(self.solver_job({'translate': [0, .1, 0], 'smooth': 1}))[0]
+        item = [n for n in item['nodes'] if n['id'] == 'sim'][0]
+        self.assertEqual([n[0] for n in inner_nodes(item, False)], ['solver', 'at_frame', 'clean', 'output0'])
+        steps = solver_steps(item)
+        self.assertEqual([s[0] for s in steps], ['step', 'relax', 'push'])
+        self.assertEqual(steps[0][3], [(0, 'Prev_Frame', 0)])
+        self.assertIn(('ty', 'scalar', .1), steps[0][2])
+
+    def test_refusals(self):
+        collider = job(collider=True)
+        collider['nodes'][2]['type'] = 'sim_solver'
+        for value in (collider, self.solver_job({'scale': 2}), self.solver_job({'translate': [0, 3, 0]}),
+                      self.solver_job({'ground': 1})):
+            with self.subTest(value=value['nodes'][-1]), self.assertRaises(ValueError):
+                validate_sop_request(value)
+
+
 class VerifiedSimulationTests(unittest.TestCase):
     def test_accepts_matching_summary(self):
         self.assertEqual(verified_simulations(json.dumps(job()), {'simulations': [summary()]}), [summary()])

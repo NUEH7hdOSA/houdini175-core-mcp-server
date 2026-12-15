@@ -157,11 +157,13 @@ assembly_chains.py
 assembly_fbx.py
 fbx_ascii.py
 fbx_binary.py
+fbx_pose.py
 skinned_files.py
 skinned_import.py
 test_skinned_files.py
 test_assembly_chains.py
 test_chain_export.py
+test_weights_and_fbx_pose.py
 test_assembly_fbx.py
 glb_io.py
 assembly_glb.py

@@ -1,4 +1,5 @@
-"""Bounded simulation SOPs for sop_graph_job: sim_cloth (Vellum cloth).
+"""Bounded Vellum simulation SOPs for sop_graph_job: sim_cloth, sim_softbody (cloth skin plus pressure) and
+sim_grains (sand-like grains filling the input, delivered as small octahedra).
 
 Python 2.7 and 3, no Houdini imports.  Each request node becomes one SOP subnet whose fixed inner network is
 listed by inner_nodes(); the worker builds it from that list and checks the reopened HIP against the same list.
@@ -11,15 +12,31 @@ Vellum SOPs run there, so only Vellum-based simulations are offered.
 import json
 import math
 
-SIM_KINDS = ('sim_cloth',)
+SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver')
+_COMMON = {'frame': ('int', 2, 120, 48), 'ground': ('int', 0, 1, 1), 'substeps': ('int', 1, 5, 2)}
 PARAMS = {
-    'sim_cloth': {'frame': ('int', 2, 120, 48), 'bend_stiffness': ('float', .0001, 100, .1),
-                  'thickness': ('float', .001, .2, .01), 'ground': ('int', 0, 1, 1), 'substeps': ('int', 1, 5, 2),
-                  'self_collisions': ('int', 0, 1, 1)},
+    'sim_cloth': dict(_COMMON, bend_stiffness=('float', .0001, 100, .1), thickness=('float', .001, .2, .01),
+                      self_collisions=('int', 0, 1, 1)),
+    # pressure scales the rest volume: 1 keeps the shape, above 1 inflates it, below 1 lets it sag.
+    'sim_softbody': dict(_COMMON, bend_stiffness=('float', .0001, 100, 1.), pressure=('float', .5, 3, 1.),
+                         thickness=('float', .001, .2, .01)),
+    'sim_grains': dict(_COMMON, grain_size=('float', .02, .5, .1)),
+    # Solver SOP: each frame applies the same fixed steps to the previous frame's shape (per-frame amounts).
+    'sim_solver': {'frame': ('int', 2, 120, 48), 'translate': ('v3', -1, 1, [0., 0., 0.]),
+                   'rotate': ('v3', -30, 30, [0., 0., 0.]), 'scale': ('float', .9, 1.1, 1.),
+                   'smooth': ('float', 0, 5, 0.), 'push': ('float', -.05, .05, 0.)},
 }
-MAX_SIM_POINTS = {'sim_cloth': 4000}
+MAX_SIM_POINTS = {'sim_cloth': 4000, 'sim_softbody': 4000, 'sim_grains': 5000, 'sim_solver': 10000}
+# Fixed children Houdini puts inside a Solver SOP, by path relative to it; sim_solver adds its steps to 'd/s' only.
+SOLVER_DEFAULTS = {'': ('d', 'null1', 'null2', 'null3', 'null4'), 'd': ('emptyobject1', 'sopgeo1', 's'),
+                   'd/s': ('Prev_Frame', 'Input_1', 'Input_2', 'Input_3', 'Input_4')}
+MAX_SOLVER_WORK = 600000
+MAX_GRAINS = 2000
+GRAIN_SHAPE_POINTS = 6  # one octahedron per grain
 # Cost grows with points x frames; 900 points x 48 frames over a sphere took about 7 s in Core 17.5.460.
 MAX_WORK = 150000
+# 1109 grains x 48 frames took about 4 s; every frame up to 120 stays within this.
+MAX_GRAIN_WORK = MAX_GRAINS * 120
 MAX_COLLIDER_POINTS = 5000
 MAX_SIMS = 2
 KEEP_POINT = '* ^N ^uv ^Cd'
@@ -33,11 +50,23 @@ def has_simulation(args):
     return isinstance(nodes, list) and any(isinstance(n, dict) and n.get('type') in SIM_KINDS for n in nodes)
 
 
+def output_points(kind, points):
+    """Projected points a simulation node delivers from its input's projected points."""
+    return MAX_GRAINS * GRAIN_SHAPE_POINTS if kind == 'sim_grains' else points
+
+
 def check_sim(kind, params, points):
     """Schema side: points is the projected input point count."""
     if points > MAX_SIM_POINTS[kind]:
         raise ValueError('%s simulates at most %d points; its input projects %d' % (kind, MAX_SIM_POINTS[kind], points))
-    if points * params['frame'] > MAX_WORK:
+    if kind == 'sim_solver':
+        if points * params['frame'] > MAX_SOLVER_WORK:
+            raise ValueError('sim_solver points x frame must stay within %d (%d x %d asked)'
+                             % (MAX_SOLVER_WORK, points, params['frame']))
+    elif kind == 'sim_grains':
+        if MAX_GRAINS * params['frame'] > MAX_GRAIN_WORK:
+            raise ValueError('sim_grains runs at most %d frames' % (MAX_GRAIN_WORK // MAX_GRAINS))
+    elif points * params['frame'] > MAX_WORK:
         raise ValueError('%s points x frame must stay within %d (%d x %d asked)' % (kind, MAX_WORK, points, params['frame']))
 
 
@@ -60,31 +89,67 @@ def verified_simulations(request, report):
         frame = node.get('params', {}).get('frame', PARAMS[node['type']]['frame'][3])
         if (not isinstance(info, dict) or set(info) != set(SUMMARY_KEYS) or info['id'] != node['id']
                 or info['type'] != node['type'] or info['frame'] != frame or type(info['points']) is not int
-                or not 0 < info['points'] <= MAX_SIM_POINTS[node['type']]
+                or not 0 < info['points'] <= output_points(node['type'], MAX_SIM_POINTS[node['type']])
                 or not _finite_box(info['bounds_min']) or not _finite_box(info['bounds_max'])):
             raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
     return claimed
 
 
-def _cloth(p, collider):
-    solver_inputs = [(0, 'cloth', 0), (1, 'cloth', 1)] + ([(2, 'IN', 1)] if collider else [])
-    return [('cloth', 'vellumconstraints', [('constrainttype', 'menu', 'cloth'), ('dothickness', 'scalar', 1),
-                                            ('thickness', 'scalar', p['thickness']),
-                                            ('bendstiffness', 'scalar', p['bend_stiffness'])], [(0, 'IN', 0)]),
-            ('solver', 'vellumsolver', [('substeps', 'scalar', p['substeps']), ('useground', 'scalar', p['ground']),
-                                        ('doselfcollisions', 'scalar', p['self_collisions'])], solver_inputs)], 'solver'
+def _solver(p, source, collider, self_collisions=1):
+    inputs = [(0, source, 0), (1, source, 1)] + ([(2, 'IN', 1)] if collider else [])
+    return ('solver', 'vellumsolver', [('substeps', 'scalar', p['substeps']), ('useground', 'scalar', p['ground']),
+                                       ('doselfcollisions', 'scalar', self_collisions)], inputs)
+
+
+def _skin(p):
+    return ('cloth', 'vellumconstraints', [('constrainttype', 'menu', 'cloth'), ('dothickness', 'scalar', 1),
+                                           ('thickness', 'scalar', p['thickness']),
+                                           ('bendstiffness', 'scalar', p['bend_stiffness'])], [(0, 'IN', 0)])
+
+
+def solver_steps(item):
+    """Nodes inside the Solver SOP's d/s network, after Prev_Frame; the last one is displayed.
+    Every step keeps the point count."""
+    p = item['params']
+    return [('step', 'xform', [('tx', 'scalar', p['translate'][0]), ('ty', 'scalar', p['translate'][1]),
+                               ('tz', 'scalar', p['translate'][2]), ('rx', 'scalar', p['rotate'][0]),
+                               ('ry', 'scalar', p['rotate'][1]), ('rz', 'scalar', p['rotate'][2]),
+                               ('scale', 'scalar', p['scale'])], [(0, 'Prev_Frame', 0)]),
+            ('relax', 'smooth::2.0', [('strength', 'scalar', p['smooth'])], [(0, 'step', 0)]),
+            ('push', 'peak', [('dist', 'scalar', p['push'])], [(0, 'relax', 0)])]
+
+
+def _simulate(kind, p, collider):
+    if kind == 'sim_solver':
+        return [('solver', 'solver', [('startframe', 'scalar', 1.), ('substep', 'scalar', 1)], [(0, 'IN', 0)])]
+    if kind == 'sim_cloth':
+        return [_skin(p), _solver(p, 'cloth', collider, p['self_collisions'])]
+    if kind == 'sim_softbody':
+        pressure = ('pressure', 'vellumconstraints', [('constrainttype', 'menu', 'pressure'),
+                                                      ('stretchrestscale', 'scalar', p['pressure'])],
+                    [(0, 'cloth', 0), (1, 'cloth', 1)])
+        return [_skin(p), pressure, _solver(p, 'pressure', collider)]
+    grains = ('grains', 'vellumconstraints_grain', [('createpoints', 'scalar', 1), ('grainsize', 'scalar', p['grain_size'])],
+              [(0, 'IN', 0)])
+    return [grains, _solver(p, 'grains', collider)]
 
 
 def inner_nodes(item, collider):
     """[(name, Houdini type, [(parm, mode, value)], [(input, source, output)])] in build order.
     Source 'IN' is the subnet's own indirect input."""
-    p = item['params']
-    nodes, last = _cloth(p, collider)
-    return nodes + [('at_frame', 'timeshift', [('method', 'menu', 'byframe'), ('frame', 'scalar', float(p['frame'])),
-                                               ('integerframe', 'scalar', 1), ('rangeclamp', 'menu', 'none')],
-                     [(0, last, 0)]),
-                    # Solver state (v, mass, pscale, rest data...) is dropped so every delivery, GLB included,
-                    # carries plain geometry: P plus any N, uv and Cd.
-                    ('clean', 'attribdelete', [('ptdel', 'text', KEEP_POINT), ('vtxdel', 'text', KEEP_VERTEX),
-                                               ('primdel', 'text', '*'), ('dtldel', 'text', '*')], [(0, 'at_frame', 0)]),
+    kind, p = item['type'], item['params']
+    nodes = _simulate(kind, p, collider) + [
+        ('at_frame', 'timeshift', [('method', 'menu', 'byframe'), ('frame', 'scalar', float(p['frame'])),
+                                   ('integerframe', 'scalar', 1), ('rangeclamp', 'menu', 'none')], [(0, 'solver', 0)])]
+    last = 'at_frame'
+    if kind == 'sim_grains':
+        # Grains are points; each becomes an octahedron of radius pscale so the job still returns polygons.
+        nodes += [('shape', 'platonic', [('type', 'menu', '2'), ('radius', 'scalar', 1.)], []),
+                  ('copy', 'copytopoints', [('pack', 'scalar', 0), ('doattr', 'scalar', 0)],
+                   [(0, 'shape', 0), (1, 'at_frame', 0)])]
+        last = 'copy'
+    # Solver state (v, mass, pscale, rest data...) is dropped so every delivery, GLB included,
+    # carries plain geometry: P plus any N, uv and Cd.
+    return nodes + [('clean', 'attribdelete', [('ptdel', 'text', KEEP_POINT), ('vtxdel', 'text', KEEP_VERTEX),
+                                               ('primdel', 'text', '*'), ('dtldel', 'text', '*')], [(0, last, 0)]),
                     ('output0', 'output', [], [(0, 'clean', 0)])]
