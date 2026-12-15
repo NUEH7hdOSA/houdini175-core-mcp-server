@@ -500,6 +500,10 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 {"id": "part_a", "type": "job_output", "params": {"job": "<ジョブID>", "sha256": "<geometry.bgeo.sc の SHA-256>", "max_points": 4000}}
 ```
 
+### 部品を1つのシーンに並べる（assembly_job と assembly_estimate）
+
+`assembly_job` は、検証済みの部品を最大32個、1つの新しい HIP（`artifacts/assembly.hip`）に並べます。各部品は前のジョブの出力（`{"job": ID, "sha256": ...}`）か、読み込みフォルダーの .bgeo/.bgeo.sc（`{"file": 名前, "sha256": ...}`）で指定し、移動・回転・拡大と `max_points`（1部品50,000点まで、合計250,000点まで）を付けます。ワーカー起動前に出どころとハッシュを確かめ、コピー時にもう一度照合し、部品ごとに /obj のオブジェクトを作って保存し、開き直して点数・面数・トポロジーと位置のハッシュ・変換値を比べます。`assembly_estimate` は同じ引数で、Houdini を起動せずに各部品の記録済み点数と合計を返します。ウェイト・モーフ・表示切替は次の段階で追加します。
+
 ### コードを書かずに属性を作る（attrib_vop、Attribute VOP）
 
 `attrib_vop` ノードは Attribute VOP です。中のネットワークを `params.vop` に書きます。VEX のコードは使わないので、承認は要りません。
