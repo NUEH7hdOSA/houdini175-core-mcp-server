@@ -144,3 +144,6 @@ test_server_status.py
 job_outputs.py
 test_job_outputs.py
 test_sop_estimate.py
+assembly_spec.py
+assembly_worker.py
+test_assembly.py

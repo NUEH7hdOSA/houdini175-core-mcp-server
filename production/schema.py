@@ -289,6 +289,9 @@ def validate_call(name,args):
  if name in ('hda_library_job','list_import_files'):
   if args!={}:raise ValueError('hda_library_job takes no arguments')
   return {}
+ if name=='assembly_job':
+  from assembly_spec import validate_assembly
+  return validate_assembly(args)
  if name=='cop2_soil_job':
   from material_pack import validate_material
   return validate_material(args)
