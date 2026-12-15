@@ -98,6 +98,8 @@ SOPジョブは保存したHIPを開き直し、要求した各ノードの型�
 
 `server_status`（引数なし）は Houdini を起動せず、ジョブ枠も使いません。`server_instance`（サーバープロセスごとに新しい値）と `process_id`、`started_at`、`uptime_seconds`、この照会の前のアイドル秒数、`idle_timeout_seconds`（`null` は上限なし）、ジョブ枠の上限・使用数・残り、直近のジョブ（ツール名、`request_sha256`、成功か失敗か、ジョブID）を返します。`server_instance` が前と同じならサーバーは再起動していないので、切断はクライアント側の問題と判断できます。サーバーは1回に1つの呼び出しだけを処理するため、この応答が返った時点で実行中のジョブはありません。
 
+動いているコードと使える機能も返します。`code.sha256_at_start` は `FILELIST.txt` に載っているファイルの起動時のハッシュです。`code.git_commit_at_start` は、Git の作業フォルダーから起動したときのコミットです（コマンドは実行せず、`.git` のファイルを読むだけです）。`code.changed_on_disk_since_start` が `true` のときは、起動したあとでファイルが更新されています。このプロセスのツール定義と検査は古いので、MCP サーバーを起動し直してください（クライアントで接続し直します）。`tools` はこのプロセスが出しているツール名です。`features` は、assembly_job の部品・書き出し・chain_weights とシミュレーションのノードが受け付けるキーで、検査に使う定義から作ります。新しい機能を使う前に、ここに目的のキーがあるかを確かめられます。パスやファイル名は含みません。
+
 `libraries` には import・hip・hda・export・labs の各フォルダーについて、`enabled`、`readable`、`state` と、ユーザーが先にすべき対応（`action`）が入ります。`state` は `ready`、`directory_unset`（環境変数が未設定）、`not_absolute`、`not_found`、`not_a_directory`、`not_a_file`、`access_denied`（読み取り権限なし）、`not_writable`（export のみ）、`scan_failed`（一覧を取れない）のどれかです。パスやファイル名は含みません。同じ内容の要約が初期化応答の `instructions` と、`list_import_files`・`list_hip_files`・`hda_library_job` の説明文の末尾にも入ります。
 
 `list_import_files` と `list_hip_files` がフォルダーを使えないときは、`{"error": "access_denied", "library": "import", "action": ..., "started_houdini": false}` のような JSON を返します。個々のファイルが読めないときは、そのファイルの項目だけが `"readable": false, "error": "file_unreadable"` になります。この2つと `server_status`・`job_result` はジョブ枠（1プロセス6ジョブ）に数えません。枠を使い切ったときは `job_budget_exhausted` を返します。

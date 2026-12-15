@@ -137,6 +137,9 @@ class StatusBook:
         self.idle_timeout = None
         self.results = OrderedDict()
         self.last_job = None
+        from code_revision import code_digest, git_commit
+        self.code_at_start = code_digest()
+        self.commit_at_start = git_commit()
 
     def touch(self):
         self.last_message = self.clock()
@@ -181,4 +184,28 @@ class StatusBook:
             'last_job': self.last_job,
             'results_kept': len(self.results),
             'libraries': libraries(),
+            'code': self.code(),
+            'tools': sorted(server.tool_names()) if hasattr(server, 'tool_names') else None,
+            'features': _features(),
         }
+
+    def code(self):
+        from code_revision import code_digest
+        now = code_digest()
+        changed = None if now['sha256'] is None or self.code_at_start['sha256'] is None \
+            else now['sha256'] != self.code_at_start['sha256']
+        return {'sha256_at_start': self.code_at_start['sha256'], 'files': self.code_at_start['files'],
+                'missing_files': self.code_at_start['missing'], 'git_commit_at_start': self.commit_at_start,
+                'changed_on_disk_since_start': changed,
+                'note': ('The files on disk differ from the ones this process loaded: its tool list and checks are '
+                         'out of date. The user restarts the MCP server (or reconnects it in the client).'
+                         if changed else 'This process runs the code that is on disk.' if changed is False else
+                         'The code on disk could not be read to compare.')}
+
+
+def _features():
+    try:
+        from code_revision import features
+        return features()
+    except Exception as failed:  # a feature list must never break the status call
+        return {'error': type(failed).__name__}
