@@ -20,7 +20,7 @@ GEOMETRY_EXTENSIONS = ('.bgeo', '.bgeo.sc', '.obj', '.ply', '.stl', '.fbx')
 ALEMBIC_EXTENSIONS = ('.abc',)
 MAX_FILES = 64
 MAX_BYTES = 256 * 1024 * 1024
-KINDS = ('file_import', 'alembic_import')
+KINDS = ('file_import', 'alembic_import', 'job_output')
 FOLDER = 'imports'
 
 
@@ -67,8 +67,18 @@ def import_path(name):
     return '$HIP/' + FOLDER + '/' + name
 
 
+def display_name(item):
+    """The file a node reads, as named inside artifacts/imports."""
+    if item['type'] == 'job_output':
+        from job_outputs import copy_name
+        return copy_name(item['params']['job'])
+    return item['params']['file']
+
+
 def import_controls(item):
     p = item['params']
+    if item['type'] == 'job_output':
+        return [('filemode', 'menu', 'read'), ('file', 'text', import_path(display_name(item)))]
     if item['type'] == 'file_import':
         return [('filemode', 'menu', 'read'), ('file', 'text', import_path(p['file']))]
     return [('fileName', 'text', import_path(p['file'])), ('loadmode', 'menu', 'houdini'), ('polysoup', 'menu', 'none'),
@@ -81,7 +91,14 @@ def validate_imports(result):
     for node in result['nodes']:
         if node['type'] not in KINDS:
             continue
+        if node['type'] == 'job_output':
+            name = display_name(node)
+            if name not in names:
+                names.append(name)
+            continue
         name = node['params']['file']
+        if name.lower().startswith('job_'):
+            raise ValueError('Import file names starting with job_ are kept for job_output copies')
         lower = name.lower()
         if '..' in name or not FILE_RE.match(name):
             raise ValueError('Import files are plain names inside the import folder')
@@ -94,9 +111,17 @@ def validate_imports(result):
     return names
 
 
-def check_imports_exist(graph):
+def _folder_names(graph):
+    jobs = set(display_name(n) for n in graph.get('nodes', ()) if n['type'] == 'job_output')
+    return [name for name in graph.get('imports') or [] if name not in jobs]
+
+
+def check_imports_exist(graph, runs=None):
     """Parent, before a worker starts."""
-    names = graph.get('imports') or []
+    if runs is not None and any(n['type'] == 'job_output' for n in graph.get('nodes', ())):
+        from job_outputs import check_job_outputs
+        check_job_outputs(graph, runs)
+    names = _folder_names(graph)
     if not names:
         return
     files = dict(import_files(import_dir()))
@@ -129,14 +154,25 @@ def copy_imports(hou, graph, out):
     names = graph.get('imports') or []
     if not names:
         return None
-    files = dict(import_files(import_dir()))
+    folder_names = _folder_names(graph)
+    files = dict(import_files(import_dir())) if folder_names else {}
     folder = os.path.join(out, FOLDER)
     os.mkdir(folder)
     copied = []
-    for name in names:
+    for name in folder_names:
         if name not in files:
             raise ValueError('Not in the import folder: ' + name)
         copied.append(_copy(files[name], os.path.join(folder, name)))
+    from job_outputs import worker_source
+    for item in graph['nodes']:
+        if item['type'] != 'job_output' or os.path.exists(os.path.join(folder, display_name(item))):
+            continue
+        p = item['params']
+        record = _copy(worker_source(out, p['job'], p['sha256']), os.path.join(folder, display_name(item)))
+        if record['sha256'] != p['sha256']:
+            raise ValueError('job_output %s: the copied BGEO does not have the requested SHA-256' % item['id'])
+        copied.append(record)
+    copied.sort(key=lambda record: names.index(record['file']))
     # The HIP is saved into artifacts later; until then $HIP must already point there.
     hou.hscript('set -g HIP = "%s"' % out.replace('\\', '/'))
     return copied
@@ -148,7 +184,7 @@ def check_import_budgets(graph, nodes):
             node = nodes[item['id']]
             node.cook(force=True)
             if node.errors():
-                raise ValueError('Import node %s could not read %s' % (item['id'], item['params']['file']))
+                raise ValueError('Import node %s could not read %s' % (item['id'], display_name(item)))
             points = len(node.geometry().points())
             if points > item['params']['max_points']:
                 raise ValueError('Import node %s read %d points, more than its max_points %d'

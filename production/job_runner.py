@@ -20,7 +20,7 @@ def run_job(name,args,hip_approval=None):
   from hda_library import check_library_unchanged
   check_library_unchanged(graph)
   from file_io import check_imports_exist
-  check_imports_exist(graph)
+  check_imports_exist(graph, str(BASE/'runs'))
  if name=='list_import_files':
   from server_status import require_library
   require_library('import')
