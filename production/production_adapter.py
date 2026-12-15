@@ -211,6 +211,7 @@ def tools():
  ('list_hip_files','List the .hip files in the user HIP folder (the folder the user set with BOUNDED_MCP_HIP_DIR when starting the server). No Houdini is started. Each file is scanned without loading it: needs_approval with reasons (session module, startup commands, Python expressions or nodes, command-running HScript, embedded or extra asset libraries) means Houdini opens it only after the user approves that exact file.',{'type':'object','properties':{},'additionalProperties':False}),
  ('hip_inspect_job','NEW isolated Core job that loads a copy of one .hip file from the user HIP folder, named as list_hip_files lists it; the original is never changed. Without cooking anything it reports the node tree: path, type, inputs, display/render/bypass/lock flags and parms that differ from their defaults (expressions as text, strings unexpanded), plus fps, frame range, cameras and lights. HIP files with code need the user approval (an elicitation prompt, or BOUNDED_MCP_HIP_AUTO_APPROVE=1 at server start).',{'type':'object','required':['file'],'properties':{'file':{'type':'string','maxLength':96}},'additionalProperties':False}),
  ('hip_edit_job','NEW isolated Core job that changes up to 32 parms of a copy of one .hip file from the user HIP folder and saves it as artifacts/edited.hip (the original is never changed), then reopens it and checks every value. Each edit names a node path and parm as hip_inspect_job reports them; only Float, Int, Toggle and Menu parms that are not locked, animated or expression-driven, outside locked assets; numbers inside strict limits and near the UI range (floats within 100 range-widths, ints within 2), menu tokens, a list for tuple parms. Optional render: a Mantra PNG (artifacts/render.png, <=640x480, 1-4 samples) through the given camera at a frame, with a new driver (the scene ROPs and their scripts never run); refused when nodes would write files while cooking. Same approval as hip_inspect_job.',{'type': 'object', 'required': ['file', 'edits'], 'additionalProperties': False, 'properties': {'file': {'type': 'string', 'maxLength': 96}, 'edits': {'type': 'array', 'items': {'type': 'object', 'required': ['node', 'parm', 'value'], 'additionalProperties': False, 'properties': {'node': {'type': 'string', 'maxLength': 800}, 'parm': {'type': 'string', 'maxLength': 64}, 'value': {'type': ['number', 'string', 'array'], 'items': {'type': 'number'}, 'maxItems': 4}}}, 'minItems': 1, 'maxItems': 32}, 'render': {'type': 'object', 'required': ['camera'], 'additionalProperties': False, 'properties': {'camera': {'type': 'string', 'maxLength': 800}, 'resolution': {'type': 'array', 'items': {'type': 'integer'}, 'minItems': 2, 'maxItems': 2}, 'frame': {'type': 'number'}, 'samples': {'type': 'integer', 'minimum': 1, 'maximum': 4}}}}}),
+ ('sop_graph_estimate','Check a sop_graph_job request without running it: same arguments as sop_graph_job. Starts no Houdini and does not use the job budget. Returns the projected points of every node, the output and the whole graph against the limits (per node, per graph, node count, connections) with the headroom left, or the same located refusal sop_graph_job would give (error.data.path).',input_schema()),
  ('server_status','Light status of this MCP server; starts no Houdini and does not use the job budget. Returns server_instance (new for every server process) and process_id, started_at, uptime, idle time before this call, idle_timeout_seconds (null = no idle limit), the job budget used and remaining, the last job (tool, request_sha256, succeeded/failed, job_id) and, for each folder library (import, hip, hda, export, labs), enabled/readable and a state: ready, directory_unset, not_absolute, not_found, not_a_directory, not_a_file, access_denied, not_writable or scan_failed, with the action the user takes first. No paths or file names. Use it to tell a dropped client connection from a failed worker.',{'type':'object','properties':{},'additionalProperties':False}),
  ('job_result','Look up the finished result of an earlier tools/call in this server process by its request_sha256 (every job reply carries it; it is SHA-256 of {"arguments":...,"name":...} as JSON with sorted keys, no spaces, UTF-8). Returns the same result content, or status unknown when this process never finished that request. Use it after a lost reply instead of sending the job again. Starts no Houdini; the last 32 results are kept in memory only.',{'type':'object','required':['request_sha256'],'properties':{'request_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'}},'additionalProperties':False}),
  ('hda_library_job','NEW isolated Core job that reads the user\'s HDA library (the folder the user set with BOUNDED_MCP_HDA_DIR when starting the server; no paths from the AI). Lists each asset with its label, input count, the Float/Int/Toggle/Menu parms that sop_graph_job may set (with min/max and menu tokens), and needs_approval with reasons (Python, event scripts, callbacks, command-running HScript, file references). Run it again after editing an HDA.',{'type':'object','properties':{},'additionalProperties':False}))]
@@ -282,6 +283,8 @@ class ProductionServer(Server):
   if method=='initialize' and 'result' in response:response['result']['instructions']=startup_instructions()
   if method=='tools/list' and 'result' in response:response['result']['tools']=with_library_states(self.tool_catalog())
   if method=='tools/call' and response.get('error',{}).get('message')=='Only the fixed argument-free read tools are allowed':
+   if params.get('name')=='sop_graph_estimate' and not set(params)-{'name','arguments','_meta'}:
+    return self.estimate_call(message['id'],params.get('arguments',{}))
    if params.get('name') in ('server_status','job_result') and not set(params)-{'name','arguments','_meta'}:
     return self.status_call(message['id'],params.get('name'),params.get('arguments',{}))
    try:
@@ -295,6 +298,11 @@ class ProductionServer(Server):
    result['content'][0]['text']=with_hash(result['content'][0]['text'],digest,self.book.instance)
    return {'jsonrpc':'2.0','id':message['id'],'result':result}
   return response
+
+ def estimate_call(self, ident, args):
+  try:value=sop_estimate(args)
+  except (ValueError,TypeError,OverflowError) as refused:return {'jsonrpc':'2.0','id':ident,'error':validation_refusal(self.validation_error,refused)}
+  return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}}
 
  def status_call(self, ident, name, args):
   if name=='server_status':
@@ -340,6 +348,22 @@ class ProductionServer(Server):
     job_id=getattr(failure,'job_id',None)
     result={'content':[{'type':'text','text':failure_text(failure)}],'isError':True}
   return result,job_id
+
+def sop_estimate(args):
+ """Projected cost of a sop_graph_job request against its limits; raises the same refusals as the job."""
+ from schema import validate_sop_request, MAX_NODE_POINTS, MAX_TOTAL_POINTS, MAX_NODES, MAX_LINKS
+ from server_status import request_sha256
+ graph,delivery=validate_sop_request(args)
+ points=graph['node_points'];total=sum(points.values())
+ nodes=[{'id':n['id'],'type':n['type'],'projected_points':points[n['id']],'headroom':MAX_NODE_POINTS-points[n['id']]} for n in graph['nodes']]
+ return {'valid':True,'started_houdini':False,'delivery':delivery,'output':graph['output'],
+         'output_projected_points':graph['projected_points'],'nodes':nodes,
+         'largest_node':max(nodes,key=lambda n:n['projected_points'])['id'],
+         'totals':{'projected_points':total,'limit':MAX_TOTAL_POINTS,'headroom':MAX_TOTAL_POINTS-total,
+                   'nodes':len(nodes),'node_limit':MAX_NODES,'connections':len(graph['connections']),'connection_limit':MAX_LINKS},
+         'per_node_limit':MAX_NODE_POINTS,
+         'note':'Projected counts are conservative upper bounds from the node parameters; declared nodes (file_import, user HDAs, VEX, remesh) count their max_points. Run sop_graph_job with the same arguments to build it.',
+         'request_sha256':request_sha256('sop_graph_job',args)}
 
 LIST_TOOLS={'list_import_files':'import','list_hip_files':'hip'}
 

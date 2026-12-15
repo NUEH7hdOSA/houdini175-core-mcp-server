@@ -141,3 +141,4 @@ input_errors.py
 test_input_errors.py
 server_status.py
 test_server_status.py
+test_sop_estimate.py
