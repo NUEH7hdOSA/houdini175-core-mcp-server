@@ -702,7 +702,11 @@ def assembly_schema():
                                                                                                             'items': {'type': 'string'}}}}},
                                                      'textures': {'type': 'string', 'enum': ['embed', 'file'],
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
-                                                                                 'or file (the GLB refers to the PNG copied next to it)'}}},
+                                                                                 'or file (the GLB refers to the PNG copied next to it)'},
+                                                     'colliders': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {'type': 'object'},
+                                                                   'description': 'collision shapes on bones for spring bones: {bone, shape "sphere", '
+                                                                                  'radius, center} or {bone, shape "capsule", radius, start, end}, world '
+                                                                                  'metres at rest; in the GLB joint extras (read back) and colliders.json'}}},
                            'variants': variants, 'rules': rules, 'rig': rig, 'parts': {'type': 'array', 'items': part, 'minItems': 1, 'maxItems': MAX_PARTS},
                            'delivery': {'type': 'string', 'enum': ['hip_bgeo']}}}
 
