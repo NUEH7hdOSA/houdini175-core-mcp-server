@@ -79,4 +79,34 @@ def run_render(hou, render, nodes, out):
         raise ValueError('Render is entirely black')
     info['engine'] = render['engine']
     info['samples'] = render['samples']
+    if render.get('turntable'):
+        info['turntable'] = run_turntable(render, nodes, out)
     return info
+
+
+def run_turntable(render, nodes, out):
+    """After render.png: move the job camera around look_at, render each view, then tile the contact sheet.
+    The HIP is already saved, so these camera moves are not kept in it."""
+    from contact_sheet import FOLDER, SHEET, make_sheet, sha256, view_name
+    folder = os.path.join(out, FOLDER)
+    os.mkdir(folder)
+    picture = nodes['render'].parm('picture' if render['engine'] == 'opengl' else 'vm_picture')
+    camera = nodes['camera']
+    blobs, views = [], []
+    for index, view in enumerate(render['turntable_views']):
+        camera.parmTuple('t').set(view['position'])
+        camera.parmTuple('r').set(view['rotate'])
+        picture.set('$HIP/' + FOLDER + '/' + view_name(index))
+        nodes['render'].render(verbose=False, output_progress=False)
+        with open(os.path.join(folder, view_name(index)), 'rb') as handle:
+            blob = handle.read()
+        stats = read_png(blob)
+        if (stats['width'], stats['height']) != tuple(render['resolution']) or stats['max'] <= 0:
+            raise ValueError('Turntable view %d is the wrong size or entirely black' % index)
+        blobs.append(blob)
+        views.append({'file': view_name(index), 'sha256': sha256(blob), 'position': view['position'],
+                      'coverage': stats['coverage']})
+    sheet = make_sheet(blobs)
+    with open(os.path.join(out, SHEET), 'wb') as handle:
+        handle.write(sheet)
+    return {'views': views, 'sheet': {'file': SHEET, 'sha256': sha256(sheet)}}

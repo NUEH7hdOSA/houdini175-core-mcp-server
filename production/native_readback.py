@@ -137,6 +137,8 @@ def verified_native_delivery(job, worker_pid, request):
     listed = names - {'textures'} if material_ids else names
     if 'render' in json.loads(request):
         listed = listed - {'render.png'}
+        if (json.loads(request)['render'] or {}).get('turntable'):
+            listed = listed - {'turntable', 'contact_sheet.png'}
     if 'textures' in json.loads(request):
         listed = listed - {'cop'}
     if 'make_hda' in json.loads(request):
@@ -348,5 +350,39 @@ def verified_render(job, request, report):
     info['file'] = actual
     info['engine'] = render['engine']
     info['samples'] = render['samples']
+    if render['turntable'] or 'turntable' in claimed or 'turntable' in names:
+        info['turntable'] = verified_turntable(job, render, claimed.get('turntable'))
     info['verified_outside_houdini'] = True
     return info
+
+
+def verified_turntable(job, render, claimed):
+    """Each view is a non-black PNG of the requested size with the reported hash, and the sheet tiles them."""
+    from contact_sheet import FOLDER, MAX_BYTES, SHEET, check_sheet, sha256, view_name
+    from render_png import read_png
+    out = os.path.join(job, 'artifacts')
+    wanted = [view_name(i) for i in range(render['turntable'])]
+    if not render['turntable'] or not isinstance(claimed, dict) or not os.path.isdir(os.path.join(out, FOLDER)):
+        raise ValueError('Turntable output differs from the request')
+    if sorted(os.listdir(os.path.join(out, FOLDER))) != wanted or [v.get('file') for v in claimed.get('views', [])] != wanted:
+        raise ValueError('Turntable views differ from the request')
+    blobs = []
+    for name, view in zip(wanted, claimed['views']):
+        path = os.path.join(out, FOLDER, name)
+        check_path(job, path)
+        if os.path.getsize(path) > MAX_BYTES:
+            raise ValueError('Turntable view too large')
+        with open(path, 'rb') as stream:
+            blob = stream.read()
+        stats = read_png(blob)
+        if sha256(blob) != view.get('sha256') or [stats['width'], stats['height']] != render['resolution'] or stats['max'] <= 0:
+            raise ValueError('Turntable view differs from its evidence: ' + name)
+        blobs.append(blob)
+    path = os.path.join(out, SHEET)
+    check_path(job, path)
+    with open(path, 'rb') as stream:
+        sheet = stream.read()
+    if sha256(sheet) != (claimed.get('sheet') or {}).get('sha256'):
+        raise ValueError('Contact sheet differs from its evidence')
+    layout = check_sheet(sheet, blobs)
+    return {'views': claimed['views'], 'sheet': dict(claimed['sheet'], **layout), 'tiles_checked': True}
