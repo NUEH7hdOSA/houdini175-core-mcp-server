@@ -302,6 +302,11 @@ def _pose_check(hou, plan, bones, joints, read, meshes, infos, pose):
             joint_error = max(joint_error, max(abs(a - b) for a, b in zip(w, want)))
     skin_order = [j['name'] for j in joints if j.get('skin', True)]
     skinning = [multiply(worlds[[x['name'] for x in joints].index(n)], read['inverse_bind'][n]) for n in skin_order]
+    moving = set([k])
+    for _ in joints:
+        moving |= set(i for i, j in enumerate(joints) if j['parent'] in moving)
+    moving = set(skin_order.index(joints[i]['name']) for i in moving if joints[i].get('skin', True))
+    still, still_motion = 0, 0.
     result, worst, trimmed = [], 0., 0
     for mesh, info in zip(meshes, infos):
         if not mesh['skinned']:
@@ -318,15 +323,47 @@ def _pose_check(hou, plan, bones, joints, read, meshes, infos, pose):
                     for a in range(3):
                         out[a] += w * (m[a] * x + m[4 + a] * y + m[8 + a] * z + m[12 + a])
             error = max(error, max(abs(out[a] - target[3 * point + a]) for a in range(3)))
+            if not any(w and j in moving for j, w in zip(J[4 * v:4 * v + 4], W[4 * v:4 * v + 4])):
+                # weighted to no bone that the test pose moves: must stay put, in the GLB and in Houdini
+                still += 1
+                still_motion = max(still_motion, max(abs(out[a] - P[3 * v + a]) for a in range(3)),
+                                   max(abs(target[3 * point + a] - P[3 * v + a]) for a in range(3)))
         trimmed += info['trimmed_points']
         worst = max(worst, error)
         result.append({'name': mesh['name'], 'max_error': error})
     if joint_error > MATRIX_TOLERANCE or (worst > POSE_TOLERANCE and not trimmed):
         raise ValueError('GLB test pose differs from Houdini: joints %.6g, vertices %.6g' % (joint_error, worst))
+    if still_motion > STILL_TOLERANCE:
+        raise ValueError('GLB test pose moves vertices weighted to no moved bone by %.6g' % still_motion)
     return {'bone': pose['bone'], 'rotate': pose['rotate'], 'joint_max_error': joint_error, 'vertex_max_error': worst,
-            'trimmed_points': trimmed, 'meshes': result}
+            'trimmed_points': trimmed, 'meshes': result, 'unmoved_vertices': still, 'unmoved_max_motion': still_motion}
 
 
+def skeleton_match(document, bones):
+    """The GLB skin's joint names and parents against the Houdini bones (ValueError when they differ)."""
+    nodes = document.get('nodes', [])
+    skins = document.get('skins', [])
+    ids = skins[0]['joints'] if skins else []
+    parent = {}
+    for index, node in enumerate(nodes):
+        for kid in node.get('children', []):
+            parent[kid] = index
+    read = dict((nodes[i].get('name'), nodes[parent[i]].get('name') if parent.get(i) in ids else None) for i in ids)
+    return _same_tree('GLB', read, bones)
+
+
+def _same_tree(label, read, bones):
+    want = {}
+    for name, node in bones.items():
+        up = [n for n in node.inputs() if n is not None]
+        want[name] = up[0].name() if up and up[0].name() in bones else None
+    if read != want:
+        wrong = sorted(n for n in set(read) | set(want) if read.get(n, '?') != want.get(n, '?'))
+        raise ValueError('%s joints or their parents differ from the rig: %s' % (label, ', '.join(wrong[:8])))
+    return {'bones': len(read), 'names_parents_match': True}
+
+
+STILL_TOLERANCE = 1e-5
 IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
 
 
@@ -396,6 +433,8 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
         result['joint_axes_detail'] = axes_report
     if wrappers:
         result['parent_nodes'] = [n for n, _ in wrappers]
+    if bones:
+        result['skeleton'] = skeleton_match(read['document'], bones)
     if pose and bones:
         result['test_pose'] = _pose_check(hou, plan, bones, joints, read, meshes, infos, pose)
     return result
