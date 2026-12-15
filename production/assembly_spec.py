@@ -330,10 +330,12 @@ def assembly_schema():
 def worker_error(stderr):
     """The worker's last ValueError line (its own located refusal), printable ASCII, for the AI to act on."""
     lines = [line.strip() for line in (stderr or '').splitlines() if line.strip()]
-    match = re.match(r'^(?:\w+\.)*(?:ValueError|InputError): (.+)$', lines[-1]) if lines else None
+    match = re.match(r'^((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*): (.+)$', lines[-1]) if lines else None
     if not match:
         return None
-    return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900]
+    kind = match.group(1).split('.')[-1]
+    text = match.group(2) if kind in ('ValueError', 'InputError') else '%s: %s' % (match.group(1), match.group(2))
+    return ''.join(c for c in text if ' ' <= c <= '~')[:900]
 
 
 def finish_assembly(run, args):

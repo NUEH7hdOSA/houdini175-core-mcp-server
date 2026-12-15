@@ -63,8 +63,7 @@ def _bone_world(hou, bone):
     direction = hou.Vector3(bone['tail']) - head
     rotate = hou.hmath.identityTransform()
     if direction.length() > 1e-9:
-        rows = hou.Vector3((0., 0., -1.)).matrixToRotateTo(direction.normalized()).asTupleOfTuples()
-        rotate = hou.Matrix4(tuple(tuple(row) + (0.,) for row in rows) + ((0., 0., 0., 1.),))
+        rotate = hou.Vector3((0., 0., -1.)).matrixToRotateTo(direction.normalized())
     return rotate * hou.hmath.buildTranslate(head)
 
 

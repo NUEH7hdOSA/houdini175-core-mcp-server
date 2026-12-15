@@ -149,6 +149,7 @@ class RigTests(unittest.TestCase):
         stderr = 'Traceback (most recent call last):\n  File "x"\nValueError: bone Root could not be placed\n'
         self.assertEqual(worker_error(stderr), 'bone Root could not be placed')
         self.assertIsNone(worker_error('Segmentation fault'))
+        self.assertEqual(worker_error('x\nhou.InvalidSize: Invalid size.'), 'hou.InvalidSize: Invalid size.')
 
 
 if __name__ == '__main__':
