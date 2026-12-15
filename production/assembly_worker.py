@@ -78,7 +78,7 @@ def _check_morphs(part,geo,blend):
   if len(shaped)!=len(base):raise ValueError('part %s morph %s changed the point count'%(part['id'],name))
   error=morph_error(base,shaped,values,part['morphs']['kind'])
   if error>TOLERANCE:raise ValueError('part %s morph %s differs from its attribute %s by %.6g m'%(part['id'],name,attribute,error))
-  largest=max([sum(v*v for v in values[i:i+3])**.5 for i in range(0,len(values),3)] or [0.]) if part['morphs']['kind']=='delta' else None
+  largest=max([sum((shaped[i+k]-base[i+k])**2 for k in range(3))**.5 for i in range(0,len(base),3)] or [0.])
   out.append({'name':name,'attribute':attribute,'max_error':error,'max_offset':largest})
  rest=_cook(blend,'morphs of '+part['id']).pointFloatAttribValues('P')
  if max([abs(a-b) for a,b in zip(rest,base)] or [0.])>TOLERANCE:raise ValueError('part %s moves with every morph weight 0'%part['id'])
