@@ -143,3 +143,4 @@ server_status.py
 test_server_status.py
 job_outputs.py
 test_job_outputs.py
+test_sop_estimate.py
