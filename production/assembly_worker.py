@@ -12,7 +12,7 @@ def _build_part(parent,part,folder_name,obj_name=None,morph_filter=None):
  obj=parent.createNode('geo',obj_name or 'part_'+part['id'],run_init_scripts=False)
  obj.parmTuple('t').set(part['translate']);obj.parmTuple('r').set(part['rotate']);obj.parm('scale').set(part['scale'])
  load=obj.createNode('file','load')
- load.parm('file').set('$HIP/%s/%s.bgeo.sc'%(folder_name,part['id']))
+ load.parm('file').set('$HIP/%s/%s.bgeo.sc'%(part.get('folder',folder_name),part['id']))
  last=load
  if part['names']:
   keep=obj.createNode('blast','keep_names');keep.setFirstInput(last)
@@ -34,6 +34,17 @@ def _build_part(parent,part,folder_name,obj_name=None,morph_filter=None):
   deform=obj.createNode('bonedeform','skin');deform.setFirstInput(pack);last=deform
  last.setDisplayFlag(True);last.setRenderFlag(True)
  return obj,source,last,pack,blend
+def _existing_unchanged(existing,skeleton,bones):
+ from assembly_rig import skeleton_rolls,_bone_world
+ rolls,_=skeleton_rolls(existing);worst=0.
+ for bone,used in zip(existing,skeleton):
+  if bone!=used:raise ValueError('bone %s changed when the chains were added'%bone['id'])
+  node=bones[bone['id']];parent=[n for n in node.inputs() if n is not None]
+  if (parent[0].name() if parent else None)!=bone['parent']:raise ValueError('bone %s has another parent after the chains were added'%bone['id'])
+  target=_bone_world(hou,dict(bone,axes=rolls[bone['id']]) if bone['id'] in rolls else bone)
+  worst=max(worst,max(abs(a-b) for a,b in zip(node.worldTransform().asTuple(),target.asTuple())))
+ if worst>1e-5:raise ValueError('existing bones moved by %.6g when the chains were added'%worst)
+ return {'bones':len(existing),'names_parents_unchanged':True,'world_max_difference':worst}
 def _cook(node,label):
  node.cook(force=True)
  if node.errors():raise ValueError('%s could not cook: %s'%(label,' '.join(node.errors())[:300]))
@@ -151,6 +162,14 @@ def main():
  copied=copy_parts(spec,out,os.path.dirname(cwd),folder)
  hou.hipFile.clear(suppress_save_prompt=True)
  hou.hscript('set -g HIP = "%s"' % out.replace('\\','/'))
+ added,chain_reports,existing=[],None,None
+ if 'add_chains' in spec.get('rig',{}):
+  from assembly_chains import chain_bones,apply_chains,FOLDER as CHAINS
+  existing=skeleton_bones(spec,folder,{})
+  added=chain_bones(existing,spec['rig']['add_chains'])
+  chain_reports=apply_chains(hou,spec,existing,added,out,FOLDER)
+  for part in spec['parts']:
+   if part['skin']:part['folder']=CHAINS
  rig_net=hou.node('/obj').createNode('subnet','Rig') if 'rig' in spec else None
  nodes={}
  for part in spec['parts']:
@@ -163,7 +182,9 @@ def main():
   regions=capture_regions(first_geo)
   unit_info={}
   skeleton=skeleton_bones(spec,folder,unit_info) or skeleton_from_regions(hou,rig_net,regions)
+  if added:skeleton=skeleton+added
   bones,basis=build_bones(hou,rig_net,skeleton,regions)
+  if existing is not None:existing_report=_existing_unchanged(existing,skeleton,bones)
   distance=region_bone_distance(skeleton,regions,hou)
   if 'skeleton' in spec['rig'] and distance[0]>max(distance[2],.01)+.01:raise ValueError('the capture region of bone %s lies %.6g m from that bone (length %.6g m): the skeleton does not fit the geometry (check its positions and unit: rig.unit or a top-level "unit" in the skeleton file)'%(distance[1],distance[0],distance[2]))
   from assembly_rig import region_paths
@@ -214,6 +235,11 @@ def main():
                  'weights_unchanged':all(parts[p['id']].get('weights_unchanged') for p in spec['parts'] if p['skin']),
                  'original_capture_rest_max_error':dict((p['id'],parts[p['id']]['original_capture_rest_error']) for p in spec['parts'] if p['skin'])}
   report['rig'].update(basis)
+  if existing is not None:
+   report['rig'].update(added_bones=[{'name':b['name'],'id':b['id'],'parent':b['parent'],'chain':b['chain']} for b in added],
+                        existing_bones=existing_report,chain_weights=chain_reports)
+   from assembly_chains import FOLDER as CHAINS
+   for pid,item in chain_reports.items():item['file']=_fingerprint(os.path.join(out,CHAINS,pid+'.bgeo.sc'))
   if 'skeleton' in spec['rig']:
    from skinned_files import kind
    report['rig']['skeleton']=_fingerprint(os.path.join(out,'rig','skeleton'+(kind(spec['rig']['skeleton']['file']) or '.json')))
