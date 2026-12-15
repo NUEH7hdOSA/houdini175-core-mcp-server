@@ -899,7 +899,7 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 1つのチャンネルはキーか CHOP のどちらか一方でしか動かせません。保存したHIPを開き直し、キーの値と補間、CHOPの値・接続・エクスポートの印が要求どおりで、範囲内の数フレームで評価した値が保存前と同じことを確かめ、その値を結果に入れます。Core 17.5.460 で補間6種と CHOP 10種すべてを動かし、`render_frame` を変えるとレンダー画像が変わることを確認しました。例は [example_animation.json](example_animation.json) です。
 
-### 布・ソフトボディ・粒を落とす（sim_cloth・sim_softbody・sim_grains、Vellum）
+### 布・ソフトボディ・粒・Solver SOP（sim_cloth・sim_softbody・sim_grains・sim_solver）
 
 `sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並びで、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
 
@@ -910,7 +910,9 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 - `sim_softbody`：入力0の閉じた形を、布の皮（`bend_stiffness` 既定1、`thickness`）と中の圧力（`pressure` 0.5〜3、1で元の体積、1より大きいと膨らむ）で、弾むかたまりとして落とします。上限は布と同じです。
 - `sim_grains`：入力0の閉じた形の中を `grain_size`（0.02〜0.5 m、既定0.1）の粒で埋めて、砂のように崩します。粒は2000個まで（細かすぎると解く前に断ります）で、ポリゴンを返すために粒1つを正八面体1つ（6点）にして出します。
 
-Houdini Core 17.5 では DOP Network 自体が編集禁止なので、Bullet の剛体や Pyro の煙は作れません。Core 17.5.460 で、32×32 の布を球に掛けて60フレームで約34秒（OBJ とレンダーつき）、GLB でも通ること、球のソフトボディを段に落として60フレーム約53秒（OBJ とレンダーつき）、同じ球から506粒を崩して約17秒（GLB）で通ることを確かめました。
+- `sim_solver`：Solver SOP です。前のフレームの形に、毎フレーム同じ決まった3段（`translate`・`rotate`・`scale` の移動、`smooth` のならし、`push` の法線方向の押し出し）をかけ続け、`frame` の時点の形を出します。値はどれも1フレームあたりの量で、`translate` は各軸 −1〜1、`rotate` は −30〜30 度、`scale` は 0.9〜1.1、`smooth` は 0〜5、`push` は −0.05〜0.05 です。中に置く SOP は点の数を変えないこの3つだけで、入力は0だけ（衝突物なし）、点は10000まで、点の数 × `frame` は600000までです。保存した HIP では、Solver SOP の中の決まったノード群と3段の値・配線も確かめます。
+
+Houdini Core 17.5 では DOP Network 自体が編集禁止なので、Bullet の剛体や Pyro の煙は作れません（Solver SOP の中の DOP は Houdini が作る既定のままなので動きます）。Core 17.5.460 で、球を Solver SOP で48フレーム回しながら持ち上げて約14秒（OBJ とレンダーつき）、32×32 の布を球に掛けて60フレームで約34秒（OBJ とレンダーつき）、GLB でも通ること、球のソフトボディを段に落として60フレーム約53秒（OBJ とレンダーつき）、同じ球から506粒を崩して約17秒（GLB）で通ることを確かめました。
 
 ### COP2で画像を作る（textures）
 

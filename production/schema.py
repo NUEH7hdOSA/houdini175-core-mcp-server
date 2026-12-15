@@ -150,6 +150,7 @@ def validate_graph(v):
 
 def check_sim_inputs(here,name,kind,p,ins,projected,where):
  if 0 not in ins:raise InputError(here,'%s (%s) needs the geometry to simulate on input 0; input 1 is an optional static collider'%(name,kind),**where)
+ if kind=='sim_solver' and set(ins)!=set((0,)):raise InputError(here,'%s (sim_solver) takes only input 0'%name,**where)
  if 1 in ins and projected[ins[1]]>MAX_COLLIDER_POINTS:
   raise InputError(here,'Collider point budget exceeded: %s collider projects %d points, at most %d'%(name,projected[ins[1]],MAX_COLLIDER_POINTS),projected_points=projected[ins[1]],limit=MAX_COLLIDER_POINTS,**where)
  try:check_sim(kind,p,projected[ins[0]])

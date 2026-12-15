@@ -1,7 +1,8 @@
 """Worker side of the simulation SOPs (Python 2.7, inside hython 17.5): build, check and cook the subnet."""
 import hou
 
-from sim_spec import GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_SIM_POINTS, inner_nodes
+from sim_spec import (GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_SIM_POINTS, SOLVER_DEFAULTS,
+                      inner_nodes, solver_steps)
 
 STRING = (str, type(u''))
 
@@ -34,8 +35,48 @@ def build_sim(subnet, item, collider):
                 node.setInput(slot, indirect[output])
             else:
                 node.setInput(slot, subnet.node(source), output)
+    if item['type'] == 'sim_solver':
+        _build_steps(subnet.node('solver'), item)
     subnet.node('output0').setDisplayFlag(True)
     return subnet
+
+
+def _build_steps(solver, item):
+    inner = solver.node('d/s')
+    if inner is None:
+        raise ValueError('Solver SOP has no d/s network')
+    for name, kind, controls, links in solver_steps(item):
+        node = inner.createNode(kind, name)
+        if node.type().name() != kind:
+            raise ValueError('Unexpected solver step type: ' + node.type().name())
+        _set(node, controls)
+        for slot, source, output in links:
+            node.setInput(slot, inner.node(source), output)
+    node.setDisplayFlag(True)
+
+
+def _observe_steps(solver, item):
+    steps = solver_steps(item)
+    for path, defaults in SOLVER_DEFAULTS.items():
+        net = solver.node(path) if path else solver
+        names = set(defaults) | (set(s[0] for s in steps) if path == 'd/s' else set())
+        if net is None or set(n.name() for n in net.children()) != names:
+            raise ValueError('Saved %s solver network changed' % item['id'])
+        if path and any(n.isBypassed() for n in net.children()):
+            raise ValueError('Saved %s solver node bypassed' % item['id'])
+    inner = solver.node('d/s')
+    for name, kind, controls, links in steps:
+        node = inner.node(name)
+        if node.type().name() != kind or node.isHardLocked() or node.isSoftLocked():
+            raise ValueError('Saved %s solver step changed: %s' % (item['id'], name))
+        for parm_name, mode, expected in controls:
+            parm = node.parm(parm_name)
+            if parm.isLocked() or parm.keyframes() or not _same(_value(parm, mode), expected):
+                raise ValueError('Saved %s solver control changed: %s/%s' % (item['id'], name, parm_name))
+        if _wiring(node, []) != sorted(links):
+            raise ValueError('Saved %s solver wiring changed: %s' % (item['id'], name))
+    if inner.displayNode() is None or inner.displayNode().name() != steps[-1][0]:
+        raise ValueError('Saved %s solver output changed' % item['id'])
 
 
 def _value(parm, mode):
@@ -83,6 +124,8 @@ def observe_sim(subnet, item, collider):
             raise ValueError('Saved %s wiring changed: %s' % (item['id'], name))
     if subnet.displayNode() is None or subnet.displayNode().name() != 'output0':
         raise ValueError('Saved %s output changed' % item['id'])
+    if item['type'] == 'sim_solver':
+        _observe_steps(children['solver'], item)
 
 
 def check_sim_cook(item, subnet, collider_node):
