@@ -9,6 +9,7 @@ transforms. Units and axes are left as given (Houdini: metres, Y up, like glTF).
 """
 import array
 import json
+import re
 import math
 import struct
 import sys
@@ -190,10 +191,39 @@ class _Builder(object):
         return len(self.accessors) - 1
 
 
+PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+URI = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\.png\Z')
+
+
+def _material(material, textures):
+    pbr = {'baseColorFactor': [float(v) for v in material.get('base_color', (1., 1., 1., 1.))],
+           'metallicFactor': float(material.get('metallic', 1.)), 'roughnessFactor': float(material.get('roughness', 1.))}
+    item = {'name': material['name'], 'pbrMetallicRoughness': pbr}
+    if material.get('base_color_image') is not None:
+        pbr['baseColorTexture'] = {'index': textures[material['base_color_image']]}
+    if any(material.get('emissive', (0., 0., 0.))):
+        item['emissiveFactor'] = [float(v) for v in material['emissive']]
+    if material.get('emissive_image') is not None:
+        item['emissiveTexture'] = {'index': textures[material['emissive_image']]}
+        item.setdefault('emissiveFactor', [1., 1., 1.])
+    if material.get('double_sided'):
+        item['doubleSided'] = True
+    if material.get('alpha_mode', 'OPAQUE') != 'OPAQUE':
+        item['alphaMode'] = material['alpha_mode']
+    return item
+
+
 def write_glb(scene):
-    """GLB bytes of the scene (see the module notes)."""
+    """GLB bytes of the scene (see the module notes). Joints with skin False (parent nodes above the skeleton) come
+    after the skin joints; JOINTS_0 counts skin joints only. A mesh gives 'indices' (one primitive) or 'primitives':
+    [{'indices', 'material'}] sharing its vertices; materials index scene['materials'], whose images index
+    scene['images'] ([{'name', 'data': PNG bytes}] embedded in the binary chunk, or [{'name', 'uri'}] for a PNG next
+    to the GLB). scene['mesh_parent'], a joint index (a parent node above the skeleton), holds the mesh nodes."""
     b = _Builder()
     joints, nodes, meshes = scene['joints'], [], []
+    skin_joints = [i for i, j in enumerate(joints) if j.get('skin', True)]
+    if skin_joints != list(range(len(skin_joints))):
+        raise ValueError('parent nodes above the skeleton must come after the skin joints')
     for joint in joints:
         parent = IDENTITY if joint['parent'] is None else joints[joint['parent']]['world']
         node = _transform(multiply(inverse(parent), joint['world']))
@@ -204,8 +234,25 @@ def write_glb(scene):
             nodes[joint['parent']].setdefault('children', []).append(index)
     roots = [i for i, j in enumerate(joints) if j['parent'] is None]
     skinned = any(m['skinned'] for m in scene['meshes'])
-    if skinned and not joints:
+    if skinned and not skin_joints:
         raise ValueError('a skinned mesh needs joints')
+    images, textures = [], {}
+    for index, image in enumerate(scene.get('images', [])):
+        textures[index] = index
+        if 'uri' in image:
+            if not URI.match(image['uri']):
+                raise ValueError('image %s needs a plain .png file name as its uri' % image['name'])
+            images.append({'name': image['name'], 'mimeType': 'image/png', 'uri': image['uri']})
+            continue
+        if not bytes(image['data'][:8]) == PNG_SIGNATURE:
+            raise ValueError('image %s is not a PNG' % image['name'])
+        view = len(b.views)
+        if len(b.blob) % 4:
+            b.blob.extend(b'\0' * (4 - len(b.blob) % 4))
+        b.views.append({'buffer': 0, 'byteOffset': len(b.blob), 'byteLength': len(image['data'])})
+        b.blob.extend(image['data'])
+        images.append({'name': image['name'], 'mimeType': 'image/png', 'bufferView': view})
+    materials = [_material(m, textures) for m in scene.get('materials', [])]
     for mesh in scene['meshes']:
         count = len(mesh['positions']) // 3
         attributes = {'POSITION': b.add(FLOAT, 'VEC3', mesh['positions'], ARRAY_BUFFER, bounds=True)}
@@ -213,32 +260,52 @@ def write_glb(scene):
             attributes['NORMAL'] = b.add(FLOAT, 'VEC3', mesh['normals'], ARRAY_BUFFER)
         if mesh.get('uvs'):
             attributes['TEXCOORD_0'] = b.add(FLOAT, 'VEC2', mesh['uvs'], ARRAY_BUFFER)
+        if mesh.get('uvs2'):
+            attributes['TEXCOORD_1'] = b.add(FLOAT, 'VEC2', mesh['uvs2'], ARRAY_BUFFER)
         if mesh['skinned']:
-            attributes['JOINTS_0'] = b.add(UBYTE if len(joints) < 256 else USHORT, 'VEC4', mesh['joints'], ARRAY_BUFFER)
+            attributes['JOINTS_0'] = b.add(UBYTE if len(skin_joints) < 256 else USHORT, 'VEC4', mesh['joints'], ARRAY_BUFFER)
             attributes['WEIGHTS_0'] = b.add(FLOAT, 'VEC4', mesh['weights'], ARRAY_BUFFER)
-        primitive = {'attributes': attributes, 'mode': 4,
-                     'indices': b.add(USHORT if count <= 65535 else UINT, 'SCALAR', mesh['indices'], ELEMENT_ARRAY_BUFFER)}
-        item = {'name': mesh['name'], 'primitives': [primitive]}
-        if mesh['targets']:
-            primitive['targets'] = [{'POSITION': b.add(FLOAT, 'VEC3', offsets, ARRAY_BUFFER, bounds=True)} for _, offsets in mesh['targets']]
-            item['weights'] = [0.] * len(mesh['targets'])
+        targets = [{'POSITION': b.add(FLOAT, 'VEC3', offsets, ARRAY_BUFFER, bounds=True)} for _, offsets in mesh['targets']]
+        groups = mesh.get('primitives') or [{'indices': mesh['indices'], 'material': None}]
+        primitives = []
+        for group in groups:
+            primitive = {'attributes': attributes, 'mode': 4,
+                         'indices': b.add(USHORT if count <= 65535 else UINT, 'SCALAR', group['indices'], ELEMENT_ARRAY_BUFFER)}
+            if group.get('material') is not None:
+                if not 0 <= group['material'] < len(materials):
+                    raise ValueError('mesh %s uses a material that does not exist' % mesh['name'])
+                primitive['material'] = group['material']
+            if targets:
+                primitive['targets'] = targets
+            primitives.append(primitive)
+        item = {'name': mesh['name'], 'primitives': primitives}
+        if targets:
+            item['weights'] = [0.] * len(targets)
             item['extras'] = {'targetNames': [name for name, _ in mesh['targets']]}
         meshes.append(item)
         node = {'name': mesh['name'], 'mesh': len(meshes) - 1}
+        holder = scene.get('mesh_parent')
         if mesh['skinned']:
             node['skin'] = 0
         elif mesh.get('world') is not None:
-            node.update(_transform(mesh['world']))
-        roots.append(len(nodes))
+            node.update(_transform(mesh['world'] if holder is None else multiply(inverse(joints[holder]['world']), mesh['world'])))
+        if holder is None:
+            roots.append(len(nodes))
+        else:
+            nodes[holder].setdefault('children', []).append(len(nodes))
         nodes.append(node)
     document = {'asset': {'version': '2.0', 'generator': GENERATOR}, 'scene': 0, 'scenes': [{'nodes': roots}], 'nodes': nodes}
     if meshes:
         document['meshes'] = meshes
+    if materials:
+        document['materials'] = materials
+    if images:
+        document.update(images=images, textures=[{'source': i} for i in range(len(images))])
     if skinned:
         bind = []
-        for joint in joints:
-            bind.extend(inverse(joint['world']))
-        document['skins'] = [{'joints': list(range(len(joints))), 'inverseBindMatrices': b.add(FLOAT, 'MAT4', bind)}]
+        for index in skin_joints:
+            bind.extend(inverse(joints[index]['world']))
+        document['skins'] = [{'joints': skin_joints, 'inverseBindMatrices': b.add(FLOAT, 'MAT4', bind)}]
         tops = [i for i, j in enumerate(joints) if j['parent'] is None]
         if len(tops) == 1:
             document['skins'][0]['skeleton'] = tops[0]
@@ -287,8 +354,9 @@ def _accessor(document, blob, index, cache):
 def read_glb(data):
     """Parse and check a GLB: header, chunks and 4-byte alignment, buffer views and accessors in range, POSITION
     min/max, indices and joints in range, weight sums of 1, morph target names. Returns {'document', 'joints':
-    {name: world matrix}, 'inverse_bind': {name: matrix}, 'meshes': {name: {'POSITION', ..., 'indices', 'targets',
-    'world'}}}; ValueError with the reason."""
+    {name: world matrix}, 'inverse_bind': {name: matrix}, 'meshes': {name: {'POSITION', ..., 'indices', 'primitives':
+    [{'indices', 'material'}], 'targets', 'world'}}, 'images': [PNG bytes, or the uri of a file next to the GLB],
+    'node_worlds': {name: world matrix} of the named nodes without a mesh}; ValueError with the reason."""
     if len(data) < 28 or struct.unpack_from('<III', data, 0)[:2] != (MAGIC, 2) or struct.unpack_from('<I', data, 8)[0] != len(data):
         raise ValueError('not a glTF 2.0 binary of this length')
     json_length, kind = struct.unpack_from('<II', data, 12)
@@ -341,23 +409,33 @@ def read_glb(data):
         if 'mesh' not in node:
             continue
         mesh = document['meshes'][node['mesh']]
-        if mesh['name'] in meshes or len(mesh['primitives']) != 1:
-            raise ValueError('mesh %s is listed twice or has more than one primitive' % mesh['name'])
+        if mesh['name'] in meshes or not mesh['primitives']:
+            raise ValueError('mesh %s is listed twice or has no primitive' % mesh['name'])
         primitive = mesh['primitives'][0]
-        if primitive.get('mode', 4) != 4:
-            raise ValueError('mesh %s is not triangles' % mesh['name'])
+        for other in mesh['primitives']:
+            if other.get('mode', 4) != 4:
+                raise ValueError('mesh %s is not triangles' % mesh['name'])
+            if other['attributes'] != primitive['attributes'] or other.get('targets') != primitive.get('targets'):
+                raise ValueError('mesh %s primitives do not share their vertices' % mesh['name'])
+            if 'material' in other and not 0 <= other['material'] < len(document.get('materials', [])):
+                raise ValueError('mesh %s uses a material that does not exist' % mesh['name'])
         out = {'world': world_of(index), 'skinned': 'skin' in node}
         for name, acc in primitive['attributes'].items():
             out[name] = _accessor(document, blob, acc, cache)[0]
         count = len(out['POSITION']) // 3
         if _accessor(document, blob, primitive['attributes']['POSITION'], cache)[1].get('min') is None:
             raise ValueError('mesh %s POSITION has no min/max' % mesh['name'])
+        widths = {'NORMAL': 3, 'TEXCOORD_0': 2, 'TEXCOORD_1': 2}
         for name in out:
-            if name in ('NORMAL', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0') and len(out[name]) != count * {'NORMAL': 3, 'TEXCOORD_0': 2}.get(name, 4):
+            if name in ('NORMAL', 'TEXCOORD_0', 'TEXCOORD_1', 'JOINTS_0', 'WEIGHTS_0') and len(out[name]) != count * widths.get(name, 4):
                 raise ValueError('mesh %s %s does not match its vertex count' % (mesh['name'], name))
-        out['indices'] = _accessor(document, blob, primitive['indices'], cache)[0]
-        if len(out['indices']) % 3 or (out['indices'] and max(out['indices']) >= count):
-            raise ValueError('mesh %s indices are not whole triangles inside its vertices' % mesh['name'])
+        out['primitives'] = []
+        for other in mesh['primitives']:
+            indices = _accessor(document, blob, other['indices'], cache)[0]
+            if len(indices) % 3 or (indices and max(indices) >= count):
+                raise ValueError('mesh %s indices are not whole triangles inside its vertices' % mesh['name'])
+            out['primitives'].append({'indices': indices, 'material': other.get('material')})
+        out['indices'] = [i for p in out['primitives'] for i in p['indices']]
         if out['skinned']:
             if 'JOINTS_0' not in out or 'WEIGHTS_0' not in out or not skins:
                 raise ValueError('skinned mesh %s lacks JOINTS_0/WEIGHTS_0 or a skin' % mesh['name'])
@@ -378,4 +456,25 @@ def read_glb(data):
                 raise ValueError('mesh %s morph %s does not match its vertices or has no min/max' % (mesh['name'], name))
             out['targets'].append((name, offsets))
         meshes[mesh['name']] = out
-    return {'document': document, 'joints': joints, 'inverse_bind': bind, 'meshes': meshes}
+    images = []
+    for index, image in enumerate(document.get('images', [])):
+        if 'uri' in image:
+            if not URI.match(image['uri']) or 'bufferView' in image:
+                raise ValueError('image %d uri is not a plain .png file name' % index)
+            images.append(image['uri'])
+            continue
+        view = document['bufferViews'][image['bufferView']]
+        data = bytes(blob[view.get('byteOffset', 0):view.get('byteOffset', 0) + view['byteLength']])
+        if image.get('mimeType') != 'image/png' or data[:8] != PNG_SIGNATURE:
+            raise ValueError('image %d is not an embedded PNG' % index)
+        images.append(data)
+    textures = document.get('textures', [])
+    if any(not 0 <= t.get('source', -1) < len(images) for t in textures):
+        raise ValueError('a texture points to no image')
+    for material in document.get('materials', []):
+        refs = [material.get('pbrMetallicRoughness', {}).get('baseColorTexture'), material.get('emissiveTexture')]
+        if any(r is not None and not 0 <= r.get('index', -1) < len(textures) for r in refs):
+            raise ValueError('material %s points to no texture' % material.get('name'))
+    named = dict((n['name'], world_of(i)) for i, n in enumerate(nodes) if 'name' in n and 'mesh' not in n)
+    return {'document': document, 'joints': joints, 'inverse_bind': bind, 'meshes': meshes, 'images': images,
+            'node_worlds': named}

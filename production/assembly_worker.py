@@ -144,7 +144,8 @@ def main():
  assert hou.applicationVersion()==(17,5,460)
  out=os.path.join(cwd,'artifacts');os.mkdir(out);check_path(cwd,out)
  folder=None
- if 'skeleton' in spec.get('rig',{}) or any('file' in p['source'] for p in spec['parts']):
+ from assembly_fbx import export_inputs
+ if 'skeleton' in spec.get('rig',{}) or any('file' in p['source'] for p in spec['parts']) or ('export' in spec and export_inputs(spec)):
   from file_io import import_dir
   folder=import_dir()
  copied=copy_parts(spec,out,os.path.dirname(cwd),folder)
@@ -196,7 +197,7 @@ def main():
  if 'export' in spec:
   from assembly_fbx import export_assembly
   build=lambda parent,piece,name,keep:_build_part(parent,piece,FOLDER,name,keep)
-  exported=export_assembly(hou,spec,reopened_nodes,reopened_bones,regions,out,build,_cook,variants)
+  exported=export_assembly(hou,spec,reopened_nodes,reopened_bones,regions,out,build,_cook,variants,skeleton,folder)
  report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
          'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}

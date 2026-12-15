@@ -52,36 +52,61 @@ def _value(owner, size, flat, width, point, corner):
     return tuple(flat[index * size:index * size + width])
 
 
-def mesh_data(geo, label, skin, offsets, world):
+def _material_paths(geo):
+    for name in ('shop_materialpath', 'material'):
+        attrib = geo.findPrimAttrib(name)
+        if attrib is not None and attrib.dataType() == _hou().attribData.String:
+            return list(geo.primStringAttribValues(name))
+    return None
+
+
+def mesh_data(geo, label, skin, offsets, world, table=None):
     """(writer mesh, check info) for one mesh. skin: (per-point {bone: weight}, joint index) or None;
-    offsets: [(morph name, flat per-point offsets)]; world: object matrix (static meshes) or None."""
+    offsets: [(morph name, flat per-point offsets)]; world: object matrix (static meshes) or None; table: a
+    MaterialTable giving each primitive's material (one primitive per material, polygons kept in order within it)."""
     polygons, corners = _polygons(geo, label)
+    groups = [None] * len(polygons)
+    if table is not None:
+        paths = _material_paths(geo) or [''] * len(polygons)
+        groups = [table.index(path) for path in paths]
+        order = sorted(range(len(polygons)), key=lambda k: groups[k])
+        polygons, corners, groups = [polygons[k] for k in order], [corners[k] for k in order], [groups[k] for k in order]
     uv = _attribute(geo, 'uv', 2)
+    uv2 = _attribute(geo, 'uv2', 2)
     normal = _attribute(geo, 'N', 3)
-    keyed = [a for a in (uv, normal) if a[0] == 'vertex']
+    keyed = [a for a in (uv, uv2, normal) if a[0] == 'vertex']
     keys = None
     if keyed:
-        keys = [(_value(uv[0], uv[1], uv[2], 2, None, c) if uv[0] == 'vertex' else None,
-                 _value(normal[0], normal[1], normal[2], 3, None, c) if normal[0] == 'vertex' else None)
+        keys = [tuple(_value(a[0], a[1], a[2], w, None, c) if a[0] == 'vertex' else None for a, w in ((uv, 2), (uv2, 2), (normal, 3)))
                 for polygon in corners for c in polygon]
     points, kept, indices = triangulate(polygons, keys)
     P = geo.pointFloatAttribValues('P')
-    positions, normals, uvs = [], [] if normal[0] else None, [] if uv[0] else None
-    for point, key in zip(points, kept if keys is not None else [None] * len(points)):
+    positions, normals = [], [] if normal[0] else None
+    uvs, uvs2 = [] if uv[0] else None, [] if uv2[0] else None
+    for point, key in zip(points, kept if keys is not None else [(None, None, None)] * len(points)):
         positions.extend(P[3 * point:3 * point + 3])
-        if uvs is not None:
-            u, v = key[0] if uv[0] == 'vertex' else _value(uv[0], uv[1], uv[2], 2, point, None)
-            uvs.extend((u, 1. - v))
+        for values, attrib, slot in ((uvs, uv, 0), (uvs2, uv2, 1)):
+            if values is not None:
+                u, v = key[slot] if attrib[0] == 'vertex' else _value(attrib[0], attrib[1], attrib[2], 2, point, None)
+                values.extend((u, 1. - v))
         if normals is not None:
-            n = key[1] if normal[0] == 'vertex' else _value(normal[0], normal[1], normal[2], 3, point, None)
+            n = key[2] if normal[0] == 'vertex' else _value(normal[0], normal[1], normal[2], 3, point, None)
             length = math.sqrt(sum(x * x for x in n))
             if length < 1e-12:
                 normals = None
             else:
                 normals.extend(x / length for x in n)
+    primitives, start = [], 0
+    for polygon, group in zip(polygons, groups):
+        end = start + 3 * (len(polygon) - 2)
+        if primitives and primitives[-1]['material'] == group:
+            primitives[-1]['indices'].extend(indices[start:end])
+        else:
+            primitives.append({'material': group, 'indices': list(indices[start:end])})
+        start = end
     mesh = {'name': label, 'world': world, 'skinned': skin is not None, 'positions': positions, 'normals': normals,
-            'uvs': uvs, 'indices': indices, 'targets': [(name, [o for p in points for o in values[3 * p:3 * p + 3]])
-                                                         for name, values in offsets]}
+            'uvs': uvs, 'uvs2': uvs2, 'indices': indices, 'primitives': primitives,
+            'targets': [(name, [o for p in points for o in values[3 * p:3 * p + 3]]) for name, values in offsets]}
     trimmed, most = [], 0
     if skin is not None:
         per_point, joint_index = skin
@@ -114,9 +139,12 @@ def compare(read, mesh, info):
     if worst > POSITION_TOLERANCE:
         raise ValueError('positions differ by %.6g' % worst)
     result = {'vertices': len(pos) // 3, 'triangles': len(tri) // 3, 'position_max_error': worst,
-              'normals': 'NORMAL' in read, 'uvs': 'TEXCOORD_0' in read}
-    for name, key in (('NORMAL', 'normals'), ('TEXCOORD_0', 'uvs')):
-        if (name in read) != (mesh[key] is not None):
+              'normals': 'NORMAL' in read, 'uvs': 'TEXCOORD_0' in read, 'uvs2': 'TEXCOORD_1' in read}
+    if [(p['material'], len(p['indices'])) for p in read['primitives']] != [(p.get('material'), len(p['indices'])) for p in mesh.get('primitives') or [mesh]]:
+        raise ValueError('primitives or their materials differ from the scene')
+    result['primitives'] = [{'material': p['material'], 'triangles': len(p['indices']) // 3} for p in read['primitives']]
+    for name, key in (('NORMAL', 'normals'), ('TEXCOORD_0', 'uvs'), ('TEXCOORD_1', 'uvs2')):
+        if (name in read) != (mesh.get(key) is not None):
             raise ValueError('%s differs from the scene' % name)
         if name in read:
             error = max([abs(a - b) for a, b in zip(read[name], mesh[key])] or [0.])
@@ -159,10 +187,12 @@ def compare(read, mesh, info):
     return result
 
 
-def _joints(bones, axes):
+def _joints(bones, axes, frames=None, wrappers=()):
     """Joints with parents before children, otherwise in the rig's node order; bones: {name: Houdini bone object}.
     axes 'bone': each joint keeps its bone's frame (Houdini bones point along -Z); 'world': joints only move to the bone
-    heads and keep the world axes (no rest rotation), the layout many game skeletons use."""
+    heads and keep the world axes (no rest rotation), the layout many game skeletons use; 'skeleton' or 'reference':
+    frames {name: 3x3 rows} give the rest rotations (bones without one keep their bone frame). wrappers: [(name, world)]
+    from the top down, nodes put above the skeleton roots (not skin joints)."""
     rank = {}
     for name, node in bones.items():
         rank[name] = [c.name() for c in node.parent().children()].index(name)
@@ -181,17 +211,135 @@ def _joints(bones, axes):
         if len(order) == before:
             raise ValueError('the bones do not form a tree')
     index = dict((n, i) for i, n in enumerate(order))
-    def world(node):
-        matrix = tuple(node.worldTransform().asTuple())
-        return matrix if axes == 'bone' else (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.) + matrix[12:16]
-    return [{'name': n, 'parent': None if parent[n] is None else index[parent[n]], 'world': world(bones[n])} for n in order], index
+    top = len(order) + len(wrappers) - 1 if wrappers else None
+
+    def world(name):
+        matrix = tuple(bones[name].worldTransform().asTuple())
+        if axes == 'world':
+            return (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.) + matrix[12:16]
+        if frames and name in frames:
+            rows = frames[name]
+            return tuple(v for c in range(3) for v in (rows[0][c], rows[1][c], rows[2][c], 0.)) + tuple(matrix[12:15]) + (1.,)
+        return matrix
+    joints = [{'name': n, 'parent': top if parent[n] is None else index[parent[n]], 'world': world(n)} for n in order]
+    for k, (name, matrix) in enumerate(wrappers):
+        joints.append({'name': name, 'parent': None if k == 0 else len(order) + k - 1, 'world': tuple(matrix), 'skin': False})
+    return joints, index
 
 
-def export_glb(hou, plan, bones, regions, cook, folder, axes='bone'):
-    """Write and check artifacts/export/assembly.glb. plan: [(mesh name, part, source node, object, morph pairs, kind)]."""
+def joint_frames(hou, bones, axes, skeleton=None, import_folder=None):
+    """(frames, wrappers, report) for the joint_axes value: 'bone' and 'world' need none."""
+    if axes == 'skeleton':
+        from assembly_joints import skeleton_frames
+        try:
+            frames, report = skeleton_frames([b for b in skeleton if b['id'] in bones])
+        except ValueError as error:
+            raise ValueError('export.joint_axes "skeleton": %s' % error)
+        return frames, (), dict(report, source='skeleton file')
+    if not isinstance(axes, dict):
+        return None, (), {}
+    import hashlib
+    from assembly_joints import glb_document, reference_frames
+    from assembly_fbx import import_input
+    name, digest = axes['reference']['file'], axes['reference']['sha256']
+    path = import_input(import_folder, name)
+    if path is None:
+        raise ValueError('export.joint_axes.reference: %s is not in the import folder' % name)
+    with open(path, 'rb') as handle:
+        data = handle.read()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError('export.joint_axes.reference: %s does not have the given SHA-256' % name)
+    heads = dict((n, list(node.worldTransform().extractTranslates())) for n, node in bones.items())
+    frames, wrappers, report = reference_frames(glb_document(data), heads)
+    if not frames:
+        raise ValueError('export.joint_axes.reference: no joint of %s has the name of a bone' % name)
+    return frames, wrappers, dict(report, source=name)
+
+
+def _pose_check(hou, plan, bones, joints, read, meshes, infos, pose):
+    """Rotate pose['bone'] in Houdini and only that joint's local rotation in the GLB; skin the read-back vertices
+    with the GLB joints and inverse binds and compare with the Houdini skin. Returns the report numbers."""
+    from assembly_rig import POSE_TOLERANCE
+    from assembly_spec import node_name
+    from glb_io import inverse
+    name = node_name(pose['bone'])
+    rest = dict((n, tuple(b.worldTransform().asTuple())) for n, b in bones.items())
+    bone = bones[name]
+    before = bone.parmTuple('r').eval()
+    bone.parmTuple('r').set([a + b for a, b in zip(before, pose['rotate'])])
+    try:
+        posed = dict((n, tuple(b.worldTransform().asTuple())) for n, b in bones.items())
+        shapes = {}
+        for mesh_name_, part, source, obj, pairs, kind in plan:
+            if part['skin']:
+                node = obj.displayNode()
+                node.cook(force=True)
+                shapes[mesh_name_] = node.geometry().pointFloatAttribValues('P')
+    finally:
+        bone.parmTuple('r').set(before)
+    k = [j['name'] for j in joints].index(name)
+    locals_ = []
+    for j in joints:
+        parent = IDENTITY if j['parent'] is None else joints[j['parent']]['world']
+        locals_.append(multiply(inverse(parent), j['world']))
+    delta = multiply(posed[name], inverse(rest[name]))
+    parent = IDENTITY if joints[k]['parent'] is None else joints[joints[k]['parent']]['world']
+    locals_[k] = multiply(inverse(parent), multiply(delta, joints[k]['world']))
+    worlds = [None] * len(joints)
+
+    def world_of(i):
+        # parent nodes above the skeleton come after the skin joints, so walk up rather than in list order
+        if worlds[i] is None:
+            parent = joints[i]['parent']
+            worlds[i] = locals_[i] if parent is None else multiply(world_of(parent), locals_[i])
+        return worlds[i]
+    for i in range(len(joints)):
+        world_of(i)
+    joint_error = 0.
+    for j, w in zip(joints, worlds):
+        if j.get('skin', True):
+            want = multiply(multiply(posed[j['name']], inverse(rest[j['name']])), j['world'])
+            joint_error = max(joint_error, max(abs(a - b) for a, b in zip(w, want)))
+    skin_order = [j['name'] for j in joints if j.get('skin', True)]
+    skinning = [multiply(worlds[[x['name'] for x in joints].index(n)], read['inverse_bind'][n]) for n in skin_order]
+    result, worst, trimmed = [], 0., 0
+    for mesh, info in zip(meshes, infos):
+        if not mesh['skinned']:
+            continue
+        got = read['meshes'][mesh['name']]
+        P, J, W, target = got['POSITION'], got['JOINTS_0'], got['WEIGHTS_0'], shapes[mesh['name']]
+        error = 0.
+        for v, point in enumerate(info['points']):
+            x, y, z = P[3 * v:3 * v + 3]
+            out = [0., 0., 0.]
+            for j, w in zip(J[4 * v:4 * v + 4], W[4 * v:4 * v + 4]):
+                if w:
+                    m = skinning[j]
+                    for a in range(3):
+                        out[a] += w * (m[a] * x + m[4 + a] * y + m[8 + a] * z + m[12 + a])
+            error = max(error, max(abs(out[a] - target[3 * point + a]) for a in range(3)))
+        trimmed += info['trimmed_points']
+        worst = max(worst, error)
+        result.append({'name': mesh['name'], 'max_error': error})
+    if joint_error > MATRIX_TOLERANCE or (worst > POSE_TOLERANCE and not trimmed):
+        raise ValueError('GLB test pose differs from Houdini: joints %.6g, vertices %.6g' % (joint_error, worst))
+    return {'bone': pose['bone'], 'rotate': pose['rotate'], 'joint_max_error': joint_error, 'vertex_max_error': worst,
+            'trimmed_points': trimmed, 'meshes': result}
+
+
+IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
+
+
+def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, import_folder=None, pose=None):
+    """Write and check artifacts/export/assembly.glb. plan: [(mesh name, part, source node, object, morph pairs, kind)];
+    export: the validated export block (joint_axes, materials, textures)."""
     from assembly_fbx import _offsets
+    from assembly_materials import MaterialTable
     from assembly_rig import weights
-    joints, joint_index = _joints(bones, axes) if bones else ([], {})
+    axes = export['joint_axes']
+    frames, wrappers, axes_report = joint_frames(hou, bones, axes, skeleton, import_folder) if bones else (None, (), {})
+    joints, joint_index = _joints(bones, axes, frames, wrappers) if bones else ([], {})
+    table = MaterialTable(hou, folder, export.get('materials'), export.get('textures', 'embed'))
     meshes, infos = [], []
     for name, part, source, obj, pairs, kind in plan:
         geo = cook(source, 'mesh ' + name)
@@ -200,10 +348,13 @@ def export_glb(hou, plan, bones, regions, cook, folder, axes='bone'):
             points, _ = weights(geo, len(regions))
             skin = ([dict((regions[r][0], w) for r, w in entry) for entry in points], joint_index)
         offsets = [(morph, _offsets(geo, attribute, kind)) for morph, attribute in pairs]
-        mesh, info = mesh_data(geo, name, skin, offsets, None if part['skin'] else tuple(obj.worldTransform().asTuple()))
+        mesh, info = mesh_data(geo, name, skin, offsets, None if part['skin'] else tuple(obj.worldTransform().asTuple()), table)
         meshes.append(mesh)
         infos.append(info)
-    data = write_glb({'joints': joints, 'meshes': meshes})
+    scene = {'joints': joints, 'meshes': meshes, 'materials': table.materials, 'images': table.images}
+    if wrappers:
+        scene['mesh_parent'] = len(joints) - len(wrappers)  # the top parent node, as the reference holds its meshes
+    data = write_glb(scene)
     path = os.path.join(folder, FILE)
     with open(path, 'wb') as handle:
         handle.write(data)
@@ -211,6 +362,8 @@ def export_glb(hou, plan, bones, regions, cook, folder, axes='bone'):
         read = read_glb(handle.read())
     if sorted(read['meshes']) != sorted(m['name'] for m in meshes):
         raise ValueError('GLB meshes differ from the parts')
+    if len(read['document'].get('materials', [])) != len(table.materials) or len(read['images']) != len(table.images):
+        raise ValueError('GLB materials or images differ from the scene')
     report = []
     for mesh, info in zip(meshes, infos):
         try:
@@ -220,10 +373,29 @@ def export_glb(hou, plan, bones, regions, cook, folder, axes='bone'):
         report.append(dict(item, name=mesh['name']))
     worst = bind = 0.
     for joint in joints:
+        if not joint.get('skin', True):
+            got = read['node_worlds'].get(joint['name'])
+            if got is None:
+                raise ValueError('GLB parent node %s is missing' % joint['name'])
+            worst = max(worst, max(abs(a - b) for a, b in zip(got, joint['world'])))
+            continue
         got = read['joints'][joint['name']]
         worst = max(worst, max(abs(a - b) for a, b in zip(got, joint['world'])))
         product = multiply(read['inverse_bind'][joint['name']], got)
-        bind = max(bind, max(abs(a - b) for a, b in zip(product, (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.))))
+        bind = max(bind, max(abs(a - b) for a, b in zip(product, IDENTITY)))
     if worst > MATRIX_TOLERANCE or bind > MATRIX_TOLERANCE:
         raise ValueError('GLB joint transforms differ by %.6g (inverse bind %.6g)' % (worst, bind))
-    return {'bones': len(joints), 'joint_axes': axes, 'joint_matrix_max_error': worst, 'inverse_bind_max_error': bind, 'meshes': report}
+    result = {'bones': len([j for j in joints if j.get('skin', True)]),
+              'joint_axes': 'reference' if isinstance(axes, dict) else axes, 'joint_matrix_max_error': worst,
+              'inverse_bind_max_error': bind, 'meshes': report,
+              'materials': [dict(r, index=k) for k, r in enumerate(table.report)],
+              'textures': None if not table.images else export.get('textures', 'embed'),
+              'texture_files': sorted(set(i['file'] for i in table.images)),
+              'primitives': sum(len(m['primitives']) for m in report)}
+    if axes_report:
+        result['joint_axes_detail'] = axes_report
+    if wrappers:
+        result['parent_nodes'] = [n for n, _ in wrappers]
+    if pose and bones:
+        result['test_pose'] = _pose_check(hou, plan, bones, joints, read, meshes, infos, pose)
+    return result
