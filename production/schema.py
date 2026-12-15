@@ -39,53 +39,78 @@ PARAMS['alembic_import']={'file':('text',96,IMPORT_FILE,''),'frame':('int',1,240
 GENERATORS+=('file_import','alembic_import')
 DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import')
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
+from input_errors import InputError, at, shown as _shown
 def number(v,kind,lo,hi):
- if type(v) not in ((int,) if kind=='int' else (int,float)) or not lo<=v<=hi:raise ValueError('Bounded literal number required')
+ if type(v) not in ((int,) if kind=='int' else (int,float)) or not lo<=v<=hi:
+  raise ValueError('Bounded literal number required: needs %s from %s to %s, got %s'%('a whole number' if kind=='int' else 'a number',lo,hi,_shown(v)))
  return int(v) if kind=='int' else float(v)
 def ident(v):return isinstance(v,STRING) and re.match(r'^[a-z][a-z0-9_]{0,23}\Z',v) is not None
+def _param(kind,key,typ,lo,hi,value,params):
+ if typ=='groupref':
+  if not isinstance(value,STRING) or (value!='' and not ident(value)) or (value=='' and hi=='required'):raise ValueError('Group reference must name an upstream group node')
+  return str(value)
+ if typ=='text':
+  if not isinstance(value,STRING) or not re.match(hi,value):raise ValueError('Text must be 1-32 plain characters')
+  return str(value)
+ if typ=='curvepoints':
+  from sop_catalog import curve_points
+  return curve_points(value,params.get('unit','m'))
+ if typ=='hdaparms':
+  from hda_library import check_hda_params
+  return check_hda_params(value)
+ if typ=='vopnet':
+  from vop_graph import check_vop
+  return check_vop(value)
+ if typ=='vex':
+  from vex_policy import check_vex
+  return check_vex(value)
+ if typ=='enum':
+  if not isinstance(value,STRING) or value not in lo:raise ValueError('Approved menu token required: one of %s, got %s'%(', '.join(lo),_shown(value)))
+  return str(value)
+ if typ.startswith('v'):
+  if type(value) is not list or len(value)!=int(typ[1:]):raise ValueError('Fixed vector required: a list of %s numbers from %s to %s'%(typ[1:],lo,hi))
+  out=[]
+  for i,x in enumerate(value):
+   try:out.append(number(x,'float',lo,hi))
+   except ValueError as error:raise InputError('[%d]'%i,str(error),allowed_min=lo,allowed_max=hi)
+  return out
+ try:return number(value,typ,lo,hi)
+ except ValueError as error:raise InputError('',str(error),allowed_min=lo,allowed_max=hi)
 def validate_graph(v):
  if type(v) is not dict or set(v)!=set(('nodes','connections','output')):raise ValueError('Exact graph fields required')
  nodes=v['nodes'];links=v['connections']
- if type(nodes) is not list or not 1<=len(nodes)<=MAX_NODES or type(links) is not list or len(links)>MAX_LINKS:raise ValueError('Graph limits exceeded')
+ if type(nodes) is not list or not 1<=len(nodes)<=MAX_NODES:raise InputError('nodes','needs a list of 1 to %d nodes'%MAX_NODES,limit=MAX_NODES)
+ if type(links) is not list or len(links)>MAX_LINKS:raise InputError('connections','needs a list of at most %d connections'%MAX_LINKS,limit=MAX_LINKS)
  result=[];indices={};incoming={};projected={}
  for index,item in enumerate(nodes):
-  if type(item) is not dict or set(item)!=set(('id','type','params')) or not ident(item['id']) or item['id'] in indices or not isinstance(item['type'],STRING) or item['type'] not in PARAMS or type(item['params']) is not dict:raise ValueError('Invalid node')
+  here='nodes[%d]'%index
+  if type(item) is not dict or set(item)!=set(('id','type','params')):raise InputError(here,'a node needs exactly id, type and params')
+  if not ident(item['id']):raise InputError(here+'.id','needs a lowercase id of 1-24 letters, digits or _ starting with a letter')
+  if item['id'] in indices:raise InputError(here+'.id','id %s is used by an earlier node'%_shown(item['id']))
+  if not isinstance(item['type'],STRING) or item['type'] not in PARAMS:raise InputError(here+'.type','unknown node type %s'%_shown(item['type']))
+  if type(item['params']) is not dict:raise InputError(here+'.params','needs an object')
   name=item['id'];kind=item['type'];params=item['params'];spec=PARAMS[kind]
-  if set(params)-set(spec):raise ValueError('Unapproved parameter')
+  where=dict(node=name,type=kind)
+  if set(params)-set(spec):
+   raise InputError(here+'.params','Unapproved parameter: %s does not take %s; allowed: %s'%(kind,', '.join(sorted(set(params)-set(spec))),', '.join(sorted(spec)) or 'none'),**where)
   normalized={}
   for key,(typ,lo,hi,default) in spec.items():
    value=params.get(key,copy.deepcopy(default))
-   if typ=='groupref':
-    if not isinstance(value,STRING) or (value!='' and not ident(value)) or (value=='' and hi=='required'):raise ValueError('Group reference must name an upstream group node')
-    normalized[key]=str(value)
-   elif typ=='text':
-    if not isinstance(value,STRING) or not re.match(hi,value):raise ValueError('Text must be 1-32 plain characters')
-    normalized[key]=str(value)
-   elif typ=='hdaparms':
-    from hda_library import check_hda_params
-    normalized[key]=check_hda_params(value)
-   elif typ=='vopnet':
-    from vop_graph import check_vop
-    normalized[key]=check_vop(value)
-   elif typ=='vex':
-    from vex_policy import check_vex
-    normalized[key]=check_vex(value)
-   elif typ=='enum':
-    if not isinstance(value,STRING) or value not in lo:raise ValueError('Approved menu token required')
-    normalized[key]=str(value)
-   elif typ.startswith('v'):
-    if type(value) is not list or len(value)!=int(typ[1:]):raise ValueError('Fixed vector required')
-    normalized[key]=[number(x,'float',lo,hi) for x in value]
-   else:normalized[key]=number(value,typ,lo,hi)
-  if kind=='mirror' and sum(c*c for c in normalized['dir'])<1e-6:raise ValueError('Mirror direction must be nonzero')
-  if kind in CATALOG:check_params(kind,normalized)
+   try:normalized[key]=_param(kind,key,typ,lo,hi,value,params)
+   except ValueError as error:raise at(here+'.params.'+key,error,parameter=key,**where)
+  try:
+   if kind=='mirror' and sum(c*c for c in normalized['dir'])<1e-6:raise ValueError('Mirror direction must be nonzero')
+   if kind in CATALOG:check_params(kind,normalized)
+  except ValueError as error:raise at(here+'.params',error,**where)
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
- for link in links:
-  if type(link) is not dict or set(link)!=set(('src','dst','input')) or not ident(link['src']) or not ident(link['dst']) or link['src'] not in indices or link['dst'] not in indices or indices[link['src']]>=indices[link['dst']] or type(link['input']) is not int:raise ValueError('Only forward in-job edges permitted')
+ for number_,link in enumerate(links):
+  here='connections[%d]'%number_
+  if type(link) is not dict or set(link)!=set(('src','dst','input')) or not ident(link['src']) or not ident(link['dst']) or link['src'] not in indices or link['dst'] not in indices or indices[link['src']]>=indices[link['dst']] or type(link['input']) is not int:raise InputError(here,'Only forward in-job edges permitted: src and dst must be ids of nodes in this job, src listed before dst, input a whole number')
   kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 2 if kind in THREE_INPUT else 1 if kind in TWO_INPUT else 0
-  if kind in GENERATORS or not 0<=slot<=limit or slot in incoming[link['dst']]:raise ValueError('Invalid or duplicate input')
+  if kind in GENERATORS:raise InputError(here+'.dst','Invalid or duplicate input: %s (%s) takes no inputs'%(link['dst'],kind))
+  if not 0<=slot<=limit or slot in incoming[link['dst']]:raise InputError(here+'.input','Invalid or duplicate input: %s (%s) takes inputs 0 to %d, each once'%(link['dst'],kind,limit))
   incoming[link['dst']][slot]=link['src']
- if not ident(v['output']) or v['output'] not in indices:raise ValueError('Output node not in job')
+ if not ident(v['output']) or v['output'] not in indices:raise InputError('output','Output node not in job: needs the id of a node in nodes')
  from vex_policy import check_vex_totals
  check_vex_totals({'nodes':result})
  check_group_refs(result,indices,incoming)
@@ -93,25 +118,26 @@ def validate_graph(v):
  check_volume_flow(result,indices,links,v['output'])
  for node in result:
   name=node['id'];kind=node['type'];p=node['params'];ins=incoming[name]
-  if kind in ONE_INPUT and set(ins)!=set((0,)):raise ValueError('Exactly one input required')
-  if kind in TWO_INPUT and set(ins)!=set((0,1)):raise ValueError('Exactly two inputs required')
-  if kind in THREE_INPUT and set(ins)!=set((0,1,2)):raise ValueError('Exactly three inputs required')
-  if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise ValueError('Contiguous merge inputs required')
+  here='nodes[%d]'%indices[name];where=dict(node=name,type=kind)
+  if kind in ONE_INPUT and set(ins)!=set((0,)):raise InputError(here,'Exactly one input required by %s (%s)'%(name,kind),**where)
+  if kind in TWO_INPUT and set(ins)!=set((0,1)):raise InputError(here,'Exactly two inputs required by %s (%s), on inputs 0 and 1'%(name,kind),**where)
+  if kind in THREE_INPUT and set(ins)!=set((0,1,2)):raise InputError(here,'Exactly three inputs required by %s (%s), on inputs 0, 1 and 2'%(name,kind),**where)
+  if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise InputError(here,'Contiguous merge inputs required by %s, from input 0'%name,**where)
   cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']
   if kind=='polyextrude':cost *= p['divisions']+1+p['output_back']
-  if kind=='uvunwrap' and cost>2048:raise ValueError('UV unwrap point budget exceeded')
-  if cost>MAX_NODE_POINTS:raise ValueError('Projected point budget exceeded')
+  if kind=='uvunwrap' and cost>2048:raise InputError(here,'UV unwrap point budget exceeded: %s projects %d input points, at most 2048'%(name,cost),projected_points=cost,limit=2048,**where)
+  if cost>MAX_NODE_POINTS:raise InputError(here,'Projected point budget exceeded: %s (%s) projects %d points, at most %d per node'%(name,kind,cost,MAX_NODE_POINTS),projected_points=cost,limit=MAX_NODE_POINTS,**where)
   projected[name]=cost
- if sum(projected.values())>MAX_TOTAL_POINTS:raise ValueError('Total graph point budget exceeded')
+ if sum(projected.values())>MAX_TOTAL_POINTS:raise InputError('nodes','Total graph point budget exceeded: all nodes together project %d points, at most %d'%(sum(projected.values()),MAX_TOTAL_POINTS),projected_points=sum(projected.values()),limit=MAX_TOTAL_POINTS)
  seen=set();todo=[v['output']]
  while todo:
   name=todo.pop()
   if name in seen:continue
   seen.add(name);todo.extend(incoming[name].values())
- if seen!=set(indices):raise ValueError('Disconnected or unused nodes refused')
+ if seen!=set(indices):raise InputError('nodes','Disconnected or unused nodes refused: %s do not feed the output'%', '.join(sorted(set(indices)-seen)))
  return {'nodes':result,'connections':copy.deepcopy(links),'output':v['output'],'projected_points':projected[v['output']],'node_points':dict(projected)}
 
 def upstream(name,incoming):

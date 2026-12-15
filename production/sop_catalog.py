@@ -8,7 +8,14 @@ Parameter names, menu tokens and operator versions were read from Houdini 17.5.4
 Spec tuples follow schema.PARAMS: (kind, lo, hi, default) where kind is 'int', 'float' or
 'vN'.  The extra kind 'enum' is ('enum', tokens, None, default): one exact string token.
 """
+import decimal
 import math
+import re
+
+try:
+    STRINGS = (basestring,)  # noqa: F821  Python 2.7 worker
+except NameError:
+    STRINGS = (str,)
 
 
 def P(key, table=None):
@@ -947,9 +954,79 @@ CATALOG['test_shaderball'] = {'op': 'testgeometry_shaderball', 'inputs': 0,
                                            ('shop_materialpath_shell', 'text', ''),
                                            ('shop_materialpath_pedestal', 'text', '')]}
 # Batch 10: remesh, a literal polyline, loft, cap, switch, time shift and attribute bookkeeping.
-NUM = r'-?[0-9]{1,3}(\.[0-9]{1,4})?'
-POINT = NUM + ',' + NUM + ',' + NUM
-CURVE_POINTS = r'^' + POINT + r'( ' + POINT + r'){1,31}\Z'
+# Curve points: "x,y,z x,y,z ..." text or a list of [x, y, z] numbers, 2-32 points, each component with at most
+# CURVE_DECIMALS digits after the point in the request's unit (m, cm or mm) and within +-CURVE_LIMIT_M metres.
+# They are converted exactly (decimal arithmetic) to metres for the Curve SOP coords text.  Houdini keeps
+# positions as 32-bit floats, about 7 significant digits.
+CURVE_DECIMALS = 6
+CURVE_LIMIT_M = 999
+CURVE_MIN_POINTS, CURVE_MAX_POINTS = 2, 32
+CURVE_UNITS = {'m': '1', 'cm': '0.01', 'mm': '0.001'}
+_CURVE_NUMBER = re.compile(r'^-?[0-9]+(\.[0-9]+)?\Z')
+AXES = ('x', 'y', 'z')
+
+
+def _curve_component(raw, factor, unit, where):
+    from input_errors import InputError, shown
+    allowed = dict(allowed_decimals=CURVE_DECIMALS, unit=unit,
+                   allowed_min=-CURVE_LIMIT_M / float(factor), allowed_max=CURVE_LIMIT_M / float(factor))
+    if isinstance(raw, bool) or not isinstance(raw, (int, float) + STRINGS):
+        raise InputError(where, 'needs a number, got %s' % shown(raw), **allowed)
+    if isinstance(raw, STRINGS):
+        if not _CURVE_NUMBER.match(raw):
+            raise InputError(where, 'needs a plain decimal number such as -0.125, got %s' % shown(raw), **allowed)
+        value = decimal.Decimal(raw)
+    elif isinstance(raw, float):
+        if raw != raw or raw in (float('inf'), float('-inf')):
+            raise InputError(where, 'needs a finite number', **allowed)
+        value = decimal.Decimal(repr(raw))
+    else:
+        value = decimal.Decimal(raw)
+    exponent = value.normalize().as_tuple().exponent
+    decimals = max(0, -exponent)
+    if decimals > CURVE_DECIMALS:
+        raise InputError(where, '%s has %d digits after the point; at most %d are allowed (in %s). Round it, or give '
+                         'the points in a smaller unit (unit cm or mm)' % (raw if isinstance(raw, STRINGS) else repr(raw),
+                                                                         decimals, CURVE_DECIMALS, unit),
+                         decimals=decimals, **allowed)
+    metres = value * factor
+    if abs(metres) > CURVE_LIMIT_M:
+        raise InputError(where, '%s %s is outside -%s to %s metres' % (raw, unit, CURVE_LIMIT_M, CURVE_LIMIT_M), **allowed)
+    text = format(metres.normalize(), 'f')
+    return '0' if text in ('-0', '0') else text
+
+
+def curve_points(value, unit='m'):
+    """Canonical Curve SOP coords text in metres; InputError paths are relative to the points param."""
+    from input_errors import InputError, shown
+    if unit not in CURVE_UNITS:
+        raise InputError('', 'unit must be one of m, cm, mm, got %s' % shown(unit))
+    factor = decimal.Decimal(CURVE_UNITS[unit])
+    if isinstance(value, STRINGS):
+        if len(value) > 4096:
+            raise InputError('', 'points text is longer than 4096 characters')
+        rows = [word.split(',') for word in value.split()]
+        kind = 'text'
+    elif isinstance(value, list):
+        rows = value
+        kind = 'list'
+    else:
+        raise InputError('', 'needs "x,y,z x,y,z ..." text or a list of [x, y, z] numbers, got %s' % shown(value))
+    if not CURVE_MIN_POINTS <= len(rows) <= CURVE_MAX_POINTS:
+        raise InputError('', 'needs %d to %d points, got %d' % (CURVE_MIN_POINTS, CURVE_MAX_POINTS, len(rows)),
+                         points=len(rows), allowed_min_points=CURVE_MIN_POINTS, allowed_max_points=CURVE_MAX_POINTS)
+    points = []
+    for index, row in enumerate(rows):
+        if not isinstance(row, list) or len(row) != 3:
+            raise InputError('[%d]' % index, 'point %d needs exactly 3 components x, y, z%s' %
+                             (index, ' separated by commas, points by spaces' if kind == 'text' else ''), point=index)
+        points.append(tuple(_curve_component(raw, factor, unit, '[%d].%s' % (index, AXES[axis]))
+                            for axis, raw in enumerate(row)))
+    for index in range(1, len(points)):
+        if [decimal.Decimal(c) for c in points[index]] == [decimal.Decimal(c) for c in points[index - 1]]:
+            raise InputError('[%d]' % index, 'point %d is the same position as point %d; remove it or give more '
+                             'digits (a smaller unit keeps more precision)' % (index, index - 1), point=index)
+    return ' '.join(','.join(point) for point in points)
 ATTRIB = r'[A-Za-z_][A-Za-z0-9_]{0,23}'
 ATTRIB_LIST = r'^(' + ATTRIB + r'( ' + ATTRIB + r'){0,7})?\Z'
 NEW_ATTRIB = r'^[a-z][A-Za-z0-9_]{0,23}\Z'
@@ -963,7 +1040,8 @@ CATALOG.update({
                             ('target_edge', 'scalar', P('target_edge')), ('input_pts_only', 'scalar', 0),
                             ('limit_below', 'scalar', 0), ('limit_above', 'scalar', 0)]},
     'curve': {'op': 'curve', 'inputs': 0, 'cost': ('words', 'points'),
-              'params': {'points': ('text', 1100, CURVE_POINTS, '0,0,0 1,0,0'), 'closed': TOGGLE(0)},
+              'params': {'points': ('curvepoints', None, None, '0,0,0 1,0,0'), 'unit': ENUM(('m', 'cm', 'mm'), 'm'),
+                         'closed': TOGGLE(0)},
               'controls': [('type', 'menu', 'poly'), ('method', 'menu', 'cv'), ('coords', 'text', P('points')),
                            ('close', 'scalar', P('closed')), ('reverse', 'scalar', 0)]},
     'polyloft': {'op': 'polyloft', 'inputs': 1, 'cost': ('scale', 1),
