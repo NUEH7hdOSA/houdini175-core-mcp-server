@@ -164,6 +164,7 @@ fbx_pose.py
 skinned_files.py
 skinned_import.py
 test_skinned_files.py
+test_cloth_pins.py
 test_assembly_chains.py
 test_chain_export.py
 test_assembly_render.py
