@@ -1,0 +1,230 @@
+"""assembly_job export: the reopened scene written as one ASCII FBX (ROP FBX) and read back from the file itself.
+
+Every visible part is its own mesh named after its object (part_<id>, or part_<id>__<Name> per name with split_names):
+skinned parts carry their Bone Deform skin (a Cluster per bone) and, with morphs, a blend shape channel per morph;
+other parts are static meshes. Hidden objects (the capture calibration, variant objects, parts replaced by their
+split meshes) are not written. The file is read back as text (fbx_ascii): bones and their bind positions, every mesh's
+vertex count and positions, every point's weights, and every morph's per-point offsets. ROP FBX leaves out offsets
+below about 1e-6; those are allowed and counted. With variants, variants.json lists the meshes each variant shows.
+Worker side is Python 2.7; validate_export and check_report also run in the parent.
+"""
+import json
+import os
+
+FOLDER = 'export'
+FILE = 'assembly.fbx'
+VARIANTS = 'variants.json'
+DRIVER = 'assembly_fbx'
+KEYS = set(('format', 'split_names'))
+VERTEX_TOLERANCE = 1e-5
+WEIGHT_TOLERANCE = 1e-5
+BONE_TOLERANCE = 1e-4
+DELTA_TOLERANCE = 1e-5
+DROPPED_TOLERANCE = 1e-5
+SPLIT = '__'
+
+
+def validate_export(value):
+    """{"format": "fbx", "split_names": bool}; InputError says where."""
+    from input_errors import InputError
+    if not isinstance(value, dict) or set(value) - KEYS or value.get('format') != 'fbx':
+        raise InputError('export', 'takes {"format": "fbx"} and optional split_names (true or false)')
+    split = value.get('split_names', False)
+    if not isinstance(split, bool):
+        raise InputError('export.split_names', 'needs true or false')
+    return {'format': 'fbx', 'split_names': split}
+
+
+def mesh_name(part_id, name=None):
+    return 'part_' + part_id + ('' if name is None else SPLIT + name)
+
+
+def variant_meshes(variants, split, names):
+    """variants.json content: per variant the meshes it shows. Without split_names a part shown with some names
+    hidden is still one mesh; those names are listed so a game can see that it cannot hide them by mesh."""
+    out = []
+    for variant in variants:
+        shown, partial = [], {}
+        for part, entry in sorted(variant['visible'].items()):
+            mode, listed = entry['mode'], set(entry['names'])
+            if split and names[part]:
+                shown.extend(mesh_name(part, n) for n in sorted(names[part])
+                             if (n not in listed if mode == 'all' else n in listed))
+            else:
+                shown.append(mesh_name(part))
+                if listed:
+                    partial[mesh_name(part)] = {'hidden_names' if mode == 'all' else 'only_names': sorted(listed)}
+        item = {'id': variant['id'], 'meshes': shown}
+        if partial:
+            item['not_hideable_by_mesh'] = partial
+        out.append(item)
+    return {'file': FILE, 'split_names': split, 'variants': out}
+
+
+def _distance(a, b, i, j):
+    return sum((a[i + k] - b[j + k]) ** 2 for k in range(3)) ** .5
+
+
+def compare_mesh(mesh, expected):
+    """Read-back numbers of one FBX mesh against what was exported; ValueError when outside the tolerances.
+
+    expected: {'P': flat positions, 'weights': per point {bone: weight} or None, 'morphs': [(name, flat offsets)]}."""
+    P, count = expected['P'], len(expected['P']) // 3
+    if len(mesh['vertices']) != len(P):
+        raise ValueError('has %d vertices in the FBX, %d points in the scene' % (len(mesh['vertices']) // 3, count))
+    result = {'points': count, 'vertex_max_error': max([_distance(mesh['vertices'], P, i, i) for i in range(0, len(P), 3)] or [0.])}
+    if result['vertex_max_error'] > VERTEX_TOLERANCE:
+        raise ValueError('FBX positions differ by %.6g' % result['vertex_max_error'])
+    if expected['weights'] is None:
+        if mesh['clusters']:
+            raise ValueError('is skinned in the FBX but not in the scene')
+    else:
+        read = [dict() for _ in range(count)]
+        for cluster in mesh['clusters']:
+            for index, weight in zip(cluster['indexes'], cluster['weights']):
+                read[index][cluster['bone']] = read[index].get(cluster['bone'], 0.) + weight
+        worst = 0.
+        for got, want in zip(read, expected['weights']):
+            for bone in set(got) | set(want):
+                worst = max(worst, abs(got.get(bone, 0.) - want.get(bone, 0.)))
+        if worst > WEIGHT_TOLERANCE:
+            raise ValueError('FBX weights differ by %.6g' % worst)
+        result.update(clusters=len(mesh['clusters']), weight_max_error=worst)
+    channels = dict((c['name'][:-len('_channel')] if c['name'].endswith('_channel') else c['name'], c) for c in mesh['channels'])
+    from assembly_spec import node_name
+    if sorted(channels) != sorted(node_name(n) for n, _ in expected['morphs']):
+        raise ValueError('FBX blend shape channels %s differ from the morphs %s'
+                         % (', '.join(sorted(channels)[:8]), ', '.join(n for n, _ in expected['morphs'][:8])))
+    morphs = []
+    for name, offsets in expected['morphs']:
+        channel = channels[node_name(name)]
+        listed = set(channel['indexes'])
+        error = max([_distance(channel['deltas'], offsets, 3 * k, 3 * i) for k, i in enumerate(channel['indexes'])] or [0.])
+        dropped = [sum(offsets[3 * i + k] ** 2 for k in range(3)) ** .5 for i in range(count) if i not in listed]
+        dropped = [d for d in dropped if d > 0.]
+        item = {'name': name, 'channel': channel['name'], 'points': len(listed), 'max_error': error,
+                'dropped_points': len(dropped), 'largest_dropped': max(dropped or [0.])}
+        if error > DELTA_TOLERANCE or item['largest_dropped'] > DROPPED_TOLERANCE:
+            raise ValueError('FBX blend shape %s differs by %.6g (largest left-out offset %.6g)'
+                             % (name, error, item['largest_dropped']))
+        morphs.append(item)
+    if morphs:
+        result['morphs'] = morphs
+    return result
+
+
+def check_report(spec, report, folder):
+    """Parent: the export folder holds exactly the reported files with their hashes, and the read-back passed."""
+    import hashlib
+    export = report.get('export')
+    if not isinstance(export, dict) or export.get('checked') is not True:
+        raise ValueError('the FBX export was not read back')
+    expected = [FILE] + ([VARIANTS] if 'variants' in spec else [])
+    if not os.path.isdir(folder) or sorted(os.listdir(folder)) != sorted(expected) or sorted(export.get('files') or {}) != sorted(expected):
+        raise ValueError('export files differ from the request')
+    for name in expected:
+        with open(os.path.join(folder, name), 'rb') as handle:
+            data = handle.read()
+        if export['files'][name] != {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}:
+            raise ValueError('%s differs from the report' % name)
+    if any(m.get('vertex_max_error', 1.) > VERTEX_TOLERANCE for m in export.get('meshes') or []) or not export.get('meshes'):
+        raise ValueError('the FBX meshes were not checked')
+    return export
+
+
+def _point_weights(hou, geo, regions):
+    from assembly_rig import weights
+    pairs, _ = weights(geo, len(regions))
+    return [dict((regions[r][0], w) for r, w in point) for point in pairs]
+
+
+def _offsets(geo, attribute, kind):
+    values = geo.pointFloatAttribValues(attribute)
+    if kind == 'delta':
+        return list(values)
+    P = geo.pointFloatAttribValues('P')
+    return [a - b for a, b in zip(values, P)]
+
+
+def export_fbx(hou, spec, nodes, bones, regions, out, build_part, cook, variants=None):
+    """Worker, after the reopened scene was compared: write, read back and report the FBX export.
+
+    nodes: {part id: (obj, source, last, pack, blend)} of the reopened scene; build_part(parent, part, obj_name,
+    morph_filter) builds one more part object like the job's own (used per name with split_names)."""
+    import fbx_ascii
+    split = spec['export']['split_names']
+    folder = os.path.join(out, FOLDER)
+    os.mkdir(folder)
+    plan, names = [], {}
+    for part in spec['parts']:
+        obj, source, last, pack, blend = nodes[part['id']]
+        geo = cook(source, 'part ' + part['id'])
+        present = sorted(set(geo.primStringAttribValues('name'))) if geo.findPrimAttrib('name') else []
+        names[part['id']] = present
+        if not split or not present:
+            if blend is not None:
+                blend.setName(obj.name())
+            plan.append((obj.name(), part, source, blend))
+            continue
+        if '' in present:
+            raise ValueError('split_names: part %s has primitives without a name' % part['id'])
+        obj.setDisplayFlag(False)
+        for name in present:
+            def keep(geo, pairs, kind=(part.get('morphs') or {}).get('kind')):
+                return [p for p in pairs if any(abs(v) > 0. for v in _offsets(geo, p[1], kind))]
+            piece = dict(part, names=[name])
+            made = build_part(obj.parent(), piece, mesh_name(part['id'], name), keep)
+            if made[4] is not None:
+                made[4].setName(made[0].name())
+            plan.append((made[0].name(), piece, made[1], made[4]))
+    driver = hou.node('/out').createNode('filmboxfbx', DRIVER)
+    path = os.path.join(folder, FILE)
+    for parm, value in (('sopoutput', path.replace('\\', '/')), ('startnode', '/obj'), ('exportkind', 1),
+                        ('forceskindeform', 1), ('forceblendshape', 1), ('invisobj', 'nonodes'), ('exportendeffectors', 0)):
+        driver.parm(parm).set(value)
+    driver.render()
+    if driver.errors() or not os.path.isfile(path):
+        raise ValueError('ROP FBX did not write the export: %s' % ' '.join(driver.errors())[:300])
+    with open(path, 'rb') as handle:
+        fbx = fbx_ascii.parse(handle.read().decode('utf-8', 'replace'))
+    read_meshes = fbx_ascii.meshes(fbx)
+    if sorted(read_meshes) != sorted(m[0] for m in plan):
+        raise ValueError('FBX meshes %s differ from the parts %s' % (', '.join(sorted(read_meshes)[:8]), ', '.join(sorted(m[0] for m in plan)[:8])))
+    report_meshes = []
+    for name, part, source, blend in plan:
+        geo = cook(source, 'mesh ' + name)
+        kind = (part.get('morphs') or {}).get('kind')
+        pairs = part.get('morph_pairs') or []
+        if blend is None:
+            pairs = []
+        expected = {'P': geo.pointFloatAttribValues('P'), 'weights': _point_weights(hou, geo, regions) if part['skin'] else None,
+                    'morphs': [(m, _offsets(geo, a, kind)) for m, a in pairs]}
+        try:
+            item = compare_mesh(read_meshes[name], expected)
+        except ValueError as error:
+            raise ValueError('FBX mesh %s %s' % (name, error))
+        report_meshes.append(dict(item, name=name, part=part['id'], names=part['names'] if split else None, skinned=part['skin']))
+    read_bones = fbx_ascii.bones(fbx)
+    if sorted(read_bones) != sorted(bones or {}):
+        raise ValueError('FBX bones %s differ from the rig' % ', '.join(sorted(set(read_bones) ^ set(bones))[:8]))
+    worst = 0.
+    for mesh in read_meshes.values():
+        for cluster in mesh['clusters']:
+            head = bones[cluster['bone']].worldTransform().extractTranslates()
+            worst = max(worst, max(abs(cluster['link'][12 + k] - head[k]) for k in range(3)))
+    if worst > BONE_TOLERANCE:
+        raise ValueError('FBX bind positions of the bones differ by %.6g' % worst)
+    files = {FILE: path}
+    if variants is not None:
+        listing = variant_meshes(variants, split, names)
+        files[VARIANTS] = os.path.join(folder, VARIANTS)
+        with open(files[VARIANTS], 'w') as handle:
+            json.dump(listing, handle, indent=2, sort_keys=True)
+    import hashlib
+    fingerprints = {}
+    for name, file_path in files.items():
+        with open(file_path, 'rb') as handle:
+            data = handle.read()
+        fingerprints[name] = {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}
+    return {'format': 'fbx', 'split_names': split, 'checked': True, 'files': fingerprints, 'bones': len(read_bones),
+            'bone_position_max_error': worst, 'meshes': report_meshes}
