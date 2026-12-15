@@ -30,6 +30,12 @@ SPEC = {
 STOCK_HDRI = {'kiara_noon': 'HDRIHaven_kiara_5_noon_2k.rat', 'lenong': 'HDRIHaven_lenong_1_2k.rat',
               'skylit_garage': 'HDRIHaven_skylit_garage_2k.rat'}
 MAP_EXTENSIONS = ('.hdr', '.exr', '.rat', '.pic', '.tif', '.tiff', '.png', '.jpg', '.jpeg')
+# Extra image planes, each written by Mantra to $HIP/aov/<name>.exr (float, uncompressed): (VEX variable, type, pixel filter).
+# depth, normal and position are in camera space, as Mantra exports them.
+AOVS = {'depth': ('Pz', 'float', 'minmax min'), 'normal': ('N', 'vector', ''), 'position': ('P', 'vector', ''),
+        'diffuse': ('direct_diffuse', 'vector', ''), 'specular': ('direct_reflect', 'vector', ''),
+        'object_id': ('Op_Id', 'float', 'minmax idcover')}
+AOV_FOLDER = 'aov'
 MAX_HEIGHT = 480
 MAX_EXTRA_LIGHTS = 3
 LIGHT_TYPES = {'point': 'point', 'distant': 'distant', 'area': 'grid', 'spot': 'point'}
@@ -118,8 +124,22 @@ def _light(render, key):
     return render['light'] if key == 'light' else render['extra_lights'][int(key[5:]) - 2]
 
 
+def _aovs(value, engine):
+    if type(value) is not list or len(value) > len(AOVS) \
+            or any(not isinstance(name, (str, type(u''))) or name not in AOVS for name in value) \
+            or len(set(value)) != len(value):
+        raise ValueError('aovs lists distinct names from: ' + ', '.join(sorted(AOVS)))
+    if value and engine == 'opengl':
+        raise ValueError('aovs need a Mantra engine (raytrace or pbrraytrace)')
+    return [str(name) for name in value]
+
+
+def aov_file(name):
+    return name + '.exr'
+
+
 def validate_render(value):
-    if not isinstance(value, dict) or set(value) - set(SPEC) - {'extra_lights'}:
+    if not isinstance(value, dict) or set(value) - set(SPEC) - {'extra_lights', 'aovs'}:
         raise ValueError('Unknown render setting')
     extra = value.get('extra_lights', [])
     if type(extra) is not list or len(extra) > MAX_EXTRA_LIGHTS:
@@ -127,6 +147,7 @@ def validate_render(value):
     result = {'extra_lights': [_section(SPEC['light'], item if isinstance(item, dict) else 0) for item in extra]}
     for key, spec in SPEC.items():
         result[key] = _section(spec, value.get(key)) if isinstance(spec, dict) else _value(spec, value.get(key))
+    result['aovs'] = _aovs(value.get('aovs', []), result['engine'])
     if (result['environment_map'] or result['environment_background']) and result['environment'] <= 0:
         raise ValueError('environment_map and environment_background need environment above 0 (its intensity)')
     if result['resolution'][1] > MAX_HEIGHT:
@@ -179,6 +200,20 @@ def render_controls(render):
                  ('render', 'vm_samples', 'tuple', [render['samples'], render['samples']]),
                  ('render', 'vm_verbose', 'scalar', 0), ('render', 'vm_alfprogress', 'scalar', 0),
                  ('render', 'soho_outputmode', 'scalar', 0)]
+    if render.get('aovs'):
+        controls += [('render', 'vm_image_exr_compression', 'menu', 'none'),
+                     ('render', 'vm_numaux', 'scalar', len(render['aovs']))]
+        for index, name in enumerate(render['aovs']):
+            variable, kind, pixel_filter = AOVS[name]
+            plane = 'plane%d' % (index + 1)
+            controls += [('render', 'vm_disable_' + plane, 'scalar', 0),
+                         ('render', 'vm_variable_' + plane, 'text', variable),
+                         ('render', 'vm_vextype_' + plane, 'menu', kind),
+                         ('render', 'vm_channel_' + plane, 'text', ''),
+                         ('render', 'vm_usefile_' + plane, 'scalar', 1),
+                         ('render', 'vm_filename_' + plane, 'text', '$HIP/%s/%s' % (AOV_FOLDER, aov_file(name))),
+                         ('render', 'vm_quantize_' + plane, 'menu', 'float'),
+                         ('render', 'vm_pfilter_' + plane, 'text', pixel_filter)]
     return controls
 
 
@@ -211,6 +246,11 @@ def render_schema():
                                'properties': dict((k, prop(s)) for k, s in spec.items())}
         else:
             properties[key] = prop(spec)
+    properties['aovs'] = {'type': 'array', 'maxItems': len(AOVS), 'uniqueItems': True,
+                          'items': {'type': 'string', 'enum': sorted(AOVS)},
+                          'description': 'Extra Mantra image planes, each saved as aov/<name>.exr (32-bit float, '
+                                         'uncompressed): depth (camera-space Pz), normal and position (camera space), '
+                                         'diffuse and specular (direct lighting), object_id. Not with engine opengl.'}
     properties['extra_lights'] = {'type': 'array', 'maxItems': MAX_EXTRA_LIGHTS, 'items': properties['light'],
                                   'description': 'Up to 3 more lights with the same fields as light'}
     return {'type': 'object', 'additionalProperties': False, 'properties': properties,

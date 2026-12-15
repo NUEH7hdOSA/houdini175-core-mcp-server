@@ -139,6 +139,8 @@ def verified_native_delivery(job, worker_pid, request):
         listed = listed - {'render.png'}
         if (json.loads(request)['render'] or {}).get('turntable'):
             listed = listed - {'turntable', 'contact_sheet.png'}
+        if (json.loads(request)['render'] or {}).get('aovs'):
+            listed = listed - {'aov'}
     if 'textures' in json.loads(request):
         listed = listed - {'cop'}
     if 'make_hda' in json.loads(request):
@@ -353,8 +355,41 @@ def verified_render(job, request, report):
     info['samples'] = render['samples']
     if render['turntable'] or 'turntable' in claimed or 'turntable' in names:
         info['turntable'] = verified_turntable(job, render, claimed.get('turntable'))
+    if render['aovs'] or 'aovs' in claimed or 'aov' in names:
+        info['aovs'] = verified_aovs(job, render, claimed.get('aovs'))
     info['verified_outside_houdini'] = True
     return info
+
+
+AOV_CHANNELS = {'float': 1, 'vector': 3}
+
+
+def verified_aovs(job, render, claimed):
+    """Every requested AOV is an uncompressed EXR of the render size with the reported hash and finite pixels."""
+    from exr_read import read_exr
+    from render_spec import AOV_FOLDER, AOVS, aov_file
+    folder = os.path.join(job, 'artifacts', AOV_FOLDER)
+    if not render['aovs'] or not isinstance(claimed, list) or not os.path.isdir(folder) \
+            or sorted(os.listdir(folder)) != sorted(aov_file(n) for n in render['aovs']) \
+            or [item.get('aov') for item in claimed] != render['aovs']:
+        raise ValueError('AOV output differs from the request')
+    result = []
+    for name, item in zip(render['aovs'], claimed):
+        path = os.path.join(folder, aov_file(name))
+        check_path(job, path)
+        if os.path.getsize(path) > 4 * MAX_BYTES:
+            raise ValueError('AOV file too large: ' + name)
+        with open(path, 'rb') as stream:
+            blob = stream.read()
+        if hashlib.sha256(blob).hexdigest() != item.get('sha256'):
+            raise ValueError('AOV differs from its evidence: ' + name)
+        info = read_exr(blob)
+        colour = [c for c in info['channels'] if c.split('.')[-1] not in ('A', 'a')]
+        if [info['width'], info['height']] != render['resolution'] or len(colour) != AOV_CHANNELS[AOVS[name][1]]:
+            raise ValueError('AOV image does not match the request: ' + name)
+        result.append({'aov': name, 'file': item['file'], 'bytes': len(blob), 'sha256': item['sha256'],
+                       'channels': info['channels'], 'data_window': info['data_window'], 'stats': info['stats']})
+    return result
 
 
 def verified_turntable(job, render, claimed):
