@@ -146,6 +146,12 @@ def check_sim_cook(item, subnet, collider_node):
             raise ValueError('%s makes %d grains; it needs 1 to %d (raise grain_size or shrink the input)'
                              % (item['id'], count, MAX_GRAINS))
         expected = count * GRAIN_SHAPE_POINTS
+    if item['params'].get('pin_group'):
+        pin = subnet.node('pin')
+        pin.cook(force=True)
+        pinned = sum(1 for point in pin.geometry().points() if point.attribValue('stopped'))
+        if not pinned:
+            raise ValueError('%s pin_group %s holds no points' % (item['id'], item['params']['pin_group']))
     subnet.cook(force=True)
     for node in subnet.allSubChildren():
         if node.errors():

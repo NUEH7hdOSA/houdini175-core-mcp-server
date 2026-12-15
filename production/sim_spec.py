@@ -13,10 +13,16 @@ import json
 import math
 
 SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver')
+PIN_GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every')
+KEEP_PATTERN = r'^([A-Za-z_][A-Za-z0-9_]{0,47}( [A-Za-z_][A-Za-z0-9_]{0,47}){0,7})?$'
+PIN_ATTRIBUTE = 'stopped'
 _COMMON = {'frame': ('int', 2, 120, 48), 'ground': ('int', 0, 1, 1), 'substeps': ('int', 1, 5, 2)}
 PARAMS = {
+    # pin_group: an upstream group_* node whose points (a primitive group gives its points) stay where they are;
+    # keep_attributes: up to 8 more point attribute names carried through the solver (boneCapture, name...).
     'sim_cloth': dict(_COMMON, bend_stiffness=('float', .0001, 100, .1), thickness=('float', .001, .2, .01),
-                      self_collisions=('int', 0, 1, 1)),
+                      self_collisions=('int', 0, 1, 1), pin_group=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
+                      keep_attributes=('text', 400, KEEP_PATTERN, '')),
     # pressure scales the rest volume: 1 keeps the shape, above 1 inflates it, below 1 lets it sag.
     'sim_softbody': dict(_COMMON, bend_stiffness=('float', .0001, 100, 1.), pressure=('float', .5, 3, 1.),
                          thickness=('float', .001, .2, .01)),
@@ -57,6 +63,10 @@ def output_points(kind, points):
 
 def check_sim(kind, params, points):
     """Schema side: points is the projected input point count."""
+    if kind == 'sim_cloth' and params.get('pin_group') and params['self_collisions']:
+        # Core 17.5.460: pinned cloth with self collisions did not cook to the same shape again from the saved HIP.
+        raise ValueError('sim_cloth with pin_group needs self_collisions 0 (pinned cloth with self collisions does not '
+                         'cook the same again from the saved HIP)')
     if points > MAX_SIM_POINTS[kind]:
         raise ValueError('%s simulates at most %d points; its input projects %d' % (kind, MAX_SIM_POINTS[kind], points))
     if kind == 'sim_solver':
@@ -101,10 +111,26 @@ def _solver(p, source, collider, self_collisions=1):
                                        ('doselfcollisions', 'scalar', self_collisions)], inputs)
 
 
-def _skin(p):
+def _skin(p, source='IN'):
     return ('cloth', 'vellumconstraints', [('constrainttype', 'menu', 'cloth'), ('dothickness', 'scalar', 1),
                                            ('thickness', 'scalar', p['thickness']),
-                                           ('bendstiffness', 'scalar', p['bend_stiffness'])], [(0, 'IN', 0)])
+                                           ('bendstiffness', 'scalar', p['bend_stiffness'])], [(0, source, 0)])
+
+
+def _pins(group):
+    """The group's points (promoted in place from primitives when needed) get stopped = 1, which Vellum holds still."""
+    return [('pin_points', 'grouppromote', [('fromtype1', 'menu', 'auto'), ('totype1', 'menu', 'points'),
+                                            ('group1', 'text', group), ('newname1', 'text', ''), ('preserve1', 'scalar', 0)],
+             [(0, 'IN', 0)]),
+            ('pin', 'attribcreate::2.0', [('group', 'text', group), ('grouptype', 'menu', 'points'),
+                                          ('name1', 'text', PIN_ATTRIBUTE), ('class1', 'menu', 'point'),
+                                          ('type1', 'menu', 'int'), ('value1v1', 'scalar', 1.)], [(0, 'pin_points', 0)])]
+
+
+def keep_pattern(p):
+    """attribdelete pattern for points and vertices: N, uv, Cd and the requested names stay."""
+    extra = (p.get('keep_attributes') or '').split()
+    return KEEP_POINT + ''.join(' ^' + name for name in extra if name != PIN_ATTRIBUTE)
 
 
 def solver_steps(item):
@@ -123,7 +149,8 @@ def _simulate(kind, p, collider):
     if kind == 'sim_solver':
         return [('solver', 'solver', [('startframe', 'scalar', 1.), ('substep', 'scalar', 1)], [(0, 'IN', 0)])]
     if kind == 'sim_cloth':
-        return [_skin(p), _solver(p, 'cloth', collider, p['self_collisions'])]
+        pins = _pins(p['pin_group']) if p.get('pin_group') else []
+        return pins + [_skin(p, 'pin' if pins else 'IN'), _solver(p, 'cloth', collider, p['self_collisions'])]
     if kind == 'sim_softbody':
         pressure = ('pressure', 'vellumconstraints', [('constrainttype', 'menu', 'pressure'),
                                                       ('stretchrestscale', 'scalar', p['pressure'])],
@@ -150,6 +177,6 @@ def inner_nodes(item, collider):
         last = 'copy'
     # Solver state (v, mass, pscale, rest data...) is dropped so every delivery, GLB included,
     # carries plain geometry: P plus any N, uv and Cd.
-    return nodes + [('clean', 'attribdelete', [('ptdel', 'text', KEEP_POINT), ('vtxdel', 'text', KEEP_VERTEX),
+    return nodes + [('clean', 'attribdelete', [('ptdel', 'text', keep_pattern(p)), ('vtxdel', 'text', KEEP_VERTEX),
                                                ('primdel', 'text', '*'), ('dtldel', 'text', '*')], [(0, last, 0)]),
                     ('output0', 'output', [], [(0, 'clean', 0)])]
