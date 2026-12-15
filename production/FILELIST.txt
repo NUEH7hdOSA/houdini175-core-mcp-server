@@ -156,3 +156,6 @@ test_assembly_variants.py
 assembly_fbx.py
 fbx_ascii.py
 test_assembly_fbx.py
+glb_io.py
+assembly_glb.py
+test_glb_io.py

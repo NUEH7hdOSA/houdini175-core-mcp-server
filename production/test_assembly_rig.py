@@ -113,11 +113,15 @@ class RigTests(unittest.TestCase):
                             {'name': 'spine.001', 'parent': 'mixamorig:Spine', 'translate': [0, 120, 0], 'roll': 0},
                             {'name': 'Prop', 'parent': '', 'origin': [50, 0, 0]}]}
         bones = parse_skeleton(json.dumps(mixamo), 'cm')
-        self.assertEqual([b['id'] for b in bones], ['mixamorig_Hips', 'Prop', 'mixamorig_Spine', 'spine_001'])
+        # a parent-first file keeps its own order (game exports list joints in skeleton order)
+        self.assertEqual([b['id'] for b in bones], ['mixamorig_Hips', 'mixamorig_Spine', 'spine_001', 'Prop'])
+        late = {'bones': [{'name': 'Tip', 'parent': 'Mid', 'position': [0, 2, 0]}, {'name': 'Base', 'position': [0, 0, 0]},
+                          {'name': 'Mid', 'parent': 'Base', 'position': [0, 1, 0]}]}
+        self.assertEqual([b['id'] for b in parse_skeleton(json.dumps(late))], ['Base', 'Mid', 'Tip'])
         self.assertEqual(bones[0]['head'], [0., 1., 0.])
         self.assertEqual(bones[0]['tail'], [0., 1.1, 0.])
-        self.assertEqual(bones[2]['parent'], 'mixamorig_Hips')
-        self.assertAlmostEqual(bones[3]['tail'][1], 1.25)
+        self.assertEqual(bones[1]['parent'], 'mixamorig_Hips')
+        self.assertAlmostEqual(bones[2]['tail'][1], 1.25)
         by_name = parse_skeleton(json.dumps({'Root': {'head': [0, 0, 0]}, 'Tip': {'parent': 'Root', 'head': [0, 1, 0]}}))
         self.assertEqual([b['id'] for b in by_name], ['Root', 'Tip'])
         self.assertEqual(node_name('2nd bone'), '_2nd_bone')

@@ -138,13 +138,19 @@ class RequestTests(unittest.TestCase):
                 'export': export}
 
     def test_validation(self):
-        self.assertEqual(validate_assembly(self.request({'format': 'fbx'}))['export'], {'format': 'fbx', 'split_names': False})
-        for bad, path in (({'format': 'glb'}, 'export'), ({'format': 'fbx', 'split_names': 1}, 'export.split_names'),
-                          ({'format': 'fbx', 'path': 'x'}, 'export')):
+        self.assertEqual(validate_assembly(self.request({'format': 'fbx'}))['export'],
+                         {'formats': ['fbx'], 'split_names': False, 'joint_axes': 'bone'})
+        both = validate_assembly(self.request({'formats': ['glb', 'fbx'], 'joint_axes': 'world'}))['export']
+        self.assertEqual((both['formats'], both['joint_axes']), (['fbx', 'glb'], 'world'))
+        for bad, path in (({'format': 'obj'}, 'export.format'), ({'format': 'fbx', 'split_names': 1}, 'export.split_names'),
+                          ({'format': 'fbx', 'path': 'x'}, 'export'), ({'format': 'fbx', 'formats': ['glb']}, 'export'),
+                          ({'formats': ['glb', 'glb']}, 'export.formats'), ({'formats': []}, 'export.formats'),
+                          ({'format': 'glb', 'joint_axes': 'up'}, 'export.joint_axes'),
+                          ({'format': 'fbx', 'joint_axes': 'world'}, 'export.joint_axes')):
             with self.assertRaises(InputError) as caught:
                 validate_assembly(self.request(bad))
             self.assertEqual(caught.exception.path, path)
-        self.assertEqual(assembly_schema()['properties']['export']['properties']['format']['enum'], ['fbx'])
+        self.assertEqual(assembly_schema()['properties']['export']['properties']['format']['enum'], ['fbx', 'glb'])
 
     def test_variant_meshes(self):
         variants = [{'id': 'coat', 'visible': {'body': {'mode': 'all', 'names': ['Arms']}, 'coat': {'mode': 'all', 'names': []},
@@ -169,21 +175,39 @@ class ParentTests(unittest.TestCase):
             handle.write(b'fbx')
 
     def report(self):
-        return {'export': {'checked': True, 'meshes': [{'vertex_max_error': 0.}],
+        return {'export': {'checked': True, 'fbx': {'meshes': [{'vertex_max_error': 0.}]},
                            'files': {'assembly.fbx': {'bytes': 3, 'sha256': hashlib.sha256(b'fbx').hexdigest()}}}}
 
     def test_files_and_hashes(self):
-        self.assertTrue(check_report({}, self.report(), self.folder)['checked'])
+        fbx = {'export': {'formats': ['fbx']}}
+        self.assertTrue(check_report(fbx, self.report(), self.folder)['checked'])
         with self.assertRaisesRegex(ValueError, 'differ from the request'):
-            check_report({'variants': []}, self.report(), self.folder)
+            check_report(dict(fbx, variants=[]), self.report(), self.folder)
+        with self.assertRaisesRegex(ValueError, 'differ from the request'):
+            check_report({'export': {'formats': ['fbx', 'glb']}}, self.report(), self.folder)
         with open(os.path.join(self.folder, 'assembly.fbx'), 'wb') as handle:
             handle.write(b'fbX')
         with self.assertRaisesRegex(ValueError, 'differs from the report'):
-            check_report({}, self.report(), self.folder)
+            check_report(fbx, self.report(), self.folder)
         unread = self.report()
         unread['export']['checked'] = False
         with self.assertRaisesRegex(ValueError, 'not read back'):
-            check_report({}, unread, self.folder)
+            check_report(fbx, unread, self.folder)
+
+    def test_parent_reads_the_glb_again(self):
+        from test_glb_io import scene
+        import glb_io
+        os.remove(os.path.join(self.folder, 'assembly.fbx'))
+        data = glb_io.write_glb(scene())
+        with open(os.path.join(self.folder, 'assembly.glb'), 'wb') as handle:
+            handle.write(data)
+        report = {'export': {'checked': True, 'files': {'assembly.glb': {'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()}},
+                             'glb': {'meshes': [{'name': 'part_tube', 'position_max_error': 0.}, {'name': 'part_hat', 'position_max_error': 0.}]}}}
+        glb = {'export': {'formats': ['glb']}}
+        self.assertTrue(check_report(glb, report, self.folder)['checked'])
+        report['export']['glb']['meshes'].pop()
+        with self.assertRaisesRegex(ValueError, 'GLB meshes differ'):
+            check_report(glb, report, self.folder)
 
     def test_delivery_copies_the_export_folder(self):
         target = tempfile.mkdtemp()

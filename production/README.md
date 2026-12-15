@@ -522,9 +522,9 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 `variants` は表示の組み合わせ（32個まで）です。各組み合わせは `id` と `show`（`"部品"` か、プリミティブの name 属性で選ぶ `"部品:名前"` のリスト）を持ちます。`rules`（64個まで）は、すべての組み合わせに上から順に1回ずつ当てはめます。`when` のどれかが見えていて、`unless` のどれも見えていなければ、`hide` を隠します（`when` が空なら常に隠します）。たとえば「上着を着たら腕を隠す。ただし袖なしのときは隠さない」は `{"hide": ["body:Arms"], "when": ["coat"], "unless": ["coat:Sleeveless"]}` と書けます。組み合わせごとに、最終的な部品の出力（スキン・モーフ込み）をまとめた非表示のオブジェクト `/obj/variant_<id>` を作り、面数が見えている部品から計算した数と一致するかを、保存前と開き直したあとの両方で確かめます。形状に無い名前は拒否します。`assembly_estimate` は、名前がすべてあると仮定したときの組み合わせの結果を返します。
 
-#### ゲーム用の FBX 書き出し（export）
+#### ゲーム用の FBX・GLB 書き出し（export）
 
-`"export": {"format": "fbx"}` を付けると、開き直したシーンを ROP FBX で `artifacts/export/assembly.fbx`（ASCII）に書き出します。中身は次のとおりです。
+`"export": {"format": "fbx"}`（または `"glb"`、両方なら `"formats": ["fbx", "glb"]`）を付けると、開き直したシーンを ROP FBX で `artifacts/export/assembly.fbx`（ASCII）に書き出します。中身は次のとおりです。
 
 - `/obj/Rig` の骨（末端の end effector は書きません）
 - 見えている部品ごとに1つのメッシュ `part_<id>`。スキンのある部品は骨ごとの Cluster（ウェイト）付き、モーフのある部品はモーフごとのブレンドシェイプ（チャンネル名は `<モーフ名>_channel`）付きです。スキンの無い部品は動かないメッシュになります。
@@ -542,6 +542,25 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 - ブレンドシェイプのチャンネル名と、点ごとのずれ（1e-5 以内）
 
 ROP FBX は 1e-6 ほどより小さいずれを書かないので、それは許し、`dropped_points` と `largest_dropped` に数を書きます。親プロセスは、`export` フォルダのファイルが要求どおりで、ハッシュが報告と同じかを確かめます。サーバーを `BOUNDED_MCP_EXPORT_DIR` 付きで起動したときは、確かめたあと `<そのフォルダ>/<ジョブ ID>` にコピーし、`export.delivered_to` に場所を書きます。
+
+#### GLB（glTF 2.0 バイナリ）
+
+Houdini 17.5 の glTF ROP は骨もモーフも書けないので、GLB はサーバーが自分で書きます（Python の標準ライブラリだけを使います）。`artifacts/export/assembly.glb` の中身は FBX と同じメッシュです。
+
+- 骨は nodes の階層になります。skin に joints と inverseBindMatrices を書きます。根が1つなら `skin.skeleton` にします。
+- 面は三角形に分けます。Houdini は表面を時計回りに巻くので、glTF の反時計回りに直します。
+- 法線（N）と UV（uv）があれば書きます。点と角（vertex）の値ごとに1つの頂点にします。UV の v は glTF の向き（上が 0）に直します。
+- スキンのある部品は JOINTS_0 / WEIGHTS_0 を持ちます。影響が5つ以上の点は大きい順に4つを残して合計 1 にし直し、そうした点の数（`trimmed_points`）と、捨てたウェイトの割合の最大（`largest_trimmed_share`）を書きます。
+- モーフは POSITION の morph target になります。名前は `mesh.extras.targetNames` に入れます。
+- スキンの無い部品は、オブジェクトの変換を持つ動かないメッシュです。
+- 単位はメートル、Y が上です（Houdini と同じなので変換しません）。マテリアルは書きません。
+
+`"joint_axes"` で骨の向きを選べます（GLB だけに効きます）。
+
+- `"bone"`（既定）：Houdini の骨の向きのままです（骨に沿って -Z）。FBX と同じです。
+- `"world"`：骨の頭の位置だけを持ち、回転の無い骨にします。静止時に回転を持たない骨を前提にしたゲームのスケルトンに合わせやすくなります。
+
+書いた GLB は自前の読み取りで開き直し、glTF 2.0 の決まり（チャンクと 4 バイト境界、bufferView と accessor の範囲、POSITION の min/max、インデックスと骨番号の範囲、ウェイトの合計 1、targetNames の数）を確かめます。そのうえで、ポリゴンの角ごとの位置、法線、UV、ウェイト、モーフのずれ、骨の行列と inverseBindMatrices をシーンと比べます。親プロセスも GLB をもう一度読んで、同じ決まりとメッシュの名前を確かめます。`variants.json` の `files` には書いたファイル（FBX と GLB）を並べます。メッシュ名は両方で同じです。
 ### コードを書かずに属性を作る（attrib_vop、Attribute VOP）
 
 `attrib_vop` ノードは Attribute VOP です。中のネットワークを `params.vop` に書きます。VEX のコードは使わないので、承認は要りません。
