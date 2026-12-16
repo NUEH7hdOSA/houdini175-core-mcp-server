@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from production_adapter import input_schema
-from rig_build import _compare_weights, _driver_controls, _skin_controls, verified_rig
+from rig_build import _compare_weights, _driver_controls, _skin_controls, fbx_mesh_order, skin_objects, verified_rig
 from schema import validate_sop_request
 
 
@@ -69,6 +69,34 @@ class RigValidationTests(unittest.TestCase):
                 validate_sop_request(job(**change))
         with self.assertRaises(ValueError):
             validate_sop_request(dict(BASE, rig={'bones': BONES}))
+
+    def test_one_mesh_per_part(self):
+        skin = {'parts': [{'node': 'body', 'bones': ['root']}, {'node': 'm', 'bones': ['tip']}], 'meshes': 'parts'}
+        rig = validate_sop_request(job(skin=skin))[0]['rig']
+        self.assertEqual(rig['skin']['meshes'], 'parts')
+        self.assertEqual(skin_objects(rig), [('body', [0]), ('m', [1])])
+        one = validate_sop_request(job(skin=dict(skin, meshes='one')))[0]['rig']
+        self.assertNotIn('meshes', one['skin'])
+        self.assertEqual(skin_objects(one), [('skin', [0, 1])])
+        self.assertEqual(skin_objects(validate_sop_request(job())[0]['rig']), [('skin', [0])])
+
+    def test_one_mesh_per_part_refusals(self):
+        parts = [{'node': 'body', 'bones': ['root']}]
+        for skin in ({'parts': parts, 'meshes': 'names'}, {'parts': parts, 'meshes': 1}):
+            with self.subTest(skin=skin), self.assertRaises(ValueError):
+                validate_sop_request(job(skin=skin))
+        clash = dict(BASE, nodes=[N('root', 'tube'), N('v', 'vdb_from_mesh'), N('m', 'vdb_to_mesh')],
+                     connections=[{'src': 'root', 'dst': 'v', 'input': 0}, {'src': 'v', 'dst': 'm', 'input': 0}],
+                     rig={'bones': BONES, 'skin': {'parts': [{'node': 'root', 'bones': ['root']}], 'meshes': 'parts'}})
+        with self.assertRaisesRegex(ValueError, 'share a name with a bone'):
+            validate_sop_request(clash)
+
+    def test_fbx_mesh_order(self):
+        self.assertEqual(fbx_mesh_order(['m', 'body'], ['body', 'm']), [1, 0])
+        self.assertEqual(fbx_mesh_order(['skin'], ['skin']), [0])
+        for found in (['body'], ['body', 'm', 'x'], ['skin']):
+            with self.subTest(found=found), self.assertRaises(ValueError):
+                fbx_mesh_order(found, ['body', 'm'])
 
     def test_schema(self):
         self.assertIn('rig', input_schema()['properties'])
