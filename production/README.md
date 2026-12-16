@@ -925,9 +925,21 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 ### 布・ソフトボディ・粒・Solver SOP・剛体（sim_cloth・sim_softbody・sim_grains・sim_solver・sim_rigid）
 
-`sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並びで、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
+`sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並び（下の項目を使うと、その分のノードが決まった位置に入ります）で、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
 
 `pin_group` に上流の `group_box`・`group_normal`・`group_combine`・`group_every` ノードの id を書くと、そのグループの点（面のグループなら、その面の点）に `stopped`=1 を付けて動かさずに残します（布を肩などに留めるとき。17.5 の `vellumconstraints` の pin 設定では留まらなかったので、この方法にしています）。グループが1点も含まないときは止まります。固定と自己衝突を一緒に使うと、保存した HIP から計算し直したときに同じ形にならなかったので、`pin_group` には `self_collisions: 0` が要ります。`keep_attributes` に点属性の名前を8つまで（英数字と _、空白1つで区切る）書くと、N・uv・Cd に加えてそれも残します（たとえば `boneCapture` を残すと、シミュレーション後の形をそのままスキンの部品に使えます。`stopped` は残しません）。Core 17.5.460 で、円柱の腕（428点、boneCapture 付き）の付け根を点グループと面グループで留め、留めた点が 0 m 動き、ほかの点は最大 1.24 m 垂れ、boneCapture が元と同じであること、空のグループと自己衝突付きの指定を断ることを確かめました。
+
+布を体に沿わせる・縫う・仕上げるための項目もあります（どれも省略でき、指定しなければ中身は上のままです）。
+
+- `attach_group`：上流の group_* ノードの id。そのグループの点（面のグループならその面の点）を、入力1の衝突物の一番近い面の上に Vellum の attach 拘束で貼り付けます。入力1の衝突物が要ります。最大距離は付けません（17.5.460 では、最大距離が布と体のすき間より小さいと何も言わずに拘束が0本になるため）。
+- `stitch_group` と `stitch_target`：上流の group_* ノードの id を2つ。`stitch_group` の各点を `stitch_target` の一番近い点に Vellum の stitch 拘束で縫い合わせます。縫い目の長さは縫う前の距離 × `stitch_rest_scale`（0〜1、既定1）で、1 ではすき間を保ったまま留め、0 で引き寄せて閉じます（布の厚みの2倍で止まります）。
+- attach と stitch は、解く前に拘束が増えたかを数え、1本もできないとき（グループが空など）は止めます。
+- `drape`：1 にすると Vellum Solver の代わりに Vellum Drape で解きます。中身は時間を 1/5（time scale 0.2）に遅くした静かな解き方で、布が暴れずに体へ落ち着きますが、同じフレーム数では 1/5 しか進まないので `frame` を多めにします。
+- Post-Process（最後のフレームの形に Vellum Post-Process をかけます）：`subdivide`（`none` 既定・`catmull`・`loop`）と `subdivide_depth`（1〜2）で細かくし、`smooth`（0〜2、spatial blur）でならし、`thicken`（0〜4、0 で使わない）で布の厚み × `thicken` の厚みを付けます。Post-Process は法線を出さないので、その後に頂点法線（cusp 60 度）を付け直します。点の数が増えるので、見積もりは subdivide 1段につき6倍、thicken で3倍として上限（1ノード20000点）と比べます。`keep_attributes` の属性は Post-Process で補間されます。
+
+Vellum Rest Blend は入れていません。出力では P・N・uv・Cd 以外を消すので、落ち着いた形を2つ目の `sim_cloth` の入力0につなぐと、その拘束は落ち着いた形を元の形として作られます。Core 17.5.460 で、球に掛けて48フレーム落とした布を、重力なしで拘束を作り直して24フレーム回すと最大 0.00005 m しか動きませんでした（Rest Blend を通した拘束では 0.059 m、元の拘束のままでは 0.76 m 戻ります）。
+
+Core 17.5.460 で、閉じた円柱（体）の外側に開いた筒の布（640点）を置き、上端40点を `attach_group` で貼ると、上端は体から約 0.02 m（厚みの2倍）で止まり、布は y 0.88〜1.68 に留まりました（貼らないと地面まで落ちます。OBJ とレンダーつきで約27秒）。0.05 m 離した2枚の grid（450点）の端どうしを `stitch_rest_scale: 0` で縫うと、端のすき間は 0.020〜0.021 m に閉じました（約15秒）。25×25 の grid（625点）を `drape: 1`・`frame: 120` で球に掛け、`subdivide: catmull`・`smooth: 0.1`・`thicken: 1` で仕上げると 4994点・4992面になり、頂点法線つきで GLB でも通りました（レンダーつきで約43秒）。点のない `attach_group` や `stitch_target` は止まり、`subdivide: loop`・`subdivide_depth: 2` の 625点は見積もり 22500点で断ります。attach と stitch のジョブは、保存した HIP を開き直して計算し直した形が返した形と一致しました（最大誤差 5e-9 m）。Drape は hython で保存・開き直し・再計算して差が 0 でした。
 
 上限は、布の点が4000まで、点の数 × `frame` が150000まで、衝突物の点が5000まで、1つのジョブに2つまでです。シミュレーションを含むジョブは240秒まで動きます。保存した HIP を開き直して中のノード・値・配線が要求どおりかを確かめ、結果の `simulations` に点の数と、そのフレームでの外接箱を入れます。
 

@@ -2,8 +2,8 @@
 import hou
 
 from sim_spec import (COLLIDER_PART, CONTACT_REACH, GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_RIGID_PIECES, MAX_RIGID_WORK,
-                      MAX_SIM_POINTS, RIGID_MOVING_SPEED, SOLVER_DEFAULTS, inner_nodes, rigid_contact_pairs,
-                      contact_pairs, solver_steps)
+                      MAX_SIM_POINTS, RIGID_MOVING_SPEED, SOLVER_DEFAULTS, has_post, inner_nodes, output_points,
+                      rigid_contact_pairs, contact_pairs, solver_steps)
 
 STRING = (str, type(u''))
 
@@ -151,13 +151,17 @@ def check_sim_cook(item, subnet, collider_node):
         pieces = _rigid_pieces(item, subnet)
     if item['params'].get('interior') == 'struts':
         # Struts are cast inward along N; an open surface, loose points or outward-facing normals give none, silently.
-        counts = []
-        for name in ('cloth', 'struts'):
-            node = _cooked(item, subnet.node(name))
-            counts.append(len(node.geometry(1).prims()))
-        if counts[1] <= counts[0]:
-            raise ValueError('%s found no interior struts: interior struts need a closed surface with outward normals'
-                             % item['id'])
+        _check_added(item, subnet, 'cloth', 'struts',
+                     'found no interior struts: interior struts need a closed surface with outward normals')
+    names = [n[0] for n in inner_nodes(item, collider_node is not None)]
+    if 'attach' in names:
+        # Vellum makes no attach constraint, silently, when the group is empty or holds no points.
+        _check_added(item, subnet, 'cloth', 'attach', 'attached no points to the collider: attach_group %s holds no points'
+                     % item['params']['attach_group'])
+    if 'stitch' in names:
+        _check_added(item, subnet, names[names.index('stitch') - 1], 'stitch',
+                     'stitched no points: stitch_group %s or stitch_target %s holds no points'
+                     % (item['params']['stitch_group'], item['params']['stitch_target']))
     if item['params'].get('pin_group'):
         pin = subnet.node('pin')
         pin.cook(force=True)
@@ -169,7 +173,12 @@ def check_sim_cook(item, subnet, collider_node):
         if node.errors():
             raise ValueError('Simulation node %s/%s failed: %s' % (item['id'], node.name(), node.errors()[0][:200]))
     geo = subnet.geometry()
-    if len(geo.points()) != expected or not geo.prims():
+    if item['type'] == 'sim_cloth' and has_post(item['params']):
+        # Post-Process subdivision and thickening add points; the schema projected the upper bound.
+        bound = output_points('sim_cloth', expected, item['params'])
+        if not expected <= len(geo.points()) <= bound or not geo.prims():
+            raise ValueError('%s returned %d points, expected %d to %d' % (item['id'], len(geo.points()), expected, bound))
+    elif len(geo.points()) != expected or not geo.prims():
         raise ValueError('%s returned %d points, expected %d' % (item['id'], len(geo.points()), expected))
     box = geo.boundingBox()
     info = {'id': item['id'], 'type': item['type'], 'frame': item['params']['frame'], 'points': len(geo.points()),
@@ -191,6 +200,13 @@ def check_sim_cook(item, subnet, collider_node):
     if item['type'] == 'sim_softbody':
         info.update(_softbody_contacts(item, subnet, collider_node is not None))
     return info
+
+
+def _check_added(item, subnet, before, after, problem):
+    """The constraint output of node after holds more constraints than that of node before."""
+    counts = [len(_cooked(item, subnet.node(name)).geometry(1).prims()) for name in (before, after)]
+    if counts[1] <= counts[0]:
+        raise ValueError('%s %s' % (item['id'], problem))
 
 
 def _float_values(geo, name):

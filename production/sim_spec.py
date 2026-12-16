@@ -23,13 +23,30 @@ KEEP_PATTERN = r'^([A-Za-z_][A-Za-z0-9_]{0,47}( [A-Za-z_][A-Za-z0-9_]{0,47}){0,7
 PIN_ATTRIBUTE = 'stopped'
 INTERIORS = ('pressure', 'struts')
 STRUT_KEYS = ('strut_stiffness', 'struts_per_point', 'strut_damping')
+SUBDIVISIONS = ('none', 'catmull', 'loop')
+# Post-Process growth bounds: one subdivision level makes at most about 6x the points (a closed triangle mesh:
+# points + edges + faces), thickening at most 3x (two layers plus the border points of the side walls).
+SUBDIVIDE_GROWTH = 6
+THICKEN_GROWTH = 3
 _COMMON = {'frame': ('int', 2, 120, 48), 'ground': ('int', 0, 1, 1), 'substeps': ('int', 1, 5, 2)}
 PARAMS = {
     # pin_group: an upstream group_* node whose points (a primitive group gives its points) stay where they are;
     # keep_attributes: up to 8 more point attribute names carried through the solver (boneCapture, name...).
+    # attach_group: points held to the nearest place on the collider (input 1) by Vellum attach constraints;
+    # stitch_group / stitch_target: each stitch_group point is tied to the nearest stitch_target point, at
+    # stitch_rest_scale x their starting distance (1 keeps the gap, 0 pulls the seam shut).
+    # drape 1: Vellum Drape instead of the Vellum Solver, a slowed solve (time scale .2) that settles the cloth gently.
+    # subdivide / subdivide_depth, smooth and thicken: Vellum Post-Process on the end frame (smooth: spatial blur,
+    # thicken: extrude by thickness x thicken, 0 = off); vertex normals (cusp 60 degrees) are then rebuilt.
     'sim_cloth': dict(_COMMON, bend_stiffness=('float', .0001, 100, .1), thickness=('float', .001, .2, .01),
                       self_collisions=('int', 0, 1, 1), pin_group=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
-                      keep_attributes=('text', 400, KEEP_PATTERN, '')),
+                      keep_attributes=('text', 400, KEEP_PATTERN, ''),
+                      attach_group=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
+                      stitch_group=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
+                      stitch_target=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
+                      stitch_rest_scale=('float', 0, 1, 1.), drape=('int', 0, 1, 0),
+                      subdivide=('enum', SUBDIVISIONS, None, 'none'), subdivide_depth=('int', 1, 2, 1),
+                      smooth=('float', 0, 2, 0.), thicken=('float', 0, 4, 0.)),
     # interior 'pressure': a hollow skin whose rest volume pressure scales (1 keeps the shape, above 1 inflates it,
     # below 1 lets it sag), so it bounces like a ball of air.  interior 'struts': Vellum struts, distance constraints
     # cast inward from each point through the body, hold the inside like a filled gummy.  In Core 17.5.460 a
@@ -103,9 +120,22 @@ def has_simulation(args):
     return isinstance(nodes, list) and any(isinstance(n, dict) and n.get('type') in SIM_KINDS for n in nodes)
 
 
-def output_points(kind, points):
-    """Projected points a simulation node delivers from its input's projected points."""
-    return MAX_GRAINS * GRAIN_SHAPE_POINTS if kind == 'sim_grains' else points
+def has_post(params):
+    """sim_cloth asks for Vellum Post-Process (subdivision, smoothing or thickening)."""
+    return bool(params) and (params.get('subdivide', 'none') != 'none' or params.get('smooth', 0) > 0
+                             or params.get('thicken', 0) > 0)
+
+
+def output_points(kind, points, params=None):
+    """Projected points (an upper bound with Post-Process) a simulation node delivers from its input's points."""
+    if kind == 'sim_grains':
+        return MAX_GRAINS * GRAIN_SHAPE_POINTS
+    if kind == 'sim_cloth' and params:
+        if params.get('subdivide', 'none') != 'none':
+            points *= SUBDIVIDE_GROWTH ** params.get('subdivide_depth', 1)
+        if params.get('thicken', 0) > 0:
+            points *= THICKEN_GROWTH
+    return points
 
 
 def check_sim(kind, params, points):
@@ -120,6 +150,8 @@ def check_sim(kind, params, points):
         # Core 17.5.460: pinned cloth with self collisions did not cook to the same shape again from the saved HIP.
         raise ValueError('sim_cloth with pin_group needs self_collisions 0 (pinned cloth with self collisions does not '
                          'cook the same again from the saved HIP)')
+    if kind == 'sim_cloth':
+        _check_cloth(params)
     if points > MAX_SIM_POINTS[kind]:
         raise ValueError('%s simulates at most %d points; its input projects %d' % (kind, MAX_SIM_POINTS[kind], points))
     if kind == 'sim_rigid':
@@ -133,6 +165,18 @@ def check_sim(kind, params, points):
             raise ValueError('sim_grains runs at most %d frames' % (MAX_GRAIN_WORK // MAX_GRAINS))
     elif points * params['frame'] > MAX_WORK:
         raise ValueError('%s points x frame must stay within %d (%d x %d asked)' % (kind, MAX_WORK, points, params['frame']))
+
+
+def _check_cloth(params):
+    defaults = PARAMS['sim_cloth']
+    if bool(params.get('stitch_group')) != bool(params.get('stitch_target')):
+        raise ValueError('sim_cloth stitch_group and stitch_target go together: name both upstream group nodes')
+    if params.get('stitch_group') and params['stitch_group'] == params['stitch_target']:
+        raise ValueError('sim_cloth stitch_group and stitch_target must be two different groups')
+    if not params.get('stitch_group') and params['stitch_rest_scale'] != defaults['stitch_rest_scale'][3]:
+        raise ValueError('stitch_rest_scale needs stitch_group and stitch_target')
+    if params['subdivide'] == 'none' and params['subdivide_depth'] != defaults['subdivide_depth'][3]:
+        raise ValueError("subdivide_depth needs subdivide 'catmull' or 'loop'")
 
 
 def _finite_box(box):
@@ -216,7 +260,8 @@ def verified_simulations(request, report):
             raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
         if (not isinstance(info, dict) or set(info) != set(keys) or info['id'] != node['id']
                 or info['type'] != node['type'] or info['frame'] != frame or type(info['points']) is not int
-                or not 0 < info['points'] <= output_points(node['type'], MAX_SIM_POINTS[node['type']])
+                or not 0 < info['points'] <= output_points(node['type'], MAX_SIM_POINTS[node['type']],
+                                                           node.get('params'))
                 or not _finite_box(info['bounds_min']) or not _finite_box(info['bounds_max'])):
             raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
         body = node['id'] if node['type'] == 'sim_softbody' else None
@@ -227,7 +272,7 @@ def verified_simulations(request, report):
 
 def _solver(p, source, collider, self_collisions=1):
     inputs = [(0, source, 0), (1, source, 1)] + ([(2, 'IN', 1)] if collider else [])
-    return ('solver', 'vellumsolver', [('substeps', 'scalar', p['substeps']), ('useground', 'scalar', p['ground']),
+    return ('solver', 'vellumdrape' if p.get('drape') else 'vellumsolver', [('substeps', 'scalar', p['substeps']), ('useground', 'scalar', p['ground']),
                                        ('doselfcollisions', 'scalar', self_collisions)], inputs)
 
 
@@ -237,11 +282,15 @@ def _skin(p, source='IN'):
                                            ('bendstiffness', 'scalar', p['bend_stiffness'])], [(0, source, 0)])
 
 
+def _promote(name, group, source):
+    """The group becomes a point group in place (a primitive group gives its points)."""
+    return (name, 'grouppromote', [('fromtype1', 'menu', 'auto'), ('totype1', 'menu', 'points'), ('group1', 'text', group),
+                                   ('newname1', 'text', ''), ('preserve1', 'scalar', 0)], [(0, source, 0)])
+
+
 def _pins(group):
     """The group's points (promoted in place from primitives when needed) get stopped = 1, which Vellum holds still."""
-    return [('pin_points', 'grouppromote', [('fromtype1', 'menu', 'auto'), ('totype1', 'menu', 'points'),
-                                            ('group1', 'text', group), ('newname1', 'text', ''), ('preserve1', 'scalar', 0)],
-             [(0, 'IN', 0)]),
+    return [_promote('pin_points', group, 'IN'),
             ('pin', 'attribcreate::2.0', [('group', 'text', group), ('grouptype', 'menu', 'points'),
                                           ('name1', 'text', PIN_ATTRIBUTE), ('class1', 'menu', 'point'),
                                           ('type1', 'menu', 'int'), ('value1v1', 'scalar', 1.)], [(0, 'pin_points', 0)])]
@@ -285,14 +334,50 @@ def _rigid(p, collider):
          [(0, 'setup', 0)] + ([(1, 'IN', 1)] if collider else []))]
 
 
+def _cloth(p, collider):
+    """[pins] -> [point groups for attach / stitch] -> cloth -> [attach] -> [stitch] -> solver (or drape)."""
+    nodes = _pins(p['pin_group']) if p.get('pin_group') else []
+    source = nodes[-1][0] if nodes else 'IN'
+    for name, key in (('attach_points', 'attach_group'), ('stitch_points', 'stitch_group'),
+                      ('stitch_target_points', 'stitch_target')):
+        if p.get(key):
+            nodes.append(_promote(name, p[key], source))
+            source = name
+    nodes.append(_skin(p, source))
+    source = 'cloth'
+    if p.get('attach_group') and collider:
+        nodes.append(('attach', 'vellumconstraints', [('constrainttype', 'menu', 'attach'), ('grouptype', 'menu', 'points'),
+                                                      ('group', 'text', p['attach_group'])],
+                      [(0, source, 0), (1, source, 1), (2, 'IN', 1)]))
+        source = 'attach'
+    if p.get('stitch_group'):
+        nodes.append(('stitch', 'vellumconstraints', [('constrainttype', 'menu', 'stitch'), ('grouptype', 'menu', 'points'),
+                                                      ('group', 'text', p['stitch_group']),
+                                                      ('targetgrouptype', 'menu', 'points'),
+                                                      ('targetgroup', 'text', p['stitch_target']),
+                                                      ('stretchrestscale', 'scalar', p['stitch_rest_scale'])],
+                      [(0, source, 0), (1, source, 1)]))
+        source = 'stitch'
+    return nodes + [_solver(p, source, collider, p['self_collisions'])]
+
+
+def _post(p):
+    """Vellum Post-Process on the end-frame shape (input 0 only), then vertex normals for the new surface."""
+    return [('post', 'vellumpostprocess', [('spatialblur', 'scalar', p['smooth']), ('subdivide', 'menu', p['subdivide']),
+                                           ('depth', 'scalar', p['subdivide_depth']),
+                                           ('doextrude', 'scalar', 1 if p['thicken'] > 0 else 0),
+                                           ('extrude_scale', 'scalar', p['thicken'] if p['thicken'] > 0 else 1.)],
+             [(0, 'at_frame', 0)]),
+            ('post_normals', 'normal', [('type', 'menu', 'typevertex')], [(0, 'post', 0)])]
+
+
 def _simulate(kind, p, collider):
     if kind == 'sim_rigid':
         return _rigid(p, collider)
     if kind == 'sim_solver':
         return [('solver', 'solver', [('startframe', 'scalar', 1.), ('substep', 'scalar', 1)], [(0, 'IN', 0)])]
     if kind == 'sim_cloth':
-        pins = _pins(p['pin_group']) if p.get('pin_group') else []
-        return pins + [_skin(p, 'pin' if pins else 'IN'), _solver(p, 'cloth', collider, p['self_collisions'])]
+        return _cloth(p, collider)
     if kind == 'sim_softbody' and p['interior'] == 'struts':
         # Struts come out as distance constraints; dampingratio .1 lets the body settle instead of ringing.
         struts = ('struts', 'vellumconstraints', [('constrainttype', 'menu', 'struts'),
@@ -319,6 +404,9 @@ def inner_nodes(item, collider):
         ('at_frame', 'timeshift', [('method', 'menu', 'byframe'), ('frame', 'scalar', float(p['frame'])),
                                    ('integerframe', 'scalar', 1), ('rangeclamp', 'menu', 'none')], [(0, 'solver', 0)])]
     last = 'at_frame'
+    if kind == 'sim_cloth' and has_post(p):
+        nodes += _post(p)
+        last = 'post_normals'
     if kind == 'sim_softbody' and collider:
         # Side branch, not part of the output: each body point gets dist to the nearest collider face and that
         # face's name; the collider is triangulated so Intersection Analysis can name the faces it cuts.

@@ -50,7 +50,8 @@ class ToolGuideTests(unittest.TestCase):
         text = CATALOG['sop_graph_job']['description']
         for kind, keys in features()['sop_graph_job.simulations'].items():
             self.assertIn(kind, text)
-        for key in ('pin_group', 'keep_attributes', 'self_collisions'):
+        for key in ('pin_group', 'keep_attributes', 'self_collisions', 'attach_group', 'stitch_group', 'stitch_target',
+                    'stitch_rest_scale', 'drape', 'subdivide', 'smooth', 'thicken'):
             self.assertIn(key, text)
 
     def test_estimates_take_the_same_arguments_as_their_jobs(self):

@@ -132,7 +132,7 @@ def validate_graph(v):
   if kind in THREE_INPUT and set(ins)!=set((0,1,2)):raise InputError(here,'Exactly three inputs required by %s (%s), on inputs 0, 1 and 2'%(name,kind),**where)
   if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise InputError(here,'Contiguous merge inputs required by %s, from input 0'%name,**where)
   if kind in SIM_KINDS:check_sim_inputs(here,name,kind,p,ins,projected,where)
-  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]]) if kind in SIM_KINDS and 0 in ins else sum(projected[src] for src in ins.values())
+  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']
@@ -158,6 +158,7 @@ def validate_graph(v):
 def check_sim_inputs(here,name,kind,p,ins,projected,where):
  if 0 not in ins:raise InputError(here,'%s (%s) needs the geometry to simulate on input 0; input 1 is an optional static collider'%(name,kind),**where)
  if kind=='sim_solver' and set(ins)!=set((0,)):raise InputError(here,'%s (sim_solver) takes only input 0'%name,**where)
+ if kind=='sim_cloth' and p.get('attach_group') and 1 not in ins:raise InputError(here,'%s (sim_cloth) attach_group attaches points to the collider: connect one on input 1'%name,**where)
  if 1 in ins and projected[ins[1]]>MAX_COLLIDER_POINTS:
   raise InputError(here,'Collider point budget exceeded: %s collider projects %d points, at most %d'%(name,projected[ins[1]],MAX_COLLIDER_POINTS),projected_points=projected[ins[1]],limit=MAX_COLLIDER_POINTS,**where)
  try:check_sim(kind,p,projected[ins[0]])
