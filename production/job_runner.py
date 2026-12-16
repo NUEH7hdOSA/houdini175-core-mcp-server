@@ -49,11 +49,25 @@ def run_job(name,args,hip_approval=None):
 
 def record_process_end(run, info, timed_out, checkpoint=None):
  if timed_out:
-  info.update(job_id=run.name, timeout_seconds=45, timed_out=True)
+  info.update(job_id=run.name, timed_out=True)
   with (run/'TIMEOUT.json').open('x',encoding='utf-8') as out:
    json.dump(info,out,indent=2)
   raise WorkerTimedOut(run.name, checkpoint)
  (run/'PROCESS.json').write_text(json.dumps(info,indent=2),encoding='utf-8')
+
+OCL_DEVICE_ENV = 'BOUNDED_MCP_OCL_DEVICETYPE'
+OCL_DEVICE_TYPES = ('CPU', 'GPU')
+
+
+def ocl_device_type(environ=None):
+    """OpenCL device the workers use (Vellum solves with OpenCL).  CPU unless the server was started with
+    BOUNDED_MCP_OCL_DEVICETYPE=GPU: on some PCs the CPU OpenCL driver cannot build Houdini 17.5's Vellum kernels
+    (clBuildProgram -11) and every Vellum job runs into its time limit."""
+    raw = (os.environ if environ is None else environ).get(OCL_DEVICE_ENV, '').strip().upper()
+    if raw in ('',) + OCL_DEVICE_TYPES:
+        return raw or 'CPU'
+    raise SystemExit('%s must be CPU or GPU' % OCL_DEVICE_ENV)
+
 
 def worker_environment(run):
     """Resolve the installed worker's tools and libraries in its own environment."""
@@ -67,7 +81,7 @@ def worker_environment(run):
     env.update(HOUDINI_USER_PREF_DIR=str(run / 'prefs' / '__HVER__'),
                HOUDINI_PATH=(HFS / 'houdini').as_posix(),
                HOUDINI_SCRIPT_LICENSE='hescape', PYTHONHOME='', PYTHONPATH='',
-               HOUDINI_OCL_DEVICETYPE='CPU')
+               HOUDINI_OCL_DEVICETYPE=ocl_device_type())
     for key in ('TEMP', 'TMP', 'TMPDIR', 'HOUDINI_TEMP_DIR'):
         env[key] = str(run / 'temp')
     return env

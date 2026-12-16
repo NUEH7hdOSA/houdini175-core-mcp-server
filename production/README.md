@@ -88,6 +88,8 @@ SOPジョブは保存したHIPを開き直し、要求した各ノードの型�
 
 アダプターは、MCPクライアントが標準入力を閉じるまで動き続けます。以前の版は起動から300秒（5分）で必ず終了していたため、クライアントが5分前後で切断されていました。この固定の寿命はなくしました。クライアントを閉じれば標準入力が閉じるので、アダプターも終了します。
 
+Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きます。ワーカーは既定で OpenCL を CPU で動かしますが、PC によっては CPU の OpenCL で 17.5 の Vellum のプログラムを組み立てられず（ログに `clBuildProgram` の失敗が並びます）、Vellum のジョブがすべて時間切れになります。そのときはサーバーを起動するときの環境変数 `BOUNDED_MCP_OCL_DEVICETYPE` を `GPU` にすると、ワーカーが GPU の OpenCL を使います。`CPU`（または未設定・空）が既定で、それ以外の値ではアダプターは起動しません。値は起動時の環境から読み、MCPのツール呼び出しからは変えられません。
+
 使っていないアダプターを自動で終わらせたいときは、起動時の環境変数 `BOUNDED_MCP_IDLE_TIMEOUT_SECONDS` に秒数（60〜604800）を設定します。最後の応答を返してからその秒数のあいだ要求が来なければ終了します。ジョブの実行中や承認待ちの時間はアイドルに数えません。未設定・空・`0` は上限なしです。それ以外の値ではアダプターは起動しません。値は起動時に1回だけ読み、MCPのツール呼び出しからは変えられません。VEX・HScript などの承認待ちは、これとは別に1回240秒までです。
 
 ### 実行前の見積り（sop_graph_estimate）
@@ -303,7 +305,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `polyframe` | `polyframe` | 1 | `entity` primitive/point, `orthogonal` 0〜1, `style` edge1/edge2/primC/texuv |
 | `polyloft` | `polyloft` | 1 | `close_u` 0〜1, `close_v` 0〜1 |
 | `polypath` | `polypath` | 1 | `close_loops` 0〜1, `max_gap` 0〜10 |
-| `polyreduce` | `polyreduce::2.0` | 1 | `percentage` 1〜100 |
+| `polyreduce` | `polyreduce::2.0` | 1 | `target` poly_percent（面の割合）/pt_percent（点の割合）/poly_count（面の数）/pt_count（点の数）、`percentage` 1〜100（割合のとき）、`count` 4〜20000（数のとき）、`keep_reducing` 0/1 と `tolerance` 0〜1（形が許容差に収まる間は目標を越えて減らす）、`original_points` 0/1（元の点の位置だけを使う）、`preserve_quads` 0/1（四角形だけの入力を四角形のまま減らす）、`equalize_lengths` 0〜1、`boundary_weight` 0.1〜100（開いた縁を守る強さ）、`seam_weight` 0.1〜100（UVなど頂点属性の継ぎ目を守る強さ）、`seam_attributes` all（N以外の全頂点属性）/uv |
 | `polyspline` | `polyspline` | 1 | `basis` bezier/sbezier/c1bezier/degree2/bspline/cardinal/linear, `divisions` 1〜32, `tension` 0〜2 |
 | `polywire` | `polywire` | 1 | `radius` 0.0005〜5, `segments` 1〜8, `sides` 3〜16 |
 | `prim_transform` | `primitive` | 1 | `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |

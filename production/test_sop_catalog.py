@@ -237,6 +237,22 @@ class CatalogControlTests(unittest.TestCase):
         node = validate_graph(job('scatter', {'seed': 7}))['nodes'][-1]
         self.assertIn(('seed', 'scalar', 7.), settings(node))
 
+    def test_polyreduce_targets_counts_and_stiffening(self):
+        node = validate_graph(job('polyreduce', {'target': 'pt_count', 'count': 300, 'preserve_quads': 1,
+                                                 'boundary_weight': 10., 'seam_weight': 20., 'seam_attributes': 'uv',
+                                                 'original_points': 1}))['nodes'][-1]
+        controls = dict((name, value) for name, _, value in settings(node))
+        self.assertEqual((controls['target'], controls['finalcount'], controls['preservequads']), ('pt_count', 300, 1))
+        self.assertEqual((controls['boundaryweight'], controls['vattribseamweight'], controls['seamattribs']), (10., 20., 'uv'))
+        self.assertEqual(controls['originalpoints'], 1)
+        self.assertEqual(controls['hardfeaturepoints'], '')
+        default = dict((name, value) for name, _, value in settings(validate_graph(job('polyreduce'))['nodes'][-1]))
+        self.assertEqual((default['target'], default['percentage'], default['seamattribs']), ('poly_percent', 50., '* ^N'))
+        for params in ({'count': 3}, {'count': 20001}, {'boundary_weight': 0.}, {'seam_weight': 101.},
+                       {'target': 'percent'}, {'seam_attributes': 'Cd'}, {'retainattrib': 'retention'}):
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                validate_graph(job('polyreduce', params))
+
     def test_saved_hip_must_keep_requested_catalog_controls(self):
         graph = validate_graph(job('boolean', {'operation': 'subtract'}))
         observed = {'nodes': {n['id']: {'type': n['type'], 'controls': {k: v for k, _, v in settings(n)}}

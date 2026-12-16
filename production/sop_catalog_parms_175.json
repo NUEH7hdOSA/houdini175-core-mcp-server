@@ -7009,13 +7009,61 @@
     3
    ],
    "parms": {
+    "boundaryweight": {
+     "n": 1,
+     "type": "Float"
+    },
+    "equalizelengths": {
+     "n": 1,
+     "type": "Float"
+    },
+    "finalcount": {
+     "n": 1,
+     "type": "Int"
+    },
     "group": {
      "n": 1,
      "type": "String"
     },
+    "hardfeatureedges": {
+     "n": 1,
+     "type": "String"
+    },
+    "hardfeaturepoints": {
+     "n": 1,
+     "type": "String"
+    },
+    "originalpoints": {
+     "n": 1,
+     "type": "Toggle"
+    },
     "percentage": {
      "n": 1,
      "type": "Float"
+    },
+    "preservequads": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "qualitytolerance": {
+     "n": 1,
+     "type": "Float"
+    },
+    "reducepassedtarget": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "seamattribs": {
+     "n": 1,
+     "type": "String"
+    },
+    "softfeatureedges": {
+     "n": 1,
+     "type": "String"
+    },
+    "softfeaturepoints": {
+     "n": 1,
+     "type": "String"
     },
     "target": {
      "menu": [
@@ -7026,6 +7074,14 @@
      ],
      "n": 1,
      "type": "Menu"
+    },
+    "useretainattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vattribseamweight": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
