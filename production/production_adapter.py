@@ -32,7 +32,7 @@ def failure_text(failure):
         return f'Material delivery verification failed. Job ID: {failure.job_id}. See the local PROCESS.json.'
     diagnostic = JOB_FAILURE
     if isinstance(failure, WorkerTimedOut):
-        diagnostic += (f' Job ID: {failure.job_id}. Worker job reached its time limit (45 s, 105 s with render or textures, 240 s with a simulation). '
+        diagnostic += (f' Job ID: {failure.job_id}. Worker job timed out at its time limit (45 s, 105 s with render or textures, 240 s with a simulation). '
                        'No worker processes remain; both output streams reached EOF.')
     elif getattr(failure, 'native_delivery_failed', False):
         label = 'HIP/BGEO/GLB' if getattr(failure, 'glb_requested', False) else 'HIP/BGEO'
