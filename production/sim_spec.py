@@ -15,7 +15,7 @@ a Solver SOP moves each packed primitive with fixed, server-written VEX.
 import json
 import math
 
-from rigid_vex import NAME_PIECES, SHAPE, mark_code, setup_code, step_code
+from rigid_vex import NAME_PIECES, PENETRATION_TOLERANCE, SHAPE, end_check_code, mark_code, setup_code, step_code
 
 SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver', 'sim_rigid')
 PIN_GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every')
@@ -61,8 +61,10 @@ MAX_RIGID_PIECES = 200
 MAX_RIGID_WORK = 120000
 # Contact report, shared by every kind in CONTACT_KINDS: contacts are the pairs [a, b] (sorted within the pair and
 # overall) that touched during the simulation, first_contact_frames the first frame of each in the same order, at most
-# MAX_CONTACTS (contacts_truncated when contact_count is larger), end_intersections the point count Intersection
-# Analysis finds at the end frame.  Names are a piece name, 'ground' or COLLIDER_PART.
+# MAX_CONTACTS (contacts_truncated when contact_count is larger), end_intersections how much still interpenetrates at
+# the end frame, 0 = nothing (sim_rigid: the pairs, ground and collider included, that cut deeper than
+# rigid_vex.PENETRATION_TOLERANCE, touching faces do not count; sim_softbody: Intersection Analysis points against
+# the collider).  Names are a piece name, 'ground' or COLLIDER_PART.
 CONTACT_SUMMARY_KEYS = ('contact_count', 'contacts', 'contacts_truncated', 'first_contact_frames', 'end_intersections')
 CONTACT_KINDS = ('sim_rigid', 'sim_softbody')
 # sim_softbody: a body resting on a flat face is exactly thickness away; on edges and curved parts 1-2x thickness
@@ -71,7 +73,10 @@ CONTACT_REACH = 2.0
 MAX_CONTACTS = 500
 MAX_CONTACT_NAME = 64
 COLLIDER_PART = 'collider'
-RIGID_SUMMARY_KEYS = ('pieces', 'moving')
+# max_penetration: the deepest sample (m) of any piece inside another piece, below the ground or behind the collider
+# at the end frame, also when it is within the tolerance.
+RIGID_SUMMARY_KEYS = ('pieces', 'moving', 'max_penetration')
+MAX_PENETRATION = 1e6
 RIGID_MOVING_SPEED = 0.05  # m/s; a piece faster than this at the end frame counts as still moving
 # Fixed children Houdini puts inside a Solver SOP, by path relative to it; sim_solver adds its steps to 'd/s' only.
 SOLVER_DEFAULTS = {'': ('d', 'null1', 'null2', 'null3', 'null4'), 'd': ('emptyobject1', 'sopgeo1', 's'),
@@ -133,6 +138,10 @@ def check_sim(kind, params, points):
 def _finite_box(box):
     return (isinstance(box, list) and len(box) == 3
             and all(type(v) in (int, float) and not math.isnan(v) and not math.isinf(v) and abs(v) <= 1e6 for v in box))
+
+
+def _valid_depth(value):
+    return type(value) is float and not math.isnan(value) and 0 <= value <= MAX_PENETRATION
 
 
 def _label(name):
@@ -202,7 +211,8 @@ def verified_simulations(request, report):
                 + (RIGID_SUMMARY_KEYS if rigid else ()))
         if rigid and not (isinstance(info, dict) and set(info) == set(keys) and type(info['pieces']) is int
                           and type(info['moving']) is int and 0 < info['pieces'] <= MAX_RIGID_PIECES
-                          and 0 <= info['moving'] <= info['pieces']):
+                          and 0 <= info['moving'] <= info['pieces'] and _valid_depth(info['max_penetration'])
+                          and (info['end_intersections'] == 0 or info['max_penetration'] > PENETRATION_TOLERANCE)):
             raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
         if (not isinstance(info, dict) or set(info) != set(keys) or info['id'] != node['id']
                 or info['type'] != node['type'] or info['frame'] != frame or type(info['points']) is not int
@@ -328,11 +338,10 @@ def inner_nodes(item, collider):
                   ('piece_name', 'attribwrangle', [('class', 'menu', 'primitive'), ('snippet', 'text', NAME_PIECES)],
                    [(0, 'drop_name', 0)])]
         last = 'piece_name'
-        # Side branch, not part of the output: Intersection Analysis counts where pieces (and the collider) still cut.
-        if collider:
-            nodes.append(('collider_tris', 'divide', [], [(0, 'IN', 1)]))
-        nodes.append(('end_check', 'intersectionanalysis', [],
-                      [(0, 'piece_name', 0)] + ([(1, 'collider_tris', 0)] if collider else [])))
+        # Side branch, not part of the output: fixed VEX measures how deep pieces still cut into each other, the
+        # ground and the collider (touching faces give ~0).
+        nodes.append(('end_check', 'attribwrangle', [('class', 'menu', 'detail'), ('snippet', 'text', end_check_code(p))],
+                      [(0, 'piece_name', 0)] + ([(1, 'IN', 1)] if collider else [])))
     if kind == 'sim_grains':
         # Grains are points; each becomes an octahedron of radius pscale so the job still returns polygons.
         nodes += [('shape', 'platonic', [('type', 'menu', '2'), ('radius', 'scalar', 1.)], []),
