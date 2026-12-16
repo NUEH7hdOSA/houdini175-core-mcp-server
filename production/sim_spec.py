@@ -1,5 +1,6 @@
-"""Bounded Vellum simulation SOPs for sop_graph_job: sim_cloth, sim_softbody (cloth skin plus pressure) and
-sim_grains (sand-like grains filling the input, delivered as small octahedra).
+"""Bounded simulation SOPs for sop_graph_job: sim_cloth, sim_softbody (cloth skin plus pressure), sim_grains
+(sand-like grains filling the input, delivered as small octahedra), sim_solver (a Solver SOP with fixed steps) and
+sim_rigid (packed rigid bodies in a Solver SOP, see rigid_vex.py).
 
 Python 2.7 and 3, no Houdini imports.  Each request node becomes one SOP subnet whose fixed inner network is
 listed by inner_nodes(); the worker builds it from that list and checks the reopened HIP against the same list.
@@ -7,12 +8,15 @@ Input 0 is the geometry to simulate, optional input 1 a static collider.  A Time
 cooks the simulation to `frame`, so the job output is the simulated shape at that frame.
 
 Houdini Core 17.5 refuses every edit of a DOP Network (Bullet rigid bodies and Pyro smoke need one), while the
-Vellum SOPs run there, so only Vellum-based simulations are offered.
+Vellum SOPs and the Solver SOP run there.  Rigid bodies therefore stay in SOPs: the pieces go through a Pack SOP and
+a Solver SOP moves each packed primitive with fixed, server-written VEX.
 """
 import json
 import math
 
-SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver')
+from rigid_vex import NAME_PIECES, SHAPE, mark_code, setup_code, step_code
+
+SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver', 'sim_rigid')
 PIN_GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every')
 KEEP_PATTERN = r'^([A-Za-z_][A-Za-z0-9_]{0,47}( [A-Za-z_][A-Za-z0-9_]{0,47}){0,7})?$'
 PIN_ATTRIBUTE = 'stopped'
@@ -31,8 +35,32 @@ PARAMS = {
     'sim_solver': {'frame': ('int', 2, 120, 48), 'translate': ('v3', -1, 1, [0., 0., 0.]),
                    'rotate': ('v3', -30, 30, [0., 0., 0.]), 'scale': ('float', .9, 1.1, 1.),
                    'smooth': ('float', 0, 5, 0.), 'push': ('float', -.05, .05, 0.)},
+    # Packed rigid bodies: pieces are connected parts or name values; static_group pieces never move and
+    # sphere_group pieces collide as bounding spheres (the rest as oriented bounding boxes).
+    'sim_rigid': {'frame': ('int', 2, 120, 48), 'substeps': ('int', 1, 10, 4), 'ground': ('int', 0, 1, 1),
+                  'gravity': ('float', 0, 20, 9.81), 'density': ('float', 1, 20000, 1000.),
+                  'bounce': ('float', 0, 1, .2), 'friction': ('float', 0, 2, .6),
+                  'initial_velocity': ('v3', -20, 20, [0., 0., 0.]),
+                  'pieces': ('enum', ('connected', 'name'), None, 'connected'),
+                  'static_group': ('groupref', PIN_GROUP_MAKERS, 'optional', ''),
+                  'sphere_group': ('groupref', PIN_GROUP_MAKERS, 'optional', '')},
 }
-MAX_SIM_POINTS = {'sim_cloth': 4000, 'sim_softbody': 4000, 'sim_grains': 5000, 'sim_solver': 10000}
+MAX_SIM_POINTS = {'sim_cloth': 4000, 'sim_softbody': 4000, 'sim_grains': 5000, 'sim_solver': 10000, 'sim_rigid': 20000}
+# sim_rigid cost grows with pieces x frame x substeps (pairs are tested within a bounding-sphere distance):
+# 200 Voronoi pieces x 48 frames x 4 substeps took about 12 s in Core 17.5.460, 200 x 120 x 10 about 64 s.
+MAX_RIGID_PIECES = 200
+MAX_RIGID_WORK = 120000
+# Contact report, shared by every kind in CONTACT_KINDS: contacts are the pairs [a, b] (sorted within the pair and
+# overall) that touched during the simulation, first_contact_frames the first frame of each in the same order, at most
+# MAX_CONTACTS (contacts_truncated when contact_count is larger), end_intersections the point count Intersection
+# Analysis finds at the end frame.  Names are a piece name, 'ground' or COLLIDER_PART.
+CONTACT_SUMMARY_KEYS = ('contact_count', 'contacts', 'contacts_truncated', 'first_contact_frames', 'end_intersections')
+CONTACT_KINDS = ('sim_rigid',)
+MAX_CONTACTS = 500
+MAX_CONTACT_NAME = 64
+COLLIDER_PART = 'collider'
+RIGID_SUMMARY_KEYS = ('pieces', 'moving')
+RIGID_MOVING_SPEED = 0.05  # m/s; a piece faster than this at the end frame counts as still moving
 # Fixed children Houdini puts inside a Solver SOP, by path relative to it; sim_solver adds its steps to 'd/s' only.
 SOLVER_DEFAULTS = {'': ('d', 'null1', 'null2', 'null3', 'null4'), 'd': ('emptyobject1', 'sopgeo1', 's'),
                    'd/s': ('Prev_Frame', 'Input_1', 'Input_2', 'Input_3', 'Input_4')}
@@ -48,6 +76,8 @@ MAX_SIMS = 2
 KEEP_POINT = '* ^N ^uv ^Cd'
 KEEP_VERTEX = '* ^N ^uv ^Cd'
 SUMMARY_KEYS = ('id', 'type', 'frame', 'points', 'bounds_min', 'bounds_max')
+RIGID_TRANSFER = 'rb_piece rb_sphere rb_static rb_frame rb_half rb_boxcenter'
+
 
 
 def has_simulation(args):
@@ -69,6 +99,8 @@ def check_sim(kind, params, points):
                          'cook the same again from the saved HIP)')
     if points > MAX_SIM_POINTS[kind]:
         raise ValueError('%s simulates at most %d points; its input projects %d' % (kind, MAX_SIM_POINTS[kind], points))
+    if kind == 'sim_rigid':
+        return  # the piece count is only known when the pieces cook; the worker checks it before any frame is solved
     if kind == 'sim_solver':
         if points * params['frame'] > MAX_SOLVER_WORK:
             raise ValueError('sim_solver points x frame must stay within %d (%d x %d asked)'
@@ -85,6 +117,43 @@ def _finite_box(box):
             and all(type(v) in (int, float) and not math.isnan(v) and not math.isinf(v) and abs(v) <= 1e6 for v in box))
 
 
+def _label(name):
+    return (name or '(unnamed)')[:MAX_CONTACT_NAME]
+
+
+def rigid_contact_pairs(names, touched):
+    """names: piece names by index; touched: [(index a, index b, first frame)] with len(names) for the ground and
+    len(names) + 1 for the collider.  The summary's contact keys except end_intersections."""
+    label = lambda i: 'ground' if i == len(names) else COLLIDER_PART if i == len(names) + 1 else _label(names[i])
+    first = {}
+    for a, b, frame in touched:
+        pair = tuple(sorted((label(a), label(b))))
+        if pair[0] != pair[1]:
+            first[pair] = min(frame, first.get(pair, frame))
+    pairs = sorted(first)
+    kept = pairs[:MAX_CONTACTS]
+    return {'contact_count': len(pairs), 'contacts': [list(p) for p in kept], 'contacts_truncated': len(pairs) > len(kept),
+            'first_contact_frames': [first[p] for p in kept]}
+
+
+def valid_contacts(info, frame, body=None):
+    """The contact keys of one summary; body, when given, must be in every pair."""
+    pairs, frames = info['contacts'], info['first_contact_frames']
+    if (type(info['contact_count']) is not int or type(info['contacts_truncated']) is not bool
+            or type(info['end_intersections']) is not int or info['end_intersections'] < 0
+            or not isinstance(pairs, list) or not isinstance(frames, list) or len(pairs) != len(frames)
+            or len(pairs) > MAX_CONTACTS or info['contact_count'] < len(pairs)
+            or info['contacts_truncated'] != (info['contact_count'] > len(pairs))):
+        return False
+    for pair, first in zip(pairs, frames):
+        if (not isinstance(pair, list) or len(pair) != 2 or (body is not None and body not in pair)
+                or not pair[0] < pair[1]
+                or not all(isinstance(n, (str, type(u''))) and 0 < len(n) <= MAX_CONTACT_NAME for n in pair)
+                or type(first) is not int or not 1 <= first <= frame):
+            return False
+    return pairs == sorted(pairs)
+
+
 def verified_simulations(request, report):
     """The worker's per-simulation summary must name exactly the requested simulation nodes."""
     wanted = [n for n in json.loads(request).get('nodes', []) if n.get('type') in SIM_KINDS]
@@ -97,11 +166,20 @@ def verified_simulations(request, report):
         raise ValueError('Missing simulation summary')
     for node, info in zip(wanted, claimed):
         frame = node.get('params', {}).get('frame', PARAMS[node['type']]['frame'][3])
-        if (not isinstance(info, dict) or set(info) != set(SUMMARY_KEYS) or info['id'] != node['id']
+        rigid = node['type'] == 'sim_rigid'
+        keys = (SUMMARY_KEYS + (CONTACT_SUMMARY_KEYS if node['type'] in CONTACT_KINDS else ())
+                + (RIGID_SUMMARY_KEYS if rigid else ()))
+        if rigid and not (isinstance(info, dict) and set(info) == set(keys) and type(info['pieces']) is int
+                          and type(info['moving']) is int and 0 < info['pieces'] <= MAX_RIGID_PIECES
+                          and 0 <= info['moving'] <= info['pieces']):
+            raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
+        if (not isinstance(info, dict) or set(info) != set(keys) or info['id'] != node['id']
                 or info['type'] != node['type'] or info['frame'] != frame or type(info['points']) is not int
                 or not 0 < info['points'] <= output_points(node['type'], MAX_SIM_POINTS[node['type']])
                 or not _finite_box(info['bounds_min']) or not _finite_box(info['bounds_max'])):
             raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
+        if node['type'] in CONTACT_KINDS and not valid_contacts(info, frame):
+            raise ValueError('Simulation contact summary is not valid: ' + str(node.get('id')))
     return claimed
 
 
@@ -133,10 +211,13 @@ def keep_pattern(p):
     return KEEP_POINT + ''.join(' ^' + name for name in extra if name != PIN_ATTRIBUTE)
 
 
-def solver_steps(item):
+def solver_steps(item, collider=False):
     """Nodes inside the Solver SOP's d/s network, after Prev_Frame; the last one is displayed.
-    Every step keeps the point count."""
+    Every step keeps the point count.  Input_2 is the Solver SOP's input 1 (the sim_rigid collider)."""
     p = item['params']
+    if item['type'] == 'sim_rigid':
+        return [('rigid', 'attribwrangle', [('class', 'menu', 'detail'), ('snippet', 'text', step_code(p))],
+                 [(0, 'Prev_Frame', 0)] + ([(1, 'Input_2', 0)] if collider else []))]
     return [('step', 'xform', [('tx', 'scalar', p['translate'][0]), ('ty', 'scalar', p['translate'][1]),
                                ('tz', 'scalar', p['translate'][2]), ('rx', 'scalar', p['rotate'][0]),
                                ('ry', 'scalar', p['rotate'][1]), ('rz', 'scalar', p['rotate'][2]),
@@ -145,7 +226,26 @@ def solver_steps(item):
             ('push', 'peak', [('dist', 'scalar', p['push'])], [(0, 'relax', 0)])]
 
 
+def _rigid(p, collider):
+    """Pieces get a name and flags, one oriented box each, are packed by name and set up for the step."""
+    pieces = [('piece_ids', 'connectivity', [('connecttype', 'menu', 'prim'), ('attribname', 'text', 'class')],
+               [(0, 'IN', 0)])] if p['pieces'] == 'connected' else []
+    wrangle = lambda name, run_over, code, source: (name, 'attribwrangle', [('class', 'menu', run_over),
+                                                                           ('snippet', 'text', code)], [(0, source, 0)])
+    return pieces + [
+        wrangle('mark', 'primitive', mark_code(p), pieces[0][0] if pieces else 'IN'),
+        wrangle('shape', 'detail', SHAPE, 'mark'),
+        ('pack', 'pack', [('packbyname', 'scalar', 1), ('nameattribute', 'text', 'rb_piece'), ('pivot', 'menu', 'centroid'),
+                          ('transfer_attributes', 'text', RIGID_TRANSFER), ('transfer_groups', 'text', '')],
+         [(0, 'shape', 0)]),
+        wrangle('setup', 'detail', setup_code(p), 'pack'),
+        ('solver', 'solver', [('startframe', 'scalar', 1.), ('substep', 'scalar', 1)],
+         [(0, 'setup', 0)] + ([(1, 'IN', 1)] if collider else []))]
+
+
 def _simulate(kind, p, collider):
+    if kind == 'sim_rigid':
+        return _rigid(p, collider)
     if kind == 'sim_solver':
         return [('solver', 'solver', [('startframe', 'scalar', 1.), ('substep', 'scalar', 1)], [(0, 'IN', 0)])]
     if kind == 'sim_cloth':
@@ -169,6 +269,21 @@ def inner_nodes(item, collider):
         ('at_frame', 'timeshift', [('method', 'menu', 'byframe'), ('frame', 'scalar', float(p['frame'])),
                                    ('integerframe', 'scalar', 1), ('rangeclamp', 'menu', 'none')], [(0, 'solver', 0)])]
     last = 'at_frame'
+    if kind == 'sim_rigid':
+        # The solver state lives on the packed points, so unpacking without transfers leaves plain pieces.
+        # Every piece leaves with a string name (its rb_piece), also when the input name was an integer.
+        nodes += [('unpack', 'unpack', [('transfer_attributes', 'text', ''), ('transfer_groups', 'text', '')],
+                   [(0, 'at_frame', 0)]),
+                  ('drop_name', 'attribdelete', [('ptdel', 'text', ''), ('vtxdel', 'text', ''), ('primdel', 'text', 'name'),
+                                                 ('dtldel', 'text', '')], [(0, 'unpack', 0)]),
+                  ('piece_name', 'attribwrangle', [('class', 'menu', 'primitive'), ('snippet', 'text', NAME_PIECES)],
+                   [(0, 'drop_name', 0)])]
+        last = 'piece_name'
+        # Side branch, not part of the output: Intersection Analysis counts where pieces (and the collider) still cut.
+        if collider:
+            nodes.append(('collider_tris', 'divide', [], [(0, 'IN', 1)]))
+        nodes.append(('end_check', 'intersectionanalysis', [],
+                      [(0, 'piece_name', 0)] + ([(1, 'collider_tris', 0)] if collider else [])))
     if kind == 'sim_grains':
         # Grains are points; each becomes an octahedron of radius pscale so the job still returns polygons.
         nodes += [('shape', 'platonic', [('type', 'menu', '2'), ('radius', 'scalar', 1.)], []),
@@ -178,5 +293,6 @@ def inner_nodes(item, collider):
     # Solver state (v, mass, pscale, rest data...) is dropped so every delivery, GLB included,
     # carries plain geometry: P plus any N, uv and Cd.
     return nodes + [('clean', 'attribdelete', [('ptdel', 'text', keep_pattern(p)), ('vtxdel', 'text', KEEP_VERTEX),
-                                               ('primdel', 'text', '*'), ('dtldel', 'text', '*')], [(0, last, 0)]),
+                                               ('primdel', 'text', '* ^name' if kind == 'sim_rigid' else '*'),
+                                               ('dtldel', 'text', '*')], [(0, last, 0)]),
                     ('output0', 'output', [], [(0, 'clean', 0)])]

@@ -56,6 +56,7 @@ class SimRequestTests(unittest.TestCase):
     def test_schema_lists_sim_nodes(self):
         kinds = [alt['properties']['type']['enum'][0] for alt in input_schema()['properties']['nodes']['items']['oneOf']]
         self.assertIn('sim_cloth', kinds)
+        self.assertIn('sim_rigid', kinds)
         self.assertNotIn('sim_rbd', kinds)
 
     def test_long_timeout_only_for_simulations(self):
@@ -133,6 +134,130 @@ class SolverTests(unittest.TestCase):
                       self.solver_job({'ground': 1})):
             with self.subTest(value=value['nodes'][-1]), self.assertRaises(ValueError):
                 validate_sop_request(value)
+
+
+def rigid_job(params=None, collider=False, group=False):
+    nodes = [{'id': 'a', 'type': 'box', 'params': {'center': [0, 1, 0]}},
+             {'id': 'b', 'type': 'sphere', 'params': {'center': [0.2, 2.5, 0], 'radius': 0.4}},
+             {'id': 'all', 'type': 'merge', 'params': {}}]
+    links = [{'src': 'a', 'dst': 'all', 'input': 0}, {'src': 'b', 'dst': 'all', 'input': 1}]
+    source = 'all'
+    if group:
+        nodes.append({'id': 'round', 'type': 'group_box', 'params': {'center': [0.2, 2.5, 0], 'size': [1, 1, 1]}})
+        links.append({'src': 'all', 'dst': 'round', 'input': 0})
+        source = 'round'
+    nodes.append({'id': 'sim', 'type': 'sim_rigid', 'params': params or {}})
+    links.append({'src': source, 'dst': 'sim', 'input': 0})
+    if collider:
+        nodes.insert(0, {'id': 'floor', 'type': 'box', 'params': {'size': [4, 0.2, 4]}})
+        links.append({'src': 'floor', 'dst': 'sim', 'input': 1})
+    return {'nodes': nodes, 'connections': links, 'output': 'sim'}
+
+
+def rigid_item(value):
+    return [n for n in validate_sop_request(value)[0]['nodes'] if n['id'] == 'sim'][0]
+
+
+class RigidTests(unittest.TestCase):
+    def test_defaults_and_network(self):
+        graph, _ = validate_sop_request(rigid_job())
+        item = [n for n in graph['nodes'] if n['id'] == 'sim'][0]
+        self.assertEqual((item['params']['frame'], item['params']['substeps'], item['params']['pieces']), (48, 4, 'connected'))
+        self.assertEqual(graph['node_points']['sim'], graph['node_points']['all'])
+        names = [n[0] for n in inner_nodes(item, False)]
+        self.assertEqual(names, ['piece_ids', 'mark', 'shape', 'pack', 'setup', 'solver', 'at_frame', 'unpack',
+                                 'drop_name', 'piece_name', 'end_check', 'clean', 'output0'])
+        nodes = dict((n[0], n) for n in inner_nodes(item, False))
+        self.assertIn(('nameattribute', 'text', 'rb_piece'), nodes['pack'][2])
+        self.assertIn(('transfer_attributes', 'text', 'rb_piece rb_sphere rb_static rb_frame rb_half rb_boxcenter'),
+                      nodes['pack'][2])
+        self.assertIn(('snippet', 'text', 's@name = s@rb_piece;\n'), nodes['piece_name'][2])
+        self.assertIn(('primdel', 'text', '* ^name'), nodes['clean'][2])
+        self.assertEqual(nodes['solver'][3], [(0, 'setup', 0)])
+
+    def test_name_pieces_skip_connectivity(self):
+        item = rigid_item(rigid_job({'pieces': 'name'}))
+        nodes = dict((n[0], n) for n in inner_nodes(item, False))
+        self.assertNotIn('piece_ids', nodes)
+        self.assertEqual(nodes['end_check'][3], [(0, 'piece_name', 0)])
+        self.assertNotIn('collider_tris', nodes)
+        self.assertEqual(nodes['mark'][3], [(0, 'IN', 0)])
+        self.assertIn('attribtype(0, "prim", "name") == 2', dict((c[0], c[2]) for c in nodes['mark'][2])['snippet'])
+
+    def test_collider_feeds_the_step(self):
+        from sim_spec import solver_steps
+        item = rigid_item(rigid_job(collider=True))
+        nodes = dict((n[0], n) for n in inner_nodes(item, True))
+        self.assertEqual(nodes['solver'][3], [(0, 'setup', 0), (1, 'IN', 1)])
+        self.assertEqual(nodes['end_check'][3], [(0, 'piece_name', 0), (1, 'collider_tris', 0)])
+        steps = solver_steps(item, True)
+        self.assertEqual([s[0] for s in steps], ['rigid'])
+        self.assertEqual(steps[0][3], [(0, 'Prev_Frame', 0), (1, 'Input_2', 0)])
+        self.assertEqual(solver_steps(item, False)[0][3], [(0, 'Prev_Frame', 0)])
+
+    def test_code_takes_only_validated_literals(self):
+        from rigid_vex import mark_code, setup_code, step_code
+        item = rigid_item(rigid_job({'substeps': 6, 'bounce': .5, 'friction': 1.2, 'gravity': 3, 'density': 500,
+                                     'initial_velocity': [1, 0, -2], 'sphere_group': 'round', 'ground': 0}, group=True))
+        step, setup, mark = step_code(item['params']), setup_code(item['params']), mark_code(item['params'])
+        for code in (step, setup, mark):
+            self.assertNotIn('$', code)
+        self.assertIn('float dt = 1.0 / 24.0 / 6;', step)
+        self.assertIn('float margin = report ? 0.01 : 0.0;', step)
+        self.assertIn('setpointattrib(0, "contacts", i, touching);', step)
+        self.assertIn('-0.5 * vn', step)
+        self.assertIn('1.2 * total', step)
+        self.assertIn('if (0 && p.y - r < margin)', step)
+        self.assertIn('set(1.0, 0.0, -2.0)', setup)
+        self.assertIn('member("round", @primnum)', mark)
+        self.assertIn('member("", @primnum)', mark)
+
+    def test_refusals(self):
+        bad_group = rigid_job({'static_group': 'all'})
+        missing_group = rigid_job({'sphere_group': 'nothere'})
+        third_input = rigid_job(collider=True)
+        third_input['connections'].append({'src': 'a', 'dst': 'sim', 'input': 2})
+        for value in (rigid_job({'substeps': 11}), rigid_job({'bounce': 2}), rigid_job({'pieces': 'class'}),
+                      rigid_job({'frame': 121}), rigid_job({'density': 0}), rigid_job({'initial_velocity': [0, 30, 0]}),
+                      rigid_job({'pin_group': 'round'}), bad_group, missing_group, third_input):
+            with self.subTest(value=value['nodes'][-1]['params']), self.assertRaises(ValueError):
+                validate_sop_request(value)
+
+    def test_summary_counts_pieces(self):
+        request = json.dumps(rigid_job())
+        good = dict(summary(), type='sim_rigid', pieces=2, moving=1, contact_count=2,
+                    contacts=[['ground', 'piece0'], ['piece0', 'piece1']], contacts_truncated=False,
+                    first_contact_frames=[9, 30], end_intersections=4)
+        self.assertEqual(verified_simulations(request, {'simulations': [good]}), [good])
+        for claimed in (dict(summary(), type='sim_rigid'), dict(good, pieces=0), dict(good, pieces=201),
+                        dict(good, moving=3), dict(good, moving=-1), dict(good, pieces=2.0),
+                        dict(good, contact_count=3), dict(good, contacts=[['piece0', 'ground'], ['piece0', 'piece1']]),
+                        dict(good, contacts=[['piece0', 'piece1'], ['ground', 'piece0']]),
+                        dict(good, contacts=[['piece0', 'piece0'], ['piece0', 'piece1']]),
+                        dict(good, contacts_truncated=True), dict(good, contacts=[['', 'a'], ['a', 'b']]),
+                        dict(good, contacts=[['a', 'b' * 65], ['a', 'c']]), dict(good, first_contact_frames=[9]),
+                        dict(good, first_contact_frames=[0, 30]), dict(good, first_contact_frames=[9, 49]),
+                        dict(good, end_intersections=-1), dict(good, end_intersections=1.0),
+                        dict((k, v) for k, v in good.items() if k != 'end_intersections')):
+            with self.subTest(claimed=claimed), self.assertRaises(ValueError):
+                verified_simulations(request, {'simulations': [claimed]})
+        with self.assertRaises(ValueError):
+            verified_simulations(json.dumps(job()), {'simulations': [dict(summary(), pieces=2, moving=0)]})
+
+    def test_contact_pairs(self):
+        from sim_spec import MAX_CONTACTS, rigid_contact_pairs, valid_contacts
+        result = rigid_contact_pairs(['b', 'a', ''], [(0, 3, 12), (0, 1, 20), (1, 0, 7), (2, 4, 30), (1, 1, 5)])
+        self.assertEqual(result, {'contact_count': 3, 'contacts': [['(unnamed)', 'collider'], ['a', 'b'], ['b', 'ground']],
+                                  'contacts_truncated': False, 'first_contact_frames': [30, 7, 12]})
+        self.assertTrue(valid_contacts(dict(result, end_intersections=0), 48))
+        self.assertFalse(valid_contacts(dict(result, end_intersections=0), 20))
+        names = ['p%04d' % i for i in range(MAX_CONTACTS + 3)]
+        many = rigid_contact_pairs(names, [(i, len(names), 2) for i in range(len(names))])
+        self.assertEqual((many['contact_count'], len(many['contacts']), many['contacts_truncated']),
+                         (MAX_CONTACTS + 3, MAX_CONTACTS, True))
+        self.assertTrue(valid_contacts(dict(many, end_intersections=0), 48))
+        self.assertFalse(valid_contacts(dict(many, end_intersections=0, contacts_truncated=False), 48))
+        self.assertTrue(valid_contacts(dict(result, end_intersections=0), 48, body=None))
 
 
 class VerifiedSimulationTests(unittest.TestCase):

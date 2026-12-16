@@ -1,8 +1,9 @@
 """Worker side of the simulation SOPs (Python 2.7, inside hython 17.5): build, check and cook the subnet."""
 import hou
 
-from sim_spec import (GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_SIM_POINTS, SOLVER_DEFAULTS,
-                      inner_nodes, solver_steps)
+from sim_spec import (GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_RIGID_PIECES, MAX_RIGID_WORK,
+                      MAX_SIM_POINTS, RIGID_MOVING_SPEED, SOLVER_DEFAULTS, inner_nodes, rigid_contact_pairs,
+                      solver_steps)
 
 STRING = (str, type(u''))
 
@@ -35,17 +36,17 @@ def build_sim(subnet, item, collider):
                 node.setInput(slot, indirect[output])
             else:
                 node.setInput(slot, subnet.node(source), output)
-    if item['type'] == 'sim_solver':
-        _build_steps(subnet.node('solver'), item)
+    if item['type'] in ('sim_solver', 'sim_rigid'):
+        _build_steps(subnet.node('solver'), item, collider)
     subnet.node('output0').setDisplayFlag(True)
     return subnet
 
 
-def _build_steps(solver, item):
+def _build_steps(solver, item, collider):
     inner = solver.node('d/s')
     if inner is None:
         raise ValueError('Solver SOP has no d/s network')
-    for name, kind, controls, links in solver_steps(item):
+    for name, kind, controls, links in solver_steps(item, collider):
         node = inner.createNode(kind, name)
         if node.type().name() != kind:
             raise ValueError('Unexpected solver step type: ' + node.type().name())
@@ -55,8 +56,8 @@ def _build_steps(solver, item):
     node.setDisplayFlag(True)
 
 
-def _observe_steps(solver, item):
-    steps = solver_steps(item)
+def _observe_steps(solver, item, collider):
+    steps = solver_steps(item, collider)
     for path, defaults in SOLVER_DEFAULTS.items():
         net = solver.node(path) if path else solver
         names = set(defaults) | (set(s[0] for s in steps) if path == 'd/s' else set())
@@ -124,8 +125,8 @@ def observe_sim(subnet, item, collider):
             raise ValueError('Saved %s wiring changed: %s' % (item['id'], name))
     if subnet.displayNode() is None or subnet.displayNode().name() != 'output0':
         raise ValueError('Saved %s output changed' % item['id'])
-    if item['type'] == 'sim_solver':
-        _observe_steps(children['solver'], item)
+    if item['type'] in ('sim_solver', 'sim_rigid'):
+        _observe_steps(children['solver'], item, collider)
 
 
 def check_sim_cook(item, subnet, collider_node):
@@ -146,6 +147,8 @@ def check_sim_cook(item, subnet, collider_node):
             raise ValueError('%s makes %d grains; it needs 1 to %d (raise grain_size or shrink the input)'
                              % (item['id'], count, MAX_GRAINS))
         expected = count * GRAIN_SHAPE_POINTS
+    if item['type'] == 'sim_rigid':
+        pieces = _rigid_pieces(item, subnet)
     if item['params'].get('pin_group'):
         pin = subnet.node('pin')
         pin.cook(force=True)
@@ -160,5 +163,46 @@ def check_sim_cook(item, subnet, collider_node):
     if len(geo.points()) != expected or not geo.prims():
         raise ValueError('%s returned %d points, expected %d' % (item['id'], len(geo.points()), expected))
     box = geo.boundingBox()
-    return {'id': item['id'], 'type': item['type'], 'frame': item['params']['frame'], 'points': len(geo.points()),
+    info = {'id': item['id'], 'type': item['type'], 'frame': item['params']['frame'], 'points': len(geo.points()),
             'bounds_min': list(box.minvec()), 'bounds_max': list(box.maxvec())}
+    if item['type'] == 'sim_rigid':
+        bodies = subnet.node('at_frame').geometry()
+        if len(bodies.points()) != pieces:
+            raise ValueError('%s ended with %d pieces, expected %d' % (item['id'], len(bodies.points()), pieces))
+        info.update(pieces=pieces, moving=sum(1 for point in bodies.points()
+                                              if hou.Vector3(point.attribValue('v')).length() > RIGID_MOVING_SPEED))
+        names = [prim.attribValue('rb_piece') for prim in bodies.prims()]
+        keys = bodies.intListAttribValue('rb_touch_keys') if bodies.findGlobalAttrib('rb_touch_keys') else ()
+        firsts = bodies.intListAttribValue('rb_touch_first') if keys else ()
+        span = pieces + 2
+        info.update(rigid_contact_pairs(names, [(key // span, key % span, first) for key, first in zip(keys, firsts)]))
+        info['end_intersections'] = len(_cooked(item, subnet.node('end_check')).geometry().points())
+    return info
+
+
+def _cooked(item, node):
+    try:
+        node.cook(force=True)
+    except hou.Error:
+        pass
+    if node.errors():
+        raise ValueError('Simulation node %s/%s failed: %s' % (item['id'], node.name(), node.errors()[0][:300]))
+    return node
+
+
+def _rigid_pieces(item, subnet):
+    """Count the packed pieces before any frame is solved, so the cost bound holds before the solver runs."""
+    mark = _cooked(item, subnet.node('mark'))
+    names = mark.geometry().findPrimAttrib('name')
+    if item['params']['pieces'] == 'name' and (names is None or names.dataType() == hou.attribData.Float):
+        raise ValueError('%s pieces name needs a primitive string or integer attribute name on input 0 (assemble, '
+                         'voronoifracture and name give one), or use pieces connected' % item['id'])
+    setup = _cooked(item, subnet.node('setup'))
+    count = len(setup.geometry().points())
+    work = count * item['params']['frame'] * item['params']['substeps']
+    if not 0 < count <= MAX_RIGID_PIECES:
+        raise ValueError('%s makes %d pieces; it needs 1 to %d' % (item['id'], count, MAX_RIGID_PIECES))
+    if work > MAX_RIGID_WORK:
+        raise ValueError('%s pieces x frame x substeps must stay within %d (%d x %d x %d asked)'
+                         % (item['id'], MAX_RIGID_WORK, count, item['params']['frame'], item['params']['substeps']))
+    return count
