@@ -91,6 +91,25 @@ class SoftbodyAndGrainTests(unittest.TestCase):
         self.assertIn(('stretchrestscale', 'scalar', 1.5), nodes['pressure'][2])
         self.assertEqual(nodes['solver'][3], [(0, 'pressure', 0), (1, 'pressure', 1)])
 
+    def test_struts_fill_the_body_instead_of_pressure(self):
+        item = validate_sop_request(kind_job('sim_softbody', {'interior': 'struts', 'strut_stiffness': 100,
+                                                              'struts_per_point': 3}))[0]['nodes'][1]
+        nodes = dict((n[0], n) for n in inner_nodes(item, True))
+        self.assertEqual([n[0] for n in inner_nodes(item, True)], ['cloth', 'struts', 'solver', 'at_frame', 'contact',
+                                                                   'collider_tris', 'end_check', 'clean', 'output0'])
+        self.assertEqual(nodes['contact'][3], [(0, 'solver', 0), (1, 'IN', 1)])
+        self.assertEqual(nodes['end_check'][3], [(0, 'at_frame', 0), (1, 'collider_tris', 0)])
+        self.assertEqual(nodes['clean'][3], [(0, 'at_frame', 0)])
+        self.assertEqual(nodes['struts'][2], [('constrainttype', 'menu', 'struts'), ('strut_constraintsperpt', 'scalar', 3),
+                                              ('stretchstiffness', 'scalar', 100.), ('stretchdampingratio', 'scalar', .1)])
+        self.assertEqual(nodes['struts'][3], [(0, 'cloth', 0), (1, 'cloth', 1)])
+        self.assertEqual(nodes['solver'][3], [(0, 'struts', 0), (1, 'struts', 1), (2, 'IN', 1)])
+
+    def test_pressure_stays_the_default_interior(self):
+        item = validate_sop_request(kind_job('sim_softbody'))[0]['nodes'][1]
+        self.assertEqual(item['params']['interior'], 'pressure')
+        self.assertIn('pressure', [n[0] for n in inner_nodes(item, False)])
+
     def test_grains_become_octahedra(self):
         graph, _ = validate_sop_request(kind_job('sim_grains', {'grain_size': .05}))
         self.assertEqual(graph['node_points']['sim'], 12000)
@@ -102,7 +121,13 @@ class SoftbodyAndGrainTests(unittest.TestCase):
 
     def test_refusals(self):
         for value in (kind_job('sim_grains', {'grain_size': .01}), kind_job('sim_grains', {'thickness': .1}),
-                      kind_job('sim_softbody', {'pressure': 4}), kind_job('sim_softbody', {'self_collisions': 0})):
+                      kind_job('sim_softbody', {'pressure': 4}), kind_job('sim_softbody', {'self_collisions': 0}),
+                      kind_job('sim_softbody', {'interior': 'jelly'}),
+                      kind_job('sim_softbody', {'interior': 'struts', 'pressure': 1.5}),
+                      kind_job('sim_softbody', {'strut_stiffness': 100}),
+                      kind_job('sim_softbody', {'interior': 'struts', 'struts_per_point': 5}),
+                      kind_job('sim_softbody', {'interior': 'struts', 'strut_stiffness': .5}),
+                      kind_job('sim_softbody', {'interior': 'struts', 'strut_damping': 2})):
             with self.subTest(value=value['nodes'][1]), self.assertRaises(ValueError):
                 validate_sop_request(value)
 
@@ -276,6 +301,24 @@ class VerifiedSimulationTests(unittest.TestCase):
     def test_accepts_matching_summary(self):
         self.assertEqual(verified_simulations(json.dumps(job()), {'simulations': [summary()]}), [summary()])
         self.assertIsNone(verified_simulations(json.dumps({'nodes': [{'id': 'b', 'type': 'box'}]}), {}))
+
+    def test_softbody_contacts(self):
+        from sim_spec import contact_pairs
+        request = json.dumps(kind_job('sim_softbody'))
+        contacts = contact_pairs('sim', {'step': 7, 'ground': 26, 'ball': 22})
+        self.assertEqual(contacts['contacts'], [['ball', 'sim'], ['ground', 'sim'], ['sim', 'step']])
+        self.assertEqual(contacts['first_contact_frames'], [22, 26, 7])
+        good = dict(summary(), type='sim_softbody', end_intersections=0, **contacts)
+        self.assertTrue(verified_simulations(request, {'simulations': [good]}))
+        many = contact_pairs('sim', dict(('p%03d' % i, 1) for i in range(501)))
+        self.assertEqual((many['contact_count'], len(many['contacts']), many['contacts_truncated']), (501, 500, True))
+        self.assertTrue(verified_simulations(request, {'simulations': [dict(good, **many)]}))
+        for bad in (dict(good, contacts=[['ball', 'x'], ['ground', 'sim'], ['sim', 'step']]),
+                    dict(good, first_contact_frames=[22, 26, 49]), dict(good, contacts_truncated=True),
+                    dict(good, end_intersections=-1), dict(good, contacts=list(reversed(good['contacts']))),
+                    dict(summary(), type='sim_softbody')):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verified_simulations(request, {'simulations': [bad]})
 
     def test_refuses_mismatch(self):
         request = json.dumps(job())
