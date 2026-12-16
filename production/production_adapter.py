@@ -32,7 +32,7 @@ def failure_text(failure):
         return f'Material delivery verification failed. Job ID: {failure.job_id}. See the local PROCESS.json.'
     diagnostic = JOB_FAILURE
     if isinstance(failure, WorkerTimedOut):
-        diagnostic += (f' Job ID: {failure.job_id}. Worker job timed out after 45 seconds. '
+        diagnostic += (f' Job ID: {failure.job_id}. Worker job reached its time limit (45 s, 105 s with render or textures, 240 s with a simulation). '
                        'No worker processes remain; both output streams reached EOF.')
     elif getattr(failure, 'native_delivery_failed', False):
         label = 'HIP/BGEO/GLB' if getattr(failure, 'glb_requested', False) else 'HIP/BGEO'
@@ -539,6 +539,8 @@ def serve(server, incoming, write, idle_timeout=None, clock=time.monotonic):
 def main(server=None):
  if len(sys.argv)!=1:raise SystemExit('No arguments supported')
  idle_timeout=idle_timeout_from_env()
+ from job_runner import ocl_device_type
+ ocl_device_type()
  from job_runner import run_job
  if server is None:server=ProductionServer(run_job)
  incoming=queue.Queue(maxsize=1);stream=os.fdopen(sys.stdin.fileno(),'rb',buffering=0,closefd=False)
