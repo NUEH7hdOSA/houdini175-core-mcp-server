@@ -88,11 +88,18 @@ def glb_summary(data):
                 pairs = [(j, w) for j, w in zip(mesh['JOINTS_0'][4 * v:4 * v + 4], mesh['WEIGHTS_0'][4 * v:4 * v + 4]) if w > 0]
                 most = max(most, len(pairs))
                 weighted.update(names[j] for j, _ in pairs)
+        P = mesh['POSITION']
+        bounds = [[round(min(P[a::3]), 6) for a in range(3)], [round(max(P[a::3]), 6) for a in range(3)]] if P else None
         meshes.append({'name': name, 'points': count, 'polygons': len(mesh['indices']) // 3, 'skinned': mesh['skinned'],
-                       'morphs': [n for n, _ in mesh['targets']], 'unweighted_points': 0 if mesh['skinned'] else None})
+                       'morphs': [n for n, _ in mesh['targets']], 'unweighted_points': 0 if mesh['skinned'] else None,
+                       'bounds': bounds if mesh['skinned'] else None})
     bind = dict((n, glb_io.inverse(read['inverse_bind'][n])) for n in names)
     rest = dict((n, read['joints'][n]) for n in names)
-    return _finish('glb', meshes, joints, weighted, most, bind, rest)
+    value = _finish('glb', meshes, joints, weighted, most, bind, rest)
+    for joint in value['joints']:  # glTF is in metres; a skinned mesh lies in the bind (world) space of its joints
+        joint['head'] = [round(v, 6) for v in rest[joint['name']][12:15]] if joint['name'] in rest else None
+    value['positions_note'] = 'joint heads and skinned mesh bounds in metres, rest pose, world space'
+    return value
 
 
 def _finish(fmt, meshes, joints, weighted, most, bind, rest):

@@ -68,13 +68,28 @@ def import_listing():
         except OSError:
             files.append({'file': name, 'readable': False, 'error': 'file_unreadable'})
             continue
-        files.append({'file': name, 'bytes': size, 'too_large': size > MAX_BYTES,
-                      'node': _node(name)})
+        entry = {'file': name, 'bytes': size, 'too_large': size > MAX_BYTES, 'node': _node(name), 'sha256': None}
+        if size <= MAX_BYTES:
+            try:
+                entry['sha256'] = _file_sha256(path)
+            except OSError:
+                entry.update(readable=False, error='file_unreadable')
+        files.append(entry)
     return {'import_files': files,
             'note': 'Use file_import (bgeo, bgeo.sc, obj, ply, stl, fbx) or alembic_import (abc) nodes with file set to one '
                     'of these names and a max_points budget; images (hdr, exr, rat, pic, tif, png, jpg) go in '
                     'render.environment_map. Files are copied into the job before they are read. .fbx and .glb '
-                    'files with skins are also assembly_job part sources and skeletons (bones and weights kept).'}
+                    'files with skins are also assembly_job part sources and skeletons (bones and weights kept); assembly_job, '
+                    'weights_from, joint_axes references and textures name a file as {"file", "sha256"} with the sha256 '
+                    'listed here.'}
+
+
+def _file_sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as handle:
+        for block in iter(lambda: handle.read(1 << 20), b''):
+            digest.update(block)
+    return digest.hexdigest()
 
 
 def import_path(name):
