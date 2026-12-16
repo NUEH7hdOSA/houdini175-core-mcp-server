@@ -26,7 +26,9 @@ INFLUENCES = (4, 8)
 FROM = ('parent', 'original')
 CHAIN_KEYS = set(('parent', 'bones'))
 BONE_KEYS = set(('name', 'head', 'tail'))
-RANGE_KEYS = set(('part', 'group', 'names', 'chains', 'root_blend', 'from', 'max_influences', 'weights_from', 'radius'))
+RANGE_KEYS = set(('part', 'group', 'names', 'chains', 'root_blend', 'from', 'max_influences', 'weights_from', 'radius',
+                  'blend_chains', 'keep_attribute'))
+KEEP_TOLERANCE = 1e-6
 WEIGHT_SOURCE_KEYS = set(('job', 'file', 'sha256', 'prefix'))
 PREFIX = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,23}\Z')
 WEIGHTS = 'weights'
@@ -130,6 +132,15 @@ def validate_ranges(value, chains, skinned):
         entry['max_influences'] = item.get('max_influences', 4)
         if entry['max_influences'] not in INFLUENCES or type(entry['max_influences']) is not int:
             raise _error(here + '.max_influences', 'needs 4 or 8')
+        entry['blend_chains'] = item.get('blend_chains', False)
+        if not isinstance(entry['blend_chains'], bool):
+            raise _error(here + '.blend_chains', 'needs true (mix the two nearest chains by distance) or false')
+        if 'keep_attribute' in item:
+            if not isinstance(item['keep_attribute'], TEXT) or not GROUP.match(item['keep_attribute']):
+                raise _error(here + '.keep_attribute', 'needs a float point attribute name (letters, digits, _)')
+            entry['keep_attribute'] = str(item['keep_attribute'])
+        if 'weights_from' in entry and (entry['blend_chains'] or 'keep_attribute' in entry):
+            raise _error(here, 'blend_chains and keep_attribute work on chain weights, not with weights_from')
         out.append(entry)
     return out
 
@@ -242,16 +253,34 @@ def chain_weight(p, bones):
     return dict((i, w) for i, w in weights.items() if w > 0), d, arc
 
 
-def point_weights(p, original, chains, parent_region, entry):
-    """New {region: weight} for one point in range. chains: [(bones, [region of each bone])] for the chosen chains;
-    original: {region: weight}; parent_region: {chain index in chains: the parent bone's region}."""
-    best = None
+def _nearest(p, chains, two):
+    """[(distance, chain index, weights, arc, regions, mix)]: the nearest chain with mix 1, or with two the two
+    nearest, mixed by inverse distance (a point on one chain follows it alone; halfway between, half each)."""
+    found = []
     for c, (bones, regions) in enumerate(chains):
         weights, distance, arc = chain_weight(p, bones)
-        if best is None or distance < best[0] - 1e-12:
-            best = (distance, c, weights, arc, regions)
-    distance, c, weights, arc, regions = best
-    share = min(arc / entry['root_blend'], 1.) if entry['root_blend'] > 0 else 1.
+        found.append((distance, c, weights, arc, regions))
+    best = None
+    for item in found:
+        if best is None or item[0] < best[0] - 1e-12:
+            best = item
+    if not two or len(found) < 2:
+        return [best + (1.,)]
+    second = None
+    for item in found:
+        if item[1] != best[1] and (second is None or item[0] < second[0] - 1e-12):
+            second = item
+    total = best[0] + second[0]
+    mix = 1. if total <= 0 else second[0] / total
+    return [best + (mix,), second + (1. - mix,)]
+
+
+def point_weights(p, original, chains, parent_region, entry, keep=0.):
+    """New {region: weight} for one point in range. chains: [(bones, [region of each bone])] for the chosen chains;
+    original: {region: weight}; parent_region: {chain index in chains: the parent bone's region}; keep: the share of
+    the original weights kept (0..1, from keep_attribute): weight = keep * original + (1 - keep) * chain weights."""
+    picked = _nearest(p, chains, entry.get('blend_chains'))
+    distance = picked[0][0]
     # radius: full effect up to half the radius from the nearest chain, fading to the point's own weights at it
     near = min(max(2. * (entry['radius'] - distance) / entry['radius'], 0.), 1.) if entry.get('radius') else 1.
     out = {}
@@ -264,9 +293,15 @@ def point_weights(p, original, chains, parent_region, entry):
             raise ValueError('a point in range has no imported weight to blend from')
         for region, w in weights.items():
             out[region] = out.get(region, 0.) + amount * w / total
-    add(dict((regions[k], w) for k, w in weights.items()), near * share)
-    add(original if entry['from'] == 'original' else {parent_region[c]: 1.}, near * (1. - share))
+    for _, c, weights, arc, regions, mix in picked:
+        share = min(arc / entry['root_blend'], 1.) if entry['root_blend'] > 0 else 1.
+        add(dict((regions[k], w) for k, w in weights.items()), near * share * mix)
+        add(original if entry['from'] == 'original' else {parent_region[c]: 1.}, near * (1. - share) * mix)
     add(original, 1. - near)
+    if keep > 0:
+        for region in list(out):
+            out[region] *= 1. - keep
+        add(original, keep)
     return capped(out, entry['max_influences'])
 
 
@@ -427,6 +462,7 @@ def _reweight(hou, geo, part, rig, chains, by_id, added, probed, packed, sources
         picked = [(chains[c], [index[b['id']] for b in chains[c]]) for c in entry['chains']]
         parents = dict((i, index[rig_parent(chains[c], by_id)]) for i, c in enumerate(entry['chains']))
         most = 0
+        keeps = _keep_values(geo, entry, part['id']) if 'keep_attribute' in entry else None
         for number in sorted(points):
             point = geo.point(number)
             regions = point.intListAttribValue('boneCapture_index')
@@ -435,16 +471,33 @@ def _reweight(hou, geo, part, rig, chains, by_id, added, probed, packed, sources
             for region, w in zip(regions, values):
                 if region >= 0 and w > 0:
                     original[region] = original.get(region, 0.) + w
-            new = point_weights(list(point.position()), original, picked, parents, entry)
+            new = point_weights(list(point.position()), original, picked, parents, entry, keeps[number] if keeps else 0.)
             keys = sorted(new)
             point.setAttribValue('boneCapture_index', keys)
             point.setAttribValue('boneCapture_data', [new[k] for k in keys])
             most = max(most, len(keys))
-        report['ranges'].append({'range': r, 'points': len(points), 'chains': entry['chains'], 'max_influences': most,
-                                 'root_blend': entry['root_blend'], 'from': entry['from']})
+        item = {'range': r, 'points': len(points), 'chains': entry['chains'], 'max_influences': most,
+                'root_blend': entry['root_blend'], 'from': entry['from'], 'blend_chains': entry['blend_chains']}
+        if keeps:
+            values = [keeps[n] for n in points]
+            item['keep_attribute'] = {'name': entry['keep_attribute'], 'min': min(values or [0.]), 'max': max(values or [0.])}
+        report['ranges'].append(item)
     report['points_in_range'] = len(taken)
     report['in_range'] = sorted(taken)
     return report
+
+
+def _keep_values(geo, entry, label):
+    """Per point number, keep_attribute clamped to 0..1 (values further than KEEP_TOLERANCE outside are refused)."""
+    name = entry['keep_attribute']
+    attrib = geo.findPointAttrib(name)
+    if attrib is None or attrib.size() != 1 or attrib.dataType().name() != 'Float':
+        raise ValueError('part %s has no float point attribute %s (keep_attribute)' % (label, name))
+    values = geo.pointFloatAttribValues(name)
+    bad = [v for v in values if not -KEEP_TOLERANCE <= v <= 1. + KEEP_TOLERANCE]
+    if bad:
+        raise ValueError('part %s keep_attribute %s holds %g, outside 0..1' % (label, name, bad[0]))
+    return [min(max(v, 0.), 1.) for v in values]
 
 
 def _copy_weights(geo, points, given, index, entry, r):

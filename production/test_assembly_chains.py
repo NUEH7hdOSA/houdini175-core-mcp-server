@@ -41,7 +41,7 @@ class ValidationTests(unittest.TestCase):
         chains = validate_chains([chain(), chain(prefix='d', z=-.3)])
         ranges = validate_ranges([{'part': 'arm', 'group': 'plates', 'root_blend': .05}], chains, {'arm'})
         self.assertEqual(ranges[0], {'part': 'arm', 'group': 'plates', 'chains': [0, 1], 'root_blend': .05, 'radius': 0.,
-                                     'from': 'parent', 'max_influences': 4})
+                                     'from': 'parent', 'max_influences': 4, 'blend_chains': False})
         for item, path in (({'part': 'body', 'group': 'g'}, '.part'), ({'part': 'arm'}, ''),
                            ({'part': 'arm', 'group': 'g', 'chains': [2]}, '.chains'),
                            ({'part': 'arm', 'names': ['a'], 'max_influences': 6}, '.max_influences'),
