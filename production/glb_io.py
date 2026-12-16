@@ -414,29 +414,43 @@ def read_glb(data, weight_tolerance=WEIGHT_SUM_TOLERANCE):
         if mesh['name'] in meshes or not mesh['primitives']:
             raise ValueError('mesh %s is listed twice or has no primitive' % mesh['name'])
         primitive = mesh['primitives'][0]
+        shared = all(o['attributes'] == primitive['attributes'] and o.get('targets') == primitive.get('targets')
+                     for o in mesh['primitives'])
         for other in mesh['primitives']:
             if other.get('mode', 4) != 4:
                 raise ValueError('mesh %s is not triangles' % mesh['name'])
-            if other['attributes'] != primitive['attributes'] or other.get('targets') != primitive.get('targets'):
-                raise ValueError('mesh %s primitives do not share their vertices' % mesh['name'])
+            if not shared and (sorted(other['attributes']) != sorted(primitive['attributes'])
+                               or len(other.get('targets', [])) != len(primitive.get('targets', []))
+                               or any(sorted(a) != sorted(b) for a, b in zip(other.get('targets', []), primitive.get('targets', [])))):
+                raise ValueError('mesh %s primitives have their own vertices with different attributes or morph targets'
+                                 % mesh['name'])
             if 'material' in other and not 0 <= other['material'] < len(document.get('materials', [])):
                 raise ValueError('mesh %s uses a material that does not exist' % mesh['name'])
-        out = {'world': world_of(index), 'skinned': 'skin' in node}
-        for name, acc in primitive['attributes'].items():
-            out[name] = _accessor(document, blob, acc, cache)[0]
+        # Primitives with their own vertex arrays are joined in order: vertex_starts gives where each one begins.
+        groups = [primitive] if shared else mesh['primitives']
+        out = {'world': world_of(index), 'skinned': 'skin' in node, 'mesh_index': node['mesh'], 'shared_vertices': shared}
+        for name in primitive['attributes']:
+            out[name] = [v for g in groups for v in _accessor(document, blob, g['attributes'][name], cache)[0]]
+        starts, start = [], 0
+        for g in groups:
+            if _accessor(document, blob, g['attributes']['POSITION'], cache)[1].get('min') is None:
+                raise ValueError('mesh %s POSITION has no min/max' % mesh['name'])
+            starts.append(start)
+            start += len(_accessor(document, blob, g['attributes']['POSITION'], cache)[0]) // 3
+        out['vertex_starts'] = starts
         count = len(out['POSITION']) // 3
-        if _accessor(document, blob, primitive['attributes']['POSITION'], cache)[1].get('min') is None:
-            raise ValueError('mesh %s POSITION has no min/max' % mesh['name'])
         widths = {'NORMAL': 3, 'TEXCOORD_0': 2, 'TEXCOORD_1': 2}
         for name in out:
             if name in ('NORMAL', 'TEXCOORD_0', 'TEXCOORD_1', 'JOINTS_0', 'WEIGHTS_0') and len(out[name]) != count * widths.get(name, 4):
                 raise ValueError('mesh %s %s does not match its vertex count' % (mesh['name'], name))
         out['primitives'] = []
-        for other in mesh['primitives']:
+        for k, other in enumerate(mesh['primitives']):
             indices = _accessor(document, blob, other['indices'], cache)[0]
-            if len(indices) % 3 or (indices and max(indices) >= count):
+            own = count if shared else ((starts + [count])[k + 1] - starts[k])
+            if len(indices) % 3 or (indices and max(indices) >= own):
                 raise ValueError('mesh %s indices are not whole triangles inside its vertices' % mesh['name'])
-            out['primitives'].append({'indices': indices, 'material': other.get('material')})
+            shift = 0 if shared else starts[k]
+            out['primitives'].append({'indices': [i + shift for i in indices], 'material': other.get('material')})
         out['indices'] = [i for p in out['primitives'] for i in p['indices']]
         if out['skinned']:
             if 'JOINTS_0' not in out or 'WEIGHTS_0' not in out or not skins:
@@ -452,10 +466,15 @@ def read_glb(data, weight_tolerance=WEIGHT_SUM_TOLERANCE):
         if len(names) != len(targets) or len(mesh.get('weights', [])) != len(targets):
             raise ValueError('mesh %s morph targets, targetNames and weights differ in number' % mesh['name'])
         out['targets'] = []
-        for name, target in zip(names, targets):
-            offsets, acc = _accessor(document, blob, target['POSITION'], cache)
-            if len(offsets) != 3 * count or 'min' not in acc:
-                raise ValueError('mesh %s morph %s does not match its vertices or has no min/max' % (mesh['name'], name))
+        for k, name in enumerate(names):
+            offsets = []
+            for g in groups:
+                values, acc = _accessor(document, blob, g['targets'][k]['POSITION'], cache)
+                if 'min' not in acc:
+                    raise ValueError('mesh %s morph %s has no min/max' % (mesh['name'], name))
+                offsets.extend(values)
+            if len(offsets) != 3 * count:
+                raise ValueError('mesh %s morph %s does not match its vertices' % (mesh['name'], name))
             out['targets'].append((name, offsets))
         meshes[mesh['name']] = out
     images = []

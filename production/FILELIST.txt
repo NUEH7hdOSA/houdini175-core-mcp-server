@@ -157,6 +157,7 @@ test_assembly_variants.py
 assembly_chains.py
 assembly_colliders.py
 assembly_render.py
+assembly_glb_patch.py
 assembly_fbx.py
 fbx_ascii.py
 fbx_binary.py
@@ -164,6 +165,7 @@ fbx_pose.py
 skinned_files.py
 skinned_import.py
 test_skinned_files.py
+test_glb_patch.py
 test_cloth_pins.py
 test_assembly_chains.py
 test_chain_export.py

@@ -135,6 +135,9 @@ def validate_assembly(args):
     if 'export' in args:
         from assembly_fbx import validate_export
         spec['export'] = validate_export(args['export'], [p['id'] for p in spec['parts']], spec.get('rig'))
+        if 'glb_patch' in args['export']:
+            from assembly_glb_patch import validate_glb_patch
+            spec['export']['glb_patch'] = validate_glb_patch(args['export']['glb_patch'], spec['parts'], spec.get('rig'))
     return spec
 
 
@@ -809,6 +812,15 @@ def assembly_schema():
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
                                                      'render': _render_schema(),
+                                                     'glb_patch': {'type': 'object', 'required': ['reference'], 'additionalProperties': False,
+                                                                   'properties': {'reference': {'type': 'object', 'required': ['file', 'sha256'],
+                                                                                                'additionalProperties': False,
+                                                                                                'properties': {'file': {'type': 'string', 'maxLength': 100},
+                                                                                                               'sha256': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}}}},
+                                                                   'description': 'export/patched.glb: a copy of the .glb a skinned part came from with only '
+                                                                                  'its skin replaced (joints plus a node per added bone, inverse binds, '
+                                                                                  'JOINTS_0/WEIGHTS_0 per original vertex); every other buffer view, '
+                                                                                  'node, mesh, material and image stays byte-identical, checked on read-back'},
                                                      'colliders': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
                                                          'type': 'object', 'required': ['bone', 'shape', 'radius'], 'additionalProperties': False,
                                                          'properties': {'bone': {'type': 'string', 'maxLength': 64, 'description': 'a bone of the rig (an added one too)'},
