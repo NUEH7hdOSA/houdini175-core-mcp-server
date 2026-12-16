@@ -80,6 +80,8 @@ for (int k = 0; k < pieces; k++) {
 }
 '''
 
+NAME_PIECES = 's@name = s@rb_piece;\n'
+
 SETUP = r'''// fixed rigid-body set-up: detail wrangle over the packed pieces (one point per piece)
 for (int i = 0; i < nprimitives(0); i++) {
     int pt = primpoint(0, i, 0);
@@ -140,10 +142,15 @@ int axis[] = {-1, 0, 1};
 foreach (int a; axis) foreach (int b; axis) foreach (int c; axis)
     if (a != 0 || b != 0 || c != 0) push(samples, set(a, b, c));
 
-for (int step = 0; step < $SUBSTEPS; step++) {
+string names[];
+for (int i = 0; i < n; i++) { string piece = prim(0, "rb_piece", i); push(names, piece); }
+// The extra last pass only reports what touches what, within $TOUCH m, at the end of the frame.
+for (int step = 0; step <= $SUBSTEPS; step++) {
+    int report = step == $SUBSTEPS;
+    float margin = report ? $TOUCH : 0.0;
     // move first, then find and resolve contacts at the new positions, so every frame ends without overlaps
     for (int i = 0; i < n; i++) {
-        if (im[i] > 0) {
+        if (im[i] > 0 && !report) {
             vel[i].y -= $GRAVITY * dt;
             pos[i] += vel[i] * dt;
             w[i] *= 1.0 - $ANGULAR_DAMPING * dt;
@@ -154,25 +161,25 @@ for (int step = 0; step < $SUBSTEPS; step++) {
     }
     int ca[], cb[]; vector cp[], cn[]; float cd[];
     for (int i = 0; i < n; i++) {
-        if (im[i] <= 0) continue;
+        if (im[i] <= 0 && !report) continue;
         vector bc = pos[i] + qrotate(q[i], cen[i]);
         vector pts[];
         if (sph[i]) push(pts, bc);
         else foreach (vector s; samples) push(pts, bc + qrotate(qb[i], half[i] * s));
         float r = sph[i] ? rad[i] : 0.0;
         foreach (vector p; pts) {
-            if ($GROUND && p.y - r < 0) {
+            if ($GROUND && p.y - r < margin) {
                 push(ca, i); push(cb, -1); push(cp, p - set(0, r, 0)); push(cn, {0, 1, 0}); push(cd, r - p.y);
             }
             if (hascol) {
                 int prim; vector uv;
                 float d = xyzdist(1, p, prim, uv);
-                if (d < rad[i] + r) {
+                if (d < rad[i] + r + margin) {
                     vector cpt = primuv(1, "P", prim, uv);
                     vector nn = normalize(prim_normal(1, prim, uv));
                     float side = dot(p - cpt, nn);
-                    if (side < r) {
-                        push(ca, i); push(cb, -1); push(cp, cpt); push(cn, nn); push(cd, r - side);
+                    if (side < r + margin) {
+                        push(ca, i); push(cb, -2); push(cp, cpt); push(cn, nn); push(cd, r - side);
                     }
                 }
             }
@@ -182,14 +189,14 @@ for (int step = 0; step < $SUBSTEPS; step++) {
     for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++) {
         if (im[i] <= 0 && im[j] <= 0) continue;
         vector ci = pos[i] + qrotate(q[i], cen[i]), cj = pos[j] + qrotate(q[j], cen[j]);
-        if (length(ci - cj) >= rad[i] + rad[j]) continue;
+        if (length(ci - cj) >= rad[i] + rad[j] + margin) continue;
         while (cursor < len(ignore) && ignore[cursor] < i * n + j) cursor++;
         int skip = cursor < len(ignore) && ignore[cursor] == i * n + j;
         int first = len(ca);
         if (sph[i] && sph[j]) {
             vector d = ci - cj; float l = length(d);
             vector nn = l > 1e-6 ? d / l : {0, 1, 0};
-            if (skip) push(keep, i * n + j);
+            if (skip && !report) push(keep, i * n + j);
             else { push(ca, i); push(cb, j); push(cp, cj + nn * rad[j]); push(cn, nn); push(cd, rad[i] + rad[j] - l); }
             continue;
         }
@@ -206,7 +213,7 @@ for (int step = 0; step < $SUBSTEPS; step++) {
                 if (sph[a]) {
                     vector cl = set(clamp(l.x, -hb.x, hb.x), clamp(l.y, -hb.y, hb.y), clamp(l.z, -hb.z, hb.z));
                     vector d = l - cl; float dl = length(d);
-                    if (dl >= rad[a]) continue;
+                    if (dl >= rad[a] + margin) continue;
                     vector nl; float depth;
                     if (dl > 1e-6) { nl = d / dl; depth = rad[a] - dl; }
                     else {
@@ -217,17 +224,43 @@ for (int step = 0; step < $SUBSTEPS; step++) {
                     push(ca, a); push(cb, b); push(cp, cB + qrotate(qb[b], cl)); push(cn, qrotate(qb[b], nl)); push(cd, depth);
                 } else {
                     vector pen = hb - abs(l);
-                    if (pen.x <= 0 || pen.y <= 0 || pen.z <= 0) continue;
+                    if (pen.x <= -margin || pen.y <= -margin || pen.z <= -margin) continue;
                     int k = pen.x < pen.y ? (pen.x < pen.z ? 0 : 2) : (pen.y < pen.z ? 1 : 2);
                     vector nl = 0; setcomp(nl, getcomp(l, k) < 0 ? -1 : 1, k);
                     push(ca, a); push(cb, b); push(cp, p); push(cn, qrotate(qb[b], nl)); push(cd, getcomp(pen, k));
                 }
             }
         }
-        if (skip && len(ca) > first) {
+        if (skip && len(ca) > first && !report) {
             push(keep, i * n + j);
             resize(ca, first); resize(cb, first); resize(cp, first); resize(cn, first); resize(cd, first);
         }
+    }
+    if (report) {
+        // per piece: sorted names of the pieces it touches, "ground" and "collider"
+        for (int i = 0; i < n; i++) {
+            string touching[];
+            for (int c = 0; c < len(ca); c++) {
+                int other = ca[c] == i ? cb[c] : (cb[c] == i ? ca[c] : -3);
+                if (other == -3) continue;
+                string label = other == -1 ? "ground" : (other == -2 ? "collider" : names[other]);
+                if (find(touching, label) < 0) push(touching, label);
+            }
+            touching = sort(touching);
+            setpointattrib(0, "contacts", i, touching);
+            setpointattrib(0, "contact_count", i, len(touching));
+        }
+        // every pair that ever touched, coded lo * (n + 2) + hi with ground n and collider n + 1, and its first frame
+        int keys[] = detail(0, "rb_touch_keys");
+        int firsts[] = detail(0, "rb_touch_first");
+        for (int c = 0; c < len(ca); c++) {
+            int x = ca[c], y = cb[c] == -1 ? n : (cb[c] == -2 ? n + 1 : cb[c]);
+            int key = min(x, y) * (n + 2) + max(x, y);
+            if (find(keys, key) < 0) { push(keys, key); push(firsts, int(rint(@Frame))); }
+        }
+        setdetailattrib(0, "rb_touch_keys", keys);
+        setdetailattrib(0, "rb_touch_first", firsts);
+        break;
     }
     int nc = len(ca);
     float kn[], bias[], jn[];
@@ -289,6 +322,7 @@ for (int i = 0; i < n; i++) {
 }
 '''
 CONTACT_ITERATIONS = 8
+TOUCH_DISTANCE = 0.01  # m: pieces this close count as touching in the contact report
 NAMING = {'connected': 's@rb_piece = sprintf("piece%d", i@class);',
           # name may be a string (assemble, name) or an integer (voronoifracture in 17.5)
           'name': ('string text = prim(0, "name", @primnum);\n'
@@ -316,4 +350,4 @@ def step_code(params):
     return Template(STEP).substitute(SUBSTEPS=int(params['substeps']), GRAVITY=_number(params['gravity']),
                                      GROUND=int(params['ground']), BOUNCE=_number(params['bounce']),
                                      FRICTION=_number(params['friction']), ITERATIONS=CONTACT_ITERATIONS,
-                                     ANGULAR_DAMPING=_number(ANGULAR_DAMPING))
+                                     ANGULAR_DAMPING=_number(ANGULAR_DAMPING), TOUCH=_number(TOUCH_DISTANCE))

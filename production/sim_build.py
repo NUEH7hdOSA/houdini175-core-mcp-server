@@ -2,7 +2,8 @@
 import hou
 
 from sim_spec import (GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_RIGID_PIECES, MAX_RIGID_WORK,
-                      MAX_SIM_POINTS, RIGID_MOVING_SPEED, SOLVER_DEFAULTS, inner_nodes, solver_steps)
+                      MAX_SIM_POINTS, RIGID_MOVING_SPEED, SOLVER_DEFAULTS, inner_nodes, rigid_contact_pairs,
+                      solver_steps)
 
 STRING = (str, type(u''))
 
@@ -170,6 +171,12 @@ def check_sim_cook(item, subnet, collider_node):
             raise ValueError('%s ended with %d pieces, expected %d' % (item['id'], len(bodies.points()), pieces))
         info.update(pieces=pieces, moving=sum(1 for point in bodies.points()
                                               if hou.Vector3(point.attribValue('v')).length() > RIGID_MOVING_SPEED))
+        names = [prim.attribValue('rb_piece') for prim in bodies.prims()]
+        keys = bodies.intListAttribValue('rb_touch_keys') if bodies.findGlobalAttrib('rb_touch_keys') else ()
+        firsts = bodies.intListAttribValue('rb_touch_first') if keys else ()
+        span = pieces + 2
+        info.update(rigid_contact_pairs(names, [(key // span, key % span, first) for key, first in zip(keys, firsts)]))
+        info['end_intersections'] = len(_cooked(item, subnet.node('end_check')).geometry().points())
     return info
 
 
