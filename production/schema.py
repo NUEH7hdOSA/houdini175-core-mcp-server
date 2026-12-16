@@ -8,10 +8,10 @@ PARAMS={
  'grid':{'size':('v2',.1,50,[10.,10.]),'rows':('int',2,64,16),'cols':('int',2,64,16)},
  'copyxform':{'count':('int',1,64,2),'translate':('v3',-50,50,[1.,0.,0.]),
               'rotate':('v3',-180,180,[0.,0.,0.]),'pivot':('v3',-50,50,[0.,0.,0.])},
- 'xform':{'translate':('v3',-50,50,[0.,0.,0.]),'rotate':('v3',-180,180,[0.,0.,0.]),'scale':('v3',.1,5,[1.,1.,1.])},'merge':{},'normal':{},'texture':{'scale':('v2',.1,8,[1.,1.]),'offset':('v2',-8,8,[0.,0.])},'uvunwrap':{'spacing':('float',.001,.1,.02)},
+ 'xform':{'translate':('v3',-50,50,[0.,0.,0.]),'rotate':('v3',-180,180,[0.,0.,0.]),'scale':('v3',.1,5,[1.,1.,1.])},'merge':{},'normal':{'cusp_angle':('float',0,180,60.),'weighting':('enum',('uniform','angle','area'),None,'angle'),'reverse':('int',0,1,0)},'texture':{'scale':('v2',.1,8,[1.,1.]),'offset':('v2',-8,8,[0.,0.])},'uvunwrap':{'spacing':('float',.001,.1,.02)},
  'tube':{'radius':('v2',.005,5,[.5,.5]),'height':('float',.01,20,1.),'center':('v3',-50,50,[0.,0.,0.]),'rows':('int',2,32,2),'cols':('int',3,48,12),'caps':('int',0,1,1)},
- 'mirror':{'origin':('v3',-50,50,[0.,0.,0.]),'dir':('v3',-1,1,[1.,0.,0.]),'consolidate':('int',0,1,0)},
- 'subdivide':{'iterations':('int',1,2,1)},
+ 'mirror':{'origin':('v3',-50,50,[0.,0.,0.]),'dir':('v3',-1,1,[1.,0.,0.]),'consolidate':('int',0,1,0),'tolerance':('float',0,1,.0001),'keep_original':('int',0,1,1)},
+ 'subdivide':{'iterations':('int',1,3,1),'algorithm':('enum',('osdcc','osdloop','osdbilinear','houdini'),None,'osdcc'),'boundary':('enum',('none','edge','corner'),None,'corner'),'uv_interpolation':('enum',('none','corner','corner1','corner2','sharp','bilinear'),None,'corner1')},
  'color':{'color':('v3',0,1,[1.,1.,1.])},
  'polyextrude':{'distance':('float',-10,10,.25),'inset':('float',0,5,0.),'divisions':('int',1,8,1),'output_back':('int',0,1,0)}}
 MAX_NODES=64;MAX_LINKS=96;MAX_NODE_POINTS=20000;MAX_TOTAL_POINTS=400000
@@ -122,6 +122,7 @@ def validate_graph(v):
  from vex_policy import check_vex_totals
  check_vex_totals({'nodes':result})
  check_group_refs(result,indices,incoming)
+ check_prevpos(result,indices,incoming)
  check_loops(result,indices,incoming)
  check_volume_flow(result,indices,links,v['output'])
  for node in result:
@@ -188,6 +189,15 @@ def check_group_refs(result,indices,incoming):
    ref=node['params'][key] if typ=='groupref' else ''
    if ref and (ref not in indices or result[indices[ref]]['type'] not in lo or ref not in upstream(node['id'],incoming)):
     raise ValueError('Group reference must name an upstream group node')
+
+def check_prevpos(result,indices,incoming):
+ """Detangle with a prevpos name passes geometry through unchanged when the attribute is missing, so the
+ attribute must come from an attribcopy (new_name prevpos) on the geometry reaching input 0."""
+ for index,node in enumerate(result):
+  if node['type'] not in ('detangle','detangle_collider') or 0 not in incoming[node['id']]:continue
+  feed=incoming[node['id']][0];chain=upstream(feed,incoming)|set((feed,))
+  if not any(result[indices[n]]['type']=='attribcopy' and result[indices[n]]['params']['new_name']=='prevpos' for n in chain):
+   raise InputError('nodes[%d]'%index,'%s (%s) needs the point attribute prevpos on input 0: put an attribcopy with attribute P and new_name prevpos (input 1 = the collision-free shape) upstream of it'%(node['id'],node['type']),node=node['id'],type=node['type'])
 
 LOOP_LINEAR_NATIVE=('xform','color','normal','polyextrude','mirror','subdivide','copyxform','merge')
 LOOP_STEADY_NATIVE=('xform','color')
