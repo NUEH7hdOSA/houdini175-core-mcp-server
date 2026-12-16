@@ -69,7 +69,8 @@ def _measure(spec,nodes,bones,regions,from_regions=False):
   if blend is not None:
    digest['morphs']=_check_morphs(part,geo,blend)
   if part['skin']:
-   if capture_regions(geo)!=regions:raise ValueError('part %s has different capture regions from the first skinned part'%part['id'])
+   own=capture_regions(geo)
+   if [r[0] for r in own]!=[r[0] for r in regions]:raise ValueError('part %s has different capture regions from the first skinned part'%part['id'])
    pairs,summary=weights(geo,len(regions))
    digest['weights']=summary
    packed=_cook(pack,'renewed capture of '+part['id'])
@@ -77,7 +78,7 @@ def _measure(spec,nodes,bones,regions,from_regions=False):
    if [r[0] for r in renewed]!=[r[0] for r in regions]:raise ValueError('part %s: the renewed capture names other regions'%part['id'])
    if weights(packed,len(renewed))[1]['pairs_sha256']!=summary['pairs_sha256']:raise ValueError('part %s: renewing the capture transforms changed the weights'%part['id'])
    digest['weights_unchanged']=True
-   digest['original_capture_rest_error']=deform_error(geo,geo,pairs,capture_change(hou,regions,renewed))
+   digest['original_capture_rest_error']=deform_error(geo,geo,pairs,capture_change(hou,own,renewed))
    if from_regions and digest['original_capture_rest_error']>REST_TOLERANCE:raise ValueError('part %s: the bones placed from its capture regions miss its capture transforms by %.6g m; without a skeleton file only capture regions left at their defaults can be used; give a skeleton file'%(part['id'],digest['original_capture_rest_error']))
    digest['rest_max_error']=deform_error(geo,_cook(last,'skin of '+part['id']))
    if digest['rest_max_error']>REST_TOLERANCE:raise ValueError('part %s moves in the rest pose by %.6g m after its capture transforms were renewed'%(part['id'],digest['rest_max_error']))
@@ -167,6 +168,10 @@ def main():
  hou.hipFile.clear(suppress_save_prompt=True)
  hou.hscript('set -g HIP = "%s"' % out.replace('\\','/'))
  added,chain_reports,existing=[],None,None
+ aligned=None
+ if 'rig' in spec:
+  from assembly_regions import align_parts
+  aligned=align_parts(hou,spec,out,FOLDER)
  if 'add_chains' in spec.get('rig',{}):
   from assembly_chains import chain_bones,apply_chains,FOLDER as CHAINS
   existing=skeleton_bones(spec,folder,{})
@@ -239,6 +244,11 @@ def main():
                  'weights_unchanged':all(parts[p['id']].get('weights_unchanged') for p in spec['parts'] if p['skin']),
                  'original_capture_rest_max_error':dict((p['id'],parts[p['id']]['original_capture_rest_error']) for p in spec['parts'] if p['skin'])}
   report['rig'].update(basis)
+  if aligned is not None:
+   from assembly_regions import FOLDER as ALIGNED
+   for pid,item in aligned['parts'].items():
+    if item['rewritten']:item['file']=_fingerprint(os.path.join(out,ALIGNED,pid+'.bgeo.sc'))
+   report['rig']['aligned_regions']=aligned
   if existing is not None:
    report['rig'].update(added_bones=[{'name':b['name'],'id':b['id'],'parent':b['parent'],'chain':b['chain']} for b in added],
                         existing_bones=existing_report,chain_weights=chain_reports)

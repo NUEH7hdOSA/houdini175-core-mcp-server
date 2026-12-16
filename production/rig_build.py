@@ -58,8 +58,17 @@ def _check(node, controls, label):
             raise ValueError('Rig setting changed after reopening: %s/%s' % (label, name))
 
 
+def skin_objects(rig):
+    """[(skinned object name, part indices)]: one object "skin" with every part, or with skin.meshes parts one
+    object per part named after its node (ROP FBX writes one mesh per object)."""
+    parts = rig['skin']['parts']
+    if rig['skin'].get('meshes') == 'parts':
+        return [(part['node'], [index]) for index, part in enumerate(parts)]
+    return [(SKIN, list(range(len(parts))))]
+
+
 def build_rig(hou, rig):
-    """Before the HIP is saved: bones, the skinned object and the FBX driver, all with literal settings."""
+    """Before the HIP is saved: bones, the skinned object(s) and the FBX driver, all with literal settings."""
     net = hou.node('/obj').createNode('subnet', NET, run_init_scripts=False)
     for bone in rig['bones']:
         node = net.createNode('bone', bone['id'])
@@ -68,19 +77,22 @@ def build_rig(hou, rig):
         matrix, length = _bone_matrix(hou, bone)
         node.setWorldTransform(matrix)
         node.parm('length').set(length)
-    holder = net.createNode('geo', SKIN, run_init_scripts=False)
-    parts = holder.createNode('merge', 'parts')
-    for index, (merge_controls, capture_controls) in enumerate(_skin_controls(rig)):
-        merge = holder.createNode('object_merge', 'source%d' % index, run_init_scripts=False)
-        _set(merge, merge_controls)
-        capture = holder.createNode('captureproximity', 'capture%d' % index)
-        capture.setFirstInput(merge)
-        _set(capture, capture_controls)
-        parts.setInput(index, capture)
-    deform = holder.createNode('bonedeform', 'deform')
-    deform.setFirstInput(parts)
-    deform.setDisplayFlag(True)
-    deform.setRenderFlag(True)
+    controls = _skin_controls(rig)
+    for name, indices in skin_objects(rig):
+        holder = net.createNode('geo', name, run_init_scripts=False)
+        parts = holder.createNode('merge', 'parts')
+        for slot, index in enumerate(indices):
+            merge_controls, capture_controls = controls[index]
+            merge = holder.createNode('object_merge', 'source%d' % index, run_init_scripts=False)
+            _set(merge, merge_controls)
+            capture = holder.createNode('captureproximity', 'capture%d' % index)
+            capture.setFirstInput(merge)
+            _set(capture, capture_controls)
+            parts.setInput(slot, capture)
+        deform = holder.createNode('bonedeform', 'deform')
+        deform.setFirstInput(parts)
+        deform.setDisplayFlag(True)
+        deform.setRenderFlag(True)
     driver = hou.node('/out').createNode('filmboxfbx', DRIVER)
     _set(driver, _driver_controls(rig))
 
@@ -117,7 +129,7 @@ def _weights(hou, sop, strip=''):
 
 def _check_bones(hou, rig):
     net = hou.node('/obj/' + NET)
-    if net is None or sorted(c.name() for c in net.children()) != sorted([b['id'] for b in rig['bones']] + [SKIN]):
+    if net is None or sorted(c.name() for c in net.children()) != sorted([b['id'] for b in rig['bones']] + [n for n, _ in skin_objects(rig)]):
         raise ValueError('Rig objects changed after reopening')
     for bone in rig['bones']:
         node = net.node(bone['id'])
@@ -141,32 +153,48 @@ def _close_points(actual, expected, message):
 
 
 def _check_skin(hou, rig):
-    holder = hou.node('/obj/%s/%s' % (NET, SKIN))
+    """[(skinned object, its part indices)] after checking each object's network against the request."""
     controls = _skin_controls(rig)
-    expected = [('parts', 'merge'), ('deform', 'bonedeform')]
-    for index in range(len(controls)):
-        expected += [('source%d' % index, 'object_merge'), ('capture%d' % index, 'captureproximity')]
-    if holder is None or sorted((c.name(), c.type().name()) for c in holder.children()) != sorted(expected):
-        raise ValueError('Skin network changed after reopening')
-    parts = holder.node('parts')
-    for index, (merge_controls, capture_controls) in enumerate(controls):
-        source, capture = holder.node('source%d' % index), holder.node('capture%d' % index)
-        _check(source, merge_controls, source.name())
-        _check(capture, capture_controls, capture.name())
-        if capture.inputs() != (source,):
+    holders = []
+    for name, indices in skin_objects(rig):
+        holder = hou.node('/obj/%s/%s' % (NET, name))
+        expected = [('parts', 'merge'), ('deform', 'bonedeform')]
+        for index in indices:
+            expected += [('source%d' % index, 'object_merge'), ('capture%d' % index, 'captureproximity')]
+        if holder is None or sorted((c.name(), c.type().name()) for c in holder.children()) != sorted(expected):
+            raise ValueError('Skin network changed after reopening')
+        parts = holder.node('parts')
+        for index in indices:
+            merge_controls, capture_controls = controls[index]
+            source, capture = holder.node('source%d' % index), holder.node('capture%d' % index)
+            _check(source, merge_controls, source.name())
+            _check(capture, capture_controls, capture.name())
+            if capture.inputs() != (source,):
+                raise ValueError('Skin network wiring changed after reopening')
+        if parts.inputs() != tuple(holder.node('capture%d' % i) for i in indices) or \
+                holder.node('deform').inputs()[:1] != (parts,) or not holder.node('deform').isDisplayFlagSet():
             raise ValueError('Skin network wiring changed after reopening')
-    if parts.inputs() != tuple(holder.node('capture%d' % i) for i in range(len(controls))) or \
-            holder.node('deform').inputs()[:1] != (parts,) or not holder.node('deform').isDisplayFlagSet():
-        raise ValueError('Skin network wiring changed after reopening')
-    return holder
+        holders.append((holder, indices))
+    return holders
 
 
-def _part_bones(holder, rig):
-    """The allowed bones for every merged point, in merge order."""
+def _part_bones(holders, rig):
+    """The allowed bones for every merged point, in object and merge order."""
     allowed = []
-    for index, part in enumerate(rig['skin']['parts']):
-        allowed += [set(part['bones'])] * len(holder.node('source%d' % index).geometry().points())
+    for holder, indices in holders:
+        for index in indices:
+            part = rig['skin']['parts'][index]
+            allowed += [set(part['bones'])] * len(holder.node('source%d' % index).geometry().points())
     return allowed
+
+
+def _all_weights(hou, holders):
+    weights, positions = [], []
+    for holder, _ in holders:
+        w, p = _weights(hou, holder.node('parts'))
+        weights += w
+        positions += p
+    return weights, positions
 
 
 def _compare_weights(actual, expected):
@@ -192,15 +220,29 @@ def _pose_delta(hou, bone):
     return hou.hmath.buildTranslate(-head) * turn * hou.hmath.buildTranslate(head)
 
 
-def _posed(hou, bone_node, deform, delta):
+def _posed(hou, bone_node, deforms, delta):
+    """Points of every deform (in order) with the bone turned by delta."""
     rest = bone_node.worldTransform()
     bone_node.setWorldTransform(rest * delta)
     try:
-        deform.cook(force=True)
-        return [tuple(p.position()) for p in deform.geometry().points()]
+        points = []
+        for deform in deforms:
+            deform.cook(force=True)
+            points += [tuple(p.position()) for p in deform.geometry().points()]
+        return points
     finally:
         bone_node.setWorldTransform(rest)
-        deform.cook(force=True)
+        for deform in deforms:
+            deform.cook(force=True)
+
+
+def fbx_mesh_order(found, names):
+    """Indices into found (the skinned objects of an FBX readback, by name) in the order of names; ValueError
+    naming the missing or extra meshes."""
+    if sorted(found) != sorted(names):
+        raise ValueError('FBX readback holds the skinned meshes %s, the rig wrote %s'
+                         % (', '.join(sorted(found)) or 'none', ', '.join(sorted(names))))
+    return [found.index(name) for name in names]
 
 
 def _read_fbx(hou, path, rig, pose):
@@ -216,10 +258,15 @@ def _read_fbx(hou, path, rig, pose):
             _close_points([[head[0], head[1], head[2]]], [bone['head']], 'FBX joint position differs: ' + bone['id'])
         captures = [n for n in network.allSubChildren() if n.type().name() == 'captureoverride']
         deforms = [n for n in network.allSubChildren() if n.type().name() == 'bonedeform']
-        if len(captures) != 1 or len(deforms) != 1:
-            raise ValueError('FBX readback holds %d skinned meshes' % len(captures))
-        weights, _ = _weights(hou, captures[0], strip='_bone')
-        rest = [tuple(p.position()) for p in deforms[0].geometry().points()]
+        if len(captures) != len(deforms):
+            raise ValueError('FBX readback holds %d captured and %d deformed meshes' % (len(captures), len(deforms)))
+        names = [n for n, _ in skin_objects(rig)]
+        captures = [captures[k] for k in fbx_mesh_order([c.parent().name() for c in captures], names)]
+        deforms = [deforms[k] for k in fbx_mesh_order([d.parent().name() for d in deforms], names)]
+        weights, rest = [], []
+        for capture, deform in zip(captures, deforms):
+            weights += _weights(hou, capture, strip='_bone')[0]
+            rest += [tuple(p.position()) for p in deform.geometry().points()]
         bones = sum(1 for n in objects.values() if n.type().name() == 'bone')
         bone, delta, expected = pose
         # FBX joints import as nulls named after the bones; each <id>_bone only aims at the next joint.
@@ -228,7 +275,7 @@ def _read_fbx(hou, path, rig, pose):
             raise ValueError('FBX readback is missing joint ' + bone)
         for parm in tuple(target.parmTuple('t')) + tuple(target.parmTuple('r')):
             parm.deleteAllKeyframes()
-        _close_points(_posed(hou, target, deforms[0], delta), expected,
+        _close_points(_posed(hou, target, deforms, delta), expected,
                       'FBX skin bends differently from the rig when %s turns' % bone)
         return weights, rest, bones
     finally:
@@ -238,25 +285,28 @@ def _read_fbx(hou, path, rig, pose):
 def run_rig(hou, rig, out):
     """After the HIP is reopened: check the rig, export it and read the FBX back."""
     _check_bones(hou, rig)
-    holder = _check_skin(hou, rig)
+    holders = _check_skin(hou, rig)
     driver = hou.node('/out/' + DRIVER)
     if driver is None or driver.type().name() != 'filmboxfbx':
         raise ValueError('Rig FBX driver missing after reopening')
     _check(driver, _driver_controls(rig), DRIVER)
-    weights, positions = _weights(hou, holder.node('parts'))
-    allowed = _part_bones(holder, rig)
+    weights, positions = _all_weights(hou, holders)
+    allowed = _part_bones(holders, rig)
     limit = rig['skin']['max_influences']
     if len(allowed) != len(weights):
         raise ValueError('Skin parts do not add up to the skinned points')
     for entry, bones in zip(weights, allowed):
         if not entry or not set(entry) <= bones or len(entry) > limit or abs(sum(entry.values()) - 1.) > WEIGHT_TOLERANCE:
             raise ValueError('Skin weights are missing, unnormalised, over max_influences or outside the part bones')
-    deformed = [tuple(p.position()) for p in holder.node('deform').geometry().points()]
+    deforms = [holder.node('deform') for holder, _ in holders]
+    deformed = []
+    for deform in deforms:
+        deformed += [tuple(p.position()) for p in deform.geometry().points()]
     _close_points(deformed, positions, 'Bone Deform moves the skin at rest')
     weighted = [b for b in rig['bones'] if any(b['id'] in entry for entry in weights)]
     bone = weighted[-1]
     delta = _pose_delta(hou, bone)
-    expected = _posed(hou, hou.node('/obj/%s/%s' % (NET, bone['id'])), holder.node('deform'), delta)
+    expected = _posed(hou, hou.node('/obj/%s/%s' % (NET, bone['id'])), deforms, delta)
     moved = sum(1 for a, b in zip(expected, positions) if max(abs(x - y) for x, y in zip(a, b)) > POSITION_TOLERANCE)
     if not moved:
         raise ValueError('Turning bone %s does not move the skin' % bone['id'])
@@ -275,6 +325,7 @@ def run_rig(hou, rig, out):
     return {'file': FOLDER + '/' + rig['name'] + '.fbx', 'bytes': os.path.getsize(path), 'sha256': digest,
             'bones': len(rig['bones']), 'bones_with_weights': len(used), 'points': len(weights),
             'max_influences': limit, 'parts': len(rig['skin']['parts']), 'readback_bones': read_bones, 'max_weight_difference': difference,
+            'meshes': [name for name, _ in skin_objects(rig)],
             'pose_check': {'bone': bone['id'], 'degrees': POSE_DEGREES, 'moved_points': moved}}
 
 
