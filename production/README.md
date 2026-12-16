@@ -206,7 +206,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
 | `curve` | `curve` | 0 | `points` "x,y,z x,y,z ..." の文字列または `[[x,y,z], ...]` の数値配列（2〜32点、各成分は小数点以下6桁まで、±999 m 以内）, `unit` m/cm/mm（既定 m、メートルへ厳密に換算）, `closed` 0〜1 |
 | `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1, `method` uniform/edgelength（辺の長さで重み付け）, `recompute_normals` 0〜1（既定1） |
-| `detangle` | `detangle` | 1 | 点属性 `prevpos`（衝突していない前の位置）からの動きを見て、めり込みや自己交差を押し戻します（Vellum の後処理と同じノード）。`prevpos` は `attribcopy`（`attribute` P、`new_name` prevpos、入力1に変形前の形）で用意し、ないと Houdini が失敗します。`thickness` 0.001〜1（既定0.05）, `self_collisions` 0〜1（既定1）, `cap_displacement` 0〜1 と `max_displacement` 0〜10（1点の移動量の上限）, `resolve_all` 0〜1 と `resolve_all_passes` 1〜10, `self_friction`・`external_friction` 0〜1 |
+| `detangle` | `detangle` | 1 | 点属性 `prevpos`（衝突していない前の位置）からの動きを見て、めり込みや自己交差を押し戻します（Vellum の後処理と同じノード）。`prevpos` は `attribcopy`（`attribute` P、`new_name` prevpos、入力1に変形前の形）で用意します。属性がないと Houdini は何もせずに形を通してしまうため、入力0の上流に `new_name` prevpos の `attribcopy` がないジョブは実行前に拒否します。`thickness` 0.001〜1（既定0.05）, `self_collisions` 0〜1（既定1）, `cap_displacement` 0〜1 と `max_displacement` 0〜10（1点の移動量の上限）, `resolve_all` 0〜1 と `resolve_all_passes` 1〜10, `self_friction`・`external_friction` 0〜1 |
 | `detangle_collider` | `detangle` | 2 | `detangle` と同じで、入力1を動かない衝突物（体など）として使います。入力1の点数は数えず入力0と同数で見積もります |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
 | `edge_flip` | `edgeflip` | 1 | `cycles` 1〜10（三角形どうしの共有エッジを回す。先に triangulate） |

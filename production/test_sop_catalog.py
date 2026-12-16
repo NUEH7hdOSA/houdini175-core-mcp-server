@@ -48,6 +48,11 @@ def job(kind, params=None):
     nodes = source_for(kind)
     links = []
     feed = 'src'
+    if kind in ('detangle', 'detangle_collider'):
+        # Detangle reads prevpos, copied here from the same (collision-free) shape.
+        nodes.append({'id': 'pp', 'type': 'attribcopy', 'params': {'attribute': 'P', 'new_name': 'prevpos'}})
+        links += [{'src': 'src', 'dst': 'pp', 'input': 0}, {'src': 'src', 'dst': 'pp', 'input': 1}]
+        feed = 'pp'
     for number, key in enumerate(required_groups(kind)):
         gid = 'sel' + (str(number + 1) if number else '')
         nodes.append({'id': gid, 'type': 'group_box', 'params': {}})
@@ -254,21 +259,34 @@ class CatalogControlTests(unittest.TestCase):
                 validate_graph(job('polyreduce', params))
 
     def test_detangle_reads_prevpos_copied_from_the_collision_free_shape(self):
-        graph = validate_graph({'nodes': [{'id': 'rest', 'type': 'grid', 'params': {'rows': 8, 'cols': 8}},
+        graph_request = {'nodes': [{'id': 'rest', 'type': 'grid', 'params': {'rows': 8, 'cols': 8}},
                                           {'id': 'moved', 'type': 'xform', 'params': {'translate': [0., -.5, 0.]}},
                                           {'id': 'prev', 'type': 'attribcopy', 'params': {'attribute': 'P', 'new_name': 'prevpos'}},
                                           {'id': 'body', 'type': 'box', 'params': {}},
                                           {'id': 'fix', 'type': 'detangle_collider', 'params': {'thickness': .01, 'cap_displacement': 1}}],
                                 'connections': [{'src': 'rest', 'dst': 'moved', 'input': 0}, {'src': 'moved', 'dst': 'prev', 'input': 0},
                                                 {'src': 'rest', 'dst': 'prev', 'input': 1}, {'src': 'prev', 'dst': 'fix', 'input': 0},
-                                                {'src': 'body', 'dst': 'fix', 'input': 1}], 'output': 'fix'})
+                                                {'src': 'body', 'dst': 'fix', 'input': 1}], 'output': 'fix'}
+        graph = validate_graph(copy.deepcopy(graph_request))
         nodes = dict((n['id'], n) for n in graph['nodes'])
         copy_controls = dict((name, value) for name, _, value in settings(nodes['prev']))
         self.assertEqual((copy_controls['attribname'], copy_controls['usenewname'], copy_controls['newname']), ('P', 1, 'prevpos'))
         fix = dict((name, value) for name, _, value in settings(nodes['fix']))
         self.assertEqual((fix['prevpos'], fix['doresolve'], fix['thickness'], fix['capdisplace']), ('prevpos', 1, .01, 1))
+        self.assertEqual(copy_controls['copyp'], 1)
         plain = dict((name, value) for name, _, value in settings(validate_graph(job('attribcopy'))['nodes'][-1]))
-        self.assertEqual((plain['usenewname'], plain['newname']), (0, ''))
+        self.assertEqual((plain['usenewname'], plain['newname'], plain['copyp']), (0, '', 0))
+        missing = {'nodes': [{'id': 'g', 'type': 'grid', 'params': {}}, {'id': 'c', 'type': 'attribcopy', 'params': {'attribute': 'P'}},
+                             {'id': 'fix', 'type': 'detangle', 'params': {}}],
+                   'connections': [{'src': 'g', 'dst': 'c', 'input': 0}, {'src': 'g', 'dst': 'c', 'input': 1},
+                                   {'src': 'c', 'dst': 'fix', 'input': 0}], 'output': 'fix'}
+        with self.assertRaisesRegex(ValueError, 'needs the point attribute prevpos'):
+            validate_graph(missing)
+        side = copy.deepcopy(graph_request)
+        side['connections'] = [l for l in side['connections'] if l['dst'] != 'fix'] + [
+            {'src': 'moved', 'dst': 'fix', 'input': 0}, {'src': 'prev', 'dst': 'fix', 'input': 1}]
+        with self.assertRaisesRegex(ValueError, 'needs the point attribute prevpos'):
+            validate_graph(side)
         for kind, params in (('detangle', {'thickness': 0.}), ('detangle', {'prevpos': 'rest'}),
                              ('detangle', {'resolve_all_passes': 11}), ('attribcopy', {'new_name': 'custom'})):
             with self.subTest(kind=kind, params=params), self.assertRaises(ValueError):

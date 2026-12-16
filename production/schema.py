@@ -122,6 +122,7 @@ def validate_graph(v):
  from vex_policy import check_vex_totals
  check_vex_totals({'nodes':result})
  check_group_refs(result,indices,incoming)
+ check_prevpos(result,indices,incoming)
  check_loops(result,indices,incoming)
  check_volume_flow(result,indices,links,v['output'])
  for node in result:
@@ -188,6 +189,15 @@ def check_group_refs(result,indices,incoming):
    ref=node['params'][key] if typ=='groupref' else ''
    if ref and (ref not in indices or result[indices[ref]]['type'] not in lo or ref not in upstream(node['id'],incoming)):
     raise ValueError('Group reference must name an upstream group node')
+
+def check_prevpos(result,indices,incoming):
+ """Detangle with a prevpos name passes geometry through unchanged when the attribute is missing, so the
+ attribute must come from an attribcopy (new_name prevpos) on the geometry reaching input 0."""
+ for index,node in enumerate(result):
+  if node['type'] not in ('detangle','detangle_collider') or 0 not in incoming[node['id']]:continue
+  feed=incoming[node['id']][0];chain=upstream(feed,incoming)|set((feed,))
+  if not any(result[indices[n]]['type']=='attribcopy' and result[indices[n]]['params']['new_name']=='prevpos' for n in chain):
+   raise InputError('nodes[%d]'%index,'%s (%s) needs the point attribute prevpos on input 0: put an attribcopy with attribute P and new_name prevpos (input 1 = the collision-free shape) upstream of it'%(node['id'],node['type']),node=node['id'],type=node['type'])
 
 LOOP_LINEAR_NATIVE=('xform','color','normal','polyextrude','mirror','subdivide','copyxform','merge')
 LOOP_STEADY_NATIVE=('xform','color')

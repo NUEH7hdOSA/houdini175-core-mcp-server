@@ -587,7 +587,8 @@ CATALOG.update({
                        controls=[('group', 'text', ''), ('shrinkamount', 'scalar', P('shrink'))]),
     # Detangle (Vellum's collision fix-up): moves points out of collisions relative to the point attribute 'prevpos',
     # the last collision-free positions (attribcopy new_name 'prevpos' from the shape before the deformation).
-    # Houdini fails the cook without it.  detangle_collider adds a static collider on input 1.
+    # With the attribute missing Houdini passes the geometry through unchanged, so schema.check_prevpos requires an
+    # upstream attribcopy new_name prevpos.  detangle_collider adds a static collider on input 1.
     'detangle': dict(DEFORM, op='detangle', params=DETANGLE_PARAMS, controls=DETANGLE_CONTROLS),
     'detangle_collider': dict(DEFORM, op='detangle', inputs=2, cost=('first', 1), params=DETANGLE_PARAMS,
                               controls=DETANGLE_CONTROLS),
@@ -956,13 +957,15 @@ CATALOG.update({
                  'params': {'close_loops': TOGGLE(1), 'max_gap': FLOAT(0, 10, .01)},
                  'controls': [('connectends', 'scalar', 1), ('maxendptdist', 'scalar', P('max_gap')),
                               ('connectonlytoends', 'scalar', 1), ('closeloops', 'scalar', P('close_loops'))]},
+    # Copying P needs copyp on; otherwise Houdini skips it.
     # new_name 'prevpos' copies input 1's attribute (usually P of the collision-free shape) under that name for detangle.
     'attribcopy': {'op': 'attribcopy', 'inputs': 2, 'cost': ('first', 1),
                    'params': {'attribute': ENUM(('Cd', 'uv', 'N', 'P'), 'Cd'), 'class': ENUM(('points', 'prims', 'vertices'), 'points'),
                               'new_name': ENUM(('', 'prevpos', 'rest'), '')},
                    'controls': [('srcgroup', 'text', ''), ('srcgrouptype', 'menu', P('class')), ('destgroup', 'text', ''),
                                 ('destgrouptype', 'menu', P('class')), ('matchbyattribute', 'scalar', 0),
-                                ('attrib', 'menu', 'otherattrib'), ('attribname', 'text', P('attribute')), ('copyp', 'scalar', 0),
+                                ('attrib', 'menu', 'otherattrib'), ('attribname', 'text', P('attribute')),
+                                ('copyp', 'scalar', P('attribute', {'Cd': 0, 'uv': 0, 'N': 0, 'P': 1})),
                                 ('usenewname', 'scalar', P('new_name', {'': 0, 'prevpos': 1, 'rest': 1})),
                                 ('newname', 'text', P('new_name')), ('class', 'menu', 'sameasgroup')]},
     'vertex_split': {'op': 'vertexsplit', 'inputs': 1, 'cost': ('scale', 4),
