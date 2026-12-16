@@ -303,7 +303,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `polyframe` | `polyframe` | 1 | `entity` primitive/point, `orthogonal` 0〜1, `style` edge1/edge2/primC/texuv |
 | `polyloft` | `polyloft` | 1 | `close_u` 0〜1, `close_v` 0〜1 |
 | `polypath` | `polypath` | 1 | `close_loops` 0〜1, `max_gap` 0〜10 |
-| `polyreduce` | `polyreduce::2.0` | 1 | `percentage` 1〜100 |
+| `polyreduce` | `polyreduce::2.0` | 1 | `target` poly_percent（面の割合）/pt_percent（点の割合）/poly_count（面の数）/pt_count（点の数）、`percentage` 1〜100（割合のとき）、`count` 4〜20000（数のとき）、`keep_reducing` 0/1 と `tolerance` 0〜1（形が許容差に収まる間は目標を越えて減らす）、`original_points` 0/1（元の点の位置だけを使う）、`preserve_quads` 0/1（四角形だけの入力を四角形のまま減らす）、`equalize_lengths` 0〜1、`boundary_weight` 0.1〜100（開いた縁を守る強さ）、`seam_weight` 0.1〜100（UVなど頂点属性の継ぎ目を守る強さ）、`seam_attributes` all（N以外の全頂点属性）/uv |
 | `polyspline` | `polyspline` | 1 | `basis` bezier/sbezier/c1bezier/degree2/bspline/cardinal/linear, `divisions` 1〜32, `tension` 0〜2 |
 | `polywire` | `polywire` | 1 | `radius` 0.0005〜5, `segments` 1〜8, `sides` 3〜16 |
 | `prim_transform` | `primitive` | 1 | `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
