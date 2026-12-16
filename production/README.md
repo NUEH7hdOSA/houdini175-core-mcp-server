@@ -155,8 +155,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 ### 円柱・ミラー・細分化・頂点色
 
 - `tube` は円柱・円錐台を作る生成SOPです（入力なし）。`radius` は下端と上端の半径（各0.005〜5）、`height` は高さ（0.01〜20）、`center` は中心、`rows`（2〜32）と `cols`（3〜48）は分割数、`caps` はふたの有無（0または1）です。Y軸方向の多角形メッシュに固定します。点数は `rows`×`cols` で見積もります。
-- `mirror` は入力を `origin` を通り `dir` を法線とする平面で反転し、元の形状も残します。`dir` は各成分-1〜1で、ゼロベクトルは受け付けません。`consolidate` を1にすると継ぎ目の点を結合します。点数は入力の2倍で見積もります。
-- `subdivide` は OpenSubdiv Catmull-Clark で `iterations` 回（1または2）細分化します。点数は入力×4の `iterations` 乗で見積もります。
+- `mirror` は入力を `origin` を通り `dir` を法線とする平面で反転し、元の形状も残します。`dir` は各成分-1〜1で、ゼロベクトルは受け付けません。`consolidate` を1にすると継ぎ目の点を結合し、`tolerance`（0〜1、既定0.0001）以内の点を同じ点とみなします。`keep_original`（既定1）を0にすると反転した側だけを残します。点数は入力の2倍で見積もります。
+- `subdivide` は `iterations` 回（1〜3）細分化します。`algorithm` は osdcc（OpenSubdiv Catmull-Clark、既定）/osdloop（三角形向けの Loop）/osdbilinear（形を丸めず面だけ分ける）/houdini です。`boundary` は開いた縁の点の扱い（none/edge/corner、既定 corner＝角を保つ）、`uv_interpolation` はUVなど頂点属性の補間（none/corner/corner1/corner2/sharp/bilinear、既定 corner1）で、UVの島の縁をずらしたくないときは corner や bilinear を選びます。点数は入力×4の `iterations` 乗で見積もります。
+- `normal` は頂点法線を作ります。`cusp_angle`（0〜180度、既定60）より急な角は硬い辺として分け、180にすると全体をなめらかにします。`weighting` は面の重み付け uniform/angle/area（既定 angle）、`reverse` を1にすると向きを反転します。
 - `color` は点属性 `Cd` に一色（各成分0〜1）を設定します。`hip_bgeo_glb` ではGLBの頂点色 COLOR_0 を元の `Cd` と照合します。
 
 いずれも入力スロット0に1本つなぎます（`tube` を除く）。各ノードの見積もり点数は20,000以下、グラフ全体の合計は400,000以下です。
@@ -181,7 +182,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 |---|---|---|---|
 | `assemble` | `assemble` | 1 | — |
 | `attribblur` | `attribblur` | 1 | `attribute` Cd/P/N, `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `mode` laplacian/volpreserving |
-| `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices |
+| `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices, `new_name` ''（同じ名前）/prevpos/rest（入力1の属性をその名前で入力0に写す。`detangle` 用の前の位置は `attribute` P と `new_name` prevpos） |
 | `attribcreate` | `attribcreate::2.0` | 1 | `name`（小文字で始まる新しい名前。既にある属性は上書きせずエラー）, `class` detail/primitive/point/vertex, `type` float/int, `size` 1〜3, `value` -1000〜1000 |
 | `attribdelete` | `attribdelete` | 1 | `point`・`primitive`・`vertex`・`detail` それぞれ空白区切りの属性名（最大8つ、ワイルドカードなし、`P` は消せない） |
 | `attribnoise` | `attribnoise` | 1 | `amplitude` 0〜10, `attribute` Cd/P, `element_size` 0.01〜100, `offset` -100〜100 |
@@ -204,7 +205,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `convex_decomposition` | `convexdecomposition` | 1 | `max_concavity` 0.001〜10, `solid` 0〜1 |
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
 | `curve` | `curve` | 0 | `points` "x,y,z x,y,z ..." の文字列または `[[x,y,z], ...]` の数値配列（2〜32点、各成分は小数点以下6桁まで、±999 m 以内）, `unit` m/cm/mm（既定 m、メートルへ厳密に換算）, `closed` 0〜1 |
-| `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1 |
+| `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1, `method` uniform/edgelength（辺の長さで重み付け）, `recompute_normals` 0〜1（既定1） |
+| `detangle` | `detangle` | 1 | 点属性 `prevpos`（衝突していない前の位置）からの動きを見て、めり込みや自己交差を押し戻します（Vellum の後処理と同じノード）。`prevpos` は `attribcopy`（`attribute` P、`new_name` prevpos、入力1に変形前の形）で用意し、ないと Houdini が失敗します。`thickness` 0.001〜1（既定0.05）, `self_collisions` 0〜1（既定1）, `cap_displacement` 0〜1 と `max_displacement` 0〜10（1点の移動量の上限）, `resolve_all` 0〜1 と `resolve_all_passes` 1〜10, `self_friction`・`external_friction` 0〜1 |
+| `detangle_collider` | `detangle` | 2 | `detangle` と同じで、入力1を動かない衝突物（体など）として使います。入力1の点数は数えず入力0と同数で見積もります |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
 | `edge_flip` | `edgeflip` | 1 | `cycles` 1〜10（三角形どうしの共有エッジを回す。先に triangulate） |
 | `edgecusp` | `edgecusp` | 1 | — |

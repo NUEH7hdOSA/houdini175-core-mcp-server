@@ -489,6 +489,18 @@ CATALOG.update({
 
 # ---- fourth batch: modeling, topology and deformers ----
 DEFORM = {'inputs': 1, 'cost': ('scale', 1)}
+DETANGLE_PARAMS = {'thickness': FLOAT(.001, 1, .05), 'self_collisions': TOGGLE(1), 'cap_displacement': TOGGLE(0),
+                   'max_displacement': FLOAT(0, 10, .5), 'resolve_all': TOGGLE(0), 'resolve_all_passes': INT(1, 10, 10),
+                   'external_friction': FLOAT(0, 1, 1.), 'self_friction': FLOAT(0, 1, 1.)}
+DETANGLE_CONTROLS = [('prevpos', 'text', 'prevpos'), ('disableselfattr', 'text', 'disableself'),
+                     ('disableexternalattr', 'text', 'disableexternal'), ('weldattr', 'text', 'weld'),
+                     ('thickness', 'scalar', P('thickness')), ('doself', 'scalar', P('self_collisions')),
+                     ('updateoverlap', 'scalar', 0), ('updatedisable', 'scalar', 0), ('domark', 'scalar', 0),
+                     ('doresolve', 'scalar', 1), ('capdisplace', 'scalar', P('cap_displacement')),
+                     ('maxdisplace', 'scalar', P('max_displacement')), ('resolveall', 'scalar', P('resolve_all')),
+                     ('resolveallmax', 'scalar', P('resolve_all_passes')),
+                     ('externalfriction', 'scalar', P('external_friction')), ('selffriction', 'scalar', P('self_friction')),
+                     ('sharedcache', 'text', '')]
 CATALOG.update({
     'superquad': {'op': 'superquad', 'inputs': 0, 'cost': ('grid1', 'rows', 'cols'),
                   'params': {'radius': V3([1., 1., 1.], .005, 20), 'center': V3([0., 0., 0.]),
@@ -564,13 +576,21 @@ CATALOG.update({
                                 ('distmetric', 'menu', 'global'), ('rad', 'scalar', P('radius')),
                                 ('type', 'menu', P('falloff')), ('visualizefalloff', 'menu', 'never')]),
     'deltamush': dict(DEFORM, op='deltamush',
-                      params={'iterations': INT(1, 100, 10), 'step': FLOAT(0, 1, .5), 'pin_border': TOGGLE(0)},
-                      controls=[('group', 'text', ''), ('method', 'menu', 'uniform'),
+                      params={'iterations': INT(1, 100, 10), 'step': FLOAT(0, 1, .5), 'pin_border': TOGGLE(0),
+                              'method': ENUM(('uniform', 'edgelength'), 'uniform'), 'recompute_normals': TOGGLE(1)},
+                      controls=[('group', 'text', ''), ('method', 'menu', P('method')),
+                                ('updateaffectednmls', 'scalar', P('recompute_normals')),
                                 ('iterations', 'scalar', P('iterations')), ('stepsize', 'scalar', P('step')),
                                 ('pinborder', 'scalar', P('pin_border'))]),
     'shrinkwrap': dict(DEFORM, op='shrinkwrap::2.0',
                        params={'shrink': FLOAT(0, 10, 0.)},
                        controls=[('group', 'text', ''), ('shrinkamount', 'scalar', P('shrink'))]),
+    # Detangle (Vellum's collision fix-up): moves points out of collisions relative to the point attribute 'prevpos',
+    # the last collision-free positions (attribcopy new_name 'prevpos' from the shape before the deformation).
+    # Houdini fails the cook without it.  detangle_collider adds a static collider on input 1.
+    'detangle': dict(DEFORM, op='detangle', params=DETANGLE_PARAMS, controls=DETANGLE_CONTROLS),
+    'detangle_collider': dict(DEFORM, op='detangle', inputs=2, cost=('first', 1), params=DETANGLE_PARAMS,
+                              controls=DETANGLE_CONTROLS),
     'relax': dict(DEFORM, op='relax',
                   params={'iterations': INT(1, 100, 10), 'radius': FLOAT(.001, 100, 1.), 'group': GROUPREF()},
                   controls=[('group', 'text', P('group')), ('maxiterations', 'scalar', P('iterations')),
@@ -936,12 +956,15 @@ CATALOG.update({
                  'params': {'close_loops': TOGGLE(1), 'max_gap': FLOAT(0, 10, .01)},
                  'controls': [('connectends', 'scalar', 1), ('maxendptdist', 'scalar', P('max_gap')),
                               ('connectonlytoends', 'scalar', 1), ('closeloops', 'scalar', P('close_loops'))]},
+    # new_name 'prevpos' copies input 1's attribute (usually P of the collision-free shape) under that name for detangle.
     'attribcopy': {'op': 'attribcopy', 'inputs': 2, 'cost': ('first', 1),
-                   'params': {'attribute': ENUM(('Cd', 'uv', 'N', 'P'), 'Cd'), 'class': ENUM(('points', 'prims', 'vertices'), 'points')},
+                   'params': {'attribute': ENUM(('Cd', 'uv', 'N', 'P'), 'Cd'), 'class': ENUM(('points', 'prims', 'vertices'), 'points'),
+                              'new_name': ENUM(('', 'prevpos', 'rest'), '')},
                    'controls': [('srcgroup', 'text', ''), ('srcgrouptype', 'menu', P('class')), ('destgroup', 'text', ''),
                                 ('destgrouptype', 'menu', P('class')), ('matchbyattribute', 'scalar', 0),
                                 ('attrib', 'menu', 'otherattrib'), ('attribname', 'text', P('attribute')), ('copyp', 'scalar', 0),
-                                ('usenewname', 'scalar', 0), ('class', 'menu', 'sameasgroup')]},
+                                ('usenewname', 'scalar', P('new_name', {'': 0, 'prevpos': 1, 'rest': 1})),
+                                ('newname', 'text', P('new_name')), ('class', 'menu', 'sameasgroup')]},
     'vertex_split': {'op': 'vertexsplit', 'inputs': 1, 'cost': ('scale', 4),
                      'params': {'attribute': ENUM(('uv', 'N'), 'uv'), 'tolerance': FLOAT(0, 1, .001)},
                      'controls': [('group', 'text', ''), ('attribname', 'text', P('attribute')), ('tol', 'scalar', P('tolerance')),

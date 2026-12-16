@@ -253,6 +253,40 @@ class CatalogControlTests(unittest.TestCase):
             with self.subTest(params=params), self.assertRaises(ValueError):
                 validate_graph(job('polyreduce', params))
 
+    def test_detangle_reads_prevpos_copied_from_the_collision_free_shape(self):
+        graph = validate_graph({'nodes': [{'id': 'rest', 'type': 'grid', 'params': {'rows': 8, 'cols': 8}},
+                                          {'id': 'moved', 'type': 'xform', 'params': {'translate': [0., -.5, 0.]}},
+                                          {'id': 'prev', 'type': 'attribcopy', 'params': {'attribute': 'P', 'new_name': 'prevpos'}},
+                                          {'id': 'body', 'type': 'box', 'params': {}},
+                                          {'id': 'fix', 'type': 'detangle_collider', 'params': {'thickness': .01, 'cap_displacement': 1}}],
+                                'connections': [{'src': 'rest', 'dst': 'moved', 'input': 0}, {'src': 'moved', 'dst': 'prev', 'input': 0},
+                                                {'src': 'rest', 'dst': 'prev', 'input': 1}, {'src': 'prev', 'dst': 'fix', 'input': 0},
+                                                {'src': 'body', 'dst': 'fix', 'input': 1}], 'output': 'fix'})
+        nodes = dict((n['id'], n) for n in graph['nodes'])
+        copy_controls = dict((name, value) for name, _, value in settings(nodes['prev']))
+        self.assertEqual((copy_controls['attribname'], copy_controls['usenewname'], copy_controls['newname']), ('P', 1, 'prevpos'))
+        fix = dict((name, value) for name, _, value in settings(nodes['fix']))
+        self.assertEqual((fix['prevpos'], fix['doresolve'], fix['thickness'], fix['capdisplace']), ('prevpos', 1, .01, 1))
+        plain = dict((name, value) for name, _, value in settings(validate_graph(job('attribcopy'))['nodes'][-1]))
+        self.assertEqual((plain['usenewname'], plain['newname']), (0, ''))
+        for kind, params in (('detangle', {'thickness': 0.}), ('detangle', {'prevpos': 'rest'}),
+                             ('detangle', {'resolve_all_passes': 11}), ('attribcopy', {'new_name': 'custom'})):
+            with self.subTest(kind=kind, params=params), self.assertRaises(ValueError):
+                validate_graph(job(kind, params))
+
+    def test_hand_written_modeling_controls_are_real_parameters(self):
+        for kind, params in (('normal', {'weighting': 'uniform'}), ('mirror', {'keep_original': 0}),
+                             ('subdivide', {'algorithm': 'osdbilinear', 'boundary': 'edge', 'uv_interpolation': 'bilinear'})):
+            node = {'id': 'n', 'type': kind, 'params': validate_graph(
+                {'nodes': [{'id': 'src', 'type': 'grid', 'params': {}}, {'id': 'n', 'type': kind, 'params': params}],
+                 'connections': [{'src': 'src', 'dst': 'n', 'input': 0}], 'output': 'n'})['nodes'][1]['params']}
+            parms = HOUDINI[kind]['parms']
+            for name, mode, value in settings(node):
+                with self.subTest(kind=kind, parm=name):
+                    self.assertIn(name, parms)
+                    if mode == 'menu':
+                        self.assertIn(value, parms[name]['menu'])
+
     def test_saved_hip_must_keep_requested_catalog_controls(self):
         graph = validate_graph(job('boolean', {'operation': 'subtract'}))
         observed = {'nodes': {n['id']: {'type': n['type'], 'controls': {k: v for k, _, v in settings(n)}}

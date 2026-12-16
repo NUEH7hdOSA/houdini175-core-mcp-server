@@ -8,10 +8,10 @@ PARAMS={
  'grid':{'size':('v2',.1,50,[10.,10.]),'rows':('int',2,64,16),'cols':('int',2,64,16)},
  'copyxform':{'count':('int',1,64,2),'translate':('v3',-50,50,[1.,0.,0.]),
               'rotate':('v3',-180,180,[0.,0.,0.]),'pivot':('v3',-50,50,[0.,0.,0.])},
- 'xform':{'translate':('v3',-50,50,[0.,0.,0.]),'rotate':('v3',-180,180,[0.,0.,0.]),'scale':('v3',.1,5,[1.,1.,1.])},'merge':{},'normal':{},'texture':{'scale':('v2',.1,8,[1.,1.]),'offset':('v2',-8,8,[0.,0.])},'uvunwrap':{'spacing':('float',.001,.1,.02)},
+ 'xform':{'translate':('v3',-50,50,[0.,0.,0.]),'rotate':('v3',-180,180,[0.,0.,0.]),'scale':('v3',.1,5,[1.,1.,1.])},'merge':{},'normal':{'cusp_angle':('float',0,180,60.),'weighting':('enum',('uniform','angle','area'),None,'angle'),'reverse':('int',0,1,0)},'texture':{'scale':('v2',.1,8,[1.,1.]),'offset':('v2',-8,8,[0.,0.])},'uvunwrap':{'spacing':('float',.001,.1,.02)},
  'tube':{'radius':('v2',.005,5,[.5,.5]),'height':('float',.01,20,1.),'center':('v3',-50,50,[0.,0.,0.]),'rows':('int',2,32,2),'cols':('int',3,48,12),'caps':('int',0,1,1)},
- 'mirror':{'origin':('v3',-50,50,[0.,0.,0.]),'dir':('v3',-1,1,[1.,0.,0.]),'consolidate':('int',0,1,0)},
- 'subdivide':{'iterations':('int',1,2,1)},
+ 'mirror':{'origin':('v3',-50,50,[0.,0.,0.]),'dir':('v3',-1,1,[1.,0.,0.]),'consolidate':('int',0,1,0),'tolerance':('float',0,1,.0001),'keep_original':('int',0,1,1)},
+ 'subdivide':{'iterations':('int',1,3,1),'algorithm':('enum',('osdcc','osdloop','osdbilinear','houdini'),None,'osdcc'),'boundary':('enum',('none','edge','corner'),None,'corner'),'uv_interpolation':('enum',('none','corner','corner1','corner2','sharp','bilinear'),None,'corner1')},
  'color':{'color':('v3',0,1,[1.,1.,1.])},
  'polyextrude':{'distance':('float',-10,10,.25),'inset':('float',0,5,0.),'divisions':('int',1,8,1),'output_back':('int',0,1,0)}}
 MAX_NODES=64;MAX_LINKS=96;MAX_NODE_POINTS=20000;MAX_TOTAL_POINTS=400000
