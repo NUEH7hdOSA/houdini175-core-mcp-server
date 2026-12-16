@@ -81,14 +81,18 @@ def retained_readbacks(job, worker_pid, result_bytes=None, native_only=False):
     return retained
 
 
+# sim_rigid's contact report (up to MAX_CONTACTS pairs of names, two simulations) alone can pass 32 KiB.
+MAX_RESULT_BYTES = 131072
+
+
 def read_result_bytes(job):
     path = os.path.join(job, 'artifacts', 'RESULT.json')
     check_path(job, path)
     with open(path, 'rb') as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 32768:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= MAX_RESULT_BYTES:
             raise ValueError('Invalid SOP result file')
-        raw = stream.read(32769)
+        raw = stream.read(MAX_RESULT_BYTES + 1)
         if len(raw) != info.st_size:
             raise ValueError('SOP result changed')
     return raw

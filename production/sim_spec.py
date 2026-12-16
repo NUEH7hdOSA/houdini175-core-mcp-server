@@ -1,4 +1,5 @@
-"""Bounded simulation SOPs for sop_graph_job: sim_cloth, sim_softbody (cloth skin plus pressure), sim_grains
+"""Bounded simulation SOPs for sop_graph_job: sim_cloth, sim_softbody (cloth skin plus pressure, or
+plus interior struts for a filled, gummy-like body), sim_grains
 (sand-like grains filling the input, delivered as small octahedra), sim_solver (a Solver SOP with fixed steps) and
 sim_rigid (packed rigid bodies in a Solver SOP, see rigid_vex.py).
 
@@ -14,12 +15,14 @@ a Solver SOP moves each packed primitive with fixed, server-written VEX.
 import json
 import math
 
-from rigid_vex import NAME_PIECES, SHAPE, mark_code, setup_code, step_code
+from rigid_vex import NAME_PIECES, PENETRATION_TOLERANCE, SHAPE, end_check_code, mark_code, setup_code, step_code
 
 SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver', 'sim_rigid')
 PIN_GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every')
 KEEP_PATTERN = r'^([A-Za-z_][A-Za-z0-9_]{0,47}( [A-Za-z_][A-Za-z0-9_]{0,47}){0,7})?$'
 PIN_ATTRIBUTE = 'stopped'
+INTERIORS = ('pressure', 'struts')
+STRUT_KEYS = ('strut_stiffness', 'struts_per_point', 'strut_damping')
 _COMMON = {'frame': ('int', 2, 120, 48), 'ground': ('int', 0, 1, 1), 'substeps': ('int', 1, 5, 2)}
 PARAMS = {
     # pin_group: an upstream group_* node whose points (a primitive group gives its points) stay where they are;
@@ -27,9 +30,15 @@ PARAMS = {
     'sim_cloth': dict(_COMMON, bend_stiffness=('float', .0001, 100, .1), thickness=('float', .001, .2, .01),
                       self_collisions=('int', 0, 1, 1), pin_group=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
                       keep_attributes=('text', 400, KEEP_PATTERN, '')),
-    # pressure scales the rest volume: 1 keeps the shape, above 1 inflates it, below 1 lets it sag.
+    # interior 'pressure': a hollow skin whose rest volume pressure scales (1 keeps the shape, above 1 inflates it,
+    # below 1 lets it sag), so it bounces like a ball of air.  interior 'struts': Vellum struts, distance constraints
+    # cast inward from each point through the body, hold the inside like a filled gummy.  In Core 17.5.460 a
+    # 642-point sphere dropped with strut_stiffness 30, 1 strut per point and damping .1 squashed about 11% on landing
+    # and settled back to about 96% of its height; stiffness 1000 barely deforms, 1-10 stays squashed.
     'sim_softbody': dict(_COMMON, bend_stiffness=('float', .0001, 100, 1.), pressure=('float', .5, 3, 1.),
-                         thickness=('float', .001, .2, .01)),
+                         thickness=('float', .001, .2, .01), interior=('enum', INTERIORS, None, 'pressure'),
+                         strut_stiffness=('float', 1, 10000, 30.), struts_per_point=('int', 1, 4, 1),
+                         strut_damping=('float', 0, 1, .1)),
     'sim_grains': dict(_COMMON, grain_size=('float', .02, .5, .1)),
     # Solver SOP: each frame applies the same fixed steps to the previous frame's shape (per-frame amounts).
     'sim_solver': {'frame': ('int', 2, 120, 48), 'translate': ('v3', -1, 1, [0., 0., 0.]),
@@ -52,14 +61,22 @@ MAX_RIGID_PIECES = 200
 MAX_RIGID_WORK = 120000
 # Contact report, shared by every kind in CONTACT_KINDS: contacts are the pairs [a, b] (sorted within the pair and
 # overall) that touched during the simulation, first_contact_frames the first frame of each in the same order, at most
-# MAX_CONTACTS (contacts_truncated when contact_count is larger), end_intersections the point count Intersection
-# Analysis finds at the end frame.  Names are a piece name, 'ground' or COLLIDER_PART.
+# MAX_CONTACTS (contacts_truncated when contact_count is larger), end_intersections how much still interpenetrates at
+# the end frame, 0 = nothing (sim_rigid: the pairs, ground and collider included, that cut deeper than
+# rigid_vex.PENETRATION_TOLERANCE, touching faces do not count; sim_softbody: Intersection Analysis points against
+# the collider).  Names are a piece name, 'ground' or COLLIDER_PART.
 CONTACT_SUMMARY_KEYS = ('contact_count', 'contacts', 'contacts_truncated', 'first_contact_frames', 'end_intersections')
-CONTACT_KINDS = ('sim_rigid',)
+CONTACT_KINDS = ('sim_rigid', 'sim_softbody')
+# sim_softbody: a body resting on a flat face is exactly thickness away; on edges and curved parts 1-2x thickness
+# (Core 17.5.460), so a point within CONTACT_REACH x thickness of a collider face touches it.
+CONTACT_REACH = 2.0
 MAX_CONTACTS = 500
 MAX_CONTACT_NAME = 64
 COLLIDER_PART = 'collider'
-RIGID_SUMMARY_KEYS = ('pieces', 'moving')
+# max_penetration: the deepest sample (m) of any piece inside another piece, below the ground or behind the collider
+# at the end frame, also when it is within the tolerance.
+RIGID_SUMMARY_KEYS = ('pieces', 'moving', 'max_penetration')
+MAX_PENETRATION = 1e6
 RIGID_MOVING_SPEED = 0.05  # m/s; a piece faster than this at the end frame counts as still moving
 # Fixed children Houdini puts inside a Solver SOP, by path relative to it; sim_solver adds its steps to 'd/s' only.
 SOLVER_DEFAULTS = {'': ('d', 'null1', 'null2', 'null3', 'null4'), 'd': ('emptyobject1', 'sopgeo1', 's'),
@@ -93,6 +110,12 @@ def output_points(kind, points):
 
 def check_sim(kind, params, points):
     """Schema side: points is the projected input point count."""
+    if kind == 'sim_softbody':
+        defaults = PARAMS[kind]
+        if params['interior'] == 'struts' and params['pressure'] != defaults['pressure'][3]:
+            raise ValueError("sim_softbody interior 'struts' fills the body without pressure; leave pressure at 1")
+        if params['interior'] == 'pressure' and any(params[k] != defaults[k][3] for k in STRUT_KEYS):
+            raise ValueError("strut_stiffness, struts_per_point and strut_damping need sim_softbody interior 'struts'")
     if kind == 'sim_cloth' and params.get('pin_group') and params['self_collisions']:
         # Core 17.5.460: pinned cloth with self collisions did not cook to the same shape again from the saved HIP.
         raise ValueError('sim_cloth with pin_group needs self_collisions 0 (pinned cloth with self collisions does not '
@@ -117,6 +140,10 @@ def _finite_box(box):
             and all(type(v) in (int, float) and not math.isnan(v) and not math.isinf(v) and abs(v) <= 1e6 for v in box))
 
 
+def _valid_depth(value):
+    return type(value) is float and not math.isnan(value) and 0 <= value <= MAX_PENETRATION
+
+
 def _label(name):
     return (name or '(unnamed)')[:MAX_CONTACT_NAME]
 
@@ -128,6 +155,19 @@ def rigid_contact_pairs(names, touched):
     first = {}
     for a, b, frame in touched:
         pair = tuple(sorted((label(a), label(b))))
+        if pair[0] != pair[1]:
+            first[pair] = min(frame, first.get(pair, frame))
+    pairs = sorted(first)
+    kept = pairs[:MAX_CONTACTS]
+    return {'contact_count': len(pairs), 'contacts': [list(p) for p in kept], 'contacts_truncated': len(pairs) > len(kept),
+            'first_contact_frames': [first[p] for p in kept]}
+
+
+def contact_pairs(body, touched):
+    """sim_softbody. touched: {partner name: first frame}.  The summary's contact keys except end_intersections."""
+    first = {}
+    for name, frame in touched.items():
+        pair = tuple(sorted((body, _label(name))))
         if pair[0] != pair[1]:
             first[pair] = min(frame, first.get(pair, frame))
     pairs = sorted(first)
@@ -171,14 +211,16 @@ def verified_simulations(request, report):
                 + (RIGID_SUMMARY_KEYS if rigid else ()))
         if rigid and not (isinstance(info, dict) and set(info) == set(keys) and type(info['pieces']) is int
                           and type(info['moving']) is int and 0 < info['pieces'] <= MAX_RIGID_PIECES
-                          and 0 <= info['moving'] <= info['pieces']):
+                          and 0 <= info['moving'] <= info['pieces'] and _valid_depth(info['max_penetration'])
+                          and (info['end_intersections'] == 0 or info['max_penetration'] > PENETRATION_TOLERANCE)):
             raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
         if (not isinstance(info, dict) or set(info) != set(keys) or info['id'] != node['id']
                 or info['type'] != node['type'] or info['frame'] != frame or type(info['points']) is not int
                 or not 0 < info['points'] <= output_points(node['type'], MAX_SIM_POINTS[node['type']])
                 or not _finite_box(info['bounds_min']) or not _finite_box(info['bounds_max'])):
             raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
-        if node['type'] in CONTACT_KINDS and not valid_contacts(info, frame):
+        body = node['id'] if node['type'] == 'sim_softbody' else None
+        if node['type'] in CONTACT_KINDS and not valid_contacts(info, frame, body):
             raise ValueError('Simulation contact summary is not valid: ' + str(node.get('id')))
     return claimed
 
@@ -251,6 +293,14 @@ def _simulate(kind, p, collider):
     if kind == 'sim_cloth':
         pins = _pins(p['pin_group']) if p.get('pin_group') else []
         return pins + [_skin(p, 'pin' if pins else 'IN'), _solver(p, 'cloth', collider, p['self_collisions'])]
+    if kind == 'sim_softbody' and p['interior'] == 'struts':
+        # Struts come out as distance constraints; dampingratio .1 lets the body settle instead of ringing.
+        struts = ('struts', 'vellumconstraints', [('constrainttype', 'menu', 'struts'),
+                                                  ('strut_constraintsperpt', 'scalar', p['struts_per_point']),
+                                                  ('stretchstiffness', 'scalar', p['strut_stiffness']),
+                                                  ('stretchdampingratio', 'scalar', p['strut_damping'])],
+                  [(0, 'cloth', 0), (1, 'cloth', 1)])
+        return [_skin(p), struts, _solver(p, 'struts', collider)]
     if kind == 'sim_softbody':
         pressure = ('pressure', 'vellumconstraints', [('constrainttype', 'menu', 'pressure'),
                                                       ('stretchrestscale', 'scalar', p['pressure'])],
@@ -269,6 +319,15 @@ def inner_nodes(item, collider):
         ('at_frame', 'timeshift', [('method', 'menu', 'byframe'), ('frame', 'scalar', float(p['frame'])),
                                    ('integerframe', 'scalar', 1), ('rangeclamp', 'menu', 'none')], [(0, 'solver', 0)])]
     last = 'at_frame'
+    if kind == 'sim_softbody' and collider:
+        # Side branch, not part of the output: each body point gets dist to the nearest collider face and that
+        # face's name; the collider is triangulated so Intersection Analysis can name the faces it cuts.
+        nodes += [('contact', 'ray', [('method', 'menu', 'minimum'), ('entity', 'menu', 'point'), ('dotrans', 'scalar', 0),
+                                      ('putdist', 'scalar', 1), ('getptattribs', 'scalar', 1),
+                                      ('ptattribnames', 'text', ''), ('primitiveattribnames', 'text', 'name'),
+                                      ('maxraydistcheck', 'scalar', 0)], [(0, 'solver', 0), (1, 'IN', 1)]),
+                  ('collider_tris', 'divide', [], [(0, 'IN', 1)]),
+                  ('end_check', 'intersectionanalysis', [], [(0, 'at_frame', 0), (1, 'collider_tris', 0)])]
     if kind == 'sim_rigid':
         # The solver state lives on the packed points, so unpacking without transfers leaves plain pieces.
         # Every piece leaves with a string name (its rb_piece), also when the input name was an integer.
@@ -279,11 +338,10 @@ def inner_nodes(item, collider):
                   ('piece_name', 'attribwrangle', [('class', 'menu', 'primitive'), ('snippet', 'text', NAME_PIECES)],
                    [(0, 'drop_name', 0)])]
         last = 'piece_name'
-        # Side branch, not part of the output: Intersection Analysis counts where pieces (and the collider) still cut.
-        if collider:
-            nodes.append(('collider_tris', 'divide', [], [(0, 'IN', 1)]))
-        nodes.append(('end_check', 'intersectionanalysis', [],
-                      [(0, 'piece_name', 0)] + ([(1, 'collider_tris', 0)] if collider else [])))
+        # Side branch, not part of the output: fixed VEX measures how deep pieces still cut into each other, the
+        # ground and the collider (touching faces give ~0).
+        nodes.append(('end_check', 'attribwrangle', [('class', 'menu', 'detail'), ('snippet', 'text', end_check_code(p))],
+                      [(0, 'piece_name', 0)] + ([(1, 'IN', 1)] if collider else [])))
     if kind == 'sim_grains':
         # Grains are points; each becomes an octahedron of radius pscale so the job still returns polygons.
         nodes += [('shape', 'platonic', [('type', 'menu', '2'), ('radius', 'scalar', 1.)], []),

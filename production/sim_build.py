@@ -1,9 +1,9 @@
 """Worker side of the simulation SOPs (Python 2.7, inside hython 17.5): build, check and cook the subnet."""
 import hou
 
-from sim_spec import (GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_RIGID_PIECES, MAX_RIGID_WORK,
+from sim_spec import (COLLIDER_PART, CONTACT_REACH, GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_RIGID_PIECES, MAX_RIGID_WORK,
                       MAX_SIM_POINTS, RIGID_MOVING_SPEED, SOLVER_DEFAULTS, inner_nodes, rigid_contact_pairs,
-                      solver_steps)
+                      contact_pairs, solver_steps)
 
 STRING = (str, type(u''))
 
@@ -149,6 +149,15 @@ def check_sim_cook(item, subnet, collider_node):
         expected = count * GRAIN_SHAPE_POINTS
     if item['type'] == 'sim_rigid':
         pieces = _rigid_pieces(item, subnet)
+    if item['params'].get('interior') == 'struts':
+        # Struts are cast inward along N; an open surface, loose points or outward-facing normals give none, silently.
+        counts = []
+        for name in ('cloth', 'struts'):
+            node = _cooked(item, subnet.node(name))
+            counts.append(len(node.geometry(1).prims()))
+        if counts[1] <= counts[0]:
+            raise ValueError('%s found no interior struts: interior struts need a closed surface with outward normals'
+                             % item['id'])
     if item['params'].get('pin_group'):
         pin = subnet.node('pin')
         pin.cook(force=True)
@@ -176,8 +185,51 @@ def check_sim_cook(item, subnet, collider_node):
         firsts = bodies.intListAttribValue('rb_touch_first') if keys else ()
         span = pieces + 2
         info.update(rigid_contact_pairs(names, [(key // span, key % span, first) for key, first in zip(keys, firsts)]))
-        info['end_intersections'] = len(_cooked(item, subnet.node('end_check')).geometry().points())
+        check = _cooked(item, subnet.node('end_check')).geometry()
+        info['end_intersections'] = int(check.intAttribValue('rb_penetrating'))
+        info['max_penetration'] = round(float(check.floatAttribValue('rb_max_penetration')), 6)
+    if item['type'] == 'sim_softbody':
+        info.update(_softbody_contacts(item, subnet, collider_node is not None))
     return info
+
+
+def _float_values(geo, name):
+    return geo.pointFloatAttribValues(name) if geo.findPointAttrib(name) is not None else None
+
+
+def _softbody_contacts(item, subnet, collider):
+    """Frame by frame from 1 to the end frame: the ground counts when Vellum reports a hit (hitnum, which in Core
+    17.5.460 only the ground sets) on a point at most CONTACT_REACH x thickness above y=0; a collider part counts when
+    a point is at most CONTACT_REACH x thickness from its nearest face (the contact Ray SOP's dist and name)."""
+    p = item['params']
+    reach = CONTACT_REACH * p['thickness']
+    solver, probe = subnet.node('solver'), subnet.node('contact')
+    touched = {}
+    for frame in range(1, p['frame'] + 1):
+        if p['ground'] and 'ground' not in touched:
+            geo = solver.geometryAtFrame(frame)
+            hits = geo.findPointAttrib('hitnum')
+            heights = geo.pointFloatAttribValues('P')[1::3]
+            if hits is None:
+                hitnum = None
+            elif hits.dataType() == hou.attribData.Int:
+                hitnum = geo.pointIntAttribValues('hitnum')
+            else:
+                hitnum = geo.pointFloatAttribValues('hitnum')
+            if hitnum is not None and any(h > 0 and y <= reach for h, y in zip(hitnum, heights)):
+                touched['ground'] = frame
+        if collider:
+            geo = probe.geometryAtFrame(frame)
+            dist = _float_values(geo, 'dist')
+            if dist is None:
+                raise ValueError('%s contact probe gave no distances' % item['id'])
+            names = geo.pointStringAttribValues('name') if geo.findPointAttrib('name') is not None else None
+            for index, value in enumerate(dist):
+                if value <= reach:
+                    touched.setdefault((names[index] if names else '') or COLLIDER_PART, frame)
+    summary = contact_pairs(item['id'], touched)
+    summary['end_intersections'] = len(_cooked(item, subnet.node('end_check')).geometry().points()) if collider else 0
+    return summary
 
 
 def _cooked(item, node):

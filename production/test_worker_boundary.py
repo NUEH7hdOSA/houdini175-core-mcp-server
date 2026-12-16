@@ -25,6 +25,17 @@ class WorkerEnvironmentTests(unittest.TestCase):
                 self.assertEqual(child['HOUDINI_SCRIPT_LICENSE'], 'hescape')
                 self.assertEqual(os.environ['PATH'], existing)
 
+    def test_opencl_device_comes_only_from_the_server_setting(self):
+        import pathlib
+        from job_runner import OCL_DEVICE_ENV, ocl_device_type, worker_environment
+        for value, expected in (('', 'CPU'), ('cpu', 'CPU'), (' GPU ', 'GPU')):
+            with self.subTest(value=value), mock.patch.dict(os.environ, {OCL_DEVICE_ENV: value, 'HOUDINI_OCL_DEVICETYPE': 'X'}):
+                self.assertEqual(worker_environment(pathlib.Path('job'))['HOUDINI_OCL_DEVICETYPE'], expected)
+        self.assertEqual(ocl_device_type({}), 'CPU')
+        for value in ('ACCELERATOR', 'gpu1'):
+            with self.subTest(value=value), self.assertRaises(SystemExit):
+                ocl_device_type({OCL_DEVICE_ENV: value})
+
 if __name__=='__main__':unittest.main()
 
 

@@ -82,6 +82,108 @@ for (int k = 0; k < pieces; k++) {
 
 NAME_PIECES = 's@name = s@rb_piece;\n'
 
+# Mesh test at the end frame, independent of the solver's boxes: samples of each piece (its corners, edge midpoints and
+# face centres) are tested against every other closed piece whose bounds they fall in, the ground and the collider.
+# A sample inside another piece is as deep as its distance to that piece's surface, so faces that only touch give ~0.
+END_CHECK = r'''// fixed rigid-body end check: detail wrangle, input 0 the unpacked pieces at the end frame, input 1 the collider
+function void note(int keys[]; float depths[]; int key; float depth) {
+    int at = find(keys, key);
+    if (at < 0) { push(keys, key); push(depths, depth); } else depths[at] = max(depths[at], depth);
+}
+function string ranges(int prims[]) {
+    string text = "";
+    int start = 0;
+    for (int i = 1; i <= len(prims); i++) {
+        if (i < len(prims) && prims[i] == prims[i - 1] + 1) continue;
+        text += prims[start] == prims[i - 1] ? sprintf("%d ", prims[start]) : sprintf("%d-%d ", prims[start], prims[i - 1]);
+        start = i;
+    }
+    return text;
+}
+int n = nuniqueval(0, "prim", "name");
+string groups[]; vector lo[], hi[]; float sgn[], reach[]; int solid[];
+// convex pieces (fracture pieces, boxes) are tested against their face planes, others by closest-point distance
+int convex[], first[], faces[]; vector pn[]; float po[];
+for (int k = 0; k < n; k++) {
+    string name = uniqueval(0, "prim", "name", k);
+    int prims[] = findattribval(0, "prim", "name", name);
+    vector l = 1e30, h = -1e30;
+    foreach (int pr; prims) foreach (int pt; primpoints(0, pr)) { vector p = point(0, "P", pt); l = min(l, p); h = max(h, p); }
+    vector c = (l + h) * 0.5;
+    float vol = 0;
+    foreach (int pr; prims) {
+        int pp[] = primpoints(0, pr);
+        if (len(pp) < 3) continue;
+        float area = primintrinsic(0, "measuredarea", pr);
+        vol += area * dot(vector(point(0, "P", pp[0])) - c, prim_normal(0, pr, {0.5, 0.5, 0})) / 3.0;
+    }
+    float size = max(h - l);
+    push(groups, ranges(sort(prims))); push(lo, l); push(hi, h); push(sgn, vol < 0 ? -1.0 : 1.0);
+    push(solid, abs(vol) > 1e-4 * size * size * size); push(reach, length(h - l));
+    int pts[];
+    foreach (int pr; prims) foreach (int pt; primpoints(0, pr)) push(pts, pt);
+    int ok = len(prims) * len(pts) <= $CONVEX_WORK;
+    push(first, len(pn));
+    foreach (int pr; prims) {
+        if (!ok) break;
+        if (len(primpoints(0, pr)) < 3) continue;
+        vector nn = normalize(prim_normal(0, pr, {0.5, 0.5, 0})) * sgn[k];
+        float off = dot(nn, vector(point(0, "P", primpoint(0, pr, 0))));
+        foreach (int pt; pts) if (dot(nn, vector(point(0, "P", pt))) - off > 1e-5 * size) { ok = 0; break; }
+        push(pn, nn); push(po, off);
+    }
+    push(convex, ok); push(faces, len(pn) - first[k]);
+}
+int keys[]; float depths[];   // pairs lo * (n + 2) + hi, ground n, collider n + 1, with their deepest sample
+int hascol = npoints(1) > 0;
+for (int a = 0; a < n; a++) {
+    int near[];
+    for (int b = 0; b < n; b++)
+        if (b != a && solid[b] && min(hi[a] - lo[b]) > 0 && min(hi[b] - lo[a]) > 0) push(near, b);
+    if (!len(near) && !hascol && !$GROUND) continue;
+    string name = uniqueval(0, "prim", "name", a);
+    int prims[] = findattribval(0, "prim", "name", name);
+    vector samples[];
+    foreach (int pr; prims) {
+        int pp[] = primpoints(0, pr);
+        vector mid = 0;
+        for (int v = 0; v < len(pp); v++) {
+            vector p = point(0, "P", pp[v]), q = point(0, "P", pp[(v + 1) % len(pp)]);
+            push(samples, p); push(samples, (p + q) * 0.5); mid += p;
+        }
+        if (len(pp) > 2) push(samples, mid / len(pp));
+    }
+    foreach (vector s; samples) {
+        if ($GROUND && s.y < 0) note(keys, depths, a * (n + 2) + n, -s.y);
+        int pr; vector uv;
+        if (hascol) {
+            float d = xyzdist(1, s, pr, uv);
+            if (d > 0 && d <= reach[a] && dot(s - vector(primuv(1, "P", pr, uv)), prim_normal(1, pr, uv)) < 0)
+                note(keys, depths, a * (n + 2) + n + 1, d);
+        }
+        foreach (int b; near) {
+            if (min(s - lo[b]) <= 0 || min(hi[b] - s) <= 0) continue;
+            if (convex[b]) {
+                float depth = 1e30;
+                for (int f = first[b]; f < first[b] + faces[b]; f++) {
+                    depth = min(depth, po[f] - dot(pn[f], s));
+                    if (depth <= 0) break;
+                }
+                if (depth > 0 && depth < 1e30) note(keys, depths, min(a, b) * (n + 2) + max(a, b), depth);
+                continue;
+            }
+            float d = xyzdist(0, groups[b], s, pr, uv);
+            if (d > 0 && dot(s - vector(primuv(0, "P", pr, uv)), prim_normal(0, pr, uv)) * sgn[b] < 0)
+                note(keys, depths, min(a, b) * (n + 2) + max(a, b), d);
+        }
+    }
+}
+int count = 0; float deepest = 0;
+for (int c = 0; c < len(keys); c++) { deepest = max(deepest, depths[c]); if (depths[c] > $TOLERANCE) count++; }
+setdetailattrib(0, "rb_penetrating", count);
+setdetailattrib(0, "rb_max_penetration", deepest);
+'''
+
 SETUP = r'''// fixed rigid-body set-up: detail wrangle over the packed pieces (one point per piece)
 for (int i = 0; i < nprimitives(0); i++) {
     int pt = primpoint(0, i, 0);
@@ -323,6 +425,11 @@ for (int i = 0; i < n; i++) {
 '''
 CONTACT_ITERATIONS = 8
 TOUCH_DISTANCE = 0.01  # m: pieces this close count as touching in the contact report
+# m: at the end frame a pair counts as intersecting only when a sample lies deeper than this inside the other part;
+# resting contact settles within the solver's 0.001 m slop plus one substep of gravity.
+PENETRATION_TOLERANCE = 0.005
+# faces x corners up to which a piece is checked for convexity (then tested by its face planes, which is fast)
+CONVEX_WORK = 400000
 NAMING = {'connected': 's@rb_piece = sprintf("piece%d", i@class);',
           # name may be a string (assemble, name) or an integer (voronoifracture in 17.5)
           'name': ('string text = prim(0, "name", @primnum);\n'
@@ -344,6 +451,11 @@ def mark_code(params):
 def setup_code(params):
     velocity = 'set(%s, %s, %s)' % tuple(_number(v) for v in params['initial_velocity'])
     return Template(SETUP).substitute(DENSITY=_number(params['density']), INITIAL_VELOCITY=velocity)
+
+
+def end_check_code(params):
+    return Template(END_CHECK).substitute(GROUND=int(params['ground']), TOLERANCE=_number(PENETRATION_TOLERANCE),
+                                          CONVEX_WORK=CONVEX_WORK)
 
 
 def step_code(params):
