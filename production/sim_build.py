@@ -176,7 +176,9 @@ def check_sim_cook(item, subnet, collider_node):
         firsts = bodies.intListAttribValue('rb_touch_first') if keys else ()
         span = pieces + 2
         info.update(rigid_contact_pairs(names, [(key // span, key % span, first) for key, first in zip(keys, firsts)]))
-        info['end_intersections'] = len(_cooked(item, subnet.node('end_check')).geometry().points())
+        check = _cooked(item, subnet.node('end_check')).geometry()
+        info['end_intersections'] = int(check.intAttribValue('rb_penetrating'))
+        info['max_penetration'] = round(float(check.floatAttribValue('rb_max_penetration')), 6)
     return info
 
 
