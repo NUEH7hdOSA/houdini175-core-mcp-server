@@ -231,6 +231,9 @@ def controls_input_schema():
 def compare_skinned_schema():
  from compare_skinned import tool_schema
  return tool_schema()
+def session_library_schema():
+ from session_library import tool_schema
+ return tool_schema()
 def assembly_input_schema():
  from assembly_spec import assembly_schema
  return assembly_schema()
@@ -258,6 +261,7 @@ def tools():
  ('job_result','Look up the finished result of an earlier tools/call in this server process by its request_sha256 (every job reply carries it; it is SHA-256 of {"arguments":...,"name":...} as JSON with sorted keys, no spaces, UTF-8). Returns the same result content, or status unknown when this process never finished that request. Use it after a lost reply instead of sending the job again. Starts no Houdini; the last 32 results are kept in memory only.',{'type':'object','required':['request_sha256'],'properties':{'request_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'}},'additionalProperties':False}),
  ('assembly_controls_job','Declarative controls for a rigged model, re-proportioned, re-captured and re-exported per condition in one call. assembly: assembly_job arguments with rig.skeleton, skinned parts and a GLB export (no rig.parametric, no add_chains). controls (up to 16): {name, min, max, default, drives: [{bone, head [dx,dy,dz], tail [dx,dy,dz] (metres per unit), section (radial scale per unit)}]}; several controls on one bone add up. Optional mirror as rig.parametric.mirror. conditions (1-3): {name, values {control: value within min..max}}. Each condition becomes a rig.parametric table and its own assembly_job (a new Houdini process: capture renewed from the new rest, morphs and weights carried, files written and read back, all assembly checks); the defaults run first and again last (so up to 5 Houdini runs, one call, one budget job; allow several minutes). Then, without Houdini, each condition GLB is compared with the defaults (largest change by vertex and morph) and the closing defaults run must equal the first exactly (every vertex, morph, weight and joint, <=1e-9) or the call fails. Every condition is validated and its sources checked before the first run.',controls_input_schema()),
  ('compare_skinned','Compare two skinned glTF binaries without Houdini (no job budget): base and target are each a .glb of the import folder ({"file","sha256"} from list_import_files) or a .glb export of an earlier verified assembly_job ({"job","sha256"} as its reply listed under export.files). Any exporter\'s triangle GLB is read (separate vertex arrays per primitive, several skins, morph names from mesh.extras.targetNames). Meshes pair by name or the meshes pairs; vertices by index (match index) or by nearest rest position (match position, match_tolerance, ties by normal and uv). Per mesh it returns the largest difference, the vertex that has it (index in each file and its primitive and vertex in that primitive) and how many exceed tolerance for: rest positions as stored, rest skinned positions (weights x joint world x inverse bind, so other joint axes with matching binds read the same), each morph target alone, each joint weight (as shares by joint name); per joint the world rest and inverse bind difference; optional pose (up to 16 joints rotated about world X, Y, Z at their head, carried to the joints below) compares posed skinned positions too. within_tolerance sums it up.',compare_skinned_schema()),
+ ('session_library','Switch one folder library (import, hip, hda or export) for this server process only to a folder the user listed at start in <library setting>_CHOICES (such as BOUNDED_MCP_IMPORT_DIR_CHOICES = name=absolute path|name=absolute path); server_status libraries.<library>.choices lists the names. The AI names only an entry, never a path. The MCP user approves the folder in a prompt that shows its path (or the user started the server with BOUNDED_MCP_LIBRARY_AUTO_APPROVE=1); a folder that is not ready is refused and nothing changes. choice null goes back to the start setting. Afterwards the list tools, jobs and server_status use that folder (libraries.<library>.source session_choice); the choice ends when the server exits. Starts no Houdini and does not use the job budget.',session_library_schema()),
  ('hda_library_job','NEW isolated Core job that reads the user\'s HDA library (the folder the user set with BOUNDED_MCP_HDA_DIR when starting the server; no paths from the AI). Lists each asset with its label, input count, the Float/Int/Toggle/Menu parms that sop_graph_job may set (with min/max and menu tokens), and needs_approval with reasons (Python, event scripts, callbacks, command-running HScript, file references). Run it again after editing an HDA.',{'type':'object','properties':{},'additionalProperties':False}))]
 class ProductionServer(Server):
  server_name = 'houdini175-isolated-production-spike'
@@ -283,6 +287,9 @@ class ProductionServer(Server):
   self.ask = None
   from server_status import StatusBook
   self.book = StatusBook()
+  from session_library import SessionLibraries
+  # The choices are read once at start; the session selection lives only in this process.
+  self.session_libraries = SessionLibraries()
 
  def handle(self, message):
   if not isinstance(message, list):
@@ -334,6 +341,8 @@ class ProductionServer(Server):
     return self.estimate_call(message['id'],params.get('arguments',{}))
    if params.get('name')=='compare_skinned' and not set(params)-{'name','arguments','_meta'}:
     return self.compare_call(message['id'],params.get('arguments',{}))
+   if params.get('name')=='session_library' and not set(params)-{'name','arguments','_meta'}:
+    return self.session_library_call(message['id'],params.get('arguments',{}))
    if params.get('name')=='sop_graph_examples' and not set(params)-{'name','arguments','_meta'}:
     return self.examples_call(message['id'],params.get('arguments',{}))
    if params.get('name') in ('server_status','job_result') and not set(params)-{'name','arguments','_meta'}:
@@ -380,6 +389,16 @@ class ProductionServer(Server):
    return {'jsonrpc':'2.0','id':ident,'error':error}
   except (ValueError,OSError) as refused:
    return {'jsonrpc':'2.0','id':ident,'error':validation_refusal(self.validation_error,refused)}
+  return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}}
+
+ def session_library_call(self, ident, args):
+  from session_library import validate, LibraryChoiceRefused
+  try:args=validate(args)
+  except ValueError as refused:return {'jsonrpc':'2.0','id':ident,'error':validation_refusal(self.validation_error,refused)}
+  try:value=self.session_libraries.select(args,self.client_elicitation,self.ask)
+  except LibraryChoiceRefused as refused:
+   text=json.dumps({'error':refused.code,'path':refused.path,'library':args['library'],'action':str(refused),'changed':False,'started_houdini':False},allow_nan=False)
+   return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':text}],'isError':True}}
   return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}}
 
  def examples_call(self, ident, args):

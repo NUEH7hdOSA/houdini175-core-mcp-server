@@ -5,8 +5,9 @@
 ## 設計上の制限
 
 - **通信はローカル stdio だけです。** TCP などの待受はありません。MCP クライアントが `production_adapter.py` を子プロセスとして起動します。
-- **ツールは固定の 8 件だけです**（`sop_graph_job`、`cop2_soil_job`、`textured_soil_job`、`list_import_files`、`hda_library_job`、`list_hip_files`、`hip_inspect_job`、`hip_edit_job`）。任意の Python・ファイルパスは受け付けません。AI が書いたコードとして動くのは `vex_wrangle` の VEX と `node_ops` の HScript 式だけで、どちらも下記の承認が必要です。
+- **ツールは固定の一覧だけです**（`sop_graph_job`、`cop2_soil_job`、`textured_soil_job`、`list_import_files`、`hda_library_job`、`list_hip_files`、`hip_inspect_job`、`hip_edit_job`）。任意の Python・ファイルパスは受け付けません。AI が書いたコードとして動くのは `vex_wrangle` の VEX と `node_ops` の HScript 式だけで、どちらも下記の承認が必要です。
 - **読み書きするフォルダは、使用者がサーバー起動時に決めたものだけです。** `BOUNDED_MCP_IMPORT_DIR`（読み込み）、`BOUNDED_MCP_EXPORT_DIR`（書き出しのコピー先）、`BOUNDED_MCP_HDA_DIR`（自分の HDA）、`BOUNDED_MCP_HIP_DIR`（自分の HIP）。AI はその中のファイル名だけを選べます。
+  `session_library` で切り替えられるのは、使用者が起動時に `*_DIR_CHOICES` に並べたフォルダーだけです。AI は名前を選ぶだけで、使用者が承認画面でパスを見て許可します（または起動時に `BOUNDED_MCP_LIBRARY_AUTO_APPROVE=1`）。切り替えはそのサーバープロセスが終わると消えます。
   読み込むファイルはジョブのフォルダにコピーしてから使い、元のファイルは書き換えません。
 - **SOP は許可した型だけです。** 基本 SOP 14 種と、標準 SOP カタログ（Core 184 種、SideFX Labs 25 種）です。各パラメーターは型と範囲を決めたリテラル値だけで、1 ジョブ最大 64 ノード・96 接続、各ノードの投影点数 20,000 以下です。グループは上流のグループノードの ID だけで指定でき、パターンや式は使えません。
 - **自分の HDA と HIP は、中身を調べてから使います。** Python、イベントスクリプト、コールバック、コマンドを実行する HScript、外部ファイル参照、hou.session などを含むものは、そのファイル（SHA-256）を使用者が承認したときだけ使います。

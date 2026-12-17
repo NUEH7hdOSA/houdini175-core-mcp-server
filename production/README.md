@@ -159,6 +159,12 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 `libraries` には import・hip・hda・export・labs の各フォルダーについて、`enabled`、`readable`、`state` と、ユーザーが先にすべき対応（`action`）が入ります。`state` は `ready`、`directory_unset`（環境変数が未設定）、`not_absolute`、`not_found`、`not_a_directory`、`not_a_file`、`access_denied`（読み取り権限なし）、`not_writable`（export のみ）、`scan_failed`（一覧を取れない）のどれかです。パスやファイル名は含みません。同じ内容の要約が初期化応答の `instructions` と、`list_import_files`・`list_hip_files`・`hda_library_job` の説明文の末尾にも入ります。
 
+### このセッションだけフォルダーを切り替える（session_library）
+
+使用者がサーバーを起動するときに、切り替えてよいフォルダーを `BOUNDED_MCP_IMPORT_DIR_CHOICES`（hip・hda・export は `BOUNDED_MCP_HIP_DIR_CHOICES` などの同じ形）に `名前=絶対パス|名前=絶対パス` で並べておきます。AI は `session_library` に `{"library": "import", "choice": "名前"}` を渡します。パスは渡せず、一覧にない名前は `unknown_choice` で断ります。クライアントの承認画面（MCP elicitation）に、そのフォルダーのパスが出ます。使用者が許可したときだけ切り替わります（`BOUNDED_MCP_LIBRARY_AUTO_APPROVE=1` で起動したときは画面なし）。フォルダーが `ready` でないときは何も変えずに状態の名前を返します。承認画面を出せないクライアントでは `no_approval_prompt` で断ります。
+
+切り替えたあとは、一覧ツール・ジョブ・`server_status` が同じフォルダーを使います。`server_status` の `libraries.<名前>` には `source`（`start_setting` か `session_choice`）、`session_choice`、`choices`（並べた名前だけ）が入り、パスは入りません。`choice` に `null` を渡すと起動時の設定に戻ります。選んだフォルダーはこのプロセスの中だけのもので、サーバーが終わると消えます。Houdini は起動せず、ジョブ枠も使いません。
+
 `list_import_files` と `list_hip_files` がフォルダーを使えないときは、`{"error": "access_denied", "library": "import", "action": ..., "started_houdini": false}` のような JSON を返します。個々のファイルが読めないときは、そのファイルの項目だけが `"readable": false, "error": "file_unreadable"` になります。この2つと `server_status`・`job_result` はジョブ枠（1プロセス6ジョブ）に数えません。枠を使い切ったときは `job_budget_exhausted` を返します。
 
 ジョブの応答にはすべて `request_sha256` と `server_instance` が入ります（JSON の応答はその中に、文字列の応答は最後の行に）。値は `{"arguments": 引数, "name": ツール名}` をキー順・空白なし・UTF-8 の JSON にした SHA-256 なので、クライアントが送信前に計算することもできます。応答を受け取れなかったときは、同じジョブを送り直す前に `job_result` にこの値を渡すと、終わっていれば同じ結果が返り、終わっていなければ `status: unknown` が返ります。結果はこのサーバープロセスのメモリーに直近32件だけ残り、再起動すると消えます。
