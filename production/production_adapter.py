@@ -198,6 +198,9 @@ def input_schema():
  from top_wedge import wedge_schema
  from rig_spec import rig_schema
  return {'type':'object','properties':{'delivery':{'type':'string','enum':['hip_bgeo_obj','hip_bgeo','hip_bgeo_glb'],'default':'hip_bgeo_obj'},'nodes':{'type':'array','items':{'oneOf':alternatives},'minItems':1,'maxItems':MAX_NODES},'connections':{'type':'array','maxItems':MAX_LINKS,'items':{'type':'object','properties':{'src':{'type':'string'},'dst':{'type':'string'},'input':{'type':'integer','minimum':0,'maximum':7}},'required':['src','dst','input'],'additionalProperties':False}},'output':{'type':'string'},'render':render_schema(),'scene':scene_schema(),'materials':material_schema(),'textures':textures_schema(),'animation':animation_schema(),'node_ops':node_ops_schema(),'make_hda':make_hda_schema(),'exports':exports_schema(),'wedge':wedge_schema(),'rig':rig_schema(),'output_material':{'type':'string','pattern':'^[a-z][a-z0-9_]{0,23}$','description':'id of a job material for the job_geometry object'}},'required':['nodes','connections','output'],'additionalProperties':False}
+def session_library_schema():
+ from session_library import tool_schema
+ return tool_schema()
 def assembly_input_schema():
  from assembly_spec import assembly_schema
  return assembly_schema()
@@ -219,6 +222,7 @@ def tools():
  ('assembly_estimate','Check an assembly_job request without running it: same arguments. Starts no Houdini and does not use the job budget. Returns each part with the point and primitive counts its earlier job recorded (for a skinned .fbx/.glb its meshes, joints and weights; a .glb also gives each joint head and the skinned mesh bounds in metres, to place add_chains, colliders and a render camera), the scene totals against the limits and the checked rig and export, or the located refusal (names, groups and bones the files cannot meet are refused here).',assembly_input_schema()),
  ('server_status','Light status of this MCP server; starts no Houdini and does not use the job budget. Returns server_instance (new for every server process) and process_id, started_at, uptime, idle time before this call, idle_timeout_seconds (null = no idle limit), the job budget used and remaining, the last job (tool, request_sha256, succeeded/failed, job_id) and, for each folder library (import, hip, hda, export, labs), enabled/readable and a state: ready, directory_unset, not_absolute, not_found, not_a_directory, not_a_file, access_denied, not_writable or scan_failed, with the action the user takes first. It also returns code (sha256_at_start of the server files, git_commit_at_start, and changed_on_disk_since_start: true means this process is older than the files on disk and the user restarts the MCP server), tools (the tool names this process serves) and features (the optional keys of assembly_job parts/export/chain_weights and of the simulation nodes). No paths or file names. Use it first to check that the server has the features you need, and to tell a dropped client connection from a failed worker.',{'type':'object','properties':{},'additionalProperties':False}),
  ('job_result','Look up the finished result of an earlier tools/call in this server process by its request_sha256 (every job reply carries it; it is SHA-256 of {"arguments":...,"name":...} as JSON with sorted keys, no spaces, UTF-8). Returns the same result content, or status unknown when this process never finished that request. Use it after a lost reply instead of sending the job again. Starts no Houdini; the last 32 results are kept in memory only.',{'type':'object','required':['request_sha256'],'properties':{'request_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'}},'additionalProperties':False}),
+ ('session_library','Switch one folder library (import, hip, hda or export) for this server process only to a folder the user listed at start in <library setting>_CHOICES (such as BOUNDED_MCP_IMPORT_DIR_CHOICES = name=absolute path|name=absolute path); server_status libraries.<library>.choices lists the names. The AI names only an entry, never a path. The MCP user approves the folder in a prompt that shows its path (or the user started the server with BOUNDED_MCP_LIBRARY_AUTO_APPROVE=1); a folder that is not ready is refused and nothing changes. choice null goes back to the start setting. Afterwards the list tools, jobs and server_status use that folder (libraries.<library>.source session_choice); the choice ends when the server exits. Starts no Houdini and does not use the job budget.',session_library_schema()),
  ('hda_library_job','NEW isolated Core job that reads the user\'s HDA library (the folder the user set with BOUNDED_MCP_HDA_DIR when starting the server; no paths from the AI). Lists each asset with its label, input count, the Float/Int/Toggle/Menu parms that sop_graph_job may set (with min/max and menu tokens), and needs_approval with reasons (Python, event scripts, callbacks, command-running HScript, file references). Run it again after editing an HDA.',{'type':'object','properties':{},'additionalProperties':False}))]
 class ProductionServer(Server):
  server_name = 'houdini175-isolated-production-spike'
@@ -244,6 +248,9 @@ class ProductionServer(Server):
   self.ask = None
   from server_status import StatusBook
   self.book = StatusBook()
+  from session_library import SessionLibraries
+  # The choices are read once at start; the session selection lives only in this process.
+  self.session_libraries = SessionLibraries()
 
  def handle(self, message):
   if not isinstance(message, list):
@@ -293,6 +300,8 @@ class ProductionServer(Server):
     return self.assembly_estimate_call(message['id'],params.get('arguments',{}))
    if params.get('name')=='sop_graph_estimate' and not set(params)-{'name','arguments','_meta'}:
     return self.estimate_call(message['id'],params.get('arguments',{}))
+   if params.get('name')=='session_library' and not set(params)-{'name','arguments','_meta'}:
+    return self.session_library_call(message['id'],params.get('arguments',{}))
    if params.get('name') in ('server_status','job_result') and not set(params)-{'name','arguments','_meta'}:
     return self.status_call(message['id'],params.get('name'),params.get('arguments',{}))
    try:
@@ -324,6 +333,16 @@ class ProductionServer(Server):
  def estimate_call(self, ident, args):
   try:value=sop_estimate(args)
   except (ValueError,TypeError,OverflowError) as refused:return {'jsonrpc':'2.0','id':ident,'error':validation_refusal(self.validation_error,refused)}
+  return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}}
+
+ def session_library_call(self, ident, args):
+  from session_library import validate, LibraryChoiceRefused
+  try:args=validate(args)
+  except ValueError as refused:return {'jsonrpc':'2.0','id':ident,'error':validation_refusal(self.validation_error,refused)}
+  try:value=self.session_libraries.select(args,self.client_elicitation,self.ask)
+  except LibraryChoiceRefused as refused:
+   text=json.dumps({'error':refused.code,'path':refused.path,'library':args['library'],'action':str(refused),'changed':False,'started_houdini':False},allow_nan=False)
+   return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':text}],'isError':True}}
   return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}}
 
  def status_call(self, ident, name, args):

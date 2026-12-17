@@ -18,6 +18,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `hip_edit_job` | HIP のコピーのパラメータを範囲内で変えて別名で保存し、任意で Mantra の PNG を出します |
 | `sop_graph_estimate` | `sop_graph_job` と同じ引数で、ノードごとの見積り点数と上限までの余裕を返します。Houdini は起動しません |
 | `server_status` | サーバーの状態（起動からの時間、アイドル上限、ジョブ枠の残り、直近のジョブ、各フォルダーの有効・無効と読み取り可否、起動時のコードのハッシュとコミット、起動後にファイルが更新されたか、使えるツールと機能のキー）。Houdini は起動しません |
+| `session_library` | 起動時に使用者が並べておいたフォルダーの中から、このサーバープロセスの間だけ import・hip・hda・export のフォルダーを切り替えます。AI は名前だけを選び、使用者が承認画面でパスを確かめて許可します。サーバーが終わると元に戻ります。Houdini は起動しません |
 | `job_result` | 要求ハッシュ（`request_sha256`）で、このサーバーで終わったジョブの結果をもう一度受け取ります。Houdini は起動しません |
 | `assembly_job` | 前のジョブの出力や読み込みフォルダの bgeo・スキン付き FBX・GLB を部品として1つの HIP にまとめます。既存の骨を保ったまま揺れ用の骨の列を足し、範囲を限ってウェイトを付けられます。既存の骨とスキンウェイト（どの骨格 JSON でも、骨格なしでも可）、形状に入っているモーフ、表示の組み合わせとルールを引き継ぎ、ゲーム用の FBX・GLB（骨・スキン・モーフ・マテリアル付き。GLB の骨の静止時の向きは骨格ファイルの回転や既存の GLB に合わせられます）を書き出して読み直しで確かめます |
 | `assembly_estimate` | `assembly_job` と同じ引数で、部品ごとの記録済み点数・合計と上限、表示の組み合わせの結果を返します。スキン付き FBX・GLB は骨の木・ウェイトのある骨・最大影響数・モーフも先に読みます。Houdini は起動しません |
@@ -50,6 +51,8 @@ AI のツール呼び出しからは変えられません。MCP クライアン�
 | `BOUNDED_MCP_EXPORT_DIR` | 書き出したファイルをコピーするフォルダ |
 | `BOUNDED_MCP_HDA_DIR` | 自分の HDA（.hda・.otl）のフォルダ |
 | `BOUNDED_MCP_HIP_DIR` | 自分の HIP のフォルダ（元のファイルは変更しません） |
+| `BOUNDED_MCP_IMPORT_DIR_CHOICES` など | `session_library` で切り替えてよいフォルダーを `名前=絶対パス` で `\|` 区切りに並べます（`_HIP_DIR_CHOICES`・`_HDA_DIR_CHOICES`・`_EXPORT_DIR_CHOICES` も同じ）。例：`shots=D:\work\shots\|props=D:\work\props` |
+| `BOUNDED_MCP_LIBRARY_AUTO_APPROVE=1` | 上の一覧にあるフォルダーへの切り替えを承認画面なしで許可 |
 | `BOUNDED_MCP_LABS_HDA` | SideFX Labs 17.5（リリース 1.232）の HDA ファイルの絶対パス（labs_* SOP を使うとき） |
 | `BOUNDED_MCP_VEX_AUTO_APPROVE=1` | AI が書いた VEX を承認画面なしで実行 |
 | `BOUNDED_MCP_HSCRIPT_AUTO_APPROVE=1` | HScript 式（node_ops）を承認画面なしで使う |
