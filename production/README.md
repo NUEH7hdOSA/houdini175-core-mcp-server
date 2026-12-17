@@ -111,7 +111,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 ### 作例（sop_graph_examples）
 
-`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（上端を留めて体の前に垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
+`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（体の上に置いた布の後ろ端を留めて、前へ垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
 
 ### 見積りのヒントと、グループ指定の拒否
 

@@ -135,8 +135,8 @@ PARAMETERS = {
     ('sim_cloth', 'self_collisions'): '1 (default) collides the cloth with itself; must be 0 with pin_group',
     ('sim_cloth', 'pin_group'): 'points held where they start. ' + _GROUP_NONE + ' Needs self_collisions 0. A group '
                                 'that holds no points stops the job.',
-    ('sim_cloth', 'attach_group'): 'points pulled onto the nearest place on the input-1 collider and held there '
-                                   '(about 2 x thickness off it; needs input 1). '
+    ('sim_cloth', 'attach_group'): 'points held to the nearest place on the input-1 collider at their starting '
+                                   'gap (needs input 1). '
                                    + _GROUP_NONE + ' A group that holds no points stops the job.',
     ('sim_cloth', 'stitch_group'): 'points sewn to the nearest stitch_target points (give both). ' + _GROUP_NONE,
     ('sim_cloth', 'stitch_target'): 'the other edge of a stitch_group seam. ' + _GROUP_NONE,

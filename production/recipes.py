@@ -50,29 +50,31 @@ CLOTH_DRAPE = {
 }
 
 CLOTH_PINNED = {
-    'goal': 'Hang a cloth from a pinned edge in front of a body (a cape or apron) and deliver a GLB.',
+    'goal': 'Lay a cloth over a shoulder or edge with one end pinned so the rest falls over the body (a cape or '
+            'apron), GLB.',
     'steps': [
-        'The grid is turned upright with xform rotate [90, 0, 0] (now in the XY plane) and moved in front of the body.',
-        'group_box catches the top row of points (element point; make the box a little larger than the row). '
+        'The grid (XZ plane) lies just above the top of the body and reaches out past its front face.',
+        'group_box catches the back row of points (element point; make the box a little larger than the row). '
         'sim_cloth pin_group is that group_box node id; pinned cloth needs self_collisions 0.',
-        'The body is input 1; ground 0 because nothing should fall to the floor.',
+        'The body is input 1; the free part falls over its front edge and hangs against it. ground 0 because '
+        'nothing should fall to the floor.',
         'An empty pin group stops the job (it still uses a job), so check the box against the grid: here the '
-        'top row is at y = 1.5 + 0.6 = 2.1.',
+        'back row is at z = 0.45 - 0.6 = -0.15, y = 2.03.',
     ],
-    'adapt': 'Use attach_group instead of pin_group to hold points to the body itself (needs input 1); use '
-             'stitch_group + stitch_target to sew two edges (stitch_rest_scale 0 closes the seam).',
+    'adapt': 'Use attach_group instead of pin_group to hold points to the body itself (needs input 1, see '
+             'cloth_attach); use stitch_group + stitch_target to sew two edges (see cloth_stitch).',
     'request': {
         'delivery': 'hip_bgeo_glb',
         'nodes': [
             {'id': 'panel', 'type': 'grid', 'params': {'size': [0.6, 1.2], 'rows': 30, 'cols': 16}},
-            {'id': 'upright', 'type': 'xform', 'params': {'rotate': [90, 0, 0], 'translate': [0, 1.5, 0.25]}},
-            {'id': 'top_edge', 'type': 'group_box', 'params': {'element': 'point', 'center': [0, 2.1, 0.25],
-                                                                'size': [1, 0.04, 0.2]}},
+            {'id': 'place', 'type': 'xform', 'params': {'translate': [0, 2.03, 0.45]}},
+            {'id': 'back_edge', 'type': 'group_box', 'params': {'element': 'point', 'center': [0, 2.03, -0.15],
+                                                                 'size': [1, 0.1, 0.04]}},
             {'id': 'body', 'type': 'box', 'params': {'size': [0.5, 1.5, 0.3], 'center': [0, 1.25, 0]}},
             {'id': 'hang', 'type': 'sim_cloth', 'params': {'frame': 48, 'ground': 0, 'self_collisions': 0,
-                                                           'pin_group': 'top_edge', 'thickness': 0.005}},
+                                                           'pin_group': 'back_edge', 'thickness': 0.005}},
         ],
-        'connections': _chain('panel', 'upright', 'top_edge', 'hang') + [_link('body', 'hang', 1)],
+        'connections': _chain('panel', 'place', 'back_edge', 'hang') + [_link('body', 'hang', 1)],
         'output': 'hang',
     },
 }
@@ -81,8 +83,8 @@ CLOTH_ATTACH = {
     'goal': 'Hold a skirt-like tube of cloth to a body at its top ring, let it settle and thicken it, GLB.',
     'steps': [
         'An open tube (caps 0) a little larger than the body; remesh for even triangles.',
-        'group_box catches the top ring (element point); attach_group pulls those points onto the nearest place '
-        'of the input-1 body and holds them there (they move with the body, unlike pin_group).',
+        'group_box catches the top ring (element point); attach_group holds those points to the nearest place '
+        'of the input-1 body, keeping their starting gap (they move with the body, unlike pin_group).',
         'One sim_cloth with drape 1 is enough for attached or stitched cloth: a settle pass would need its groups '
         'again, so keep Post-Process (thicken, smooth) on this one.',
         'Input points x frame <= 150000: with remesh the declared max_points counts (sop_graph_estimate shows '
@@ -117,7 +119,8 @@ CLOTH_STITCH = {
     'steps': [
         'Two grids a little apart, merged and remeshed; one group_box per edge to sew (element point).',
         'stitch_group ties each of its points to the nearest stitch_target point; stitch_rest_scale 0 pulls the '
-        'seam shut (it stops at about 2 x thickness).',
+        'seam shut (it stops at about 2 x thickness). With no body on input 1 the sewn pair falls and lies flat '
+        'on the ground.',
         'Both groups must be upstream of sim_cloth, so chain the two group_box nodes one after the other.',
     ],
     'adapt': 'Sew more edges with group_combine (or) of several group_box nodes; add a body on input 1 to sew '
@@ -190,13 +193,12 @@ LOD = {
         'node must feed the output, so chain them rather than branch.',
         'preserve_quads 1 keeps quads where it can; target poly_count / pt_count with count instead of '
         'percentage for an exact budget.',
-        'exports writes the intermediate LOD as its own file (ROP Geometry, read back); the output node goes to '
-        'HIP/BGEO/GLB with delivery hip_bgeo_glb.',
+        'exports writes the intermediate LOD as its own file (ROP Geometry, read back); the output node is '
+        'verified as HIP/BGEO/OBJ (the default delivery).',
     ],
     'adapt': 'Start from file_import or job_output for your own model; boundary_weight and seam_weight keep '
              'borders and UV seams.',
     'request': {
-        'delivery': 'hip_bgeo_glb',
         'nodes': [
             {'id': 'model', 'type': 'test_rubbertoy', 'params': {}},
             {'id': 'lod1', 'type': 'polyreduce', 'params': {'target': 'poly_percent', 'percentage': 50,

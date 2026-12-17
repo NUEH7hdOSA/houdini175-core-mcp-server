@@ -111,11 +111,11 @@ class HintTests(unittest.TestCase):
 class GroupRefusalTests(unittest.TestCase):
     def test_bad_group_reference_names_the_field_and_the_usable_groups(self):
         request = copy.deepcopy(EXAMPLES['cloth_pinned']['request'])
-        request['nodes'][4]['params']['pin_group'] = 'upright'
+        request['nodes'][4]['params']['pin_group'] = 'place'
         refused = call(server(), 'sop_graph_estimate', request)['error']
         self.assertEqual(refused['data']['path'], 'nodes[4].params.pin_group')
-        self.assertIn('Usable here: top_edge', refused['message'])
-        self.assertIn('upright is a xform node', refused['message'])
+        self.assertIn('Usable here: back_edge', refused['message'])
+        self.assertIn('place is a xform node', refused['message'])
 
 
 if __name__ == '__main__':
