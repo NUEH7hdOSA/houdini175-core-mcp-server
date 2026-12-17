@@ -327,7 +327,7 @@ class CatalogControlTests(unittest.TestCase):
         kinds = {alt['properties']['type']['enum'][0]: alt for alt in schema['properties']['nodes']['items']['oneOf']}
         self.assertTrue(set(CATALOG) <= set(kinds))
         self.assertEqual(kinds['boolean']['properties']['params']['properties']['operation'],
-                         {'type': 'string', 'enum': ['union', 'intersect', 'subtract']})
+                         {'type': 'string', 'enum': ['union', 'intersect', 'subtract'], 'default': 'union'})
 
 
 class GroupReferenceTests(unittest.TestCase):

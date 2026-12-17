@@ -1,0 +1,191 @@
+"""Worked sop_graph_job requests for common goals, served by the sop_graph_examples tool (no Houdini).
+
+Each example is a complete request that passes sop_graph_estimate (test_recipes checks every one), with the steps
+it follows and what to change for your own model.  Generic shapes only: a box stands in for a body.
+Python 2.7 and 3 compatible, no Houdini imports.
+"""
+import copy
+
+
+def _link(src, dst, slot=0):
+    return {'src': src, 'dst': dst, 'input': slot}
+
+
+def _chain(*ids):
+    return [_link(a, b) for a, b in zip(ids, ids[1:])]
+
+
+CLOTH_DRAPE = {
+    'goal': 'Drape a cloth over a body, let it settle, clean it and deliver a GLB.',
+    'steps': [
+        'A flat grid (XZ plane, normal +Y) raised above the body; remesh gives even triangles that drape without '
+        'grid artefacts (declare max_points).',
+        'The body is input 1 of sim_cloth: a static collider (<=5000 points; here a box standing in for a torso).',
+        'drape 1 settles the cloth gently (Vellum Drape).',
+        'A second sim_cloth after the first starts from the settled shape (it becomes the rest shape), so it only '
+        'relaxes leftover stretch (give it the same body on input 1, or the cloth falls off); at most 2 simulation nodes per job. Post-Process (smooth, thicken, subdivide) '
+        'goes on the last one, because thicken triples and subdivide multiplies the points a next sim would get.',
+        'fuse + clean tidy the result; delivery hip_bgeo_glb adds a verified static GLB of the output node.',
+    ],
+    'adapt': 'Replace the box with your body (file_import or job_output, <=5000 points); keep the cloth <=4000 '
+             'points; carry skin weights through the solve with keep_attributes boneCapture.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'sheet', 'type': 'grid', 'params': {'size': [1.4, 1.4], 'rows': 20, 'cols': 20}},
+            {'id': 'raise', 'type': 'xform', 'params': {'translate': [0, 1.75, 0]}},
+            {'id': 'even', 'type': 'remesh', 'params': {'target_edge': 0.06, 'iterations': 2, 'max_points': 2000}},
+            {'id': 'body', 'type': 'box', 'params': {'size': [0.5, 1.5, 0.3], 'center': [0, 0.75, 0]}},
+            {'id': 'drape', 'type': 'sim_cloth', 'params': {'frame': 72, 'drape': 1, 'self_collisions': 0,
+                                                            'thickness': 0.005, 'bend_stiffness': 0.05}},
+            {'id': 'settle', 'type': 'sim_cloth', 'params': {'frame': 24, 'self_collisions': 0, 'thickness': 0.005,
+                                                             'bend_stiffness': 0.05, 'smooth': 0.5, 'thicken': 1}},
+            {'id': 'weld', 'type': 'fuse', 'params': {'distance': 0.001}},
+            {'id': 'tidy', 'type': 'clean', 'params': {}},
+        ],
+        'connections': _chain('sheet', 'raise', 'even', 'drape') + [_link('body', 'drape', 1)]
+                       + _chain('drape', 'settle', 'weld', 'tidy') + [_link('body', 'settle', 1)],
+        'output': 'tidy',
+    },
+}
+
+CLOTH_PINNED = {
+    'goal': 'Hang a cloth from a pinned edge in front of a body (a cape or apron) and deliver a GLB.',
+    'steps': [
+        'The grid is turned upright with xform rotate [90, 0, 0] (now in the XY plane) and moved in front of the body.',
+        'group_box catches the top row of points (element point; make the box a little larger than the row). '
+        'sim_cloth pin_group is that group_box node id; pinned cloth needs self_collisions 0.',
+        'The body is input 1; ground 0 because nothing should fall to the floor.',
+        'An empty pin group stops the job (it still uses a job), so check the box against the grid: here the '
+        'top row is at y = 1.5 + 0.6 = 2.1.',
+    ],
+    'adapt': 'Use attach_group instead of pin_group to hold points to the body itself (needs input 1); use '
+             'stitch_group + stitch_target to sew two edges (stitch_rest_scale 0 closes the seam).',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'panel', 'type': 'grid', 'params': {'size': [0.6, 1.2], 'rows': 30, 'cols': 16}},
+            {'id': 'upright', 'type': 'xform', 'params': {'rotate': [90, 0, 0], 'translate': [0, 1.5, 0.25]}},
+            {'id': 'top_edge', 'type': 'group_box', 'params': {'element': 'point', 'center': [0, 2.1, 0.25],
+                                                                'size': [1, 0.04, 0.2]}},
+            {'id': 'body', 'type': 'box', 'params': {'size': [0.5, 1.5, 0.3], 'center': [0, 1.25, 0]}},
+            {'id': 'hang', 'type': 'sim_cloth', 'params': {'frame': 48, 'ground': 0, 'self_collisions': 0,
+                                                           'pin_group': 'top_edge', 'thickness': 0.005}},
+        ],
+        'connections': _chain('panel', 'upright', 'top_edge', 'hang') + [_link('body', 'hang', 1)],
+        'output': 'hang',
+    },
+}
+
+RIGID_DROP = {
+    'goal': 'Drop boxes and balls onto the ground so they collide and come to rest, with a contact report.',
+    'steps': [
+        'Give every piece its own name (name node) before the merge, so sim_rigid pieces name reports contacts '
+        'by those names (pieces connected names them piece0, piece1...).',
+        'group_box around the balls (element primitive) is sphere_group: those pieces collide as spheres.',
+        'sim_rigid: ground at y=0, frame is the end frame at 24 fps, substeps 4-10 for fewer pieces sinking '
+        'into each other; pieces x frame x substeps <= 120000 (sop_graph_estimate shows max_pieces).',
+        'The reply adds pieces, moving, contacts (pairs that came within 0.01 m), first_contact_frames, '
+        'end_intersections (pairs still overlapping > 0.005 m at the end) and max_penetration (m).',
+    ],
+    'adapt': 'For fracture pieces use voronoifracture or rbd_fracture (they name pieces) and pieces name; a '
+             'static_group keeps walls still; input 1 adds a static collider.',
+    'request': {
+        'nodes': [
+            {'id': 'crate_a', 'type': 'box', 'params': {'size': [0.4, 0.4, 0.4], 'center': [0, 1, 0]}},
+            {'id': 'name_a', 'type': 'name', 'params': {'name': 'crate_a'}},
+            {'id': 'crate_b', 'type': 'box', 'params': {'size': [0.3, 0.3, 0.3], 'center': [0.1, 1.8, 0.05]}},
+            {'id': 'name_b', 'type': 'name', 'params': {'name': 'crate_b'}},
+            {'id': 'ball', 'type': 'sphere', 'params': {'radius': 0.2, 'center': [1.5, 1.2, 0], 'rows': 12,
+                                                        'cols': 16}},
+            {'id': 'name_ball', 'type': 'name', 'params': {'name': 'ball'}},
+            {'id': 'all', 'type': 'merge', 'params': {}},
+            {'id': 'balls', 'type': 'group_box', 'params': {'element': 'primitive', 'center': [1.5, 1.2, 0],
+                                                            'size': [0.6, 0.6, 0.6], 'partial': 0}},
+            {'id': 'drop', 'type': 'sim_rigid', 'params': {'frame': 72, 'substeps': 6, 'pieces': 'name',
+                                                           'sphere_group': 'balls', 'bounce': 0.2}},
+        ],
+        'connections': _chain('crate_a', 'name_a') + _chain('crate_b', 'name_b') + _chain('ball', 'name_ball')
+                       + [_link('name_a', 'all', 0), _link('name_b', 'all', 1), _link('name_ball', 'all', 2)]
+                       + _chain('all', 'balls', 'drop'),
+        'output': 'drop',
+    },
+}
+
+LOD = {
+    'goal': 'Make levels of detail (LOD) with PolyReduce and export each one.',
+    'steps': [
+        'Chain polyreduce nodes: each keeps a percentage of its input (50 then 50 = 25% of the original). Every '
+        'node must feed the output, so chain them rather than branch.',
+        'preserve_quads 1 keeps quads where it can; target poly_count / pt_count with count instead of '
+        'percentage for an exact budget.',
+        'exports writes the intermediate LOD as its own file (ROP Geometry, read back); the output node goes to '
+        'HIP/BGEO/GLB with delivery hip_bgeo_glb.',
+    ],
+    'adapt': 'Start from file_import or job_output for your own model; boundary_weight and seam_weight keep '
+             'borders and UV seams.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'model', 'type': 'test_rubbertoy', 'params': {}},
+            {'id': 'lod1', 'type': 'polyreduce', 'params': {'target': 'poly_percent', 'percentage': 50,
+                                                            'preserve_quads': 1}},
+            {'id': 'lod2', 'type': 'polyreduce', 'params': {'target': 'poly_percent', 'percentage': 50,
+                                                            'preserve_quads': 1}},
+        ],
+        'connections': _chain('model', 'lod1', 'lod2'),
+        'output': 'lod2',
+        'exports': [{'name': 'lod1', 'node': 'lod1', 'format': 'obj'}],
+    },
+}
+
+GROUP_TRANSFER = {
+    'goal': 'Mark the part of one mesh that touches another (contact or overlap area) as a group.',
+    'steps': [
+        'Make the group on the other mesh (input 1 side) with a group node, then group_transfer copies it onto '
+        'the input-0 elements within distance m.',
+        'Later nodes refer to the transferred group by the id of the node that made it (here near), not by '
+        'group_transfer; group_name sets the Houdini name shown in the output.',
+        'ray with hit_group 1 is another way: points of input 0 that hit input 1 become a group named by '
+        'the ray node id.',
+    ],
+    'adapt': 'Feed the group to blast (delete or keep it), smooth or sim_cloth pin_group / attach_group.',
+    'request': {
+        'nodes': [
+            {'id': 'skin', 'type': 'sphere', 'params': {'radius': 0.5, 'rows': 24, 'cols': 32}},
+            {'id': 'band', 'type': 'tube', 'params': {'radius': [0.52, 0.52], 'height': 0.2, 'rows': 2,
+                                                      'cols': 32}},
+            {'id': 'near', 'type': 'group_box', 'params': {'element': 'point', 'size': [2, 0.3, 2],
+                                                           'group_name': 'contact'}},
+            {'id': 'copy_group', 'type': 'group_transfer', 'params': {'group': 'near', 'distance': 0.05}},
+            {'id': 'cut', 'type': 'blast', 'params': {'group': 'near'}},
+        ],
+        'connections': [_link('band', 'near'), _link('skin', 'copy_group', 0), _link('near', 'copy_group', 1),
+                        _link('copy_group', 'cut')],
+        'output': 'cut',
+    },
+}
+
+EXAMPLES = {'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'rigid_drop': RIGID_DROP, 'lod': LOD,
+            'group_transfer': GROUP_TRANSFER}
+
+
+def examples_call(args):
+    """{} lists the examples; {"name": n} gives one with its full request."""
+    if not isinstance(args, dict) or set(args) - {'name'}:
+        raise ValueError('sop_graph_examples takes only name (optional)')
+    if 'name' not in args:
+        return {'examples': [{'name': n, 'goal': e['goal']} for n, e in sorted(EXAMPLES.items())],
+                'next': 'Call again with {"name": ...} for the steps and a full request that passes sop_graph_estimate.'}
+    if args['name'] not in EXAMPLES:
+        raise ValueError('unknown example %r; one of %s' % (args['name'], ', '.join(sorted(EXAMPLES))))
+    value = copy.deepcopy(EXAMPLES[args['name']])
+    value.update(name=args['name'], tool='sop_graph_job',
+                 next='Send request as the arguments of sop_graph_estimate, change what adapt says, estimate again, '
+                      'then send it once to sop_graph_job.')
+    return value
+
+
+def examples_schema():
+    return {'type': 'object', 'properties': {'name': {'type': 'string', 'enum': sorted(EXAMPLES)}},
+            'additionalProperties': False}

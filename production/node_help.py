@@ -1,0 +1,169 @@
+"""What a first-time client needs to wire a sop_graph_job node: its inputs, what it does, and what its
+parameters mean.  Data only: production_adapter puts it into the sop_graph_job input schema (a description on
+every node type and on the parameters listed here, plus the default the server uses when a parameter is left out).
+
+Conventions every note follows: lengths in metres, Y up, angles in degrees, frames at 24 fps.
+Python 2.7 and 3 compatible, no Houdini imports.
+"""
+
+# Input roles of nodes that take more than one input, or whose single input is easy to misread.
+INPUTS = {
+    'merge': 'inputs 0-7, contiguous from 0',
+    'boolean': 'input 0 A, input 1 B',
+    'copytopoints': 'input 0 the geometry to copy, input 1 the target points',
+    'sweep': 'input 0 the cross section, input 1 the backbone curve',
+    'voronoifracture': 'input 0 the closed mesh to fracture, input 1 the cell points (e.g. scatter)',
+    'boolean_fracture': 'input 0 the closed mesh, input 1 the cutting surfaces',
+    'attribtransfer': 'input 0 receives the attribute, input 1 the source that has it',
+    'attribcopy': 'input 0 receives the attribute, input 1 the source with the same element count',
+    'group_transfer': 'input 0 receives the group, input 1 the source that has it',
+    'ray': 'input 0 the points that move or are tested, input 1 the surface the rays hit',
+    'windingnumber': 'input 0 the query points, input 1 a closed mesh',
+    'blend_shape': 'input 0 the base shape, input 1 a target with the same points',
+    'shape_blend': 'input 0 the first shape, input 1 the second with the same points',
+    'point_deform': 'input 0 the shape to deform, input 1 the rest points, input 2 the same points deformed',
+    'attrib_from_volume': 'input 0 the polygons, input 1 an SDF volume',
+    'switch': 'inputs 0 and 1; param input picks one',
+    'bulge': 'input 0 the geometry, input 1 the shape of the push',
+    'magnet': 'input 0 the geometry, input 1 the shape of the pull',
+    'vdb_combine': 'input 0 VDB A, input 1 VDB B',
+    'vex_wrangle2': 'input 0 the geometry run over, input 1 read with point(1, ...) etc.',
+    'detangle_collider': 'input 0 the shape with prevpos (from attribcopy), input 1 a static collider',
+    'intersection_stitch': 'inputs 0 and 1 are cut along their intersection and stitched',
+    'labs_uv_transfer': 'input 0 receives uv, input 1 the source with uv',
+}
+for _sim in ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_rigid'):
+    INPUTS[_sim] = 'input 0 what is simulated, optional input 1 a static collider (<=5000 points)'
+INPUTS['sim_solver'] = 'input 0 the shape the fixed per-frame steps act on'
+
+# One line on what a node is for, where the name alone does not say it or where it is easy to misuse.
+SUMMARY = {
+    'box': 'Box; size [x, y, z] m around center.',
+    'sphere': 'Polygon sphere; radius m around center.',
+    'grid': 'Flat polygon grid in the XZ plane (normal +Y) centred at the origin: size [x, z] m, rows x cols points. '
+            'Move or tilt it with xform.',
+    'tube': 'Tube along Y centred at center; radius m (two values for a taper).',
+    'xform': 'Transform about the origin: scale, then rotate (degrees), then translate (Houdini default order).',
+    'merge': 'Merges its inputs into one geometry.',
+    'name': 'Writes a string attribute name on every primitive (or point): used by sim_rigid pieces name, keep_names, '
+            'pack by_name and assembly names.',
+    'polyreduce': 'PolyReduce 2.0 (LOD): keeps a percentage or a count of polygons or points. Projected points are '
+                  'an upper bound (the input count); the reply reports the real counts.',
+    'remesh': 'Even triangles of about target_edge m; declare max_points (points it may make).',
+    'fuse': 'Merges points closer than distance m (closes seams after cloth or mirror).',
+    'clean': 'Removes degenerate primitives and, by default, unused points.',
+    'group_box': 'Makes a group of the elements inside a box (center, size m). Later nodes refer to it by this '
+                 'node id. element point or primitive.',
+    'group_normal': 'Makes a group of primitives facing dir within angle degrees.',
+    'group_every': 'Makes a group of every Nth element (take, every, offset).',
+    'group_expression': 'Makes a group from one VEX expression such as @P.y > 0.5 (user-approved like VEX).',
+    'group_combine': 'Makes a group from groups a and b (or, and, xor, sub).',
+    'group_transfer': 'Copies the group of input 1 named by group onto input-0 elements within distance m. Later '
+                      'nodes still refer to that group by the id of the node that made it.',
+    'group_delete': 'Removes an upstream group; later nodes may not refer to it.',
+    'group_rename': 'Renames an upstream group to group_name; later nodes refer to this node id instead.',
+    'group_promote': 'Converts an upstream group between points and primitives.',
+    'blast': 'Deletes (or keeps, keep_selected 1) the elements of an upstream group.',
+    'ray': 'Projects input-0 points onto input 1 (method minimum: closest point; project: along dir or N). '
+           'hit_group 1 makes a group of the points that hit, so later nodes can refer to this node id.',
+    'pack': 'Packs each connected piece (or each name value) into a packed primitive; only unpack or sim_rigid read it.',
+    'attribcopy': 'Copies one attribute from input 1 by element number; attribute P with new_name prevpos or rest '
+                  'stores input-1 positions under that name (detangle needs prevpos).',
+    'detangle': 'Pushes points out of self collisions, relative to prevpos (needs an upstream attribcopy P new_name '
+                'prevpos).',
+    'detangle_collider': 'Pushes points out of the input-1 collider, relative to prevpos (needs an upstream attribcopy '
+                         'P new_name prevpos).',
+    'deltamush': 'Smooths away small bumps while keeping the overall shape.',
+    'smooth': 'Smooths point positions (strength); optional group limits it.',
+    'relax': 'Point Relax: spreads points apart (not a smoother; use smooth).',
+    'subdivide': 'Subdivides polygons (iterations 1-2; points grow about 4x per iteration).',
+    'normal': 'Rebuilds vertex normals with a cusp angle.',
+    'mirror': 'Mirrors across the plane through origin with normal dir; keep_original 1 keeps both halves.',
+    'sim_cloth': 'Vellum cloth (<=4000 points) solved to the end frame and returned at it. Pins, attach, stitch, '
+                 'drape and Post-Process are params; see each param.',
+    'sim_softbody': 'Vellum soft body: interior pressure (hollow, bouncy) or struts (filled, like a gummy; needs a '
+                    'closed surface with outward normals). Returned at the end frame.',
+    'sim_grains': 'Vellum grains (grain_size m), returned at the end frame.',
+    'sim_solver': 'Solver SOP that applies the same small steps every frame up to frame.',
+    'sim_rigid': 'Packed rigid bodies in a Solver SOP (no DOP): each piece falls, bounces and collides as an '
+                 'oriented box (or a sphere in sphere_group) on a y=0 ground and the optional input-1 collider. '
+                 'Returns the pieces at the end frame and a contact report.',
+    'file_import': 'Reads a file the list_import_files tool lists; declare max_points.',
+    'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply).',
+    'test_rubbertoy': 'Built-in rubber toy test model (about 13000 points).',
+}
+
+# Parameter notes, by (node type, parameter).  A parameter not listed here keeps its schema range and default.
+_GROUP_NONE = ('id of an upstream group node (group_box, group_normal, group_every, group_expression, '
+               'group_combine, group_rename, or ray with hit_group 1). Empty (default) = none.')
+PARAMETERS = {
+    ('grid', 'size'): '[x, z] m',
+    ('grid', 'rows'): 'points along one side (rows x cols points in all)',
+    ('box', 'size'): '[x, y, z] m',
+    ('xform', 'rotate'): 'degrees about X, Y, Z',
+    ('group_box', 'element'): 'point or primitive; a primitive group used as pins gives the points of its primitives',
+    ('group_box', 'center'): 'box centre, m, in the space of this node\'s input',
+    ('group_box', 'size'): 'box size [x, y, z] m; make it a little larger than the elements you want',
+    ('group_box', 'partial'): 'primitive groups: 1 takes primitives partly inside, 0 only fully inside',
+    ('group_box', 'group_name'): 'optional Houdini group name (shown in the output); later nodes still use the node id',
+    ('polyreduce', 'target'): 'poly_percent / pt_percent use percentage; poly_count / pt_count use count',
+    ('polyreduce', 'percentage'): 'percent to keep, 1-100 (25 = a quarter); only with a *_percent target',
+    ('polyreduce', 'count'): 'polygons or points to keep; only with a *_count target',
+    ('polyreduce', 'preserve_quads'): '1 keeps quads where it can',
+    ('polyreduce', 'original_points'): '1 keeps only original point positions (no new ones)',
+    ('ray', 'max_distance'): 'm; 0 = no limit',
+    ('ray', 'dir_from'): 'vector uses dir; normal uses each point N',
+    ('ray', 'group'): 'id of an upstream group node; empty = all points',
+    ('ray', 'hit_group'): '1 makes a point group of the hits (named group_name, else this node id)',
+    ('fuse', 'distance'): 'm',
+    ('remesh', 'target_edge'): 'edge length m',
+    ('remesh', 'max_points'): 'declared upper bound of the points remesh makes; the job checks it',
+    ('name', 'name'): 'the value written; give each piece its own name before a merge',
+    ('sim_cloth', 'frame'): 'end frame at 24 fps (48 = 2 s); the result is the shape at this frame',
+    ('sim_cloth', 'ground'): '1 adds a ground plane at y=0',
+    ('sim_cloth', 'substeps'): 'solver substeps per frame; more for fast motion or thin colliders',
+    ('sim_cloth', 'thickness'): 'collision thickness m (also the thicken unit)',
+    ('sim_cloth', 'bend_stiffness'): 'resistance to bending: low drapes softly (silk), high stays stiff (leather)',
+    ('sim_cloth', 'self_collisions'): '1 (default) collides the cloth with itself; must be 0 with pin_group',
+    ('sim_cloth', 'pin_group'): 'points held where they start. ' + _GROUP_NONE + ' Needs self_collisions 0. A group '
+                                'that holds no points stops the job.',
+    ('sim_cloth', 'attach_group'): 'points held to the nearest place on the input-1 collider (needs input 1). '
+                                   + _GROUP_NONE + ' A group that holds no points stops the job.',
+    ('sim_cloth', 'stitch_group'): 'points sewn to the nearest stitch_target points (give both). ' + _GROUP_NONE,
+    ('sim_cloth', 'stitch_target'): 'the other edge of a stitch_group seam. ' + _GROUP_NONE,
+    ('sim_cloth', 'stitch_rest_scale'): 'seam length as a fraction of the starting gap: 0 pulls the seam shut, 1 keeps it',
+    ('sim_cloth', 'drape'): '1 uses Vellum Drape: a slowed solve (time scale .2) that settles cloth gently onto a body',
+    ('sim_cloth', 'keep_attributes'): 'up to 8 point attribute names carried through the solve, space separated '
+                                      '(e.g. boneCapture to keep skin weights, name)',
+    ('sim_cloth', 'subdivide'): 'Post-Process at the end frame: none, catmull or loop (up to 6x points per level)',
+    ('sim_cloth', 'smooth'): 'Post-Process spatial blur 0-2 (0 = off)',
+    ('sim_cloth', 'thicken'): 'Post-Process extrusion by thickness x thicken (0 = off; up to 3x points)',
+    ('sim_softbody', 'frame'): 'end frame at 24 fps',
+    ('sim_softbody', 'interior'): 'pressure (hollow, bouncy) or struts (filled, gummy)',
+    ('sim_softbody', 'pressure'): 'interior pressure only: 1 keeps the volume, >1 inflates, <1 sags',
+    ('sim_rigid', 'frame'): 'end frame at 24 fps; pieces x frame x substeps <= 120000',
+    ('sim_rigid', 'substeps'): 'collision substeps per frame (more = fewer pieces sinking into each other)',
+    ('sim_rigid', 'pieces'): 'connected: each connected part is a piece (named piece0, piece1...); name: one piece per '
+                             'value of a primitive name attribute (from name, assemble, voronoifracture...)',
+    ('sim_rigid', 'density'): 'kg per cubic metre (1000 = water)',
+    ('sim_rigid', 'bounce'): '0 = no bounce, 1 = elastic',
+    ('sim_rigid', 'gravity'): 'm/s^2 downward (-Y)',
+    ('sim_rigid', 'initial_velocity'): 'm/s for every moving piece at the first frame',
+    ('sim_rigid', 'static_group'): 'pieces that never move (walls, shelves). ' + _GROUP_NONE,
+    ('sim_rigid', 'sphere_group'): 'pieces that collide as bounding spheres (balls); the rest as oriented boxes. '
+                                   + _GROUP_NONE,
+}
+
+
+def node_description(kind, inputs):
+    """The description of node type kind with the given input count (0-3, or -1 for merge)."""
+    summary = SUMMARY.get(kind, '')
+    role = INPUTS.get(kind)
+    if role is None:
+        role = {0: 'no inputs', 1: 'input 0', 2: 'inputs 0 and 1', 3: 'inputs 0, 1 and 2'}.get(inputs, '')
+    text = (summary + ' ' if summary else '') + 'Inputs: ' + role + '.'
+    return text
+
+
+def parameter_description(kind, key):
+    return PARAMETERS.get((kind, key))

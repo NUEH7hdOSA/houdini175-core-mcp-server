@@ -200,22 +200,26 @@ def check_group_refs(result,indices,incoming):
  for node in result:
   if makes_group(node):
    name=group_name(node)
-   if name in owners:raise ValueError('Group name %s is made by both %s and %s; give each group node its own group_name'%(name,owners[name],node['id']))
+   if name in owners:raise InputError('nodes[%d].params.group_name'%indices[node['id']],'Group name %s is made by both %s and %s; give each group node its own group_name'%(name,owners[name],node['id']),node=node['id'],type=node['type'],parameter='group_name')
    owners[name]=node['id']
  for node in result:
   above=upstream(node['id'],incoming)
   for key,(typ,lo,hi,default) in PARAMS[node['type']].items():
    ref=node['params'][key] if typ=='groupref' else ''
+   here='nodes[%d].params.%s'%(indices[node['id']],key)
    if ref and (ref not in indices or result[indices[ref]]['type'] not in lo or ref not in above):
-    raise ValueError('Group reference must name an upstream group node')
+    usable=[n['id'] for n in result if n['id'] in above and n['type'] in lo and (n['type']!='ray' or makes_group(n))]
+    why=('no node has id %s'%ref if ref not in indices else '%s is a %s node, which makes no group'%(ref,result[indices[ref]]['type']) if result[indices[ref]]['type'] not in lo
+         else '%s is not upstream of %s (connect it into the input chain of %s)'%(ref,node['id'],node['id']))
+    raise InputError(here,'Group reference must name an upstream group node: %s needs the id of an upstream %s node; %s. Usable here: %s'%(key,'/'.join(lo),why,', '.join(usable) or 'none (add a %s node upstream)'%lo[0]),node=node['id'],type=node['type'],parameter=key)
    if ref and result[indices[ref]]['type']=='ray' and not makes_group(result[indices[ref]]):
-    raise ValueError('Group reference %s is a ray node without hit_group 1, so it makes no group'%ref)
+    raise InputError(here,'Group reference %s is a ray node without hit_group 1, so it makes no group'%ref,node=node['id'],type=node['type'],parameter=key)
    source=incoming[node['id']].get(1)
    if ref and node['type']=='group_transfer' and (source is None or ref not in upstream(source,incoming)|set((source,))):
-    raise ValueError('group_transfer copies a group of its input 1: %s must be upstream of input 1'%ref)
+    raise InputError(here,'group_transfer copies a group of its input 1: %s must be upstream of input 1'%ref,node=node['id'],type=node['type'],parameter=key)
    for other in result:
     if ref and other['type'] in GROUP_REMOVERS and other['id'] in above and other['id']!=node['id'] and other['params']['group']==ref and ref in upstream(other['id'],incoming):
-     raise ValueError('Group %s is %s by %s before %s reads it%s'%(ref,'deleted' if other['type']=='group_delete' else 'renamed',other['id'],node['id'],'' if other['type']=='group_delete' else '; refer to %s instead'%other['id']))
+     raise InputError(here,'Group %s is %s by %s before %s reads it%s'%(ref,'deleted' if other['type']=='group_delete' else 'renamed',other['id'],node['id'],'' if other['type']=='group_delete' else '; refer to %s instead'%other['id']))
 
 def name_group_refs(result,indices):
  """Swap every reference to a group_* node for the Houdini name of its group (after all graph checks)."""

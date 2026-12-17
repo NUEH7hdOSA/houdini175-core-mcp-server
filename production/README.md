@@ -6,7 +6,7 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 184種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 192種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 | `assembly_job` | 検証済みの部品を1つのHIPにまとめ、骨・スキン・モーフ・表示の組み合わせを引き継ぎ、任意でFBX・GLBを書き出す。詳しくは「部品を1つのシーンに並べる」の節。 |
@@ -99,6 +99,30 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 ### AI が最初に読む手順（初期化応答の instructions）
 
 初期化応答の `instructions` には、フォルダーの状態に続けて目的別の手順が入ります。手順は、最初に `server_status` を呼ぶこと、ジョブの前に同じ引数で見積りを通すこと、応答を失ったら `job_result` を使うこと、そして目的ごとのツールの順番（形を作る、組み立ててリグを付けて書き出す、既存の .hip を見る・変える、HDA を使う）と、承認が要る操作です。手順に出てくるツール名と、検査が受け付けるキーが説明文と型定義に載っていることは、`test_tool_guide.py` で確かめています。
+
+手順には、単位などの約束（長さは m、Y が上、角度は度、シミュレーションの `frame` は 24 fps での終わりのフレーム）と、目的別のつなぎ方も入っています。
+
+- 布や袋を体に掛ける：布 → `remesh` → 留める点の `group_box` → 体を入力1にした `sim_cloth`（`drape`、`pin_group`・`attach_group`・`stitch_group`）→ 同じ体を入力1にした2つ目の `sim_cloth` で落ち着かせ、Post-Process はこちらに → `fuse`・`clean` → `delivery: hip_bgeo_glb`。
+- 剛体：ピースごとに `name` → `merge` → `sim_rigid`。
+- LOD：`polyreduce` をつなぎ、途中の段は `exports` で書き出す。
+- グループ：作ったノードの id で指し、`group_transfer` で別の形へ移す。
+
+`sop_graph_job` の型定義では、すべてのノードの種類に説明（`description`）があり、入力0・入力1が何か（たとえば `sim_*` は入力1が動かない衝突物、`ray` は入力1が当てる面）を書いています。数値・メニューのパラメータには、省略したときにサーバーが使う既定値（`default`）が付き、`grid`・`group_box`・`polyreduce`・`ray`・`sim_cloth`・`sim_rigid` などの主なパラメータには意味と単位の説明が付きます。説明の元は `node_help.py` です。
+
+### 作例（sop_graph_examples）
+
+`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（上端を留めて体の前に垂らす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
+
+### 見積りのヒントと、グループ指定の拒否
+
+`sop_graph_estimate` の結果には `simulations` と `hints` が入ります。`simulations` は、シミュレーションのノードごとの終わりのフレームと秒数（24 fps）、入力1の衝突物の有無、`sim_rigid` では `frame` × `substeps` から決まるピースの数の上限（`max_pieces`）、`sim_cloth` ではジョブの中で点があるか確かめるグループです（空だと、Houdini を起動したあとで止まり、ジョブ枠を使います）。`hints` は、通るけれど意図と違いそうな指定を、場所（`path`）付きで返します。
+
+- `polyreduce` で、`target` が割合なのに `count` を書いた（またはその逆）。
+- `sim_rigid` の `pieces: name` の上流に、`name` 属性を作るノードがない。
+- 衝突物のある `sim_cloth` の後の2つ目の `sim_cloth` に衝突物がない（落ち着かせる間に体から落ちます）。
+- `pin_group` と `attach_group` を両方使った。
+
+グループを指すパラメータ（`pin_group`・`group` など）が上流のグループのノードを指していないときの拒否には、場所（例：`nodes[4].params.pin_group`）と理由（そのノードがグループを作らない、上流にない、など）と、そこで使えるグループのノードの id が入ります。
 
 ### サーバーの状態と、応答を失ったときの結果照会（server_status と job_result）
 
