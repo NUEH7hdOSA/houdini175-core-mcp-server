@@ -44,7 +44,8 @@ class ModelingVocabularyTests(unittest.TestCase):
                 validate_graph(v)
 
     def test_color_subdivide_mirror_bounds(self):
-        for kind, params in (('color', {'color': [1.1, 0, 0]}), ('subdivide', {'iterations': 3}),
+        for kind, params in (('color', {'color': [1.1, 0, 0]}), ('subdivide', {'iterations': 4}), ('subdivide', {'algorithm': 'mantra'}),
+                             ('normal', {'cusp_angle': 181.}), ('normal', {'weighting': 'none'}), ('mirror', {'tolerance': 2.}),
                              ('mirror', {'dir': [0, 0, 0]})):
             with self.assertRaises(ValueError):
                 validate_graph(chain(kind, params))
@@ -86,9 +87,17 @@ class ModelingVocabularyTests(unittest.TestCase):
         mirror = validate_graph(chain('mirror', {'dir': [1, 0, 0], 'consolidate': 1}))['nodes'][1]
         self.assertEqual(settings(mirror), [('origin', 'tuple', [0., 0., 0.]), ('dir', 'tuple', [1., 0., 0.]),
                                             ('dist', 'scalar', 0.), ('keepOriginal', 'scalar', 1),
-                                            ('consolidatepts', 'scalar', 1)])
+                                            ('consolidatepts', 'scalar', 1), ('consolidatetol', 'scalar', .0001)])
         subd = validate_graph(chain('subdivide'))['nodes'][1]
-        self.assertEqual(settings(subd), [('algorithm', 'menu', 'osdcc'), ('iterations', 'scalar', 1)])
+        self.assertEqual(settings(subd), [('algorithm', 'menu', 'osdcc'), ('iterations', 'scalar', 1),
+                                          ('vtxboundary', 'menu', 'corner'), ('fvarlinear', 'menu', 'corner1')])
+        subd = validate_graph(chain('subdivide', {'algorithm': 'osdloop', 'iterations': 3, 'uv_interpolation': 'none'}))['nodes'][1]
+        self.assertIn(('fvarlinear', 'menu', 'none'), settings(subd))
+        normal = validate_graph(chain('normal', {'cusp_angle': 30., 'weighting': 'area', 'reverse': 1}))['nodes'][1]
+        self.assertEqual(settings(normal), [('type', 'menu', 'typevertex'), ('docompute', 'scalar', 1),
+                                            ('cuspangle', 'scalar', 30.), ('method', 'menu', 'area'), ('reverse', 'scalar', 1)])
+        mirror = validate_graph(chain('mirror', {'keep_original': 0}))['nodes'][1]
+        self.assertIn(('keepOriginal', 'scalar', 0), settings(mirror))
         color = validate_graph(chain('color', {'color': [.1, .2, .3]}))['nodes'][1]
         self.assertEqual(settings(color), [('class', 'menu', 'point'), ('colortype', 'menu', '0'),
                                            ('group', 'text', ''), ('color', 'tuple', [.1, .2, .3])])
