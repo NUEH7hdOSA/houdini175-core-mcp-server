@@ -192,7 +192,7 @@ def main():
   unit_info={}
   skeleton=skeleton_bones(spec,folder,unit_info) or skeleton_from_regions(hou,rig_net,regions)
   if added:skeleton=skeleton+added
-  bones,basis=build_bones(hou,rig_net,skeleton,regions)
+  bones,basis=build_bones(hou,rig_net,skeleton,regions,spec['rig'].get('basis'))
   if existing is not None:existing_report=_existing_unchanged(existing,skeleton,bones)
   distance=region_bone_distance(skeleton,regions,hou)
   if 'skeleton' in spec['rig'] and distance[0]>max(distance[2],.01)+.01:raise ValueError('the capture region of bone %s lies %.6g m from that bone (length %.6g m): the skeleton does not fit the geometry (check its positions and unit: rig.unit or a top-level "unit" in the skeleton file)'%(distance[1],distance[0],distance[2]))

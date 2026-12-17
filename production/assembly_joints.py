@@ -56,12 +56,71 @@ def orthonormal(rows, label):
     return [[x[i], y[i], z[i]] for i in range(3)]
 
 
-def skeleton_frames(skeleton):
-    """({bone id: rows}, summary) from skeleton bones ({'id', 'head', 'tail', 'basis' or 'quaternion'})."""
+CONVENTION = ('Matrices are 3 rows of 3 numbers in the column-vector convention: the columns are the local X, Y, Z '
+              'axes in world space (right-handed, Y up, metres). A Houdini bone points down -Z of its own frame. '
+              'rest_delta D turns the Houdini bone frame H into the exported joint frame J: J = H D; the joint rest '
+              'world matrix is J at the bone head, and its inverse bind matrix is the inverse of that.')
+
+
+def validate_declared(value):
+    """rig.basis: {"read_as": "rows" or "columns", "along": "+X".."-Z"} (InputError otherwise)."""
+    from input_errors import InputError
+    if not isinstance(value, dict) or set(value) != set(('read_as', 'along')) or value['read_as'] not in ('rows', 'columns') \
+            or value['along'] not in [s + a for a in AXES for s in '+-']:
+        raise InputError('rig.basis', 'needs {"read_as": "rows" or "columns", "along": "+X", "-X", "+Y", "-Y", "+Z" or '
+                                      '"-Z"}: how each bone basis reads and which local axis points to the tail')
+    return {'read_as': str(value['read_as']), 'along': str(value['along'])}
+
+
+def declared_axis(declared):
+    """(axis index, sign) of a validated rig.basis along value."""
+    return AXES.index(declared['along'][1]), 1 if declared['along'][0] == '+' else -1
+
+
+def _alignment(skeleton, how, axis, sign):
+    """{bone id: cosine between the chosen axis and the bone direction} for bones with a basis and a length."""
+    found = {}
+    for bone in skeleton:
+        if bone.get('basis') is None or bone.get('tail') is None:
+            continue
+        direction = _unit([t - h for t, h in zip(bone['tail'], bone['head'])])
+        if direction is None:
+            continue
+        b = bone['basis']
+        column = [b[i][axis] if how == 'rows' else b[axis][i] for i in range(3)]
+        found[bone['id']] = sign * sum(c * d for c, d in zip(column, direction))
+    return found
+
+
+def skeleton_frames(skeleton, declared=None):
+    """({bone id: rows}, summary) from skeleton bones ({'id', 'head', 'tail', 'basis' or 'quaternion'}).
+
+    declared (rig.basis) names the reading and the along axis instead of fitting them; then no bone is refused for
+    an axis that does not follow it, and the summary lists the angle of those bones."""
     skeleton = [dict(b, basis=b['basis'] if b.get('basis') is not None else b.get('rotation')) for b in skeleton]
     missing = [b['id'] for b in skeleton if b.get('basis') is None and b.get('quaternion') is None]
     if missing:
         raise ValueError('bones %s have no basis, rotation, matrix or quaternion in the skeleton file' % ', '.join(missing[:8]))
+    if declared is not None:
+        axis, sign = declared_axis(declared)
+        # rig.basis "rows": each row of the file is one local axis, so the column-convention matrix is its transpose
+        # (the fitted reading below names the layouts the other way round: "rows" there keeps the file as it is).
+        how = 'columns' if declared['read_as'] == 'rows' else 'rows'
+        cosines = _alignment(skeleton, how, axis, sign)
+        frames = {}
+        for bone in skeleton:
+            if bone.get('quaternion') is not None:
+                rows = quaternion_rows(bone['quaternion'])
+            else:
+                b = bone['basis']
+                rows = [list(r) for r in b] if how == 'rows' else [[b[j][i] for j in range(3)] for i in range(3)]
+            frames[bone['id']] = orthonormal(rows, 'the rotation of bone %s' % bone['id'])
+        angles = dict((k, round(math.degrees(math.acos(max(-1., min(1., c)))), 4)) for k, c in cosines.items())
+        off = sorted((k for k, a in angles.items() if a > 1.), key=lambda k: -angles[k])
+        summary = {'read_as': declared['read_as'], 'along_bone': declared['along'], 'declared': True, 'bones': len(frames),
+                   'worst_alignment': round(min(cosines.values()), 6) if cosines else None,
+                   'off_axis_bones': len(off), 'off_axis_examples': dict((k, angles[k]) for k in off[:8])}
+        return frames, summary
     fits = {}
     for how in ('rows', 'columns'):
         for axis in range(3):
@@ -99,6 +158,10 @@ def skeleton_frames(skeleton):
         frames[bone['id']] = orthonormal(rows, 'the rotation of bone %s' % bone['id'])
     summary = {'read_as': how, 'along_bone': None if axis is None else ('+' if sign > 0 else '-') + AXES[axis],
                'worst_alignment': None if axis is None else round(fits[(how, axis, sign)], 6), 'bones': len(frames)}
+    if axis is not None:
+        # read_as above names the fitted layout the internal way; as_rig_basis is the same reading written as rig.basis
+        # takes it ("rows" there means each file row is one local axis), ready to copy into the request.
+        summary['as_rig_basis'] = {'read_as': 'columns' if how == 'rows' else 'rows', 'along': summary['along_bone']}
     return frames, summary
 
 
@@ -179,3 +242,51 @@ def reference_frames(document, heads, tolerance=1e-4):
               'position_max_difference': max(offsets.values() or [0.]), 'position_tolerance': tolerance,
               'bones_over_tolerance': over[:64], 'parent_nodes': [n for n, _ in wrappers]}
     return frames, wrappers, report
+
+
+def _columns(matrix):
+    """The 3 rotation columns (unit) of a 16-number column-major (glTF / Houdini asTuple) matrix."""
+    return [_unit(list(matrix[c * 4:c * 4 + 3])) for c in range(3)]
+
+
+def _rows_from_columns(cols):
+    return [[cols[c][r] for c in range(3)] for r in range(3)]
+
+
+def _times(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+
+
+def _transposed(a):
+    return [[a[j][i] for j in range(3)] for i in range(3)]
+
+
+def _angle(rows):
+    trace = rows[0][0] + rows[1][1] + rows[2][2]
+    return math.degrees(math.acos(max(-1., min(1., (trace - 1.) / 2.))))
+
+
+def rest_deltas(bone_worlds, joints):
+    """({joint: entry}, summary): for each skin joint, the Houdini bone frame H, the exported joint frame J (both
+    world), the rest delta D = H^T J (J = H D), its angle, and the joint's rest rotation relative to its parent joint.
+
+    bone_worlds: {bone: 16-number world matrix of the Houdini bone}; joints: the GLB joints ({name, parent, world})."""
+    entries, by_index = {}, dict((k, j) for k, j in enumerate(joints))
+    for joint in joints:
+        if not joint.get('skin', True) or joint['name'] not in bone_worlds:
+            continue
+        h = _rows_from_columns(_columns(bone_worlds[joint['name']]))
+        j = _rows_from_columns(_columns(joint['world']))
+        delta = _times(_transposed(h), j)
+        parent = by_index.get(joint['parent']) if joint.get('parent') is not None else None
+        local = j if parent is None else _times(_transposed(_rows_from_columns(_columns(parent['world']))), j)
+        r6 = lambda m: [[round(v, 9) for v in row] for row in m]
+        entries[joint['name']] = {'houdini_bone': r6(h), 'joint': r6(j), 'rest_delta': r6(delta),
+                                  'rest_delta_angle_deg': round(_angle(delta), 6),
+                                  'parent': None if parent is None else parent['name'], 'joint_local_rest': r6(local),
+                                  'head': [round(v, 9) for v in joint['world'][12:15]]}
+    angles = [e['rest_delta_angle_deg'] for e in entries.values()]
+    same = [n for n, e in entries.items() if e['rest_delta_angle_deg'] <= 1e-4]
+    summary = {'bones': len(entries), 'identity_bones': len(same), 'max_rest_delta_angle_deg': max(angles or [0.]),
+               'convention': CONVENTION}
+    return entries, summary
