@@ -182,3 +182,4 @@ test_glb_materials.py
 code_revision.py
 test_code_revision.py
 test_tool_guide.py
+test_joint_axes.py
