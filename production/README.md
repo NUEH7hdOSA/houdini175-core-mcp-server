@@ -124,6 +124,20 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 グループを指すパラメータ（`pin_group`・`group` など）が上流のグループのノードを指していないときの拒否には、場所（例：`nodes[4].params.pin_group`）と理由（そのノードがグループを作らない、上流にない、など）と、そこで使えるグループのノードの id が入ります。
 
+### スキン付き GLB どうしの差を調べる（compare_skinned）
+
+`compare_skinned` は Houdini を起動せず、ジョブ枠も使いません。`base` と `target` には、読み込みフォルダの .glb（`{"file", "sha256"}`）か、検証済みの `assembly_job` が書き出した .glb（`{"job": ジョブID, "sha256": 応答の export.files にあるハッシュ}`）を渡します。ほかのツールで書き出した GLB も読めます（primitive ごとに別の頂点配列、複数のスキン、`mesh.extras.targetNames` のモーフ名）。
+
+メッシュは同じ名前どうし（または `meshes` の組）で、頂点は番号順（`match: "index"`）か、静止時の位置がいちばん近いもの（`match: "position"`、`match_tolerance` 以内、同じ位置の縫い目は法線と UV で決めます）で組にします。メッシュごとに、次の量の最大の差、その頂点（両方のファイルでの番号と、primitive とその中の頂点番号）、許容差（`tolerance`、既定 1e-5）を超えた数を返します。
+
+- `rest_position`：ファイルに入っている静止時の位置（スキン付きメッシュはバインドの空間）
+- `rest_skinned`：ウェイト × 関節のワールド × 逆バインドで動かした静止時の位置。関節の軸が違っても、逆バインドがそれに合っていれば同じになります
+- `morphs`：モーフごとのオフセット（モーフ単独）
+- `weights`：骨の名前ごとのウェイト（頂点の合計に対する割合）
+- `posed_skinned`：`pose`（最大 16 本。骨の head を中心にワールドの X・Y・Z の順に回し、下の骨にも伝えます）をかけたときの位置。同じワールドの回転なので、関節の軸が違うファイルどうしでも比べられます
+
+関節ごとには、ワールドの静止時の行列と逆バインド行列の差、親の違いを返します。全体の `within_tolerance` は、すべてが許容差以内で、片方にしか無いメッシュ・関節・モーフが無いときに `true` です。
+
 ### サーバーの状態と、応答を失ったときの結果照会（server_status と job_result）
 
 `server_status`（引数なし）は Houdini を起動せず、ジョブ枠も使いません。`server_instance`（サーバープロセスごとに新しい値）と `process_id`、`started_at`、`uptime_seconds`、この照会の前のアイドル秒数、`idle_timeout_seconds`（`null` は上限なし）、ジョブ枠の上限・使用数・残り、直近のジョブ（ツール名、`request_sha256`、成功か失敗か、ジョブID）を返します。`server_instance` が前と同じならサーバーは再起動していないので、切断はクライアント側の問題と判断できます。サーバーは1回に1つの呼び出しだけを処理するため、この応答が返った時点で実行中のジョブはありません。
@@ -131,6 +145,12 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 動いているコードと使える機能も返します。`code.sha256_at_start` は `FILELIST.txt` に載っているファイルの起動時のハッシュです。`code.git_commit_at_start` は、Git の作業フォルダーから起動したときのコミットです（コマンドは実行せず、`.git` のファイルを読むだけです）。`code.changed_on_disk_since_start` が `true` のときは、起動したあとでファイルが更新されています。このプロセスのツール定義と検査は古いので、MCP サーバーを起動し直してください（クライアントで接続し直します）。`tools` はこのプロセスが出しているツール名です。`features` は、assembly_job の部品・書き出し・chain_weights とシミュレーションのノードが受け付けるキーで、検査に使う定義から作ります。新しい機能を使う前に、ここに目的のキーがあるかを確かめられます。パスやファイル名は含みません。
 
 `libraries` には import・hip・hda・export・labs の各フォルダーについて、`enabled`、`readable`、`state` と、ユーザーが先にすべき対応（`action`）が入ります。`state` は `ready`、`directory_unset`（環境変数が未設定）、`not_absolute`、`not_found`、`not_a_directory`、`not_a_file`、`access_denied`（読み取り権限なし）、`not_writable`（export のみ）、`scan_failed`（一覧を取れない）のどれかです。パスやファイル名は含みません。同じ内容の要約が初期化応答の `instructions` と、`list_import_files`・`list_hip_files`・`hda_library_job` の説明文の末尾にも入ります。
+
+### このセッションだけフォルダーを切り替える（session_library）
+
+使用者がサーバーを起動するときに、切り替えてよいフォルダーを `BOUNDED_MCP_IMPORT_DIR_CHOICES`（hip・hda・export は `BOUNDED_MCP_HIP_DIR_CHOICES` などの同じ形）に `名前=絶対パス|名前=絶対パス` で並べておきます。AI は `session_library` に `{"library": "import", "choice": "名前"}` を渡します。パスは渡せず、一覧にない名前は `unknown_choice` で断ります。クライアントの承認画面（MCP elicitation）に、そのフォルダーのパスが出ます。使用者が許可したときだけ切り替わります（`BOUNDED_MCP_LIBRARY_AUTO_APPROVE=1` で起動したときは画面なし）。フォルダーが `ready` でないときは何も変えずに状態の名前を返します。承認画面を出せないクライアントでは `no_approval_prompt` で断ります。
+
+切り替えたあとは、一覧ツール・ジョブ・`server_status` が同じフォルダーを使います。`server_status` の `libraries.<名前>` には `source`（`start_setting` か `session_choice`）、`session_choice`、`choices`（並べた名前だけ）が入り、パスは入りません。`choice` に `null` を渡すと起動時の設定に戻ります。選んだフォルダーはこのプロセスの中だけのもので、サーバーが終わると消えます。Houdini は起動せず、ジョブ枠も使いません。
 
 `list_import_files` と `list_hip_files` がフォルダーを使えないときは、`{"error": "access_denied", "library": "import", "action": ..., "started_houdini": false}` のような JSON を返します。個々のファイルが読めないときは、そのファイルの項目だけが `"readable": false, "error": "file_unreadable"` になります。この2つと `server_status`・`job_result` はジョブ枠（1プロセス6ジョブ）に数えません。枠を使い切ったときは `job_budget_exhausted` を返します。
 
@@ -583,7 +603,8 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 骨は `/obj/Rig` の Bone オブジェクトとして作り直します。骨の情報は次のどちらかから取ります。
 
-- `rig.skeleton`：読み込みフォルダーの骨格 JSON（`{"file": 名前, "sha256": ...}`）。骨のリスト、`{"bones": [...]}`、`{骨名: 骨}` のどれでもよく、各骨は `id` か `name`、位置（`head`・`position`・`origin`・`translate` のどれか）、任意で `tail`・`parent`（親のない骨は複数可）・`basis` を持ちます。ほかのキーは無視します。位置の単位（m・cm・mm）は、引数の `rig.unit` か、骨格 JSON のトップレベルの `"unit"`（`{"unit": "cm", "bones": [...]}` のように骨と同じ階層）で指定します。両方あって食い違うときは、ワーカーを起動する前に `rig.unit` の場所つきで拒否します。どちらも無ければ m です。結果の `unit` と `unit_from` に、使った単位とその出どころが出ます。`basis`（3×3 の回転。行・列のどちらの並びでもよく、1つの軸が骨の向きに沿っていること）があれば、骨のロールをそれに合わせます。basis を持つ骨すべてが同じ並び（すべて行、またはすべて列）で読めるときだけ使います。1本でも読めない骨がある（回転でない、骨に沿う軸がない、行と列で違うロールになる）ときや、行と列が混ざるときは、ファイルの basis が別の決まり（親からの相対など）だと見なして、どの骨にも使いません。そのときは結果が `basis_used: false` になり、`basis_reason` に理由を出します（変形は捕捉変換を差し替えるので、ロールに関係なく正しく動きます）。英数字と `_` 以外を含む骨名（`mixamorig:Hips`、`spine.001` など）は `_` に置き換えた名前で Houdini に作ります（置き換えは結果の `renamed_bones` に出ます）。`tail` が無い骨は最初の子の位置へ向けます。
+- `rig.skeleton`：読み込みフォルダーの骨格 JSON（`{"file": 名前, "sha256": ...}`）。骨のリスト、`{"bones": [...]}`、`{骨名: 骨}` のどれでもよく、各骨は `id` か `name`、位置（`head`・`position`・`origin`・`translate` のどれか）、任意で `tail`・`parent`（親のない骨は複数可）・`basis` を持ちます。ほかのキーは無視します。位置の単位（m・cm・mm）は、引数の `rig.unit` か、骨格 JSON のトップレベルの `"unit"`（`{"unit": "cm", "bones": [...]}` のように骨と同じ階層）で指定します。両方あって食い違うときは、ワーカーを起動する前に `rig.unit` の場所つきで拒否します。どちらも無ければ m です。結果の `unit` と `unit_from` に、使った単位とその出どころが出ます。`basis`（3×3 の回転。行・列のどちらの並びでもよく、1つの軸が骨の向きに沿っていること）があれば、骨のロールをそれに合わせます。basis を持つ骨すべてが同じ並び（すべて行、またはすべて列）で読めるときだけ使います。1本でも読めない骨がある（回転でない、骨に沿う軸がない、行と列で違うロールになる）ときや、行と列が混ざるときは、ファイルの basis が別の決まり（親からの相対など）だと見なして、どの骨にも使いません。そのときは結果が `basis_used: false` になり、`basis_reason` に理由を出します（変形は捕捉変換を差し替えるので、ロールに関係なく正しく動きます）。
+  読み方を推測に任せたくないときは、`rig.basis` に `{"read_as": "rows" か "columns", "along": "+X"〜"-Z"}` を書いて決まりを明示します。`rows` はファイルの各行が1本の軸（X・Y・Z の順）、`columns` は各列が1本の軸で、`along` は head から tail へ向けるつもりの軸です。明示すると、basis を持つ骨はすべてそこからロールを取ります。関節の軸が骨の向きからずれている骨（人型の関節表によくあります）も使い、骨は tail を向いたまま、ずれの角度を `basis_off_axis_examples`・`basis_max_along_angle_deg` に出します。`export.joint_axes: "skeleton"` も同じ読み方を使い、ずれていても断りません（`joint_axes_detail.off_axis_bones`）。明示しないときに見つけた読み方は、`joint_axes_detail.as_rig_basis` に `rig.basis` の決まりで書いた形でも出ます（`joint_axes_detail.read_as` は内部の名前で、`rows` と `columns` が逆になっています）。そのまま `rig.basis` に写せます。英数字と `_` 以外を含む骨名（`mixamorig:Hips`、`spine.001` など）は `_` に置き換えた名前で Houdini に作ります（置き換えは結果の `renamed_bones` に出ます）。`tail` が無い骨は最初の子の位置へ向けます。
 - 骨格ファイルなし：形状の捕捉領域から、領域ごとに1本の骨（階層なし）を置きます。**捕捉領域（cregion）を既定のまま使った形状だけ**に使えます。領域の中心・回転・拡大を変えた形状は骨を置けないので、「only capture regions left at their defaults can be used; give a skeleton file」と拒否します。そのときは骨格ファイルを渡してください。
 
 骨は先端へ向かって -Z を向くので、`test_pose` で腕を振るときは X か Y 軸まわりに回します。捕捉領域の書式は `<骨>/cregion` または `<骨>/cregion N`、捕捉ルートは `../..`（骨と同じネットワーク）に対応します。`skin: true` の部品は、形状に入っている boneCapture ウェイトをそのまま使って Bone Deform で変形します（移動・回転・拡大は指定できません）。変形の前に、捕捉変換を作り直した骨に合わせて差し替えます。Rig の中に作った較正用の形状（`capture_calibration`）で Capture Proximity が骨の既定の領域を測り、部品ごとに固定の SOP（Capture Attribute Unpack → Attribute Copy でディテール属性をコピー → Capture Attribute Pack）でその変換を写します。点ごとの領域番号とウェイトは変えず、ハッシュで変わっていないことを確かめます（結果の `recaptured: true`・`weights_unchanged`）。これで、元の形状を捕捉したときの領域の形や骨のロールが違っても、点は骨の静止姿勢からの動きどおりに動きます。元の捕捉変換のままだったら静止姿勢でどれだけずれたかは `original_capture_rest_max_error` に出ます（参考値）。確かめる内容は、捕捉領域の骨がすべて骨格にあること、各領域が骨の近くにあること（骨格の位置や単位の誤りを拒否）、静止姿勢で点が動かないこと（1e-4 以内）、ウェイトの合計・影響数・ハッシュです。`test_pose`（1本の骨を最大90度回す）を付けると、Houdini の変形結果を同じウェイトから計算した線形ブレンドスキニングと比べます（1e-3 以内）。`names` を付けると、その name 値のプリミティブだけを残します（無い名前は拒否）。`groups` を付けると、元の形状に入っているプリミティブグループのどれかに属するプリミティブだけを残します（無いグループや空のグループは拒否）。`names` と一緒に書くと、どちらかに当てはまるものを残します。Core 17.5.460 で、箱と円柱の形状から上面のグループだけ（1面・4点）、上面のグループと円柱の name（15面・28点）を残せること、無いグループを断ることを確かめました。1部品は300,000点までです。
@@ -687,6 +708,8 @@ Houdini 17.5 の glTF ROP は骨もモーフも書けないので、GLB はサ�
 - `{"reference": {"file": "<読み込みフォルダの .glb>", "sha256": "..."}}`：既にある GLB の骨に合わせます。同じ名前の骨のワールドの回転をそのまま使い、骨格の根より上にあるノード（骨でない親、たとえば Armature）もその変換ごと引き継いで、メッシュをその下に置きます。名前が合わない骨（`unmatched_bones`、これらは `"bone"` の向きのまま）、参照にしか無い骨（`reference_only_joints`）、骨の位置の差の最大（`position_max_difference`）と 1e-4 を超えた骨（`bones_over_tolerance`）を `joint_axes_detail` に書きます。参照の位置は比べるだけで、骨の位置はこのシーンのものです。
 
 どの向きでも、inverseBindMatrices は骨の静止時の行列の逆にするので、静止時にはどの点も動きません（骨の行列と inverseBindMatrices の積が単位行列であることを確かめます）。`rig.test_pose` があれば GLB でもポーズを確かめます。Houdini で骨を回したのと同じだけ、GLB ではその骨のローカルの回転だけを変え、子の骨は階層でついてきます。読み直した頂点・JOINTS_0・WEIGHTS_0・inverseBindMatrices でスキンをかけた位置を、Houdini の Bone Deform の結果と比べます（`test_pose.vertex_max_error`、影響を4つに減らした点が無ければ 1e-3 以内）。
+
+GLB を書き出すと、`export/joint_axes.json` も書きます。関節ごとに、Houdini の骨の向き（`houdini_bone`）、GLB から読み直した関節の向き（`joint`）、その差の行列 `rest_delta`（関節 = 骨 × D）とその角度、親の関節から見た静止時の回転（`joint_local_rest`）、head の位置が入ります。行列はすべて 3 行 3 列で、列ベクトルの決まり（各列がワールドでのローカル X・Y・Z 軸、右手系、Y が上、メートル）です。Houdini の骨は自分の -Z の向きに伸びます。応答の `glb.rest_deltas` に、この決まりの説明、関節の数、差が単位行列の関節の数、いちばん大きい角度とその上位 8 本が入ります。
 
 #### マテリアル
 

@@ -22,7 +22,7 @@ PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', '
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 MAX_NAMES = 64
 MAX_BONES = 256
-RIG_KEYS = set(('skeleton', 'test_pose', 'unit', 'add_chains', 'chain_weights'))
+RIG_KEYS = set(('skeleton', 'test_pose', 'unit', 'add_chains', 'chain_weights', 'basis'))
 BONE_NAME = re.compile(u'^[^/\\x00-\\x1f]{1,64}\\Z')
 UNITS = {'m': 1., 'cm': .01, 'mm': .001}
 HEAD_KEYS = ('head', 'position', 'origin', 'translate')
@@ -193,7 +193,7 @@ def _rig(value):
     from job_outputs import SHA_RE
     from file_io import FILE_RE
     if not isinstance(value, dict) or set(value) - RIG_KEYS:
-        raise InputError('rig', 'takes optional skeleton, unit, test_pose, add_chains and chain_weights')
+        raise InputError('rig', 'takes optional skeleton, unit, basis, test_pose, add_chains and chain_weights')
     rig = {}
     skeleton = value.get('skeleton')
     if skeleton is not None:
@@ -210,6 +210,11 @@ def _rig(value):
         if unit != 'm' and skeleton is None:
             raise InputError('rig.unit', 'unit applies to a skeleton file')
         rig['unit'] = str(unit)
+    if 'basis' in value:
+        from assembly_joints import validate_declared
+        if skeleton is None:
+            raise InputError('rig.basis', 'declares how the basis of a skeleton file reads: give rig.skeleton')
+        rig['basis'] = validate_declared(value['basis'])
     pose = value.get('test_pose')
     if pose is not None:
         if not isinstance(pose, dict) or set(pose) != set(('bone', 'rotate')) or \
@@ -392,7 +397,7 @@ def resolve_sources(spec, runs, import_folder=None):
         if 'export' in spec and spec['export']['joint_axes'] == 'skeleton':
             from assembly_joints import skeleton_frames
             try:
-                skeleton_frames(bones)
+                skeleton_frames(bones, spec['rig'].get('basis'))
             except ValueError as error:
                 raise InputError('export.joint_axes', '"skeleton": %s' % error)
     if 'export' in spec:
@@ -699,6 +704,14 @@ def assembly_schema():
                                 '"unit" (refused when the two differ; m when neither)'},
         'skeleton': {'type': 'object', 'required': ['file', 'sha256'], 'additionalProperties': False,
                      'properties': {'file': {'type': 'string', 'maxLength': 96}, 'sha256': sha}},
+        'basis': {'type': 'object', 'required': ['read_as', 'along'], 'additionalProperties': False,
+                  'description': 'declares how the basis/rotation of each skeleton bone reads, instead of guessing it: '
+                                 'read_as rows (each row one local axis in world) or columns, and along, the local axis '
+                                 'meant to point from head to tail (+X..-Z). Every bone with a basis then takes its '
+                                 'roll from it even where that axis does not follow the bone (reported per bone as '
+                                 'along_angle_deg); export.joint_axes "skeleton" reads it the same way',
+                  'properties': {'read_as': {'type': 'string', 'enum': ['rows', 'columns']},
+                                 'along': {'type': 'string', 'enum': ['+X', '-X', '+Y', '-Y', '+Z', '-Z']}}},
         'test_pose': {'type': 'object', 'required': ['bone', 'rotate'], 'additionalProperties': False,
                       'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'rotate': vec}},
         'add_chains': {
