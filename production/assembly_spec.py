@@ -519,6 +519,7 @@ def skeleton_bones(spec, folder, info=None):
     export = spec.get('export') or {}
     named = [('export.colliders[%d].bone' % i, c['bone']) for i, c in enumerate(export.get('colliders') or [])]
     named += [('export.render.pose[%d].bone' % i, p['bone']) for i, p in enumerate((export.get('render') or {}).get('pose', []))]
+    named += [('export.attachments[%d].bone' % i, a['bone']) for i, a in enumerate(export.get('attachments') or [])]
     for where, bone in named:
         if node_name(bone) not in known:
             raise InputError(where, 'no bone %s in the skeleton or rig.add_chains (bones: %s)'
@@ -859,6 +860,24 @@ def assembly_schema():
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
                                                      'render': _render_schema(),
+                                                     'attachments': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
+                                                         'type': 'object', 'required': ['name', 'part', 'primitive', 'barycentric', 'bone'],
+                                                         'additionalProperties': False,
+                                                         'properties': {'name': {'type': 'string', 'maxLength': 64},
+                                                                        'part': {'type': 'string', 'description': 'a part id'},
+                                                                        'primitive': {'type': 'integer', 'minimum': 0,
+                                                                                      'description': 'primitive number of the part geometry after its names/groups filter'},
+                                                                        'corners': {'type': 'array', 'items': {'type': 'integer', 'minimum': 0},
+                                                                                    'minItems': 3, 'maxItems': 3,
+                                                                                    'description': 'vertices of that polygon making the triangle, default [0, 1, 2]'},
+                                                                        'barycentric': {'type': 'array', 'items': {'type': 'number', 'minimum': 0},
+                                                                                        'minItems': 3, 'maxItems': 3, 'description': 'weights of the 3 corners, sum 1'},
+                                                                        'offset': {'type': 'number', 'minimum': -1, 'maximum': 1,
+                                                                                   'description': 'metres along the face normal'},
+                                                                        'bone': {'type': 'string', 'maxLength': 64, 'description': 'the parent bone'}}},
+                                                                     'description': 'points fixed on a part surface (rest pose): position and right-handed frame '
+                                                                                    '(Y face normal, X edge corner 0 to 1) in world and local to the bone (the GLB joint '
+                                                                                    'read back, so joint_axes applies), in export/attachments.json; no bones are added'},
                                                      'colliders': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
                                                          'type': 'object', 'required': ['bone', 'shape', 'radius'], 'additionalProperties': False,
                                                          'properties': {'bone': {'type': 'string', 'maxLength': 64, 'description': 'a bone of the rig (an added one too)'},

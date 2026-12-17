@@ -191,3 +191,5 @@ test_assembly_controls.py
 session_library.py
 test_session_library.py
 test_joint_axes.py
+assembly_attachments.py
+test_attachments.py
