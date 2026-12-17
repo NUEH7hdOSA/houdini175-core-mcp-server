@@ -77,6 +77,76 @@ CLOTH_PINNED = {
     },
 }
 
+CLOTH_ATTACH = {
+    'goal': 'Hold a skirt-like tube of cloth to a body at its top ring, let it settle and thicken it, GLB.',
+    'steps': [
+        'An open tube (caps 0) a little larger than the body; remesh for even triangles.',
+        'group_box catches the top ring (element point); attach_group pulls those points onto the nearest place '
+        'of the input-1 body and holds them there (they move with the body, unlike pin_group).',
+        'One sim_cloth with drape 1 is enough for attached or stitched cloth: a settle pass would need its groups '
+        'again, so keep Post-Process (thicken, smooth) on this one.',
+        'Input points x frame <= 150000: with remesh the declared max_points counts (sop_graph_estimate shows '
+        'max_frame).',
+    ],
+    'adapt': 'Use your body mesh (<=5000 points) on input 1 and your garment on input 0; keep_attributes '
+             'boneCapture keeps skin weights.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'skirt', 'type': 'tube', 'params': {'radius': [0.24, 0.24], 'height': 0.5, 'center': [0, 0.9, 0],
+                                                       'rows': 12, 'cols': 40, 'caps': 0}},
+            {'id': 'even', 'type': 'remesh', 'params': {'target_edge': 0.04, 'iterations': 2, 'max_points': 1500}},
+            {'id': 'waist', 'type': 'group_box', 'params': {'element': 'point', 'center': [0, 1.15, 0],
+                                                            'size': [0.6, 0.04, 0.6]}},
+            {'id': 'body', 'type': 'tube', 'params': {'radius': [0.2, 0.2], 'height': 1.2, 'center': [0, 0.6, 0],
+                                                      'rows': 2, 'cols': 32, 'caps': 1}},
+            {'id': 'drape', 'type': 'sim_cloth', 'params': {'frame': 72, 'drape': 1, 'thickness': 0.005,
+                                                            'bend_stiffness': 0.05, 'attach_group': 'waist',
+                                                            'thicken': 1, 'smooth': 0.5}},
+            {'id': 'weld', 'type': 'fuse', 'params': {'distance': 0.001}},
+            {'id': 'tidy', 'type': 'clean', 'params': {}},
+        ],
+        'connections': _chain('skirt', 'even', 'waist', 'drape') + [_link('body', 'drape', 1)]
+                       + _chain('drape', 'weld', 'tidy'),
+        'output': 'tidy',
+    },
+}
+
+CLOTH_STITCH = {
+    'goal': 'Sew two cloth panels together along one edge (a pouch or bag seam) and let it fall onto the ground.',
+    'steps': [
+        'Two grids a little apart, merged and remeshed; one group_box per edge to sew (element point).',
+        'stitch_group ties each of its points to the nearest stitch_target point; stitch_rest_scale 0 pulls the '
+        'seam shut (it stops at about 2 x thickness).',
+        'Both groups must be upstream of sim_cloth, so chain the two group_box nodes one after the other.',
+    ],
+    'adapt': 'Sew more edges with group_combine (or) of several group_box nodes; add a body on input 1 to sew '
+             'around it.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'panel_a', 'type': 'grid', 'params': {'size': [0.4, 0.4], 'rows': 20, 'cols': 20}},
+            {'id': 'lift_a', 'type': 'xform', 'params': {'translate': [0, 0.5, 0]}},
+            {'id': 'panel_b', 'type': 'grid', 'params': {'size': [0.4, 0.4], 'rows': 20, 'cols': 20}},
+            {'id': 'lift_b', 'type': 'xform', 'params': {'translate': [0, 0.56, 0]}},
+            {'id': 'both', 'type': 'merge', 'params': {}},
+            {'id': 'even', 'type': 'remesh', 'params': {'target_edge': 0.03, 'iterations': 2, 'max_points': 1200}},
+            {'id': 'edge_a', 'type': 'group_box', 'params': {'element': 'point', 'center': [0.2, 0.5, 0],
+                                                             'size': [0.03, 0.02, 0.44]}},
+            {'id': 'edge_b', 'type': 'group_box', 'params': {'element': 'point', 'center': [0.2, 0.56, 0],
+                                                             'size': [0.03, 0.02, 0.44]}},
+            {'id': 'sew', 'type': 'sim_cloth', 'params': {'frame': 48, 'thickness': 0.005, 'stitch_group': 'edge_a',
+                                                          'stitch_target': 'edge_b', 'stitch_rest_scale': 0}},
+            {'id': 'weld', 'type': 'fuse', 'params': {'distance': 0.001}},
+            {'id': 'tidy', 'type': 'clean', 'params': {}},
+        ],
+        'connections': _chain('panel_a', 'lift_a') + _chain('panel_b', 'lift_b')
+                       + [_link('lift_a', 'both', 0), _link('lift_b', 'both', 1)]
+                       + _chain('both', 'even', 'edge_a', 'edge_b', 'sew', 'weld', 'tidy'),
+        'output': 'tidy',
+    },
+}
+
 RIGID_DROP = {
     'goal': 'Drop boxes and balls onto the ground so they collide and come to rest, with a contact report.',
     'steps': [
@@ -88,8 +158,9 @@ RIGID_DROP = {
         'The reply adds pieces, moving, contacts (pairs that came within 0.01 m), first_contact_frames, '
         'end_intersections (pairs still overlapping > 0.005 m at the end) and max_penetration (m).',
     ],
-    'adapt': 'For fracture pieces use voronoifracture or rbd_fracture (they name pieces) and pieces name; a '
-             'static_group keeps walls still; input 1 adds a static collider.',
+    'adapt': 'For fracture pieces: box -> scatter (cell points) -> voronoifracture (input 1 the points; it names '
+             'the pieces, reported as piece<n>) -> sim_rigid pieces name. A static_group keeps walls still; input 1 '
+             'adds a static collider (its own polygons, e.g. a tilted box as a ramp; reported as collider).',
     'request': {
         'nodes': [
             {'id': 'crate_a', 'type': 'box', 'params': {'size': [0.4, 0.4, 0.4], 'center': [0, 1, 0]}},
@@ -166,7 +237,8 @@ GROUP_TRANSFER = {
     },
 }
 
-EXAMPLES = {'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'rigid_drop': RIGID_DROP, 'lod': LOD,
+EXAMPLES = {'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
+            'cloth_stitch': CLOTH_STITCH, 'rigid_drop': RIGID_DROP, 'lod': LOD,
             'group_transfer': GROUP_TRANSFER}
 
 

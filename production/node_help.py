@@ -86,8 +86,13 @@ SUMMARY = {
     'sim_grains': 'Vellum grains (grain_size m), returned at the end frame.',
     'sim_solver': 'Solver SOP that applies the same small steps every frame up to frame.',
     'sim_rigid': 'Packed rigid bodies in a Solver SOP (no DOP): each piece falls, bounces and collides as an '
-                 'oriented box (or a sphere in sphere_group) on a y=0 ground and the optional input-1 collider. '
+                 'oriented box (or a sphere in sphere_group) on a y=0 ground and the optional input-1 collider '
+                 '(its own polygons, any shape, reported as collider). '
                  'Returns the pieces at the end frame and a contact report.',
+    'scatter': 'Scatters count points on the surface of input 0 (cell points for voronoifracture).',
+    'voronoifracture': 'Cuts the closed mesh of input 0 into one piece per input-1 point (scatter them inside or on '
+                       'it); writes an integer primitive name per piece (sim_rigid reports piece<n>).',
+    'rbd_fracture': 'Fractures a closed mesh into about pieces pieces with a primitive name per piece.',
     'file_import': 'Reads a file the list_import_files tool lists; declare max_points.',
     'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply).',
     'test_rubbertoy': 'Built-in rubber toy test model (about 13000 points).',
@@ -117,9 +122,12 @@ PARAMETERS = {
     ('ray', 'hit_group'): '1 makes a point group of the hits (named group_name, else this node id)',
     ('fuse', 'distance'): 'm',
     ('remesh', 'target_edge'): 'edge length m',
-    ('remesh', 'max_points'): 'declared upper bound of the points remesh makes; the job checks it',
+    ('remesh', 'max_points'): 'declared upper bound of the points remesh makes (about 1.2 x surface area / '
+                              'target_edge^2, plus some margin); later limits use it, and a job whose remesh makes '
+                              'more stops',
     ('name', 'name'): 'the value written; give each piece its own name before a merge',
-    ('sim_cloth', 'frame'): 'end frame at 24 fps (48 = 2 s); the result is the shape at this frame',
+    ('sim_cloth', 'frame'): 'end frame at 24 fps (48 = 2 s); the result is the shape at this frame. Input points x '
+                            'frame <= 150000 (declared max_points count for remesh; the estimate gives max_frame)',
     ('sim_cloth', 'ground'): '1 adds a ground plane at y=0',
     ('sim_cloth', 'substeps'): 'solver substeps per frame; more for fast motion or thin colliders',
     ('sim_cloth', 'thickness'): 'collision thickness m (also the thicken unit)',
@@ -127,7 +135,8 @@ PARAMETERS = {
     ('sim_cloth', 'self_collisions'): '1 (default) collides the cloth with itself; must be 0 with pin_group',
     ('sim_cloth', 'pin_group'): 'points held where they start. ' + _GROUP_NONE + ' Needs self_collisions 0. A group '
                                 'that holds no points stops the job.',
-    ('sim_cloth', 'attach_group'): 'points held to the nearest place on the input-1 collider (needs input 1). '
+    ('sim_cloth', 'attach_group'): 'points pulled onto the nearest place on the input-1 collider and held there '
+                                   '(about 2 x thickness off it; needs input 1). '
                                    + _GROUP_NONE + ' A group that holds no points stops the job.',
     ('sim_cloth', 'stitch_group'): 'points sewn to the nearest stitch_target points (give both). ' + _GROUP_NONE,
     ('sim_cloth', 'stitch_target'): 'the other edge of a stitch_group seam. ' + _GROUP_NONE,
@@ -138,13 +147,14 @@ PARAMETERS = {
     ('sim_cloth', 'subdivide'): 'Post-Process at the end frame: none, catmull or loop (up to 6x points per level)',
     ('sim_cloth', 'smooth'): 'Post-Process spatial blur 0-2 (0 = off)',
     ('sim_cloth', 'thicken'): 'Post-Process extrusion by thickness x thicken (0 = off; up to 3x points)',
-    ('sim_softbody', 'frame'): 'end frame at 24 fps',
+    ('sim_softbody', 'frame'): 'end frame at 24 fps; input points x frame <= 150000',
     ('sim_softbody', 'interior'): 'pressure (hollow, bouncy) or struts (filled, gummy)',
     ('sim_softbody', 'pressure'): 'interior pressure only: 1 keeps the volume, >1 inflates, <1 sags',
     ('sim_rigid', 'frame'): 'end frame at 24 fps; pieces x frame x substeps <= 120000',
     ('sim_rigid', 'substeps'): 'collision substeps per frame (more = fewer pieces sinking into each other)',
     ('sim_rigid', 'pieces'): 'connected: each connected part is a piece (named piece0, piece1...); name: one piece per '
-                             'value of a primitive name attribute (from name, assemble, voronoifracture...)',
+                             'value of a primitive name attribute (from name, assemble, voronoifracture...); the '
+                             'report uses the string value, or piece<n> for an integer name',
     ('sim_rigid', 'density'): 'kg per cubic metre (1000 = water)',
     ('sim_rigid', 'bounce'): '0 = no bounce, 1 = elastic',
     ('sim_rigid', 'gravity'): 'm/s^2 downward (-Y)',

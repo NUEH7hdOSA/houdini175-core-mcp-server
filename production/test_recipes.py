@@ -96,6 +96,10 @@ class HintTests(unittest.TestCase):
         self.assertIn('pieces name', value['hints'][0]['hint'])
         self.assertEqual(value['simulations'][0]['max_pieces'], min(200, 120000 // (72 * 6)))
 
+    def test_cloth_simulations_give_their_frame_limit(self):
+        sims = sop_estimate(copy.deepcopy(EXAMPLES['cloth_attach']['request']))['simulations']
+        self.assertEqual((sims[0]['input_points'], sims[0]['max_frame']), (1500, 100))
+
     def test_settle_without_the_body_is_hinted(self):
         request = copy.deepcopy(EXAMPLES['cloth_drape']['request'])
         request['connections'] = [l for l in request['connections'] if not (l['dst'] == 'settle' and l['input'] == 1)]

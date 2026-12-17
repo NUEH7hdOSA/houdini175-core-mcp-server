@@ -111,11 +111,11 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 ### 作例（sop_graph_examples）
 
-`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（上端を留めて体の前に垂らす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
+`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（上端を留めて体の前に垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
 
 ### 見積りのヒントと、グループ指定の拒否
 
-`sop_graph_estimate` の結果には `simulations` と `hints` が入ります。`simulations` は、シミュレーションのノードごとの終わりのフレームと秒数（24 fps）、入力1の衝突物の有無、`sim_rigid` では `frame` × `substeps` から決まるピースの数の上限（`max_pieces`）、`sim_cloth` ではジョブの中で点があるか確かめるグループです（空だと、Houdini を起動したあとで止まり、ジョブ枠を使います）。`hints` は、通るけれど意図と違いそうな指定を、場所（`path`）付きで返します。
+`sop_graph_estimate` の結果には `simulations` と `hints` が入ります。`simulations` は、シミュレーションのノードごとの終わりのフレームと秒数（24 fps）、入力1の衝突物の有無、布・ソフトボディでは入力の点数と、点数 × `frame` ≤ 150000 から決まる `frame` の上限（`max_frame`）、`sim_rigid` では `frame` × `substeps` から決まるピースの数の上限（`max_pieces`）、`sim_cloth` ではジョブの中で点があるか確かめるグループです（空だと、Houdini を起動したあとで止まり、ジョブ枠を使います）。`hints` は、通るけれど意図と違いそうな指定を、場所（`path`）付きで返します。
 
 - `polyreduce` で、`target` が割合なのに `count` を書いた（またはその逆）。
 - `sim_rigid` の `pieces: name` の上流に、`name` 属性を作るノードがない。
