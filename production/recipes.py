@@ -193,12 +193,13 @@ LOD = {
         'node must feed the output, so chain them rather than branch.',
         'preserve_quads 1 keeps quads where it can; target poly_count / pt_count with count instead of '
         'percentage for an exact budget.',
-        'exports writes the intermediate LOD as its own file (ROP Geometry, read back); the output node is '
-        'verified as HIP/BGEO/OBJ (the default delivery).',
+        'exports writes the intermediate LOD as its own file (ROP Geometry, read back); the output node goes to '
+        'HIP/BGEO/GLB with delivery hip_bgeo_glb.',
     ],
     'adapt': 'Start from file_import or job_output for your own model; boundary_weight and seam_weight keep '
              'borders and UV seams.',
     'request': {
+        'delivery': 'hip_bgeo_glb',
         'nodes': [
             {'id': 'model', 'type': 'test_rubbertoy', 'params': {}},
             {'id': 'lod1', 'type': 'polyreduce', 'params': {'target': 'poly_percent', 'percentage': 50,
