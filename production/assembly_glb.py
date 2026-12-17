@@ -227,12 +227,12 @@ def _joints(bones, axes, frames=None, wrappers=()):
     return joints, index
 
 
-def joint_frames(hou, bones, axes, skeleton=None, import_folder=None):
+def joint_frames(hou, bones, axes, skeleton=None, import_folder=None, declared=None):
     """(frames, wrappers, report) for the joint_axes value: 'bone' and 'world' need none."""
     if axes == 'skeleton':
         from assembly_joints import skeleton_frames
         try:
-            frames, report = skeleton_frames([b for b in skeleton if b['id'] in bones])
+            frames, report = skeleton_frames([b for b in skeleton if b['id'] in bones], declared)
         except ValueError as error:
             raise ValueError('export.joint_axes "skeleton": %s' % error)
         return frames, (), dict(report, source='skeleton file')
@@ -367,14 +367,32 @@ STILL_TOLERANCE = 1e-4  # as the rest check (assembly_rig.REST_TOLERANCE): float
 IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
 
 
-def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, import_folder=None, pose=None):
+REST_DELTAS_FILE = 'joint_axes.json'
+
+
+def write_rest_deltas(folder, bones, joints, read):
+    """Write export/joint_axes.json: per joint the Houdini bone frame, the exported joint frame (as read back from the
+    GLB), the rest delta between them and the parent-local rest rotation; returns its summary."""
+    import json
+    from assembly_joints import rest_deltas
+    worlds = dict((n, tuple(node.worldTransform().asTuple())) for n, node in bones.items())
+    back = [dict(j, world=tuple(read['joints'].get(j['name'], j['world']))) if j.get('skin', True) else j for j in joints]
+    entries, summary = rest_deltas(worlds, back)
+    with open(os.path.join(folder, REST_DELTAS_FILE), 'w') as handle:
+        handle.write(json.dumps({'convention': summary['convention'], 'joints': entries}, sort_keys=True, indent=1))
+    largest = sorted(entries, key=lambda n: -entries[n]['rest_delta_angle_deg'])[:8]
+    return dict(summary, file='export/' + REST_DELTAS_FILE,
+                largest=dict((n, entries[n]['rest_delta_angle_deg']) for n in largest))
+
+
+def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, import_folder=None, pose=None, declared=None):
     """Write and check artifacts/export/assembly.glb. plan: [(mesh name, part, source node, object, morph pairs, kind)];
     export: the validated export block (joint_axes, materials, textures)."""
     from assembly_fbx import _offsets
     from assembly_materials import MaterialTable
     from assembly_rig import weights
     axes = export['joint_axes']
-    frames, wrappers, axes_report = joint_frames(hou, bones, axes, skeleton, import_folder) if bones else (None, (), {})
+    frames, wrappers, axes_report = joint_frames(hou, bones, axes, skeleton, import_folder, declared) if bones else (None, (), {})
     joints, joint_index = _joints(bones, axes, frames, wrappers) if bones else ([], {})
     table = MaterialTable(hou, folder, export.get('materials'), export.get('textures', 'embed'))
     meshes, infos = [], []
@@ -441,6 +459,7 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
     if wrappers:
         result['parent_nodes'] = [n for n, _ in wrappers]
     if bones:
+        result['rest_deltas'] = write_rest_deltas(folder, bones, joints, read)
         result['skeleton'] = skeleton_match(read['document'], bones)
     if shapes is not None:
         from assembly_colliders import check_readback
