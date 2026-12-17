@@ -18,7 +18,7 @@ import math
 from rigid_vex import NAME_PIECES, PENETRATION_TOLERANCE, SHAPE, end_check_code, mark_code, setup_code, step_code
 
 SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver', 'sim_rigid')
-PIN_GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every')
+from sop_catalog import GROUP_MAKERS as PIN_GROUP_MAKERS
 KEEP_PATTERN = r'^([A-Za-z_][A-Za-z0-9_]{0,47}( [A-Za-z_][A-Za-z0-9_]{0,47}){0,7})?$'
 PIN_ATTRIBUTE = 'stopped'
 INTERIORS = ('pressure', 'struts')

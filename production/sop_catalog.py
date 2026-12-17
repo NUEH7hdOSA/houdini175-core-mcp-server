@@ -47,9 +47,12 @@ def ENUM(tokens, default):
     return ('enum', tuple(tokens), None, default)
 
 
-# Named groups: only group_* nodes create them, named after their own validated node id.
-# A consumer's 'group' parameter is '' (whole input) or the id of an upstream group_* node.
-GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every')
+# Named groups: only group_* nodes create them.  A group is named group_name when the request gives one,
+# else its maker's validated node id.  A consumer's 'group' parameter is '' (whole input) or the id of an
+# upstream group_* node; validation then swaps that id for the group's Houdini name.
+GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every', 'group_expression', 'group_rename', 'ray')
+GROUP_NAME_PATTERN = r'^$|^[A-Za-z_][A-Za-z0-9_]{0,47}$'
+GROUP_NAME = ('text', 48, GROUP_NAME_PATTERN, '')
 
 
 def GROUPREF(required=False):
@@ -57,6 +60,8 @@ def GROUPREF(required=False):
 
 
 NODE_ID = P('@id')
+# The group a group_* node makes: its group_name, else its node id.
+GROUP_ID = P('@group')
 
 # Literal text for the Font SOP.  Houdini expands $variables, `backticks` and \escapes in string
 # parameters, so the vocabulary excludes those characters entirely.
@@ -333,17 +338,17 @@ CATALOG = {
 TEST_SHAPE = {'t': V3([0., 0., 0.]), 'scale': FLOAT(.01, 20, 1.)}
 CATALOG.update({
     'group_box': {'op': 'groupcreate', 'inputs': 1, 'cost': ('scale', 1),
-                  'params': {'element': ENUM(('primitive', 'point'), 'primitive'), 'center': V3([0., 0., 0.]),
+                  'params': {'group_name': GROUP_NAME, 'element': ENUM(('primitive', 'point'), 'primitive'), 'center': V3([0., 0., 0.]),
                              'size': V3([1., 1., 1.], .001, 100), 'partial': TOGGLE(1)},
-                  'controls': [('groupname', 'text', NODE_ID), ('grouptype', 'menu', P('element')),
+                  'controls': [('groupname', 'text', GROUP_ID), ('grouptype', 'menu', P('element')),
                                ('mergeop', 'menu', 'replace'), ('groupbase', 'scalar', 0),
                                ('groupbounding', 'scalar', 1), ('boundtype', 'menu', 'usebbox'),
                                ('size', 'tuple', P('size')), ('t', 'tuple', P('center')),
                                ('includenotwhollycontained', 'scalar', P('partial')),
                                ('groupnormal', 'scalar', 0), ('groupedges', 'scalar', 0)]},
     'group_normal': {'op': 'groupcreate', 'inputs': 1, 'cost': ('scale', 1), 'nonzero': ('dir',),
-                     'params': {'dir': ('v3', -1, 1, [0., 1., 0.]), 'angle': FLOAT(0, 180, 30.)},
-                     'controls': [('groupname', 'text', NODE_ID), ('grouptype', 'menu', 'primitive'),
+                     'params': {'group_name': GROUP_NAME, 'dir': ('v3', -1, 1, [0., 1., 0.]), 'angle': FLOAT(0, 180, 30.)},
+                     'controls': [('groupname', 'text', GROUP_ID), ('grouptype', 'menu', 'primitive'),
                                   ('mergeop', 'menu', 'replace'), ('groupbase', 'scalar', 0),
                                   ('groupbounding', 'scalar', 0), ('groupnormal', 'scalar', 1),
                                   ('dir', 'tuple', P('dir')), ('angle', 'scalar', P('angle')),
@@ -374,12 +379,25 @@ CATALOG.update({
              'params': {'close': ENUM(('nonewv', 'wv'), 'nonewv')},
              'controls': [('uprims', 'text', ''), ('surftype', 'menu', 'quads'), ('closev', 'menu', P('close')),
                           ('skinops', 'menu', 'all'), ('polys', 'scalar', 1)]},
+    # Ray SOP on input-0 points against the input-1 surface.  max_distance 0 means no limit; hit_group 1 makes the
+    # group of points that hit (named group_name, else the node id) so later nodes can refer to this node.
     'ray': {'op': 'ray', 'inputs': 2, 'cost': ('first', 1),
             'params': {'method': ENUM(('minimum', 'project'), 'minimum'), 'dir': ('v3', -1, 1, [0., -1., 0.]),
-                       'lift': FLOAT(-10, 10, 0.)},
-            'controls': [('group', 'text', ''), ('entity', 'menu', 'point'), ('collision', 'text', ''),
-                         ('method', 'menu', P('method')), ('dirmethod', 'menu', 'vector'), ('dir', 'tuple', P('dir')),
-                         ('dotrans', 'scalar', 1), ('lift', 'scalar', P('lift')), ('newgrp', 'scalar', 0)]},
+                       'dir_from': ENUM(('vector', 'normal'), 'vector'), 'lift': FLOAT(-10, 10, 0.),
+                       'scale': FLOAT(0, 1, 1.), 'bias': FLOAT(0, 10, 0.), 'max_distance': FLOAT(0, 100, 0.),
+                       'reverse_rays': TOGGLE(0), 'group': GROUPREF(), 'put_distance': TOGGLE(0),
+                       'put_normal': TOGGLE(0), 'put_hit_prim': TOGGLE(0), 'put_hit_uv': TOGGLE(0),
+                       'hit_group': TOGGLE(0), 'group_name': GROUP_NAME},
+            'controls': [('group', 'text', P('group')), ('entity', 'menu', 'point'), ('collision', 'text', ''),
+                         ('method', 'menu', P('method')), ('dirmethod', 'menu', P('dir_from')), ('dir', 'tuple', P('dir')),
+                         ('reverserays', 'scalar', P('reverse_rays')), ('dotrans', 'scalar', 1), ('lift', 'scalar', P('lift')),
+                         ('bias', 'scalar', P('bias')), ('scale', 'scalar', P('scale')),
+                         ('maxraydistcheck', 'scalar', P('max_distance', lambda d: int(d > 0))),
+                         ('maxraydist', 'scalar', P('max_distance')), ('putdist', 'scalar', P('put_distance')),
+                         ('putnml', 'scalar', P('put_normal')), ('useprimnumattrib', 'scalar', P('put_hit_prim')),
+                         ('primnumattrib', 'text', 'hitprim'), ('useprimuvwattrib', 'scalar', P('put_hit_uv')),
+                         ('primuvwattrib', 'text', 'hitprimuv'), ('getptattribs', 'scalar', 0),
+                         ('newgrp', 'scalar', P('hit_group')), ('hitgrp', 'text', GROUP_ID)]},
     'voronoifracture': {'op': 'voronoifracture::2.0', 'inputs': 2, 'cost': ('voronoi',),
                         'params': {'inside_faces': TOGGLE(1)},
                         'controls': [('group', 'text', ''), ('createinteriorsurfaces', 'scalar', P('inside_faces')),
@@ -593,16 +611,16 @@ CATALOG.update({
 ATTRIB_CLASS = ('point', 'primitive', 'vertex', 'detail')
 CATALOG.update({
     'group_combine': {'op': 'groupcombine', 'inputs': 1, 'cost': ('scale', 1),
-                      'params': {'a': GROUPREF(required=True), 'b': GROUPREF(required=True),
+                      'params': {'group_name': GROUP_NAME, 'a': GROUPREF(required=True), 'b': GROUPREF(required=True),
                                  'operation': ENUM(('or', 'and', 'xor', 'sub'), 'or')},
-                      'controls': [('grouptype1', 'menu', 'guess'), ('group1', 'text', NODE_ID),
+                      'controls': [('grouptype1', 'menu', 'guess'), ('group1', 'text', GROUP_ID),
                                    ('negate_a1', 'menu', 'off'), ('group_a1', 'text', P('a')),
                                    ('op_ab1', 'menu', P('operation')), ('negate_b1', 'menu', 'off'),
                                    ('group_b1', 'text', P('b')), ('op_bc1', 'menu', 'none')]},
     'group_every': {'op': 'grouprange', 'inputs': 1, 'cost': ('scale', 1),
-                    'params': {'element': ENUM(('prims', 'points'), 'prims'), 'take': INT(1, 99, 1),
+                    'params': {'group_name': GROUP_NAME, 'element': ENUM(('prims', 'points'), 'prims'), 'take': INT(1, 99, 1),
                                'every': INT(2, 100, 2), 'offset': INT(0, 99, 0)},
-                    'controls': [('enable1', 'scalar', 1), ('groupname1', 'text', NODE_ID),
+                    'controls': [('enable1', 'scalar', 1), ('groupname1', 'text', GROUP_ID),
                                  ('grouptype1', 'menu', P('element')), ('mergeop1', 'menu', 'replace'),
                                  ('method1', 'menu', 'relative'), ('start1', 'scalar', 0), ('end1', 'scalar', 0),
                                  ('invert1', 'scalar', 0), ('selectamount1', 'scalar', P('take')),
@@ -1291,6 +1309,33 @@ CATALOG.update({
                              ('mix', 'menu', 'overwrite'), ('outputgroup', 'scalar', 0), ('outputleadpt', 'scalar', 0),
                              ('outputdist', 'scalar', 0)]},
     # Converts an upstream group to points or primitives; the group keeps its name.
+    # Group Expression: one VEX expression (e.g. @P.y > 0) picks the elements; the MCP user approves it like VEX.
+    'group_expression': {'op': 'groupexpression', 'inputs': 1, 'cost': ('scale', 1),
+                         'params': {'group_name': GROUP_NAME, 'element': ENUM(('point', 'primitive', 'vertex'), 'point'),
+                                    'code': ('vex', 4000, None, '')},
+                         'controls': [('grouptype', 'menu', P('element')), ('enable1', 'scalar', 1),
+                                      ('groupname1', 'text', GROUP_ID), ('mergeop1', 'menu', 'replace'),
+                                      ('snippet1', 'text', P('code')), ('vex_cwdpath', 'text', '.')]},
+    # Group Transfer: the point and primitive group of input 1 named by 'group' is copied onto the nearest
+    # input-0 elements within distance.
+    'group_transfer': {'op': 'grouptransfer', 'inputs': 2, 'cost': ('first', 1),
+                       'params': {'group': GROUPREF(required=True), 'distance': FLOAT(.0001, 100, .01)},
+                       'controls': [('primitives', 'scalar', 1), ('primgroups', 'text', P('group')),
+                                    ('points', 'scalar', 1), ('pointgroups', 'text', P('group')),
+                                    ('edges', 'scalar', 0), ('edgegroups', 'text', ''),
+                                    ('primnameprefix', 'text', ''), ('pointnameprefix', 'text', ''),
+                                    ('edgenameprefix', 'text', ''), ('groupnameconflict', 'text', 'overwrite'),
+                                    ('keepifempty', 'scalar', 1), ('threshold', 'scalar', 1),
+                                    ('thresholddist', 'scalar', P('distance'))]},
+    # Group Delete / Group Rename take away the group of an upstream group node; later readers must not use it.
+    'group_delete': {'op': 'groupdelete', 'inputs': 1, 'cost': ('scale', 1),
+                     'params': {'group': GROUPREF(required=True)},
+                     'controls': [('enable1', 'scalar', 1), ('grouptype1', 'menu', 'any'),
+                                  ('group1', 'text', P('group')), ('removegrp', 'scalar', 0)]},
+    'group_rename': {'op': 'grouprename', 'inputs': 1, 'cost': ('scale', 1),
+                     'params': {'group': GROUPREF(required=True), 'group_name': GROUP_NAME},
+                     'controls': [('enable1', 'scalar', 1), ('grouptype1', 'menu', 'any'),
+                                  ('group1', 'text', P('group')), ('newname1', 'text', GROUP_ID)]},
     'group_promote': {'op': 'grouppromote', 'inputs': 1, 'cost': ('scale', 1),
                       'params': {'group': GROUPREF(required=True), 'to': ENUM(('points', 'prims'), 'points'), 'only_full': TOGGLE(0)},
                       'controls': [('enable1', 'scalar', 1), ('fromtype1', 'menu', 'auto'),
@@ -1442,6 +1487,8 @@ def resolve(value, params, node_id=None):
         _, key, table = value
         if key == '@id':
             return node_id
+        if key == '@group':
+            return params.get('group_name') or node_id
         if table is None:
             return params[key]
         return table(params[key]) if callable(table) else table[params[key]]

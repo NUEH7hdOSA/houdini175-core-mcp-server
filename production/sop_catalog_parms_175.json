@@ -4084,6 +4084,80 @@
     }
    }
   },
+  "groupdelete": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "enable1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group1": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype1": {
+     "menu": [
+      "any",
+      "points",
+      "prims",
+      "edges",
+      "vertices"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "removegrp": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "groupexpression": {
+   "inputs": [
+    1,
+    4
+   ],
+   "parms": {
+    "enable1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "groupname1": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype": {
+     "menu": [
+      "primitive",
+      "point",
+      "vertex"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "mergeop1": {
+     "menu": [
+      "replace",
+      "union",
+      "intersect",
+      "subtract"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "snippet1": {
+     "n": 1,
+     "type": "String"
+    },
+    "vex_cwdpath": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "grouppromote": {
    "inputs": [
     1,
@@ -4247,6 +4321,102 @@
     "start1": {
      "n": 1,
      "type": "Int"
+    }
+   }
+  },
+  "grouprename": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "enable1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group1": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype1": {
+     "menu": [
+      "any",
+      "points",
+      "prims",
+      "edges",
+      "vertices"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "newname1": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "grouptransfer": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "edgegroups": {
+     "n": 1,
+     "type": "String"
+    },
+    "edgenameprefix": {
+     "n": 1,
+     "type": "String"
+    },
+    "edges": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "groupnameconflict": {
+     "menu": [
+      "skipgroup",
+      "overwrite",
+      "addsuffix"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "keepifempty": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pointgroups": {
+     "n": 1,
+     "type": "String"
+    },
+    "pointnameprefix": {
+     "n": 1,
+     "type": "String"
+    },
+    "points": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "primgroups": {
+     "n": 1,
+     "type": "String"
+    },
+    "primitives": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "primnameprefix": {
+     "n": 1,
+     "type": "String"
+    },
+    "threshold": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "thresholddist": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
@@ -7265,6 +7435,10 @@
     2
    ],
    "parms": {
+    "bias": {
+     "n": 1,
+     "type": "Float"
+    },
     "collision": {
      "n": 1,
      "type": "String"
@@ -7294,13 +7468,29 @@
      "n": 1,
      "type": "Menu"
     },
+    "getptattribs": {
+     "n": 1,
+     "type": "Toggle"
+    },
     "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "hitgrp": {
      "n": 1,
      "type": "String"
     },
     "lift": {
      "n": 1,
      "type": "Float"
+    },
+    "maxraydist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "maxraydistcheck": {
+     "n": 1,
+     "type": "Toggle"
     },
     "method": {
      "menu": [
@@ -7311,6 +7501,38 @@
      "type": "Menu"
     },
     "newgrp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "primnumattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "primuvwattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "putdist": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "putnml": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "reverserays": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "useprimnumattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useprimuvwattrib": {
      "n": 1,
      "type": "Toggle"
     }

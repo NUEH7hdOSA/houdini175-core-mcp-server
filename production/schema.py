@@ -153,6 +153,7 @@ def validate_graph(v):
   if name in seen:continue
   seen.add(name);todo.extend(incoming[name].values())
  if seen!=set(indices):raise InputError('nodes','Disconnected or unused nodes refused: %s do not feed the output'%', '.join(sorted(set(indices)-seen)))
+ name_group_refs(result,indices)
  return {'nodes':result,'connections':copy.deepcopy(links),'output':v['output'],'projected_points':projected[v['output']],'node_points':dict(projected)}
 
 def check_sim_inputs(here,name,kind,p,ins,projected,where):
@@ -182,13 +183,46 @@ def check_volume_flow(result,indices,links,output):
    raise ValueError('Volume, heightfield, packed and polygon inputs cannot be mixed; use vdb_from_mesh/vdb_to_mesh, hf_create/hf_to_mesh, pack/unpack, metaball/meta_to_mesh, nurbs_*/nurbs_to_mesh and tetrahedralize/tet_surface')
  if geometry_class(result[indices[output]]['type'],'yields')!='mesh':raise ValueError('Job output must be polygons; end volumes with vdb_to_mesh, heightfields with hf_to_mesh, metaballs with meta_to_mesh, NURBS with nurbs_to_mesh, tetrahedra with tet_surface and packed pieces with unpack')
 
+GROUP_REMOVERS=('group_delete','group_rename')
+def makes_group(node):
+ from sop_catalog import GROUP_MAKERS
+ return node['type'] in GROUP_MAKERS and (node['type']!='ray' or node['params']['hit_group']==1)
+
+def group_name(node):
+ """The Houdini name of the group a group_* node makes: its group_name, else its id."""
+ return node['params'].get('group_name') or node['id']
+
 def check_group_refs(result,indices,incoming):
- """A group name must come from an upstream group_* node, so it always exists when cooked."""
+ """A group name must come from an upstream group_* node, so it always exists when cooked: no group_delete or
+ group_rename between the maker and the reader takes it away, and no two makers share a Houdini group name."""
+ owners={}
+ for node in result:
+  if makes_group(node):
+   name=group_name(node)
+   if name in owners:raise ValueError('Group name %s is made by both %s and %s; give each group node its own group_name'%(name,owners[name],node['id']))
+   owners[name]=node['id']
+ for node in result:
+  above=upstream(node['id'],incoming)
+  for key,(typ,lo,hi,default) in PARAMS[node['type']].items():
+   ref=node['params'][key] if typ=='groupref' else ''
+   if ref and (ref not in indices or result[indices[ref]]['type'] not in lo or ref not in above):
+    raise ValueError('Group reference must name an upstream group node')
+   if ref and result[indices[ref]]['type']=='ray' and not makes_group(result[indices[ref]]):
+    raise ValueError('Group reference %s is a ray node without hit_group 1, so it makes no group'%ref)
+   source=incoming[node['id']].get(1)
+   if ref and node['type']=='group_transfer' and (source is None or ref not in upstream(source,incoming)|set((source,))):
+    raise ValueError('group_transfer copies a group of its input 1: %s must be upstream of input 1'%ref)
+   for other in result:
+    if ref and other['type'] in GROUP_REMOVERS and other['id'] in above and other['id']!=node['id'] and other['params']['group']==ref and ref in upstream(other['id'],incoming):
+     raise ValueError('Group %s is %s by %s before %s reads it%s'%(ref,'deleted' if other['type']=='group_delete' else 'renamed',other['id'],node['id'],'' if other['type']=='group_delete' else '; refer to %s instead'%other['id']))
+
+def name_group_refs(result,indices):
+ """Swap every reference to a group_* node for the Houdini name of its group (after all graph checks)."""
+ from sop_catalog import GROUP_MAKERS
  for node in result:
   for key,(typ,lo,hi,default) in PARAMS[node['type']].items():
    ref=node['params'][key] if typ=='groupref' else ''
-   if ref and (ref not in indices or result[indices[ref]]['type'] not in lo or ref not in upstream(node['id'],incoming)):
-    raise ValueError('Group reference must name an upstream group node')
+   if ref and result[indices[ref]]['type'] in GROUP_MAKERS:node['params'][key]=group_name(result[indices[ref]])
 
 LOOP_LINEAR_NATIVE=('xform','color','normal','polyextrude','mirror','subdivide','copyxform','merge')
 LOOP_STEADY_NATIVE=('xform','color')

@@ -163,7 +163,7 @@ def check_vex_budgets(graph, nodes):
  for item in vex_nodes(graph)+[i for i in declared if i not in vex_nodes(graph)]:
   node=nodes[item['id']];geo=node.geometry()
   if geo is None:raise ValueError('Node %s failed to cook: %s' % (item['id'], ' | '.join(' '.join(e.split()) for e in node.errors())[:800]))
-  if len(geo.points())>item['params']['max_points']:raise ValueError('Node %s made %d points (declared max_points %d)' % (item['id'], len(geo.points()), item['params']['max_points']))
+  if 'max_points' in item['params'] and len(geo.points())>item['params']['max_points']:raise ValueError('Node %s made %d points (declared max_points %d)' % (item['id'], len(geo.points()), item['params']['max_points']))
 
 def main():
  raw=sys.stdin.read(32769)
