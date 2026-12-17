@@ -184,3 +184,5 @@ test_code_revision.py
 test_tool_guide.py
 assembly_parametric.py
 test_parametric.py
+compare_skinned.py
+test_compare_skinned.py
