@@ -8,7 +8,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 
 | ツール | 内容 |
 |---|---|
-| `sop_graph_job` | 基本 SOP 14 種と標準 SOP カタログ（Core 184 種・Labs 25 種）で最大 64 ノードのネットワークを組み、HIP・BGEO・OBJ（任意で GLB）を保存して読み戻しを検証 |
+| `sop_graph_job` | 基本 SOP 14 種と標準 SOP カタログ（Core 192 種・Labs 25 種）で最大 64 ノードのネットワークを組み、HIP・BGEO・OBJ（任意で GLB）を保存して読み戻しを検証 |
 | `cop2_soil_job` | 128×128 の COP2 土素材。PNG 6 枚とソース HIP を保存 |
 | `textured_soil_job` | 固定 UV の箱または平面に土素材を割り当てた HIP を保存 |
 | `list_import_files` | 読み込みフォルダのファイル（bgeo・obj・ply・stl・fbx・abc・スキン付き glb・画像）の一覧と、各ファイルの SHA-256。Houdini は起動しません |
@@ -16,7 +16,8 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `list_hip_files` | 自分の HIP フォルダ（.hip と .hiplc）の一覧と、開く前の安全チェックの結果 |
 | `hip_inspect_job` | HIP のコピーを調理せずに開き、ノード構成・パラメータ・カメラ・ライトを返します |
 | `hip_edit_job` | HIP のコピーのパラメータを範囲内で変えて別名で保存し、任意で Mantra の PNG を出します |
-| `sop_graph_estimate` | `sop_graph_job` と同じ引数で、ノードごとの見積り点数と上限までの余裕を返します。Houdini は起動しません |
+| `sop_graph_estimate` | `sop_graph_job` と同じ引数で、ノードごとの見積り点数と上限までの余裕、シミュレーションの終わりの秒数や剛体のピース数の上限、通るけれど意図と違いそうな指定のヒントを返します。Houdini は起動しません |
+| `sop_graph_examples` | よくある目的（布を体に掛ける、端を留めて垂らす、体に貼る、縫い合わせる、剛体を落とす、LOD、接している所をグループにする）の、そのまま見積りを通る `sop_graph_job` の要求と手順を返します。Houdini は起動しません |
 | `server_status` | サーバーの状態（起動からの時間、アイドル上限、ジョブ枠の残り、直近のジョブ、各フォルダーの有効・無効と読み取り可否、起動時のコードのハッシュとコミット、起動後にファイルが更新されたか、使えるツールと機能のキー）。Houdini は起動しません |
 | `session_library` | 起動時に使用者が並べておいたフォルダーの中から、このサーバープロセスの間だけ import・hip・hda・export のフォルダーを切り替えます。AI は名前だけを選び、使用者が承認画面でパスを確かめて許可します。サーバーが終わると元に戻ります。Houdini は起動しません |
 | `job_result` | 要求ハッシュ（`request_sha256`）で、このサーバーで終わったジョブの結果をもう一度受け取ります。Houdini は起動しません |
@@ -24,6 +25,8 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `assembly_estimate` | `assembly_job` と同じ引数で、部品ごとの記録済み点数・合計と上限、表示の組み合わせの結果を返します。スキン付き FBX・GLB は骨の木・ウェイトのある骨・最大影響数・モーフも先に読みます。Houdini は起動しません |
 
 `sop_graph_job` には次の追加機能があります：オブジェクト配置と親子付け、マテリアル（Principled ほか、VOP の Material Builder）、Mantra の 1 枚レンダー、COP2 テクスチャ、キーフレームと CHOP のアニメーション、右クリック相当の操作（スペアパラメータ、チャンネル参照、HScript 式）、Wedge（最小限の TOP）、ファイル書き出し（bgeo・obj・ply・stl・abc・fbx）、HDA 化、骨とスキンの FBX 書き出し、AI が書いた VEX（承認制）。各機能の引数と例は [production/README.md](production/README.md) にあります。
+
+初めて使う AI 向けに、初期化応答の `instructions` に目的ごとの手順（布のドレープ、剛体、LOD、グループ、組み立てと書き出し）を入れ、`sop_graph_job` の型定義では、すべてのノードの種類に入力の意味（入力0・入力1が何か）の説明を、数値とメニューのパラメータに省略したときの既定値を付けています。
 
 ## 使い方
 
