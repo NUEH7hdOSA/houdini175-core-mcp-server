@@ -70,7 +70,7 @@ class PolyExtrudeTests(unittest.TestCase):
         spec = [o for o in options if o['properties']['type']['enum'] == ['polyextrude']]
         self.assertEqual(len(spec), 1)
         props = spec[0]['properties']['params']['properties']
-        self.assertEqual(props['divisions'], {'type': 'integer', 'minimum': 1, 'maximum': 8})
+        self.assertEqual(props['divisions'], {'type': 'integer', 'minimum': 1, 'maximum': 8, 'default': 1})
         self.assertFalse(spec[0]['properties']['params']['additionalProperties'])
 
 
