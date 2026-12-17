@@ -6,7 +6,7 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 184種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 192種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 | `assembly_job` | 検証済みの部品を1つのHIPにまとめ、骨・スキン・モーフ・表示の組み合わせを引き継ぎ、任意でFBX・GLBを書き出す。詳しくは「部品を1つのシーンに並べる」の節。 |
@@ -100,6 +100,30 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 初期化応答の `instructions` には、フォルダーの状態に続けて目的別の手順が入ります。手順は、最初に `server_status` を呼ぶこと、ジョブの前に同じ引数で見積りを通すこと、応答を失ったら `job_result` を使うこと、そして目的ごとのツールの順番（形を作る、組み立ててリグを付けて書き出す、既存の .hip を見る・変える、HDA を使う）と、承認が要る操作です。手順に出てくるツール名と、検査が受け付けるキーが説明文と型定義に載っていることは、`test_tool_guide.py` で確かめています。
 
+手順には、単位などの約束（長さは m、Y が上、角度は度、シミュレーションの `frame` は 24 fps での終わりのフレーム）と、目的別のつなぎ方も入っています。
+
+- 布や袋を体に掛ける：布 → `remesh` → 留める点の `group_box` → 体を入力1にした `sim_cloth`（`drape`、`pin_group`・`attach_group`・`stitch_group`）→ 同じ体を入力1にした2つ目の `sim_cloth` で落ち着かせ、Post-Process はこちらに → `fuse`・`clean` → `delivery: hip_bgeo_glb`。
+- 剛体：ピースごとに `name` → `merge` → `sim_rigid`。
+- LOD：`polyreduce` をつなぎ、途中の段は `exports` で書き出す。
+- グループ：作ったノードの id で指し、`group_transfer` で別の形へ移す。
+
+`sop_graph_job` の型定義では、すべてのノードの種類に説明（`description`）があり、入力0・入力1が何か（たとえば `sim_*` は入力1が動かない衝突物、`ray` は入力1が当てる面）を書いています。数値・メニューのパラメータには、省略したときにサーバーが使う既定値（`default`）が付き、`grid`・`group_box`・`polyreduce`・`ray`・`sim_cloth`・`sim_rigid` などの主なパラメータには意味と単位の説明が付きます。説明の元は `node_help.py` です。
+
+### 作例（sop_graph_examples）
+
+`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（体の上に置いた布の後ろ端を留めて、前へ垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
+
+### 見積りのヒントと、グループ指定の拒否
+
+`sop_graph_estimate` の結果には `simulations` と `hints` が入ります。`simulations` は、シミュレーションのノードごとの終わりのフレームと秒数（24 fps）、入力1の衝突物の有無、布・ソフトボディでは入力の点数と、点数 × `frame` ≤ 150000 から決まる `frame` の上限（`max_frame`）、`sim_rigid` では `frame` × `substeps` から決まるピースの数の上限（`max_pieces`）、`sim_cloth` ではジョブの中で点があるか確かめるグループです（空だと、Houdini を起動したあとで止まり、ジョブ枠を使います）。`hints` は、通るけれど意図と違いそうな指定を、場所（`path`）付きで返します。
+
+- `polyreduce` で、`target` が割合なのに `count` を書いた（またはその逆）。
+- `sim_rigid` の `pieces: name` の上流に、`name` 属性を作るノードがない。
+- 衝突物のある `sim_cloth` の後の2つ目の `sim_cloth` に衝突物がない（落ち着かせる間に体から落ちます）。
+- `pin_group` と `attach_group` を両方使った。
+
+グループを指すパラメータ（`pin_group`・`group` など）が上流のグループのノードを指していないときの拒否には、場所（例：`nodes[4].params.pin_group`）と理由（そのノードがグループを作らない、上流にない、など）と、そこで使えるグループのノードの id が入ります。
+
 ### スキン付き GLB どうしの差を調べる（compare_skinned）
 
 `compare_skinned` は Houdini を起動せず、ジョブ枠も使いません。`base` と `target` には、読み込みフォルダの .glb（`{"file", "sha256"}`）か、検証済みの `assembly_job` が書き出した .glb（`{"job": ジョブID, "sha256": 応答の export.files にあるハッシュ}`）を渡します。ほかのツールで書き出した GLB も読めます（primitive ごとに別の頂点配列、複数のスキン、`mesh.extras.targetNames` のモーフ名）。
@@ -171,8 +195,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 ### 円柱・ミラー・細分化・頂点色
 
 - `tube` は円柱・円錐台を作る生成SOPです（入力なし）。`radius` は下端と上端の半径（各0.005〜5）、`height` は高さ（0.01〜20）、`center` は中心、`rows`（2〜32）と `cols`（3〜48）は分割数、`caps` はふたの有無（0または1）です。Y軸方向の多角形メッシュに固定します。点数は `rows`×`cols` で見積もります。
-- `mirror` は入力を `origin` を通り `dir` を法線とする平面で反転し、元の形状も残します。`dir` は各成分-1〜1で、ゼロベクトルは受け付けません。`consolidate` を1にすると継ぎ目の点を結合します。点数は入力の2倍で見積もります。
-- `subdivide` は OpenSubdiv Catmull-Clark で `iterations` 回（1または2）細分化します。点数は入力×4の `iterations` 乗で見積もります。
+- `mirror` は入力を `origin` を通り `dir` を法線とする平面で反転し、元の形状も残します。`dir` は各成分-1〜1で、ゼロベクトルは受け付けません。`consolidate` を1にすると継ぎ目の点を結合し、`tolerance`（0〜1、既定0.0001）以内の点を同じ点とみなします。`keep_original`（既定1）を0にすると反転した側だけを残します。点数は入力の2倍で見積もります。
+- `subdivide` は `iterations` 回（1〜3）細分化します。`algorithm` は osdcc（OpenSubdiv Catmull-Clark、既定）/osdloop（三角形向けの Loop）/osdbilinear（形を丸めず面だけ分ける）/houdini です。`boundary` は開いた縁の点の扱い（none/edge/corner、既定 corner＝角を保つ）、`uv_interpolation` はUVなど頂点属性の補間（none/corner/corner1/corner2/sharp/bilinear、既定 corner1）で、UVの島の縁をずらしたくないときは corner や bilinear を選びます。点数は入力×4の `iterations` 乗で見積もります。
+- `normal` は頂点法線を作ります。`cusp_angle`（0〜180度、既定60）より急な角は硬い辺として分け、180にすると全体をなめらかにします。`weighting` は面の重み付け uniform/angle/area（既定 angle）、`reverse` を1にすると向きを反転します。
 - `color` は点属性 `Cd` に一色（各成分0〜1）を設定します。`hip_bgeo_glb` ではGLBの頂点色 COLOR_0 を元の `Cd` と照合します。
 
 いずれも入力スロット0に1本つなぎます（`tube` を除く）。各ノードの見積もり点数は20,000以下、グラフ全体の合計は400,000以下です。
@@ -197,7 +222,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 |---|---|---|---|
 | `assemble` | `assemble` | 1 | — |
 | `attribblur` | `attribblur` | 1 | `attribute` Cd/P/N, `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `mode` laplacian/volpreserving |
-| `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices |
+| `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices, `new_name` ''（同じ名前）/prevpos/rest（入力1の属性をその名前で入力0に写す。`detangle` 用の前の位置は `attribute` P と `new_name` prevpos） |
 | `attribcreate` | `attribcreate::2.0` | 1 | `name`（小文字で始まる新しい名前。既にある属性は上書きせずエラー）, `class` detail/primitive/point/vertex, `type` float/int, `size` 1〜3, `value` -1000〜1000 |
 | `attribdelete` | `attribdelete` | 1 | `point`・`primitive`・`vertex`・`detail` それぞれ空白区切りの属性名（最大8つ、ワイルドカードなし、`P` は消せない） |
 | `attribnoise` | `attribnoise` | 1 | `amplitude` 0〜10, `attribute` Cd/P, `element_size` 0.01〜100, `offset` -100〜100 |
@@ -220,7 +245,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `convex_decomposition` | `convexdecomposition` | 1 | `max_concavity` 0.001〜10, `solid` 0〜1 |
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
 | `curve` | `curve` | 0 | `points` "x,y,z x,y,z ..." の文字列または `[[x,y,z], ...]` の数値配列（2〜32点、各成分は小数点以下6桁まで、±999 m 以内）, `unit` m/cm/mm（既定 m、メートルへ厳密に換算）, `closed` 0〜1 |
-| `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1 |
+| `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1, `method` uniform/edgelength（辺の長さで重み付け）, `recompute_normals` 0〜1（既定1） |
+| `detangle` | `detangle` | 1 | 点属性 `prevpos`（衝突していない前の位置）からの動きを見て、めり込みや自己交差を押し戻します（Vellum の後処理と同じノード）。`prevpos` は `attribcopy`（`attribute` P、`new_name` prevpos、入力1に変形前の形）で用意します。属性がないと Houdini は何もせずに形を通してしまうため、入力0の上流に `new_name` prevpos の `attribcopy` がないジョブは実行前に拒否します。`thickness` 0.001〜1（既定0.05）, `self_collisions` 0〜1（既定1）, `cap_displacement` 0〜1 と `max_displacement` 0〜10（1点の移動量の上限）, `resolve_all` 0〜1 と `resolve_all_passes` 1〜10, `self_friction`・`external_friction` 0〜1 |
+| `detangle_collider` | `detangle` | 2 | `detangle` と同じで、入力1を動かない衝突物（体など）として使います。入力1の点数は数えず入力0と同数で見積もります |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
 | `edge_flip` | `edgeflip` | 1 | `cycles` 1〜10（三角形どうしの共有エッジを回す。先に triangulate） |
 | `edgecusp` | `edgecusp` | 1 | — |
