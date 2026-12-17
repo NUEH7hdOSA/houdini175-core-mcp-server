@@ -1,7 +1,8 @@
 """assembly_job rig.parametric: re-proportion skinned parts from a joint table, keeping their topology and weights.
 
 rig.parametric (needs rig.skeleton):
-  joints:   [{"bone", "head": [x, y, z], "tail": [x, y, z]}] new rest positions in metres (head or tail may be left out)
+  joints:   [{"bone", "head": [x, y, z], "tail": [x, y, z]}] new rest positions in metres (head or tail may be left out),
+            or head_offset / tail_offset: metres added to the position the bone would get otherwise (carried or own)
   sections: [{"bone", "scale"}] radial scale of the cross-section around a bone (0.1 to 10, default 1)
   mirror:   {"axis": "x"|"y"|"z", "pairs": [[a, b], ...]} or {"axis", "replace": [from, to]} (pairs found by name):
             a side given in joints/sections and the other not gets the mirrored head, tail and section
@@ -21,6 +22,7 @@ import os
 
 FOLDER = 'parametric'
 KEYS = ('joints', 'sections', 'mirror')
+POSITION_KEYS = ('head', 'tail', 'head_offset', 'tail_offset')
 MAX_ENTRIES = 256
 NEUTRAL_TOLERANCE = 1e-9
 TEXT = (str, type(u''))
@@ -42,13 +44,14 @@ def validate_parametric(value):
     seen = set()
     for i, item in enumerate(value.get('joints') or []):
         here = 'rig.parametric.joints[%d]' % i
-        if not isinstance(item, dict) or 'bone' not in item or set(item) - set(('bone', 'head', 'tail')) or len(item) < 2:
-            raise InputError(here, 'takes bone and head and/or tail')
+        if not isinstance(item, dict) or 'bone' not in item or set(item) - set(('bone',) + POSITION_KEYS) or len(item) < 2 \
+                or ('head' in item and 'head_offset' in item) or ('tail' in item and 'tail_offset' in item):
+            raise InputError(here, 'takes bone and head or head_offset, tail or tail_offset')
         if not isinstance(item['bone'], TEXT) or not BONE_NAME.match(item['bone']) or item['bone'] in seen:
             raise InputError(here + '.bone', 'needs a bone name of rig.skeleton, once')
         seen.add(item['bone'])
         entry = {'bone': item['bone']}
-        for key in ('head', 'tail'):
+        for key in POSITION_KEYS:
             if key in item:
                 entry[key] = _vec(item[key], here + '.' + key)
         out['joints'].append(entry)
@@ -189,7 +192,7 @@ def plan(skeleton, parametric):
         for src, dst in ((a, b), (b, a)):
             if src in joints and dst not in joints:
                 entry = {'bone': dst}
-                for key in ('head', 'tail'):
+                for key in POSITION_KEYS:
                     if key in joints[src]:
                         entry[key] = _mirror(joints[src][key], parametric['mirror']['axis'])
                 joints[dst] = entry
@@ -206,9 +209,11 @@ def plan(skeleton, parametric):
             head = apply_map(parent_map, bone['head'])
         else:
             head = list(bone['head'])
+        if 'head_offset' in given:
+            head = [a + b for a, b in zip(head, given['head_offset'])]
         if 'tail' in given:
             tail = list(given['tail'])
-        elif 'head' in given:
+        elif 'head' in given or 'head_offset' in given:
             tail = [h + (t - o) for h, t, o in zip(head, bone['tail'], bone['head'])]
         elif parent_map is not None:
             # carried: the head follows the parent's map, the bone keeps its length and turns with the parent
@@ -216,6 +221,8 @@ def plan(skeleton, parametric):
             tail = [h + sum(parent_map[2][i][j] * offset[j] for j in range(3)) for i, h in enumerate(head)]
         else:
             tail = list(bone['tail'])
+        if 'tail_offset' in given:
+            tail = [a + b for a, b in zip(tail, given['tail_offset'])]
         try:
             maps[bone['id']] = bone_map(bone['head'], bone['tail'], head, tail, sections.get(bone['name'], 1.))
         except ValueError:
@@ -396,3 +403,13 @@ def frame_checks(hou, skeleton, bones):
     if worst_dir > 1e-6 or worst_det > 1e-6:
         raise ValueError('rig.parametric: bone frames do not follow the table (%.3g, %.3g)' % (worst_dir, worst_det))
     return {'parents_match_table': True, 'direction_max_error': worst_dir, 'determinant_max_error': worst_det}
+
+
+def check_names(skeleton, parametric):
+    """Parent, where only names are known (a .fbx/.glb skeleton): every bone the table names exists."""
+    names = set(b['name'] for b in skeleton)
+    named = [j['bone'] for j in parametric['joints']] + [x['bone'] for x in parametric['sections']]
+    named += [n for pair in mirror_pairs(parametric['mirror'], sorted(names)) for n in pair]
+    missing = sorted(set(named) - names)
+    if missing:
+        raise ValueError('no bone %s in rig.skeleton' % ', '.join(missing[:8]))

@@ -67,6 +67,15 @@ class PlanTests(unittest.TestCase):
         row = lambda v, c: [sum(([v[0], v[1], v[2], 1.][k]) * c[k * 4 + j] for k in range(4)) for j in range(4)]
         self.assertLess(max(abs(a - b) for a, b in zip(row(q, after), row(p, capture))), 1e-12)
 
+    def test_offsets_add_to_the_carried_position(self):
+        new, _, _ = plan(SKELETON, table(joints=[{'bone': 'arm_L', 'tail': [.7, 1.5, 0.]},
+                                                 {'bone': 'hand_L', 'tail_offset': [0., .1, 0.]}]))
+        by = dict((b['name'], b) for b in new)
+        self.assertEqual([round(v, 9) for v in by['hand_L']['head']], [.7, 1.5, 0.])
+        self.assertEqual([round(v, 9) for v in by['hand_L']['tail']], [.8, 1.6, 0.])
+        with self.assertRaises(InputError):
+            validate_parametric({'joints': [{'bone': 'a', 'head': [0, 0, 0], 'head_offset': [0, 0, 0]}]})
+
     def test_identity_maps(self):
         for m in identity_maps(SKELETON).values():
             self.assertLess(max(abs(a - b) for a, b in zip(apply_map(m, [3., -1., 2.]), [3., -1., 2.])), 1e-12)

@@ -493,9 +493,12 @@ def skeleton_bones(spec, folder, info=None):
         with open(skeleton_path(spec, folder), 'rb') as handle:
             bones = parse_skeleton(handle.read(), spec['rig'].get('unit'), info)
     if 'parametric' in spec['rig']:
-        from assembly_parametric import plan
+        from assembly_parametric import plan, check_names
         try:
-            plan(bones, spec['rig']['parametric'])
+            if all('head' in b for b in bones):
+                plan(bones, spec['rig']['parametric'])
+            else:
+                check_names(bones, spec['rig']['parametric'])
         except ValueError as error:
             raise InputError('rig.parametric', str(error))
     known = [b['id'] for b in bones]
@@ -721,7 +724,8 @@ def assembly_schema():
             'properties': {
                 'joints': {'type': 'array', 'maxItems': 256, 'items': {
                     'type': 'object', 'required': ['bone'], 'additionalProperties': False,
-                    'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'head': vec, 'tail': vec}}},
+                    'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'head': vec, 'tail': vec,
+                                   'head_offset': vec, 'tail_offset': vec}}},
                 'sections': {'type': 'array', 'maxItems': 256, 'items': {
                     'type': 'object', 'required': ['bone', 'scale'], 'additionalProperties': False,
                     'properties': {'bone': {'type': 'string', 'maxLength': 64},
