@@ -158,6 +158,10 @@ def skeleton_frames(skeleton, declared=None):
         frames[bone['id']] = orthonormal(rows, 'the rotation of bone %s' % bone['id'])
     summary = {'read_as': how, 'along_bone': None if axis is None else ('+' if sign > 0 else '-') + AXES[axis],
                'worst_alignment': None if axis is None else round(fits[(how, axis, sign)], 6), 'bones': len(frames)}
+    if axis is not None:
+        # read_as above names the fitted layout the internal way; as_rig_basis is the same reading written as rig.basis
+        # takes it ("rows" there means each file row is one local axis), ready to copy into the request.
+        summary['as_rig_basis'] = {'read_as': 'columns' if how == 'rows' else 'rows', 'along': summary['along_bone']}
     return frames, summary
 
 

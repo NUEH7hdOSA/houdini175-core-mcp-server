@@ -74,6 +74,18 @@ class DeclaredTests(unittest.TestCase):
                 self.assertAlmostEqual(as_rows['child'][r][c], rot_z(30.)[r][c], places=9)  # rows: transposed back
 
 
+    def test_fitted_reading_is_also_given_as_rig_basis(self):
+        # Bones along +X whose file columns are their local axes (+Y along each bone), each rolled differently.
+        from test_glb_materials import chain, rolled
+        bones = chain(lambda k: rolled(30 * k + 10))
+        fitted, summary = skeleton_frames(bones)
+        self.assertEqual((summary['read_as'], summary['as_rig_basis']), ('rows', {'read_as': 'columns', 'along': '+Y'}))
+        declared, _ = skeleton_frames(bones, summary['as_rig_basis'])
+        for k in fitted:
+            for r in range(3):
+                for c in range(3):
+                    self.assertAlmostEqual(declared[k][r][c], fitted[k][r][c], places=9)
+
 class RestDeltaTests(unittest.TestCase):
     def test_delta_turns_the_bone_frame_into_the_joint_frame(self):
         bone = rot_x(-90.)  # a Houdini bone along +Y: -Z of its frame points up
