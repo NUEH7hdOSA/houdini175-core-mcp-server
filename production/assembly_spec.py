@@ -22,7 +22,7 @@ PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', '
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 MAX_NAMES = 64
 MAX_BONES = 256
-RIG_KEYS = set(('skeleton', 'test_pose', 'unit', 'add_chains', 'chain_weights', 'parametric'))
+RIG_KEYS = set(('skeleton', 'test_pose', 'unit', 'add_chains', 'chain_weights', 'parametric', 'basis'))
 BONE_NAME = re.compile(u'^[^/\\x00-\\x1f]{1,64}\\Z')
 UNITS = {'m': 1., 'cm': .01, 'mm': .001}
 HEAD_KEYS = ('head', 'position', 'origin', 'translate')
@@ -193,7 +193,7 @@ def _rig(value):
     from job_outputs import SHA_RE
     from file_io import FILE_RE
     if not isinstance(value, dict) or set(value) - RIG_KEYS:
-        raise InputError('rig', 'takes optional skeleton, unit, parametric, test_pose, add_chains and chain_weights')
+        raise InputError('rig', 'takes optional skeleton, unit, parametric, basis, test_pose, add_chains and chain_weights')
     rig = {}
     skeleton = value.get('skeleton')
     if skeleton is not None:
@@ -218,6 +218,11 @@ def _rig(value):
             raise InputError('rig.parametric', 'cannot be combined with add_chains in one job: re-proportion first, '
                                                'then add chains to its output')
         rig['parametric'] = validate_parametric(value['parametric'])
+    if 'basis' in value:
+        from assembly_joints import validate_declared
+        if skeleton is None:
+            raise InputError('rig.basis', 'declares how the basis of a skeleton file reads: give rig.skeleton')
+        rig['basis'] = validate_declared(value['basis'])
     pose = value.get('test_pose')
     if pose is not None:
         if not isinstance(pose, dict) or set(pose) != set(('bone', 'rotate')) or \
@@ -400,7 +405,7 @@ def resolve_sources(spec, runs, import_folder=None):
         if 'export' in spec and spec['export']['joint_axes'] == 'skeleton':
             from assembly_joints import skeleton_frames
             try:
-                skeleton_frames(bones)
+                skeleton_frames(bones, spec['rig'].get('basis'))
             except ValueError as error:
                 raise InputError('export.joint_axes', '"skeleton": %s' % error)
     if 'export' in spec:
@@ -514,6 +519,7 @@ def skeleton_bones(spec, folder, info=None):
     export = spec.get('export') or {}
     named = [('export.colliders[%d].bone' % i, c['bone']) for i, c in enumerate(export.get('colliders') or [])]
     named += [('export.render.pose[%d].bone' % i, p['bone']) for i, p in enumerate((export.get('render') or {}).get('pose', []))]
+    named += [('export.attachments[%d].bone' % i, a['bone']) for i, a in enumerate(export.get('attachments') or [])]
     for where, bone in named:
         if node_name(bone) not in known:
             raise InputError(where, 'no bone %s in the skeleton or rig.add_chains (bones: %s)'
@@ -735,6 +741,14 @@ def assembly_schema():
                                           'pairs': {'type': 'array', 'maxItems': 256, 'items': {
                                               'type': 'array', 'items': {'type': 'string'}, 'minItems': 2, 'maxItems': 2}},
                                           'replace': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 2, 'maxItems': 2}}}}},
+        'basis': {'type': 'object', 'required': ['read_as', 'along'], 'additionalProperties': False,
+                  'description': 'declares how the basis/rotation of each skeleton bone reads, instead of guessing it: '
+                                 'read_as rows (each row one local axis in world) or columns, and along, the local axis '
+                                 'meant to point from head to tail (+X..-Z). Every bone with a basis then takes its '
+                                 'roll from it even where that axis does not follow the bone (reported per bone as '
+                                 'along_angle_deg); export.joint_axes "skeleton" reads it the same way',
+                  'properties': {'read_as': {'type': 'string', 'enum': ['rows', 'columns']},
+                                 'along': {'type': 'string', 'enum': ['+X', '-X', '+Y', '-Y', '+Z', '-Z']}}},
         'test_pose': {'type': 'object', 'required': ['bone', 'rotate'], 'additionalProperties': False,
                       'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'rotate': vec}},
         'add_chains': {
@@ -846,6 +860,24 @@ def assembly_schema():
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
                                                      'render': _render_schema(),
+                                                     'attachments': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
+                                                         'type': 'object', 'required': ['name', 'part', 'primitive', 'barycentric', 'bone'],
+                                                         'additionalProperties': False,
+                                                         'properties': {'name': {'type': 'string', 'maxLength': 64},
+                                                                        'part': {'type': 'string', 'description': 'a part id'},
+                                                                        'primitive': {'type': 'integer', 'minimum': 0,
+                                                                                      'description': 'primitive number of the part geometry after its names/groups filter'},
+                                                                        'corners': {'type': 'array', 'items': {'type': 'integer', 'minimum': 0},
+                                                                                    'minItems': 3, 'maxItems': 3,
+                                                                                    'description': 'vertices of that polygon making the triangle, default [0, 1, 2]'},
+                                                                        'barycentric': {'type': 'array', 'items': {'type': 'number', 'minimum': 0},
+                                                                                        'minItems': 3, 'maxItems': 3, 'description': 'weights of the 3 corners, sum 1'},
+                                                                        'offset': {'type': 'number', 'minimum': -1, 'maximum': 1,
+                                                                                   'description': 'metres along the face normal'},
+                                                                        'bone': {'type': 'string', 'maxLength': 64, 'description': 'the parent bone'}}},
+                                                                     'description': 'points fixed on a part surface (rest pose): position and right-handed frame '
+                                                                                    '(Y face normal, X edge corner 0 to 1) in world and local to the bone (the GLB joint '
+                                                                                    'read back, so joint_axes applies), in export/attachments.json; no bones are added'},
                                                      'colliders': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
                                                          'type': 'object', 'required': ['bone', 'shape', 'radius'], 'additionalProperties': False,
                                                          'properties': {'bone': {'type': 'string', 'maxLength': 64, 'description': 'a bone of the rig (an added one too)'},

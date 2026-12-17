@@ -199,7 +199,7 @@ def main():
   skeleton=skeleton_bones(spec,folder,unit_info) or skeleton_from_regions(hou,rig_net,regions)
   if parametric is not None:skeleton=new_bones
   if added:skeleton=skeleton+added
-  bones,basis=build_bones(hou,rig_net,skeleton,regions)
+  bones,basis=build_bones(hou,rig_net,skeleton,regions,spec['rig'].get('basis'))
   if parametric is not None:
    from assembly_parametric import frame_checks
    parametric['frames']=frame_checks(hou,skeleton,bones)
