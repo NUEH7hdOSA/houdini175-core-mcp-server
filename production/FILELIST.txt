@@ -186,3 +186,5 @@ assembly_parametric.py
 test_parametric.py
 compare_skinned.py
 test_compare_skinned.py
+assembly_controls.py
+test_assembly_controls.py

@@ -114,6 +114,19 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 関節ごとには、ワールドの静止時の行列と逆バインド行列の差、親の違いを返します。全体の `within_tolerance` は、すべてが許容差以内で、片方にしか無いメッシュ・関節・モーフが無いときに `true` です。
 
+### 操作を変えて、まとめて組み直して書き出す（assembly_controls_job）
+
+`assembly_controls_job` は、体の比率を変える操作（コントロール）を宣言して、条件ごとに組み直し・キャプチャのやり直し・書き出しを 1 回の呼び出しで行います。
+
+- `assembly`：`assembly_job` の引数（`rig.skeleton`、スキン付きの部品、GLB の書き出しが必要。`rig.parametric` と `add_chains` は付けません）
+- `controls`（16 個まで）：`{"name", "min", "max", "default", "drives": [{"bone", "head": [dx, dy, dz], "tail": [dx, dy, dz], "section": ds}]}`。値が既定から 1 増えるごとに、骨の head・tail をそのベクトル（m）だけ動かし、太さの倍率を ds だけ変えます。同じ骨を動かす操作は足し合わせます
+- `mirror`（任意）：`rig.parametric.mirror` と同じ
+- `conditions`（1〜3 個）：`{"name", "values": {操作名: 値}}`。書かない操作は既定の値です
+
+条件ごとに `rig.parametric` の表（`head_offset`・`tail_offset`・`sections`）を作り、それぞれを 1 つの `assembly_job`（新しい Houdini のプロセス）として走らせます。既定の値で最初に 1 回、条件のあとにもう 1 回走らせるので、Houdini は最大 5 回起動します（呼び出しは 1 回、ジョブ枠も 1 つ。数分かかります）。最初の Houdini を起動する前に、すべての条件の表と入力を検査します。
+
+走らせたあと、Houdini を使わずに、各条件の GLB を既定の GLB と `compare_skinned` と同じ方法で比べ、頂点とモーフごとのいちばん大きい変化を `against_defaults` に返します。最後の既定の回は最初の回と、すべての頂点の位置（静止時とスキン後）、すべてのモーフ、すべてのウェイト、すべての関節の行列で 1e-9 以内に一致しなければなりません。一致しないとき（前の条件のキャプチャやモーフが残ったとき）は失敗にします。条件ごとの `job_id` でそれぞれのファイルを使えます。
+
 ### サーバーの状態と、応答を失ったときの結果照会（server_status と job_result）
 
 `server_status`（引数なし）は Houdini を起動せず、ジョブ枠も使いません。`server_instance`（サーバープロセスごとに新しい値）と `process_id`、`started_at`、`uptime_seconds`、この照会の前のアイドル秒数、`idle_timeout_seconds`（`null` は上限なし）、ジョブ枠の上限・使用数・残り、直近のジョブ（ツール名、`request_sha256`、成功か失敗か、ジョブID）を返します。`server_instance` が前と同じならサーバーは再起動していないので、切断はクライアント側の問題と判断できます。サーバーは1回に1つの呼び出しだけを処理するため、この応答が返った時点で実行中のジョブはありません。
