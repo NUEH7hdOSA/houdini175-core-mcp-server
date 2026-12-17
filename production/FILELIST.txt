@@ -184,3 +184,6 @@ test_code_revision.py
 test_tool_guide.py
 compare_skinned.py
 test_compare_skinned.py
+test_joint_axes.py
+session_library.py
+test_session_library.py

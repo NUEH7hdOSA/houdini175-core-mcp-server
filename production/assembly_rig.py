@@ -20,6 +20,7 @@ skinning computed here from the same weights.
 Python 2.7 (worker).
 """
 import hashlib
+import math
 import re
 import struct
 
@@ -160,7 +161,7 @@ def _bone_world(hou, bone):
     return rotate * hou.hmath.buildTranslate(head)
 
 
-def build_bones(hou, rig_net, skeleton, regions):
+def build_bones(hou, rig_net, skeleton, regions, declared=None):
     """Bones in parent-first order under rig_net, each at its skeleton head with -Z towards the tail and length
     |tail - head|, cregions left at their defaults (the layout Houdini's own capture tools write). Whether these bones
     fit the geometry's capture transforms is checked afterwards by the rest-pose deformation.
@@ -170,7 +171,7 @@ def build_bones(hou, rig_net, skeleton, regions):
     missing = sorted(set(captured) - set(b['id'] for b in skeleton))
     if missing:
         raise ValueError('capture regions name bones missing from the skeleton: ' + ', '.join(missing[:8]))
-    rolls, basis = skeleton_rolls(skeleton)
+    rolls, basis = skeleton_rolls(skeleton, declared)
     nodes = {}
     for bone in skeleton:
         if bone['id'] in rolls:
@@ -191,10 +192,36 @@ def build_bones(hou, rig_net, skeleton, regions):
     return nodes, basis
 
 
-def skeleton_rolls(skeleton):
+def declared_axes(head, tail, basis, declared):
+    """(rows X, Y, Z of a Houdini bone frame, angle in degrees between the declared along axis and the bone) or
+    (None, why): the basis read as declared (rig.basis); the bone still points -Z to its tail, and its X is the first
+    other declared axis (the next one when that is within 25 degrees of the bone) made perpendicular to the bone."""
+    from assembly_joints import declared_axis
+    direction = _unit([t - h for t, h in zip(tail, head)])
+    if direction is None:
+        return None, 'zero length'
+    rows = [[float(x) for x in row] for row in basis]
+    if any(abs(_dot(rows[i], rows[j]) - (1. if i == j else 0.)) > BASIS_TOLERANCE for i in range(3) for j in range(3)):
+        return None, 'basis is not a rotation'
+    axes = rows if declared['read_as'] == 'rows' else [[rows[j][i] for j in range(3)] for i in range(3)]
+    along, sign = declared_axis(declared)
+    angle = math.degrees(math.acos(max(-1., min(1., sign * _dot(axes[along], direction)))))
+    for k in [(along + 1) % 3, (along + 2) % 3]:
+        if abs(_dot(axes[k], direction)) < math.cos(math.radians(25.)):
+            x = _unit([o - _dot(axes[k], direction) * d for o, d in zip(axes[k], direction)])
+            z = [-d for d in direction]
+            return [x, _cross(z, x), z], angle
+    return None, 'no declared axis is across the bone'
+
+
+def skeleton_rolls(skeleton, declared=None):
     """({bone id: axes} from the skeleton's basis, summary). All or nothing: the basis is used only when every bone
     that has one is read the same way (all as rows or all as columns); otherwise no bone uses it, since a file whose
-    basis follows another convention (parent-relative, another axis order) would give some bones wrong rolls."""
+    basis follows another convention (parent-relative, another axis order) would give some bones wrong rolls.
+
+    declared (rig.basis) names the reading instead: every bone with a basis takes its roll from it."""
+    if declared is not None:
+        return _declared_rolls(skeleton, declared)
     found, ignored = {}, {}
     for bone in skeleton:
         if bone.get('basis') is None or bone.get('world'):
@@ -222,6 +249,30 @@ def skeleton_rolls(skeleton):
                        basis_read_as=layouts.pop() if layouts else 'rows or columns')
         return dict((name, axes) for name, (axes, _) in found.items()), summary
     return {}, summary
+
+
+def _declared_rolls(skeleton, declared):
+    found, ignored, angles = {}, {}, {}
+    for bone in skeleton:
+        if bone.get('basis') is None or bone.get('world') or bone.get('tail') is None:
+            continue
+        axes, how = declared_axes(bone['head'], bone['tail'], bone['basis'], declared)
+        if axes:
+            found[bone['id']] = axes
+            angles[bone['id']] = round(how, 4)
+        else:
+            ignored[bone['id']] = how
+    off = sorted((k for k, a in angles.items() if a > 1.), key=lambda k: -angles[k])
+    summary = {'basis_used': bool(found), 'basis_bones': len(found), 'basis_read_as': declared['read_as'],
+               'basis_declared': dict(declared), 'basis_with_basis': len(found) + len(ignored),
+               'basis_off_axis_bones': len(off), 'basis_max_along_angle_deg': max(angles.values() or [0.]),
+               'basis_off_axis_examples': dict((k, angles[k]) for k in off[:8])}
+    if ignored:
+        summary['basis_ignored_examples'] = dict(sorted(ignored.items())[:8])
+        summary['basis_reason'] = '%d bones kept their default roll: %s' % (len(ignored), '; '.join(sorted(set(ignored.values()))))
+    elif not found:
+        summary['basis_reason'] = 'no bone has a basis'
+    return found, summary
 
 
 def build_calibration(hou, rig_net, paths):

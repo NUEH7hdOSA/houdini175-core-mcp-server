@@ -126,7 +126,8 @@ def expected_files(spec):
     from assembly_render import FILE as RENDER
     return [FILES[f] for f in spec['export']['formats']] + ([VARIANTS] if 'variants' in spec else []) \
         + ([COLLIDERS] if spec['export'].get('colliders') else []) \
-        + ([RENDER] if 'render' in spec['export'] else []) + sorted(texture_files(spec))
+        + ([RENDER] if 'render' in spec['export'] else []) + sorted(texture_files(spec)) \
+        + (['joint_axes.json'] if 'glb' in spec['export']['formats'] and 'rig' in spec else [])
 
 
 def naming(mode):
@@ -329,7 +330,10 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
                      (part.get('morphs') or {}).get('kind')) for name, part, source, blend, obj in plan]
         files[GLB_FILE] = os.path.join(folder, GLB_FILE)
         report['glb'] = export_glb(hou, glb_plan, bones, regions, cook, folder, export, skeleton, import_folder,
-                                   (spec.get('rig') or {}).get('test_pose'))
+                                   (spec.get('rig') or {}).get('test_pose'), (spec.get('rig') or {}).get('basis'))
+        if bones:
+            from assembly_glb import REST_DELTAS_FILE
+            files[REST_DELTAS_FILE] = os.path.join(folder, REST_DELTAS_FILE)
     if export.get('colliders'):
         from assembly_colliders import FILE as COLLIDERS, write_listing
         files[COLLIDERS] = os.path.join(folder, COLLIDERS)
