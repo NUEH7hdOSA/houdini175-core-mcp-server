@@ -65,11 +65,9 @@ def settings(item):
                 ('rows', 'scalar', p['rows']), ('cols', 'scalar', p['cols']), ('cap', 'scalar', p['caps'])]
     if kind == 'mirror':
         return [('origin', 'tuple', p['origin']), ('dir', 'tuple', p['dir']), ('dist', 'scalar', 0.),
-                ('keepOriginal', 'scalar', p['keep_original']), ('consolidatepts', 'scalar', p['consolidate']),
-                ('consolidatetol', 'scalar', p['tolerance'])]
+                ('keepOriginal', 'scalar', 1), ('consolidatepts', 'scalar', p['consolidate'])]
     if kind == 'subdivide':
-        return [('algorithm', 'menu', p['algorithm']), ('iterations', 'scalar', p['iterations']),
-                ('vtxboundary', 'menu', p['boundary']), ('fvarlinear', 'menu', p['uv_interpolation'])]
+        return [('algorithm', 'menu', 'osdcc'), ('iterations', 'scalar', p['iterations'])]
     if kind == 'color':
         return [('class', 'menu', 'point'), ('colortype', 'menu', '0'), ('group', 'text', ''),
                 ('color', 'tuple', p['color'])]
@@ -82,8 +80,7 @@ def settings(item):
         # The shader is created by noise_materials under the node's own validated id.
         return [('num_materials', 'scalar', 1), ('shop_materialpath1', 'text', '/mat/' + item['id'])]
     if kind == 'normal':
-        return [('type', 'menu', 'typevertex'), ('docompute', 'scalar', 1), ('cuspangle', 'scalar', p['cusp_angle']),
-                ('method', 'menu', p['weighting']), ('reverse', 'scalar', p['reverse'])]
+        return [('type', 'menu', 'typevertex')]
     if kind == 'merge' or kind in SIM_KINDS:
         # A simulation's controls live on its fixed inner network (sim_build.observe_sim).
         return []

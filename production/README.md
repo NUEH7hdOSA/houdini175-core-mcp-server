@@ -157,9 +157,8 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 ### 円柱・ミラー・細分化・頂点色
 
 - `tube` は円柱・円錐台を作る生成SOPです（入力なし）。`radius` は下端と上端の半径（各0.005〜5）、`height` は高さ（0.01〜20）、`center` は中心、`rows`（2〜32）と `cols`（3〜48）は分割数、`caps` はふたの有無（0または1）です。Y軸方向の多角形メッシュに固定します。点数は `rows`×`cols` で見積もります。
-- `mirror` は入力を `origin` を通り `dir` を法線とする平面で反転し、元の形状も残します。`dir` は各成分-1〜1で、ゼロベクトルは受け付けません。`consolidate` を1にすると継ぎ目の点を結合し、`tolerance`（0〜1、既定0.0001）以内の点を同じ点とみなします。`keep_original`（既定1）を0にすると反転した側だけを残します。点数は入力の2倍で見積もります。
-- `subdivide` は `iterations` 回（1〜3）細分化します。`algorithm` は osdcc（OpenSubdiv Catmull-Clark、既定）/osdloop（三角形向けの Loop）/osdbilinear（形を丸めず面だけ分ける）/houdini です。`boundary` は開いた縁の点の扱い（none/edge/corner、既定 corner＝角を保つ）、`uv_interpolation` はUVなど頂点属性の補間（none/corner/corner1/corner2/sharp/bilinear、既定 corner1）で、UVの島の縁をずらしたくないときは corner や bilinear を選びます。点数は入力×4の `iterations` 乗で見積もります。
-- `normal` は頂点法線を作ります。`cusp_angle`（0〜180度、既定60）より急な角は硬い辺として分け、180にすると全体をなめらかにします。`weighting` は面の重み付け uniform/angle/area（既定 angle）、`reverse` を1にすると向きを反転します。
+- `mirror` は入力を `origin` を通り `dir` を法線とする平面で反転し、元の形状も残します。`dir` は各成分-1〜1で、ゼロベクトルは受け付けません。`consolidate` を1にすると継ぎ目の点を結合します。点数は入力の2倍で見積もります。
+- `subdivide` は OpenSubdiv Catmull-Clark で `iterations` 回（1または2）細分化します。点数は入力×4の `iterations` 乗で見積もります。
 - `color` は点属性 `Cd` に一色（各成分0〜1）を設定します。`hip_bgeo_glb` ではGLBの頂点色 COLOR_0 を元の `Cd` と照合します。
 
 いずれも入力スロット0に1本つなぎます（`tube` を除く）。各ノードの見積もり点数は20,000以下、グラフ全体の合計は400,000以下です。
@@ -184,7 +183,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 |---|---|---|---|
 | `assemble` | `assemble` | 1 | — |
 | `attribblur` | `attribblur` | 1 | `attribute` Cd/P/N, `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `mode` laplacian/volpreserving |
-| `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices, `new_name` ''（同じ名前）/prevpos/rest（入力1の属性をその名前で入力0に写す。`detangle` 用の前の位置は `attribute` P と `new_name` prevpos） |
+| `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices |
 | `attribcreate` | `attribcreate::2.0` | 1 | `name`（小文字で始まる新しい名前。既にある属性は上書きせずエラー）, `class` detail/primitive/point/vertex, `type` float/int, `size` 1〜3, `value` -1000〜1000 |
 | `attribdelete` | `attribdelete` | 1 | `point`・`primitive`・`vertex`・`detail` それぞれ空白区切りの属性名（最大8つ、ワイルドカードなし、`P` は消せない） |
 | `attribnoise` | `attribnoise` | 1 | `amplitude` 0〜10, `attribute` Cd/P, `element_size` 0.01〜100, `offset` -100〜100 |
@@ -207,9 +206,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `convex_decomposition` | `convexdecomposition` | 1 | `max_concavity` 0.001〜10, `solid` 0〜1 |
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
 | `curve` | `curve` | 0 | `points` "x,y,z x,y,z ..." の文字列または `[[x,y,z], ...]` の数値配列（2〜32点、各成分は小数点以下6桁まで、±999 m 以内）, `unit` m/cm/mm（既定 m、メートルへ厳密に換算）, `closed` 0〜1 |
-| `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1, `method` uniform/edgelength（辺の長さで重み付け）, `recompute_normals` 0〜1（既定1） |
-| `detangle` | `detangle` | 1 | 点属性 `prevpos`（衝突していない前の位置）からの動きを見て、めり込みや自己交差を押し戻します（Vellum の後処理と同じノード）。`prevpos` は `attribcopy`（`attribute` P、`new_name` prevpos、入力1に変形前の形）で用意します。属性がないと Houdini は何もせずに形を通してしまうため、入力0の上流に `new_name` prevpos の `attribcopy` がないジョブは実行前に拒否します。`thickness` 0.001〜1（既定0.05）, `self_collisions` 0〜1（既定1）, `cap_displacement` 0〜1 と `max_displacement` 0〜10（1点の移動量の上限）, `resolve_all` 0〜1 と `resolve_all_passes` 1〜10, `self_friction`・`external_friction` 0〜1 |
-| `detangle_collider` | `detangle` | 2 | `detangle` と同じで、入力1を動かない衝突物（体など）として使います。入力1の点数は数えず入力0と同数で見積もります |
+| `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1 |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
 | `edge_flip` | `edgeflip` | 1 | `cycles` 1〜10（三角形どうしの共有エッジを回す。先に triangulate） |
 | `edgecusp` | `edgecusp` | 1 | — |
@@ -928,9 +925,21 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 ### 布・ソフトボディ・粒・Solver SOP・剛体（sim_cloth・sim_softbody・sim_grains・sim_solver・sim_rigid）
 
-`sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並びで、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
+`sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並び（下の項目を使うと、その分のノードが決まった位置に入ります）で、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
 
 `pin_group` に上流の `group_box`・`group_normal`・`group_combine`・`group_every` ノードの id を書くと、そのグループの点（面のグループなら、その面の点）に `stopped`=1 を付けて動かさずに残します（布を肩などに留めるとき。17.5 の `vellumconstraints` の pin 設定では留まらなかったので、この方法にしています）。グループが1点も含まないときは止まります。固定と自己衝突を一緒に使うと、保存した HIP から計算し直したときに同じ形にならなかったので、`pin_group` には `self_collisions: 0` が要ります。`keep_attributes` に点属性の名前を8つまで（英数字と _、空白1つで区切る）書くと、N・uv・Cd に加えてそれも残します（たとえば `boneCapture` を残すと、シミュレーション後の形をそのままスキンの部品に使えます。`stopped` は残しません）。Core 17.5.460 で、円柱の腕（428点、boneCapture 付き）の付け根を点グループと面グループで留め、留めた点が 0 m 動き、ほかの点は最大 1.24 m 垂れ、boneCapture が元と同じであること、空のグループと自己衝突付きの指定を断ることを確かめました。
+
+布を体に沿わせる・縫う・仕上げるための項目もあります（どれも省略でき、指定しなければ中身は上のままです）。
+
+- `attach_group`：上流の group_* ノードの id。そのグループの点（面のグループならその面の点）を、入力1の衝突物の一番近い面の上に Vellum の attach 拘束で貼り付けます。入力1の衝突物が要ります。最大距離は付けません（17.5.460 では、最大距離が布と体のすき間より小さいと何も言わずに拘束が0本になるため）。
+- `stitch_group` と `stitch_target`：上流の group_* ノードの id を2つ。`stitch_group` の各点を `stitch_target` の一番近い点に Vellum の stitch 拘束で縫い合わせます。縫い目の長さは縫う前の距離 × `stitch_rest_scale`（0〜1、既定1）で、1 ではすき間を保ったまま留め、0 で引き寄せて閉じます（布の厚みの2倍で止まります）。
+- attach と stitch は、解く前に拘束が増えたかを数え、1本もできないとき（グループが空など）は止めます。
+- `drape`：1 にすると Vellum Solver の代わりに Vellum Drape で解きます。中身は時間を 1/5（time scale 0.2）に遅くした静かな解き方で、布が暴れずに体へ落ち着きますが、同じフレーム数では 1/5 しか進まないので `frame` を多めにします。
+- Post-Process（最後のフレームの形に Vellum Post-Process をかけます）：`subdivide`（`none` 既定・`catmull`・`loop`）と `subdivide_depth`（1〜2）で細かくし、`smooth`（0〜2、spatial blur）でならし、`thicken`（0〜4、0 で使わない）で布の厚み × `thicken` の厚みを付けます。Post-Process は法線を出さないので、その後に頂点法線（cusp 60 度）を付け直します。点の数が増えるので、見積もりは subdivide 1段につき6倍、thicken で3倍として上限（1ノード20000点）と比べます。`keep_attributes` の属性は Post-Process で補間されます。
+
+Vellum Rest Blend は入れていません。出力では P・N・uv・Cd 以外を消すので、落ち着いた形を2つ目の `sim_cloth` の入力0につなぐと、その拘束は落ち着いた形を元の形として作られます。Core 17.5.460 で、球に掛けて48フレーム落とした布を、重力なしで拘束を作り直して24フレーム回すと最大 0.00005 m しか動きませんでした（Rest Blend を通した拘束では 0.059 m、元の拘束のままでは 0.76 m 戻ります）。
+
+Core 17.5.460 で、閉じた円柱（体）の外側に開いた筒の布（640点）を置き、上端40点を `attach_group` で貼ると、上端は体から約 0.02 m（厚みの2倍）で止まり、布は y 0.88〜1.68 に留まりました（貼らないと地面まで落ちます。OBJ とレンダーつきで約27秒）。0.05 m 離した2枚の grid（450点）の端どうしを `stitch_rest_scale: 0` で縫うと、端のすき間は 0.020〜0.021 m に閉じました（約15秒）。25×25 の grid（625点）を `drape: 1`・`frame: 120` で球に掛け、`subdivide: catmull`・`smooth: 0.1`・`thicken: 1` で仕上げると 4994点・4992面になり、頂点法線つきで GLB でも通りました（レンダーつきで約43秒）。点のない `attach_group` や `stitch_target` は止まり、`subdivide: loop`・`subdivide_depth: 2` の 625点は見積もり 22500点で断ります。attach と stitch のジョブは、保存した HIP を開き直して計算し直した形が返した形と一致しました（最大誤差 5e-9 m）。Drape は hython で保存・開き直し・再計算して差が 0 でした。
 
 上限は、布の点が4000まで、点の数 × `frame` が150000まで、衝突物の点が5000まで、1つのジョブに2つまでです。シミュレーションを含むジョブは240秒まで動きます。保存した HIP を開き直して中のノード・値・配線が要求どおりかを確かめ、結果の `simulations` に点の数と、そのフレームでの外接箱を入れます。
 
