@@ -184,10 +184,12 @@ test_code_revision.py
 test_tool_guide.py
 assembly_parametric.py
 test_parametric.py
-assembly_attachments.py
-test_attachments.py
 compare_skinned.py
 test_compare_skinned.py
+assembly_controls.py
+test_assembly_controls.py
+assembly_attachments.py
+test_attachments.py
 test_joint_axes.py
 session_library.py
 test_session_library.py
