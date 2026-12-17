@@ -198,6 +198,9 @@ def input_schema():
  from top_wedge import wedge_schema
  from rig_spec import rig_schema
  return {'type':'object','properties':{'delivery':{'type':'string','enum':['hip_bgeo_obj','hip_bgeo','hip_bgeo_glb'],'default':'hip_bgeo_obj'},'nodes':{'type':'array','items':{'oneOf':alternatives},'minItems':1,'maxItems':MAX_NODES},'connections':{'type':'array','maxItems':MAX_LINKS,'items':{'type':'object','properties':{'src':{'type':'string'},'dst':{'type':'string'},'input':{'type':'integer','minimum':0,'maximum':7}},'required':['src','dst','input'],'additionalProperties':False}},'output':{'type':'string'},'render':render_schema(),'scene':scene_schema(),'materials':material_schema(),'textures':textures_schema(),'animation':animation_schema(),'node_ops':node_ops_schema(),'make_hda':make_hda_schema(),'exports':exports_schema(),'wedge':wedge_schema(),'rig':rig_schema(),'output_material':{'type':'string','pattern':'^[a-z][a-z0-9_]{0,23}$','description':'id of a job material for the job_geometry object'}},'required':['nodes','connections','output'],'additionalProperties':False}
+def compare_skinned_schema():
+ from compare_skinned import tool_schema
+ return tool_schema()
 def assembly_input_schema():
  from assembly_spec import assembly_schema
  return assembly_schema()
@@ -219,6 +222,7 @@ def tools():
  ('assembly_estimate','Check an assembly_job request without running it: same arguments. Starts no Houdini and does not use the job budget. Returns each part with the point and primitive counts its earlier job recorded (for a skinned .fbx/.glb its meshes, joints and weights; a .glb also gives each joint head and the skinned mesh bounds in metres, to place add_chains, colliders and a render camera), the scene totals against the limits and the checked rig and export, or the located refusal (names, groups and bones the files cannot meet are refused here).',assembly_input_schema()),
  ('server_status','Light status of this MCP server; starts no Houdini and does not use the job budget. Returns server_instance (new for every server process) and process_id, started_at, uptime, idle time before this call, idle_timeout_seconds (null = no idle limit), the job budget used and remaining, the last job (tool, request_sha256, succeeded/failed, job_id) and, for each folder library (import, hip, hda, export, labs), enabled/readable and a state: ready, directory_unset, not_absolute, not_found, not_a_directory, not_a_file, access_denied, not_writable or scan_failed, with the action the user takes first. It also returns code (sha256_at_start of the server files, git_commit_at_start, and changed_on_disk_since_start: true means this process is older than the files on disk and the user restarts the MCP server), tools (the tool names this process serves) and features (the optional keys of assembly_job parts/export/chain_weights and of the simulation nodes). No paths or file names. Use it first to check that the server has the features you need, and to tell a dropped client connection from a failed worker.',{'type':'object','properties':{},'additionalProperties':False}),
  ('job_result','Look up the finished result of an earlier tools/call in this server process by its request_sha256 (every job reply carries it; it is SHA-256 of {"arguments":...,"name":...} as JSON with sorted keys, no spaces, UTF-8). Returns the same result content, or status unknown when this process never finished that request. Use it after a lost reply instead of sending the job again. Starts no Houdini; the last 32 results are kept in memory only.',{'type':'object','required':['request_sha256'],'properties':{'request_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'}},'additionalProperties':False}),
+ ('compare_skinned','Compare two skinned glTF binaries without Houdini (no job budget): base and target are each a .glb of the import folder ({"file","sha256"} from list_import_files) or a .glb export of an earlier verified assembly_job ({"job","sha256"} as its reply listed under export.files). Any exporter\'s triangle GLB is read (separate vertex arrays per primitive, several skins, morph names from mesh.extras.targetNames). Meshes pair by name or the meshes pairs; vertices by index (match index) or by nearest rest position (match position, match_tolerance, ties by normal and uv). Per mesh it returns the largest difference, the vertex that has it (index in each file and its primitive and vertex in that primitive) and how many exceed tolerance for: rest positions as stored, rest skinned positions (weights x joint world x inverse bind, so other joint axes with matching binds read the same), each morph target alone, each joint weight (as shares by joint name); per joint the world rest and inverse bind difference; optional pose (up to 16 joints rotated about world X, Y, Z at their head, carried to the joints below) compares posed skinned positions too. within_tolerance sums it up.',compare_skinned_schema()),
  ('hda_library_job','NEW isolated Core job that reads the user\'s HDA library (the folder the user set with BOUNDED_MCP_HDA_DIR when starting the server; no paths from the AI). Lists each asset with its label, input count, the Float/Int/Toggle/Menu parms that sop_graph_job may set (with min/max and menu tokens), and needs_approval with reasons (Python, event scripts, callbacks, command-running HScript, file references). Run it again after editing an HDA.',{'type':'object','properties':{},'additionalProperties':False}))]
 class ProductionServer(Server):
  server_name = 'houdini175-isolated-production-spike'
@@ -293,6 +297,8 @@ class ProductionServer(Server):
     return self.assembly_estimate_call(message['id'],params.get('arguments',{}))
    if params.get('name')=='sop_graph_estimate' and not set(params)-{'name','arguments','_meta'}:
     return self.estimate_call(message['id'],params.get('arguments',{}))
+   if params.get('name')=='compare_skinned' and not set(params)-{'name','arguments','_meta'}:
+    return self.compare_call(message['id'],params.get('arguments',{}))
    if params.get('name') in ('server_status','job_result') and not set(params)-{'name','arguments','_meta'}:
     return self.status_call(message['id'],params.get('name'),params.get('arguments',{}))
    try:
@@ -324,6 +330,16 @@ class ProductionServer(Server):
  def estimate_call(self, ident, args):
   try:value=sop_estimate(args)
   except (ValueError,TypeError,OverflowError) as refused:return {'jsonrpc':'2.0','id':ident,'error':validation_refusal(self.validation_error,refused)}
+  return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}}
+
+ def compare_call(self, ident, args):
+  from compare_skinned import run, CompareRefused
+  try:value=run(args,os.path.join(os.path.dirname(os.path.abspath(__file__)),'runs'))
+  except CompareRefused as refused:
+   error={'code':-32602,'message':self.validation_error+'. '+str(refused)[:600],'data':{'path':refused.path,'retry':'Fix this field and send a new request; nothing was started.'}}
+   return {'jsonrpc':'2.0','id':ident,'error':error}
+  except (ValueError,OSError) as refused:
+   return {'jsonrpc':'2.0','id':ident,'error':validation_refusal(self.validation_error,refused)}
   return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':json.dumps(value,allow_nan=False)}],'isError':False}}
 
  def status_call(self, ident, name, args):
