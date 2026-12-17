@@ -90,7 +90,7 @@ class CompareTests(unittest.TestCase):
         os.makedirs(export)
         data = glb_io.write_glb(scene())
         source = write(export, 'assembly.glb', data)
-        with open(os.path.join(self.runs, job, 'artifacts', 'RESULT.json'), 'w') as handle:
+        with open(os.path.join(self.runs, job, 'artifacts', 'ASSEMBLY.json'), 'w') as handle:
             json.dump({'export': {'files': {'assembly.glb': {'bytes': len(data), 'sha256': source['sha256']}}}}, handle)
         process = os.path.join(self.runs, job, 'PROCESS.json')
         with open(process, 'w') as handle:
