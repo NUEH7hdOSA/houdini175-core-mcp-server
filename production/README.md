@@ -165,13 +165,13 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 138種と SideFX Labs SOP 25種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 142種と SideFX Labs SOP 25種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
 `point_generate` と `extract_centroid` は点だけ、`ends`・`carve`・`convertline` は開いた線を出すので、ジョブの最終出力にはできません（`copytopoints` や `polywire` などで面にしてから出力します）。`point_generate` は入力なしで原点に点を作ります（位置は `vex_wrangle` などで決めます）。Cap SOP はポリゴンの面ごとに蓋を作って点が最大8倍に増えるため入れていません。穴をふさぐには `polycap` を使います。`curve` も開いた線を出すので、`polywire` や `polyextrude`（`closed` 1 のとき）で面にしてから出力します。`polyspline`・`polypath` も線を出します。`hf_erode` は保存前と開き直し後の2回、指定フレームまで浸食を計算するので、最大10フレームにしています（140×140ボクセル・10フレームのジョブで約23秒）。
 
 点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数、`vdb_to_mesh` は1ノード上限の20,000、`font` は1文字400点、`edgedivide` は入力×(1+3×分割)、`polybridge` は入力×(2+分割)、`polyexpand2d` は入力×(2+2×分割)、`knife` は入力×2、`starburst` は入力×3）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
 
-**名前付きグループ。** `group_box`（中心と大きさの箱に入るプリミティブまたは点）、`group_normal`（法線が `dir` から `angle` 度以内のプリミティブ）、`group_every`（`every` 個ごとに `take` 個）、`group_combine`（上流の2グループの和・積・排他・差）は、自分のノードidと同じ名前のグループを作ります。`blast`、`extrude_faces`、`smooth`、`mountain`、`peak`、`uvtransform`、`uvflatten` の `group` には、そのノードより上流にある `group_box`/`group_normal` のidだけを書けます（`group_combine`、`group_every` のidも使えます）。並列の枝・下流・存在しないid・グループ式（`0-3`、`@P.y>0` など）は実行前に拒否されます。`group` を省略すると入力全体が対象です。`test_squab` は medium/hard が1ノード20,000点を超えるため easy だけです。
+**名前付きグループ。** `group_box`（中心と大きさの箱に入るプリミティブまたは点）、`group_normal`（法線が `dir` から `angle` 度以内のプリミティブ）、`group_every`（`every` 個ごとに `take` 個）、`group_combine`（上流の2グループの和・積・排他・差）、`group_expression`（VEXの式1つ、例 `@P.y > 0.5`、で点・プリミティブ・頂点を選ぶ）、`group_rename`（上流グループの名前を変える）、`hit_group` 1 の `ray`（当たった点）はグループを作ります。グループ名は `group_name`（英字か `_` で始まる英数字と `_`、48文字まで、ジョブ内で重複不可）を書けばその名前、省略すればノードidです。`blast`、`extrude_faces`、`smooth`、`mountain`、`peak`、`uvtransform`、`uvflatten`、`sim_cloth` の `pin_group` などのグループ欄には、そのノードより上流にあるこれらのグループノードのidを書きます（Houdini には自動でそのグループ名が入ります）。並列の枝・下流・存在しないid・グループ式（`0-3`、`@P.y>0` など）は実行前に拒否されます。`group` を省略すると入力全体が対象です。`group_expression` の式は VEX として動くので、`vex_wrangle` と同じく使用者の承認（またはサーバー起動時の自動承認設定）が必要です。`group_transfer` は入力1のグループ（`group`、入力1の上流のグループノード）を、`distance` 以内にある入力0の点・プリミティブへ同じ名前で写します。`group_delete` はグループを消し、`group_rename` は名前を変えます。そのあとのノードが元のグループを読むことは拒否されます（名前を変えたグループは `group_rename` のidで参照します）。`test_squab` は medium/hard が1ノード20,000点を超えるため easy だけです。
 
 **属性とパック。** 属性名は種類ごとの決まった候補だけです（`attribblur` は Cd/P/N、`attribtransfer` は Cd/N/Alpha、`attribpromote` は Cd/Alpha/pscale、`enumerate` は index/id、`cluster` は cluster）。`pack` の出力はパック済みプリミティブで、`unpack` 以外のSOPにはつなげず、ジョブの出力にもできません。`explodedview` は `name` 属性で部品を分けるので、`assemble` や `voronoifracture` の後ろで使います。
 
@@ -221,10 +221,14 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `fractal` | `fractal` | 1 | `direction` -1〜1, `divisions` 1〜4, `fixed_boundary` 0〜1, `scale` 0〜10, `seed` 0〜9999, `smooth` 0〜1 |
 | `fracture_points` | `voronoifracturepoints` | 1 | `count` 1〜200, `seed` 0〜9999 |
 | `fuse` | `fuse::2.0` | 1 | `distance` 0〜10 |
-| `group_box` | `groupcreate` | 1 | `center` -50〜50, `element` primitive/point, `partial` 0〜1, `size` 0.001〜100 |
-| `group_combine` | `groupcombine` | 1 | `a` group_box/group_normal の id（必須）, `b` group_box/group_normal の id（必須）, `operation` or/and/xor/sub |
-| `group_every` | `grouprange` | 1 | `element` prims/points, `every` 2〜100, `offset` 0〜99, `take` 1〜99 |
-| `group_normal` | `groupcreate` | 1 | `angle` 0〜180, `dir` -1〜1 |
+| `group_box` | `groupcreate` | 1 | `center` -50〜50, `element` primitive/point, `partial` 0〜1, `size` 0.001〜100, `group_name`（省略でid） |
+| `group_combine` | `groupcombine` | 1 | `a` group_box/group_normal の id（必須）, `b` group_box/group_normal の id（必須）, `operation` or/and/xor/sub, `group_name`（省略でid） |
+| `group_delete` | `groupdelete` | 1 | `group` 上流のグループノードの id（必須） |
+| `group_every` | `grouprange` | 1 | `group_name`（省略でid）, `element` prims/points, `every` 2〜100, `offset` 0〜99, `take` 1〜99 |
+| `group_expression` | `groupexpression` | 1 | `code` VEXの式（使用者の承認が必要）, `element` point/primitive/vertex, `group_name`（省略でid） |
+| `group_rename` | `grouprename` | 1 | `group` 上流のグループノードの id（必須）, `group_name` 新しい名前（省略でid） |
+| `group_transfer` | `grouptransfer` | 2 | `group` 入力1の上流のグループノードの id（必須）, `distance` 0.0001〜100 |
+| `group_normal` | `groupcreate` | 1 | `angle` 0〜180, `dir` -1〜1, `group_name`（省略でid） |
 | `hf_blur` | `heightfield_blur` | 1 | `iterations` 1〜50, `method` blur/boxblur/expand/shrink, `radius` 0〜50 |
 | `hf_clip` | `heightfield_clip` | 1 | `clip_max` 0〜1, `clip_min` 0〜1, `max_height` -100〜100, `min_height` -100〜100, `soft` 0〜1 |
 | `hf_create` | `heightfield` | 0 | `center` -50〜50, `grid_spacing` 0.02〜10, `initial_height` -50〜50, `size` 1〜200 |
@@ -309,7 +313,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `polyspline` | `polyspline` | 1 | `basis` bezier/sbezier/c1bezier/degree2/bspline/cardinal/linear, `divisions` 1〜32, `tension` 0〜2 |
 | `polywire` | `polywire` | 1 | `radius` 0.0005〜5, `segments` 1〜8, `sides` 3〜16 |
 | `prim_transform` | `primitive` | 1 | `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
-| `ray` | `ray` | 2 | `dir` -1〜1, `lift` -10〜10, `method` minimum/project |
+| `ray` | `ray` | 2 | `method` minimum/project, `dir` -1〜1, `dir_from` vector/normal（normal は入力0の N）, `lift` -10〜10, `scale` 0〜1, `bias` 0〜10, `max_distance` 0〜100（0で無制限）, `reverse_rays` 0〜1, `group` 上流の点グループノードの id（省略で全体）, `put_distance`（dist）・`put_normal`（N）・`put_hit_prim`（hitprim）・`put_hit_uv`（hitprimuv） 0〜1, `hit_group` 0〜1（当たった点のグループ、名前は `group_name`、省略でid） |
 | `rbd_fracture` | `rbdmaterialfracture::2.0` | 1 | `pieces` 2〜30, `seed` 0〜1000 |
 | `relax` | `relax` | 1 | `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `radius` 0.001〜100 |
 | `remesh` | `remesh` | 1 | `target_edge` 0.01〜10, `iterations` 1〜10, `smoothing` 0〜1, `max_points` 1〜20000（点数の上限。超えるとジョブが止まる） |

@@ -64,6 +64,11 @@ def job(kind, params=None):
         links.append({'src': 'b', 'dst': 'n', 'input': 1})
     if CATALOG.get(kind, {}).get('inputs') == 3:
         links.append({'src': 'b', 'dst': 'n', 'input': 2})
+    if kind == 'group_transfer':
+        # Group Transfer copies a group of input 1 onto input 0.
+        for link in links:
+            if link['dst'] == 'n':
+                link['input'] = 1 - link['input']
     takes = CATALOG.get(kind, {}).get('takes', 'mesh')
     for link in [l for l in links if l['dst'] == 'n']:
         slot_class = takes[link['input']] if isinstance(takes, tuple) else takes
