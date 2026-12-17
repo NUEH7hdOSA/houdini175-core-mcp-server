@@ -165,6 +165,12 @@ def main():
   from file_io import import_dir
   folder=import_dir()
  copied=copy_parts(spec,out,os.path.dirname(cwd),folder)
+ parametric=None
+ if 'parametric' in spec.get('rig',{}):
+  from assembly_parametric import plan,refit_parts
+  old_bones=skeleton_bones(spec,folder,{})
+  new_bones,maps,parametric=plan(old_bones,spec['rig']['parametric'])
+  parametric['parts']=refit_parts(hou,spec,out,FOLDER,maps,old_bones)
  hou.hipFile.clear(suppress_save_prompt=True)
  hou.hscript('set -g HIP = "%s"' % out.replace('\\','/'))
  added,chain_reports,existing=[],None,None
@@ -191,8 +197,12 @@ def main():
   regions=capture_regions(first_geo)
   unit_info={}
   skeleton=skeleton_bones(spec,folder,unit_info) or skeleton_from_regions(hou,rig_net,regions)
+  if parametric is not None:skeleton=new_bones
   if added:skeleton=skeleton+added
   bones,basis=build_bones(hou,rig_net,skeleton,regions,spec['rig'].get('basis'))
+  if parametric is not None:
+   from assembly_parametric import frame_checks
+   parametric['frames']=frame_checks(hou,skeleton,bones)
   if existing is not None:existing_report=_existing_unchanged(existing,skeleton,bones)
   distance=region_bone_distance(skeleton,regions,hou)
   if 'skeleton' in spec['rig'] and distance[0]>max(distance[2],.01)+.01:raise ValueError('the capture region of bone %s lies %.6g m from that bone (length %.6g m): the skeleton does not fit the geometry (check its positions and unit: rig.unit or a top-level "unit" in the skeleton file)'%(distance[1],distance[0],distance[2]))
@@ -244,6 +254,7 @@ def main():
                  'weights_unchanged':all(parts[p['id']].get('weights_unchanged') for p in spec['parts'] if p['skin']),
                  'original_capture_rest_max_error':dict((p['id'],parts[p['id']]['original_capture_rest_error']) for p in spec['parts'] if p['skin'])}
   report['rig'].update(basis)
+  if parametric is not None:report['rig']['parametric']=parametric
   if aligned is not None:
    from assembly_regions import FOLDER as ALIGNED
    for pid,item in aligned['parts'].items():

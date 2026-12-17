@@ -22,7 +22,7 @@ PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', '
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 MAX_NAMES = 64
 MAX_BONES = 256
-RIG_KEYS = set(('skeleton', 'test_pose', 'unit', 'add_chains', 'chain_weights', 'basis'))
+RIG_KEYS = set(('skeleton', 'test_pose', 'unit', 'add_chains', 'chain_weights', 'parametric', 'basis'))
 BONE_NAME = re.compile(u'^[^/\\x00-\\x1f]{1,64}\\Z')
 UNITS = {'m': 1., 'cm': .01, 'mm': .001}
 HEAD_KEYS = ('head', 'position', 'origin', 'translate')
@@ -193,7 +193,7 @@ def _rig(value):
     from job_outputs import SHA_RE
     from file_io import FILE_RE
     if not isinstance(value, dict) or set(value) - RIG_KEYS:
-        raise InputError('rig', 'takes optional skeleton, unit, basis, test_pose, add_chains and chain_weights')
+        raise InputError('rig', 'takes optional skeleton, unit, parametric, basis, test_pose, add_chains and chain_weights')
     rig = {}
     skeleton = value.get('skeleton')
     if skeleton is not None:
@@ -210,6 +210,14 @@ def _rig(value):
         if unit != 'm' and skeleton is None:
             raise InputError('rig.unit', 'unit applies to a skeleton file')
         rig['unit'] = str(unit)
+    if 'parametric' in value:
+        from assembly_parametric import validate_parametric
+        if skeleton is None:
+            raise InputError('rig.parametric', 're-proportions the bones of a skeleton file: give rig.skeleton')
+        if 'add_chains' in value:
+            raise InputError('rig.parametric', 'cannot be combined with add_chains in one job: re-proportion first, '
+                                               'then add chains to its output')
+        rig['parametric'] = validate_parametric(value['parametric'])
     if 'basis' in value:
         from assembly_joints import validate_declared
         if skeleton is None:
@@ -489,6 +497,15 @@ def skeleton_bones(spec, folder, info=None):
     else:
         with open(skeleton_path(spec, folder), 'rb') as handle:
             bones = parse_skeleton(handle.read(), spec['rig'].get('unit'), info)
+    if 'parametric' in spec['rig']:
+        from assembly_parametric import plan, check_names
+        try:
+            if all('head' in b for b in bones):
+                plan(bones, spec['rig']['parametric'])
+            else:
+                check_names(bones, spec['rig']['parametric'])
+        except ValueError as error:
+            raise InputError('rig.parametric', str(error))
     known = [b['id'] for b in bones]
     if 'add_chains' in spec['rig']:
         from assembly_chains import chain_bones
@@ -704,6 +721,26 @@ def assembly_schema():
                                 '"unit" (refused when the two differ; m when neither)'},
         'skeleton': {'type': 'object', 'required': ['file', 'sha256'], 'additionalProperties': False,
                      'properties': {'file': {'type': 'string', 'maxLength': 96}, 'sha256': sha}},
+        'parametric': {
+            'type': 'object', 'additionalProperties': False,
+            'description': 're-proportion the skinned parts from a joint table (needs rig.skeleton, not with add_chains): '
+                           'joints give new rest head/tail in metres, sections a radial scale around a bone, mirror fills '
+                           'the other side; bones not given are carried by their parent. Points, morphs and capture '
+                           'transforms follow each bone\'s map by their own weights (unchanged), and the table becomes the rig rest',
+            'properties': {
+                'joints': {'type': 'array', 'maxItems': 256, 'items': {
+                    'type': 'object', 'required': ['bone'], 'additionalProperties': False,
+                    'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'head': vec, 'tail': vec,
+                                   'head_offset': vec, 'tail_offset': vec}}},
+                'sections': {'type': 'array', 'maxItems': 256, 'items': {
+                    'type': 'object', 'required': ['bone', 'scale'], 'additionalProperties': False,
+                    'properties': {'bone': {'type': 'string', 'maxLength': 64},
+                                   'scale': {'type': 'number', 'minimum': 0.1, 'maximum': 10}}}},
+                'mirror': {'type': 'object', 'required': ['axis'], 'additionalProperties': False,
+                           'properties': {'axis': {'type': 'string', 'enum': ['x', 'y', 'z']},
+                                          'pairs': {'type': 'array', 'maxItems': 256, 'items': {
+                                              'type': 'array', 'items': {'type': 'string'}, 'minItems': 2, 'maxItems': 2}},
+                                          'replace': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 2, 'maxItems': 2}}}}},
         'basis': {'type': 'object', 'required': ['read_as', 'along'], 'additionalProperties': False,
                   'description': 'declares how the basis/rotation of each skeleton bone reads, instead of guessing it: '
                                  'read_as rows (each row one local axis in world) or columns, and along, the local axis '
