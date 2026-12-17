@@ -145,7 +145,7 @@ def source_bytes(source, where, runs, import_folder=None):
         run = os.path.join(runs, source['job'])
         try:
             process = _read_json(os.path.join(run, 'PROCESS.json'))
-            result = _read_json(os.path.join(run, 'artifacts', 'RESULT.json'))
+            result = _read_json(os.path.join(run, 'artifacts', 'ASSEMBLY.json'))
         except (IOError, OSError, ValueError):
             raise CompareRefused(where + '.job', 'no finished job %s in this server folder' % source['job'])
         if process.get('assembly_verified') is not True:
