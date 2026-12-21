@@ -25,8 +25,8 @@ def _node_controls(node, resolution):
     return extra + controls(node['type'], node['params'])
 
 
-def _pixels(node, resolution):
-    """8-bit RGBA, COP row order (bottom-up), sRGB-encoded color and linear alpha."""
+def _pixels(node, resolution, color_space='srgb', opaque=False):
+    """8-bit RGBA, COP row order (bottom-up), sRGB-encoded color (or linear when asked) and linear alpha."""
     node.cook(force=True)
     if node.xRes() != resolution or node.yRes() != resolution:
         raise ValueError('Texture node changed resolution: ' + node.name())
@@ -36,9 +36,15 @@ def _pixels(node, resolution):
     rgba = []
     for i in range(resolution * resolution):
         for c in color[i * 3:i * 3 + 3]:
-            rgba.append(lut[int(min(max(c, 0.), 1.) * LUT_SIZE)] if c == c else 0)  # NaN -> 0
+            if color_space == 'linear':
+                rgba.append(int(round(255 * min(max(c, 0.), 1.))) if c == c else 0)  # NaN -> 0
+            else:
+                rgba.append(lut[int(min(max(c, 0.), 1.) * LUT_SIZE)] if c == c else 0)  # NaN -> 0
         a = alpha[i] if alpha is not None else 1.
-        rgba.append(int(round(255 * min(max(a, 0.), 1.))) if a == a else 0)
+        if opaque:
+            rgba.append(255)
+        else:
+            rgba.append(int(round(255 * min(max(a, 0.), 1.))) if a == a else 0)
     return rgba
 
 
@@ -59,15 +65,17 @@ def build_textures(hou, textures):
 def write_textures(hou, textures, out):
     """Cook every output and write artifacts/cop/<id>.png; return digests of the pixels and files."""
     from file_security import check_path
+    from cop_spec import output_format
     from material_pack import write_png
     folder = os.path.join(out, FOLDER)
     os.mkdir(folder)
     check_path(os.path.dirname(out), folder)
     report = {}
     for output in textures['outputs']:
-        rgba = _pixels(hou.node(NETWORK + '/' + output), textures['resolution'])
+        color_space, opaque = output_format(textures, output)
+        rgba = _pixels(hou.node(NETWORK + '/' + output), textures['resolution'], color_space, opaque)
         path = os.path.join(folder, output + '.png')
-        write_png(path, rgba, textures['resolution'], True)
+        write_png(path, rgba, textures['resolution'], color_space != 'linear')
         with open(path, 'rb') as stream:
             data = stream.read()
         report[output] = {'file': FOLDER + '/' + output + '.png', 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
@@ -91,7 +99,9 @@ def verify_textures(hou, textures, written):
         if wired != expected:
             raise ValueError('Saved texture wiring changed: ' + node['id'])
     for output in textures['outputs']:
-        rgba = _pixels(network.node(output), textures['resolution'])
+        from cop_spec import output_format
+        color_space, opaque = output_format(textures, output)
+        rgba = _pixels(network.node(output), textures['resolution'], color_space, opaque)
         if hashlib.sha256(bytearray(rgba)).hexdigest() != written[output]['pixels_sha256']:
             raise ValueError('Reopened texture differs: ' + output)
     return written

@@ -119,6 +119,7 @@ def mesh_data(geo, label, skin, offsets, world, table=None):
             most = max(most, len(per_point[point]))
         mesh.update(joints=joints, weights=weights)
     info = {'polygons': polygons, 'P': P, 'points': points, 'skin': skin, 'offsets': offsets, 'world': world,
+            'corners': corners, 'keys': keys,
             'trimmed_points': sum(1 for t in trimmed if t > 0), 'largest_trimmed_share': max(trimmed or [0.]),
             'most_influences': most, 'normals': normals is not None, 'uvs': uvs is not None}
     return mesh, info
@@ -180,6 +181,21 @@ def compare(read, mesh, info):
         morphs.append({'name': name, 'max_error': error})
     if morphs:
         result['morphs'] = morphs
+    if info.get('normal_offsets') is not None:
+        got = read.get('target_normals')
+        if got is None or len(got) != len(info['normal_offsets']):
+            raise ValueError('morph targets have no NORMAL deltas')
+        for item, (name, want) in zip(got, info['normal_offsets']):
+            if len(item) != len(want):
+                raise ValueError('morph %s NORMAL deltas do not match its vertices' % name)
+            error = max([abs(a - b) for a, b in zip(item, want)] or [0.])
+            if error > POSITION_TOLERANCE:
+                raise ValueError('morph %s NORMAL deltas differ by %.6g' % (name, error))
+            for entry in morphs:
+                if entry['name'] == name:
+                    entry['normal_max_error'] = error
+    elif 'target_normals' in read:
+        raise ValueError('morph targets have NORMAL deltas that were not written')
     if info['world'] is not None:
         error = max(abs(a - b) for a, b in zip(read['world'], info['world']))
         if error > MATRIX_TOLERANCE:
@@ -395,7 +411,7 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
     frames, wrappers, axes_report = joint_frames(hou, bones, axes, skeleton, import_folder, declared) if bones else (None, (), {})
     joints, joint_index = _joints(bones, axes, frames, wrappers) if bones else ([], {})
     table = MaterialTable(hou, folder, export.get('materials'), export.get('textures', 'embed'))
-    meshes, infos = [], []
+    meshes, infos, normal_settings = [], [], {}
     for name, part, source, obj, pairs, kind in plan:
         geo = cook(source, 'mesh ' + name)
         skin = None
@@ -404,6 +420,13 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
             skin = ([dict((regions[r][0], w) for r, w in entry) for entry in points], joint_index)
         offsets = [(morph, _offsets(geo, attribute, kind)) for morph, attribute in pairs]
         mesh, info = mesh_data(geo, name, skin, offsets, None if part['skin'] else tuple(obj.worldTransform().asTuple()), table)
+        if export.get('morph_normals') and pairs:
+            from assembly_morph_normals import add_morph_normals
+            try:
+                normal_settings[name] = add_morph_normals(hou, geo, source, obj, name, pairs, mesh, info, cook,
+                                                export['morph_normals'] if isinstance(export.get('morph_normals'), dict) else None)
+            except ValueError as error:
+                raise ValueError('GLB mesh %s %s' % (name, error))
         meshes.append(mesh)
         infos.append(info)
     shapes = None
@@ -456,6 +479,8 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
               'primitives': sum(len(m['primitives']) for m in report)}
     if axes_report:
         result['joint_axes_detail'] = axes_report
+    if export.get('morph_normals'):
+        result['morph_normals'] = {'enabled': True, 'meshes': normal_settings}
     if wrappers:
         result['parent_nodes'] = [n for n, _ in wrappers]
     if bones:

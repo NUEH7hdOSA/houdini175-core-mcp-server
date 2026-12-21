@@ -39,8 +39,8 @@ def _param(spec, value):
 
 def validate_textures(value):
     from schema import STRING
-    if not isinstance(value, dict) or set(value) - {'resolution', 'nodes', 'connections', 'outputs'}:
-        raise ValueError('textures takes resolution, nodes, connections and outputs')
+    if not isinstance(value, dict) or set(value) - {'resolution', 'nodes', 'connections', 'outputs', 'output_options'}:
+        raise ValueError('textures takes resolution, nodes, connections, outputs and optional output_options')
     resolution = value.get('resolution', 256)
     if resolution not in RESOLUTIONS or type(resolution) is not int:
         raise ValueError('Texture resolution must be one of %s' % (RESOLUTIONS,))
@@ -86,9 +86,49 @@ def validate_textures(value):
             todo.extend(incoming[name].values())
     if seen != set(index):
         raise ValueError('Disconnected or unused texture nodes refused')
-    return {'resolution': resolution, 'nodes': result,
-            'connections': [{'src': str(l['src']), 'dst': str(l['dst']), 'input': l['input']} for l in links],
-            'outputs': [str(o) for o in outputs]}
+    checked = {'resolution': resolution, 'nodes': result,
+               'connections': [{'src': str(l['src']), 'dst': str(l['dst']), 'input': l['input']} for l in links],
+               'outputs': [str(o) for o in outputs]}
+    if 'output_options' in value:
+        checked['output_options'] = validate_output_options(value['output_options'], checked['outputs'])
+    return checked
+
+
+COLOR_SPACES = ('srgb', 'linear')
+
+
+def validate_output_options(value, outputs):
+    """output_options: {output id: {color_space: 'srgb' or 'linear', opaque: bool}} for listed outputs only.
+
+    An output without an entry, or an entry without a key, keeps the default: sRGB-encoded RGB with an sRGB chunk,
+    and the alpha plane as cooked (1 where the node has none)."""
+    from schema import STRING
+    if not isinstance(value, dict):
+        raise ValueError('textures.output_options must be an object of output id to options')
+    checked = {}
+    for name, options in value.items():
+        if not isinstance(name, STRING) or name not in outputs:
+            raise ValueError('textures.output_options names %r, which is not one of the outputs' % (name,))
+        where = 'textures.output_options.%s' % name
+        if not isinstance(options, dict) or set(options) - {'color_space', 'opaque'}:
+            raise ValueError(where + ' takes color_space ("srgb" or "linear") and opaque (true or false)')
+        item = {}
+        if 'color_space' in options:
+            if not isinstance(options['color_space'], STRING) or options['color_space'] not in COLOR_SPACES:
+                raise ValueError(where + '.color_space needs "srgb" or "linear"')
+            item['color_space'] = str(options['color_space'])
+        if 'opaque' in options:
+            if not isinstance(options['opaque'], bool):
+                raise ValueError(where + '.opaque needs true or false')
+            item['opaque'] = options['opaque']
+        checked[str(name)] = item
+    return checked
+
+
+def output_format(textures, output):
+    """(color_space, opaque) of one output; defaults 'srgb' and False."""
+    options = (textures.get('output_options') or {}).get(output) or {}
+    return options.get('color_space', 'srgb'), bool(options.get('opaque', False))
 
 
 def texture_file(output_id):
@@ -122,9 +162,17 @@ def textures_schema():
                                'type': 'object', 'additionalProperties': False, 'required': ['src', 'dst', 'input'],
                                'properties': {'src': {'type': 'string'}, 'dst': {'type': 'string'},
                                               'input': {'type': 'integer', 'minimum': 0, 'maximum': 1}}}},
-                           'outputs': {'type': 'array', 'minItems': 1, 'maxItems': MAX_OUTPUTS, 'items': {'type': 'string'}}},
+                           'outputs': {'type': 'array', 'minItems': 1, 'maxItems': MAX_OUTPUTS, 'items': {'type': 'string'}},
+                           'output_options': {'type': 'object', 'description': 'optional per-output PNG format, keyed by output id: '
+                                              'color_space "srgb" (default: RGB encoded with the sRGB curve, sRGB chunk written) or '
+                                              '"linear" (RGB stored as computed, clamped to 0-1, no sRGB chunk; for data maps such as '
+                                              'normal, roughness or height maps); opaque true writes alpha 255 for every pixel '
+                                              '(default false: the alpha plane as cooked, 1 where the node has none)',
+                                              'additionalProperties': {'type': 'object', 'additionalProperties': False,
+                                                                       'properties': {'color_space': {'type': 'string', 'enum': list(COLOR_SPACES), 'default': 'srgb'},
+                                                                                      'opaque': {'type': 'boolean', 'default': False}}}}},
             'description': 'Optional COP2 texture graph (square images, %s px). Generators: %s. Two-input nodes take '
                            'input 0 as foreground A and input 1 as background B. Each output id is written as '
-                           'artifacts/cop/<id>.png (sRGB 8-bit RGBA) and can feed material base_color_texture, '
+                           'artifacts/cop/<id>.png (sRGB 8-bit RGBA unless output_options sets linear or opaque) and can feed material base_color_texture, '
                            'roughness_texture, metallic_texture or emission_texture (needs uv on the geometry).'
                            % ('/'.join(str(r) for r in RESOLUTIONS), ', '.join(GENERATORS))}

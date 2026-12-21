@@ -267,7 +267,17 @@ def write_glb(scene):
         if mesh['skinned']:
             attributes['JOINTS_0'] = b.add(UBYTE if len(skin_joints) < 256 else USHORT, 'VEC4', mesh['joints'], ARRAY_BUFFER)
             attributes['WEIGHTS_0'] = b.add(FLOAT, 'VEC4', mesh['weights'], ARRAY_BUFFER)
-        targets = [{'POSITION': b.add(FLOAT, 'VEC3', offsets, ARRAY_BUFFER, bounds=True)} for _, offsets in mesh['targets']]
+        target_normals = mesh.get('target_normals')
+        if target_normals is not None and (len(target_normals) != len(mesh['targets']) or not mesh.get('normals')):
+            raise ValueError('mesh %s morph NORMAL deltas need one per morph target and a base NORMAL' % mesh['name'])
+        targets = []
+        for index, (_, offsets) in enumerate(mesh['targets']):
+            target = {'POSITION': b.add(FLOAT, 'VEC3', offsets, ARRAY_BUFFER, bounds=True)}
+            if target_normals is not None:
+                if len(target_normals[index]) != len(offsets):
+                    raise ValueError('mesh %s morph NORMAL deltas do not match its vertices' % mesh['name'])
+                target['NORMAL'] = b.add(FLOAT, 'VEC3', target_normals[index], ARRAY_BUFFER)
+            targets.append(target)
         groups = mesh.get('primitives') or [{'indices': mesh['indices'], 'material': None}]
         primitives = []
         for group in groups:
@@ -457,6 +467,15 @@ def read_glb(data, weight_tolerance=WEIGHT_SUM_TOLERANCE):
             if len(offsets) != 3 * count or 'min' not in acc:
                 raise ValueError('mesh %s morph %s does not match its vertices or has no min/max' % (mesh['name'], name))
             out['targets'].append((name, offsets))
+            if 'NORMAL' in target:
+                if 'NORMAL' not in out:
+                    raise ValueError('mesh %s morph %s has NORMAL deltas but the mesh has no NORMAL' % (mesh['name'], name))
+                deltas = _accessor(document, blob, target['NORMAL'], cache)[0]
+                if len(deltas) != 3 * count:
+                    raise ValueError('mesh %s morph %s NORMAL deltas do not match its vertices' % (mesh['name'], name))
+                out.setdefault('target_normals', []).append(deltas)
+            elif 'target_normals' in out or any('NORMAL' in other for other in targets):
+                raise ValueError('mesh %s morph %s has no NORMAL deltas while another morph target has them' % (mesh['name'], name))
         meshes[mesh['name']] = out
     images = []
     for index, image in enumerate(document.get('images', [])):

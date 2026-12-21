@@ -711,6 +711,10 @@ Houdini 17.5 の glTF ROP は骨もモーフも書けないので、GLB はサ�
 - 法線（N）と UV（uv）があれば書きます。点と角（vertex）の値ごとに1つの頂点にします。UV の v は glTF の向き（上が 0）に直します。
 - スキンのある部品は JOINTS_0 / WEIGHTS_0 を持ちます。影響が5つ以上の点は大きい順に4つを残して合計 1 にし直し、そうした点の数（`trimmed_points`）と、捨てたウェイトの割合の最大（`largest_trimmed_share`）を書きます。
 - モーフは POSITION の morph target になります。名前は `mesh.extras.targetNames` に入れます。
+- `"morph_normals"`（GLB だけ）を付けると、モーフごとに NORMAL の差分も書きます（既定は false で、POSITION の差分だけです）。「ベースの NORMAL + 差分 = モーフ後の形の単位法線」になるようにします。Blend Shapes は P しか動かさないので、モーフ後の法線は、モーフの形のノードの後ろに一時的な Normal SOP を置いて、ベースの法線と同じ設定で計算し直します。組み立てたシーンはジオメトリのファイルから読み込むため、ベースの法線を作った Normal SOP とその設定は残っていません。そこで次のどちらかで決めます。
+  - `true`: 設定（法線を付ける先：点か角、カスプ角、重みの付け方）を変えた Normal SOP でベースの法線を計算し直し、保存されているベースの法線と 1e-4 以内で一致する設定をすべて残します。残った設定がすべて同じモーフ後の法線を出すとき（1e-4 以内）はそれを使います。違うモーフ後の法線を出す設定が混ざるときは、設定を見分けられないので断ります。立方体や球のように角のある形や滑らかな形では、たいてい見分けられないので、次の書き方で設定を指定してください。
+  - `{`add_normals_to`: `vertices` か `points`, `cusp_angle`: 0〜180, `weighting`: `angle`・`uniform`・`area`}`（省略したキーは Normal SOP の既定：`vertices`、60、`angle`）: その設定を使います。その設定で計算し直したベースの法線が、保存されているベースの法線と 1e-4 以内で一致しないときは断ります。
+  メッシュに法線が無いときも断ります。出力の頂点はベースと同じ (点, uv, uv2, 法線) で分けるので、1つの点の複製ごとに違う頂点法線を持てます。使った設定（または残った設定）と一致の差は報告の `export.glb.morph_normals` に、モーフごとの読み直しの差は `morphs[].normal_max_error` に書きます。
 - スキンの無い部品は、オブジェクトの変換を持つ動かないメッシュです。
 - 単位はメートル、Y が上です（Houdini と同じなので変換しません）。
 - `uv2` 属性（2つ目の UV）があれば TEXCOORD_1 にします。
@@ -1031,7 +1035,7 @@ Houdini Core 17.5 では DOP Network 自体が編集禁止なので、Bullet の
 
 ### COP2で画像を作る（textures）
 
-`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。使えるのは次の42種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
+`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。任意の `output_options` で、出力ごとに PNG の形式を変えられます。`{"<出力の id>": {`color_space`: `srgb` か `linear`, `opaque`: true か false}}` の形で、`outputs` に無い id や知らないキーは断ります。`"color_space": "linear"` にすると、RGB を sRGB の曲線に通さず、0〜1 に収めて `round(255 × 値)` で 8bit にし、sRGB チャンクを付けずに書きます（法線・ラフネス・高さなどのデータ用の画像向け）。`"opaque": true` にすると、すべての画素のアルファを 255 にします。書かない出力、書かないキーは従来どおり（sRGB、アルファは COP の A 面、A 面が無ければ 1）です。使えるのは次の42種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
 
 - 生成（入力0）：`cop_color`、`cop_colorwheel`、`cop_font`、`cop_noise`、`cop_ramp`、`cop_shape`
 - フィルタ（入力1）：`cop_blur`、`cop_bright`、`cop_clamp`、`cop_colorcorrect`、`cop_contrast`、`cop_defocus`、`cop_edge`、`cop_emboss`、`cop_expand`、`cop_flip`、`cop_gamma`、`cop_grain`、`cop_hsv`、`cop_invert`、`cop_levels`、`cop_median`、`cop_mono`、`cop_quantize`、`cop_radialblur`、`cop_sharpen`、`cop_streak`、`cop_transform`

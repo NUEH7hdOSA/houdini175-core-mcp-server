@@ -859,6 +859,19 @@ def assembly_schema():
                                                      'textures': {'type': 'string', 'enum': ['embed', 'file'],
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
+                                                     'morph_normals': {'default': False, 'oneOf': [
+                                                         {'type': 'boolean'},
+                                                         {'type': 'object', 'additionalProperties': False, 'properties': {
+                                                             'add_normals_to': {'type': 'string', 'enum': ['vertices', 'points'], 'default': 'vertices'},
+                                                             'cusp_angle': {'type': 'number', 'minimum': 0, 'maximum': 180, 'default': 60},
+                                                             'weighting': {'type': 'string', 'enum': ['angle', 'uniform', 'area'], 'default': 'angle'}}}],
+                                                                       'description': 'GLB only: writes NORMAL deltas for every morph target '
+                                                                                      '(base NORMAL + delta = the unit normal of the morphed shape, '
+                                                                                      'recomputed with the Normal SOP settings of the base normals; one '
+                                                                                      'delta per output vertex). true recovers those settings from the '
+                                                                                      'base normals and refuses when they cannot be told apart; an object '
+                                                                                      'gives them explicitly (checked against the base normals). '
+                                                                                      'Default false: POSITION deltas only'},
                                                      'render': _render_schema(),
                                                      'attachments': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
                                                          'type': 'object', 'required': ['name', 'part', 'primitive', 'barycentric', 'bone'],
