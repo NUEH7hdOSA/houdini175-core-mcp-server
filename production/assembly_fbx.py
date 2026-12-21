@@ -19,7 +19,7 @@ GLB_FILE = 'assembly.glb'
 FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments', 'morph_normals'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
@@ -101,6 +101,17 @@ def validate_export(value, part_ids=(), rig=None):
     if 'render' in value:
         from assembly_render import validate_assembly_render
         result['render'] = validate_assembly_render(value['render'], rig)
+    if 'morph_normals' in value:
+        given = value['morph_normals']
+        if isinstance(given, dict):
+            from assembly_morph_normals import validate_settings
+            given = validate_settings(given)
+        elif not isinstance(given, bool):
+            raise InputError('export.morph_normals', 'needs true, false or the Normal SOP settings '
+                             '{"add_normals_to": "vertices" or "points", "cusp_angle": 0-180, "weighting": "angle", "uniform" or "area"}')
+        if given and 'glb' not in formats:
+            raise InputError('export.morph_normals', 'only changes the GLB: add "glb" to the formats')
+        result['morph_normals'] = given
     return result
 
 
