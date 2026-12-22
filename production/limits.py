@@ -6,7 +6,7 @@ from sim_spec import has_simulation
 from surface_fit import has_fit
 
 SHORT_SECONDS, LONG_SECONDS, LONGEST_SECONDS = 45, 105, 240
-LONG_JOBS = ('hip_inspect_job', 'hip_edit_job', 'assembly_job')
+LONG_JOBS = ('hip_inspect_job', 'hip_edit_job', 'assembly_job', 'inspect_assembly')
 MAX_MESSAGE_BYTES = 32768
 
 
@@ -31,6 +31,7 @@ def limits():
     import assembly_chains
     import assembly_colliders
     import assembly_controls
+    import assembly_inspect
     import assembly_hierarchy
     import assembly_morphs
     import assembly_spec
@@ -76,6 +77,8 @@ def limits():
             'seconds': {'without_rig': LONG_SECONDS, 'with_rig': LONGEST_SECONDS}},
         'assembly_controls_job': {'controls': assembly_controls.MAX_CONTROLS, 'conditions': assembly_controls.MAX_CONDITIONS,
                                   'seconds_per_condition': LONGEST_SECONDS},
+        'inspect_assembly': {'files': assembly_inspect.MAX_FILES, 'bones_listed': assembly_inspect.MAX_BONES,
+                             'seconds': LONG_SECONDS},
         'compare_skinned': {'vertices_per_file': compare_skinned.MAX_VERTICES, 'bytes_per_file': compare_skinned.MAX_BYTES},
         'motion_check': {'times': motion_check.MAX_FRAMES, 'sets': motion_check.MAX_SETS,
                          'vertices_and_faces_x_times': motion_check.MAX_WORK, 'motion_file_bytes': motion_check.MAX_MOTION_BYTES},

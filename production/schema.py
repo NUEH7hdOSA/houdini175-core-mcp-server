@@ -366,6 +366,9 @@ def validate_call(name,args):
  if name=='list_hip_files':
   if args!={}:raise ValueError('list_hip_files takes no arguments')
   return {}
+ if name=='inspect_assembly':
+  from assembly_inspect import validate as validate_inspection
+  return validate_inspection(args)
  if name=='hip_edit_job':
   from hip_edit import validate_edit
   return validate_edit(args)

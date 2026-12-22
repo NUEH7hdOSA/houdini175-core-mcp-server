@@ -668,7 +668,7 @@ def copy_parts(spec, out, runs, import_folder):
             bones, info = convert(hou, os.path.join(out, SOURCES, part['id'] + ext), target, part['skin'])
             converted[source['sha256']] = bones
             record = dict(record, converted=dict(_copy_record(target), **info))
-        copied.append(dict(record, id=part['id']))
+        copied.append(dict(record, id=part['id'], source=dict(source)))  # record names the copy, source what was asked for
     if 'skeleton' in spec.get('rig', {}):
         from skinned_files import kind
         ext = kind(spec['rig']['skeleton']['file']) or '.json'

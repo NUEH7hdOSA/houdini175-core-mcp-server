@@ -207,6 +207,9 @@ measurement_report.py
 test_compare_rebind.py
 test_motion_check.py
 test_measurement_report.py
+assembly_inspect.py
+assembly_inspect_worker.py
+test_assembly_inspect.py
 assembly_hierarchy.py
 test_hierarchy.py
 surface_fit.py
