@@ -153,6 +153,43 @@ CLOTH_STITCH = {
     },
 }
 
+CLOTH_LAYER = {
+    'goal': 'Settle a finely meshed outer garment over a body or an inner layer, holding its top softly, then take out the '
+            'stretch without cutting into the layer below.',
+    'steps': [
+        'group_box catches the top ring; pin_falloff lets the hold fade out over 0.08 m below it instead of ending at once '
+        '(or name your own 0-1 point attribute in pin_strength).',
+        'proxy_points 800 solves a light copy of the 1536-point cloth and carries every input point along; the parts of a '
+        'merged outfit share the light points, and seams in the reply gives the gap where two parts touched at the start.',
+        'sim_solver then restores the edge lengths of the original cloth (input 2, the cloth before the drape) and keeps '
+        'every point collide_gap outside the lower layer (input 1), frame by frame.',
+        'Read cloth in the reply: pins (fixed, partial, free, how far they moved), edges.max_stretch, motion.settled, '
+        'contacts.crossings and points_inside (0 when nothing cuts into the lower layer).',
+    ],
+    'adapt': 'Do one layer per job from the inside out: merge the body and the finished inner layer (job_output) into the '
+             'lower layer of the next (<=5000 points, faces outward). keep_attributes boneCapture keeps skin weights.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'skirt', 'type': 'tube', 'params': {'radius': [0.24, 0.3], 'height': 0.6, 'center': [0, 0.85, 0],
+                                                       'rows': 32, 'cols': 48, 'caps': 0}},
+            {'id': 'fine', 'type': 'triangulate', 'params': {}},
+            {'id': 'waist', 'type': 'group_box', 'params': {'element': 'point', 'center': [0, 1.15, 0],
+                                                            'size': [0.8, 0.02, 0.8]}},
+            {'id': 'body', 'type': 'tube', 'params': {'radius': [0.2, 0.26], 'height': 1.2, 'center': [0, 0.6, 0],
+                                                      'rows': 12, 'cols': 40, 'caps': 1}},
+            {'id': 'drape', 'type': 'sim_cloth', 'params': {'frame': 48, 'ground': 0, 'self_collisions': 0,
+                                                            'thickness': 0.005, 'pin_group': 'waist', 'pin_falloff': 0.08,
+                                                            'proxy_points': 800}},
+            {'id': 'settle', 'type': 'sim_solver', 'params': {'frame': 6, 'pin_group': 'waist', 'pin_falloff': 0.08,
+                                                              'collide_gap': 0.004, 'stretch_iterations': 10}},
+        ],
+        'connections': _chain('skirt', 'fine', 'waist', 'drape', 'settle')
+                       + [_link('body', 'drape', 1), _link('body', 'settle', 1), _link('waist', 'settle', 2)],
+        'output': 'settle',
+    },
+}
+
 RIGID_DROP = {
     'goal': 'Drop boxes and balls onto the ground so they collide and come to rest, with a contact report.',
     'steps': [
@@ -293,7 +330,7 @@ PBR_TEXTURES = {
 }
 
 EXAMPLES = {'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
-            'cloth_stitch': CLOTH_STITCH, 'rigid_drop': RIGID_DROP, 'lod': LOD,
+            'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'rigid_drop': RIGID_DROP, 'lod': LOD,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}
 
 

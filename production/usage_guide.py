@@ -31,7 +31,7 @@ STEPS = (
         'usage_guide, status and job_result calls do not count), the tools and feature keys this process '
         'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
-        'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, rigid_drop, lod, '
+        'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, rigid_drop, lod, '
         'group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
         'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
         'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
@@ -78,7 +78,12 @@ TOPICS = {
         'keep_attributes boneCapture carries existing skin weights through both solves. To push points back '
         'out of the body afterwards: attribcopy (attribute P, new_name prevpos, input 1 the shape before the '
         'sim, same points) -> detangle_collider (input 1 the body). An empty pin/attach/stitch group stops '
-        'the job after it started, so make each group_box a little larger than the edge it should catch.'),
+        'the job after it started, so make each group_box a little larger than the edge it should catch '
+        '(sop_graph_estimate counts the group where it can: simulations[].group_points). Fine or layered clothes: proxy_points '
+        'solves a light copy of up to 20000 points and carries them along; pin_strength (a 0-1 point attribute) or '
+        'pin_falloff holds points softly; then sim_solver with the layer below on input 1 and the cloth before the drape on '
+        'input 2 restores edge lengths (stretch_iterations) without cutting into it. Work from the inside out, one layer per '
+        'job. The reply gives simulations[].cloth: pins, edges, motion.settled, contacts, seams, proxy; read its warnings first.'),
     'rigid': ('falling and colliding pieces with a contact report',
         'Rigid bodies (falling, stacking, colliding boxes, balls, fracture pieces): name each piece (name '
         'node, or box -> scatter -> voronoifracture, whose pieces report as piece<n>) -> merge -> sim_rigid '

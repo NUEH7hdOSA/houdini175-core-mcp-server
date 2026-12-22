@@ -1,5 +1,5 @@
 """Standard SOP composition in one NEW official hython session; no GUI imports."""
-import os,sys,json,math,hashlib
+import os,sys,json,math,hashlib,time
 import hou
 from collections import Counter
 from written_obj import save_source, measure_written_layers, record_returned_mesh
@@ -188,7 +188,7 @@ def main():
  root=hou.node('/obj').createNode('geo','job_geometry',run_init_scripts=False);nodes={}
  from sim_spec import SIM_KINDS
  from surface_fit import KIND as FIT_KIND,checked_fit
- colliders=dict((l['dst'],l['src']) for l in graph['connections'] if l['input']==1)
+ colliders,rests=[dict((l['dst'],l['src']) for l in graph['connections'] if l['input']==slot) for slot in (1,2)]
  for item in graph['nodes']:
   kind=houdini_type(item['type'],item['params']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
   assert n.type().name()==kind
@@ -198,13 +198,13 @@ def main():
    build_vop(n, p['vop'])
   if item['type'] in SIM_KINDS or item['type']==FIT_KIND:
    from sim_build import build_sim
-   build_sim(n, item, colliders.get(item['id']) is not None)
+   build_sim(n, item, colliders.get(item['id']) is not None, item['type']=='sim_solver' and item['id'] in rests)
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
  sim_info=[]
  for item in graph['nodes']:
   if item['type'] in SIM_KINDS:
-   from sim_build import check_sim_cook
-   sim_info.append(check_sim_cook(item, nodes[item['id']], nodes.get(colliders.get(item['id']))))
+   from sim_build import checked_sim
+   sim_info.append(checked_sim(item, nodes[item['id']], nodes.get(colliders.get(item['id'])), nodes.get(rests.get(item['id']))))
  fit_info=[checked_fit(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FIT_KIND]
  from vop_graph import check_vop_cook
  for item in graph['nodes']:
@@ -276,7 +276,7 @@ def main():
   path=os.path.join(out,name);assert not os.path.exists(path);geo.saveToFile(path)
  hip=os.path.join(out,'geometry.hip');assert not os.path.exists(hip);hou.hipFile.save(hip,save_to_recent_files=False)
  # Reload only the job's own newly saved HIP, never an external/user scene.
- hip_before = fingerprint(cwd, 'geometry.hip')
+ hip_before = fingerprint(cwd, 'geometry.hip');reload_began=time.time()
  hou.hipFile.load(hip,suppress_save_prompt=True,ignore_load_warnings=True)
  reopened_graph = observe(hou.node('/obj/job_geometry'), graph)
  require_matches(graph, reopened_graph)
@@ -284,6 +284,8 @@ def main():
  assert hou.node('/obj/protected_sentinel').parmTuple('t').eval()==(7,8,9)
  verify_native_readback(cwd, 'geometry.hip', loaded, obj_reference, source_uv_layers, source_layers)
  record_readback(cwd, 'geometry.hip', hip_before)
+ for info in sim_info:
+  if 'seconds' in info:info['seconds']['reload']=round(time.time()-reload_began,3)
  if graph.get('scene'):
   scene_info = verify_scene(hou, graph['scene'], graph['animation']['channels'] if graph.get('animation') else ())
  material_info = verify_materials(hou, graph) if graph.get('materials') else None

@@ -21,6 +21,17 @@ def summary(frame=48):
             'bounds_min': [-1, 0, -1], 'bounds_max': [1, 0.5, 1]}
 
 
+def cloth_summary(frame=48):
+    """A sim_cloth or sim_solver summary with an empty but valid cloth report."""
+    from cloth_report import CONTACT_KEYS, edges, motion, pins, seams
+    points = [(0., 0., 0.), (1., 0., 0.), (0., 0., 1.)]
+    contacts = dict(dict.fromkeys(CONTACT_KEYS), ground_points=0)
+    report = {'pins': pins([0.] * 3, points, points), 'edges': edges([[0, 1, 2]], points, points),
+              'motion': motion([(frame - 1, points), (frame, points)]), 'contacts': contacts,
+              'seams': seams([0] * 3, points, points, .001, .01), 'proxy': None, 'warnings': []}
+    return dict(summary(frame), cloth=report, seconds={'setup': .1, 'solve': 1.5, 'reload': 2.})
+
+
 def chain(count):
     value = job()
     for index in range(2, count + 1):
@@ -69,7 +80,8 @@ class InnerNetworkTests(unittest.TestCase):
     def test_cloth_network_and_frame(self):
         item = validate_sop_request(job({'frame': 30}, collider=True))[0]['nodes'][2]
         nodes = dict((n[0], n) for n in inner_nodes(item, True))
-        self.assertEqual([n[0] for n in inner_nodes(item, True)], ['cloth', 'solver', 'at_frame', 'clean', 'output0'])
+        self.assertEqual([n[0] for n in inner_nodes(item, True)], ['cloth', 'solver', 'at_frame', 'lower', 'end_check', 'clean',
+                                                                   'output0'])
         self.assertEqual(nodes['solver'][3], [(0, 'cloth', 0), (1, 'cloth', 1), (2, 'IN', 1)])
         self.assertIn(('frame', 'scalar', 30.0), nodes['at_frame'][2])
         self.assertIn(('constrainttype', 'menu', 'cloth'), nodes['cloth'][2])
@@ -153,9 +165,7 @@ class SolverTests(unittest.TestCase):
         self.assertIn(('ty', 'scalar', .1), steps[0][2])
 
     def test_refusals(self):
-        collider = job(collider=True)
-        collider['nodes'][2]['type'] = 'sim_solver'
-        for value in (collider, self.solver_job({'scale': 2}), self.solver_job({'translate': [0, 3, 0]}),
+        for value in (self.solver_job({'scale': 2}), self.solver_job({'translate': [0, 3, 0]}),
                       self.solver_job({'ground': 1})):
             with self.subTest(value=value['nodes'][-1]), self.assertRaises(ValueError):
                 validate_sop_request(value)
@@ -299,7 +309,7 @@ class RigidTests(unittest.TestCase):
 
 class VerifiedSimulationTests(unittest.TestCase):
     def test_accepts_matching_summary(self):
-        self.assertEqual(verified_simulations(json.dumps(job()), {'simulations': [summary()]}), [summary()])
+        self.assertEqual(verified_simulations(json.dumps(job()), {'simulations': [cloth_summary()]}), [cloth_summary()])
         self.assertIsNone(verified_simulations(json.dumps({'nodes': [{'id': 'b', 'type': 'box'}]}), {}))
 
     def test_softbody_contacts(self):
@@ -322,8 +332,9 @@ class VerifiedSimulationTests(unittest.TestCase):
 
     def test_refuses_mismatch(self):
         request = json.dumps(job())
-        for claimed in (None, [], [summary(frame=10)], [dict(summary(), type='box')], [dict(summary(), points=0)],
-                        [dict(summary(), bounds_min=[float('nan'), 0, 0])], [dict(summary(), extra=1)]):
+        for claimed in (None, [], [cloth_summary(frame=10)], [dict(cloth_summary(), type='box')],
+                        [dict(cloth_summary(), points=0)], [dict(cloth_summary(), bounds_min=[float('nan'), 0, 0])],
+                        [dict(cloth_summary(), extra=1)], [summary()]):
             with self.subTest(claimed=claimed), self.assertRaises(ValueError):
                 verified_simulations(request, {'simulations': claimed})
         with self.assertRaises(ValueError):

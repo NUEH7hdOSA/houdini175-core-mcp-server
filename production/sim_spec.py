@@ -14,13 +14,22 @@ a Solver SOP moves each packed primitive with fixed, server-written VEX.
 """
 import json
 import math
+import re
 
+from cloth_vex import (FLIP, HOLD, IDS, LOWER, MARK_SOFT, PIN_STIFFNESS, SOFT_GROUP, SOFTEN, SOURCE, SPLIT, TURN,
+                       WEIGHT, check_code, layer_code, rest_code, snap_code, spread_code, strength_code)
+from cloth_report import valid_report, valid_seconds
 from rigid_vex import NAME_PIECES, PENETRATION_TOLERANCE, SHAPE, end_check_code, mark_code, setup_code, step_code
 
 SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver', 'sim_rigid')
 from sop_catalog import GROUP_MAKERS as PIN_GROUP_MAKERS
 KEEP_PATTERN = r'^([A-Za-z_][A-Za-z0-9_]{0,47}( [A-Za-z_][A-Za-z0-9_]{0,47}){0,7})?$'
 PIN_ATTRIBUTE = 'stopped'
+ATTRIBUTE_PATTERN = r'^([A-Za-z_][A-Za-z0-9_]{0,47})?$'
+# How points are held, shared by sim_cloth and sim_solver: pin_strength names a point attribute 0-1 of input 0
+# (1 never moves, 0 is free); pin_falloff fades the strength out over that distance around pin_group.
+_HOLD = {'pin_group': ('groupref', PIN_GROUP_MAKERS, 'optional', ''), 'pin_strength': ('text', 48, ATTRIBUTE_PATTERN, ''),
+         'pin_falloff': ('float', 0, 5, 0.), 'keep_attributes': ('text', 400, KEEP_PATTERN, '')}
 INTERIORS = ('pressure', 'struts')
 STRUT_KEYS = ('strut_stiffness', 'struts_per_point', 'strut_damping')
 SUBDIVISIONS = ('none', 'catmull', 'loop')
@@ -38,9 +47,14 @@ PARAMS = {
     # drape 1: Vellum Drape instead of the Vellum Solver, a slowed solve (time scale .2) that settles the cloth gently.
     # subdivide / subdivide_depth, smooth and thicken: Vellum Post-Process on the end frame (smooth: spatial blur,
     # thicken: extrude by thickness x thicken, 0 = off); vertex normals (cusp 60 degrees) are then rebuilt.
-    'sim_cloth': dict(_COMMON, bend_stiffness=('float', .0001, 100, .1), thickness=('float', .001, .2, .01),
-                      self_collisions=('int', 0, 1, 1), pin_group=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
-                      keep_attributes=('text', 400, KEEP_PATTERN, ''),
+    # proxy_points: solve a light copy of the cloth with at most that many points, shared out over its connected parts,
+    # and carry every input point along on the nearest light triangle of its part (0 = solve the input itself).
+    # seam_distance: points of two parts this close at the start are a seam, whose gap at the end is reported.
+    'sim_cloth': dict(_COMMON, proxy_points=('int', 0, 4000, 0), seam_distance=('float', .00001, .1, .0005),
+                      bend_stiffness=('float', .0001, 100, .1), thickness=('float', .001, .2, .01),
+                      self_collisions=('int', 0, 1, 1), pin_group=_HOLD['pin_group'],
+                      pin_strength=_HOLD['pin_strength'], pin_falloff=_HOLD['pin_falloff'],
+                      keep_attributes=_HOLD['keep_attributes'],
                       attach_group=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
                       stitch_group=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
                       stitch_target=('groupref', PIN_GROUP_MAKERS, 'optional', ''),
@@ -58,9 +72,13 @@ PARAMS = {
                          strut_damping=('float', 0, 1, .1)),
     'sim_grains': dict(_COMMON, grain_size=('float', .02, .5, .1)),
     # Solver SOP: each frame applies the same fixed steps to the previous frame's shape (per-frame amounts).
-    'sim_solver': {'frame': ('int', 2, 120, 48), 'translate': ('v3', -1, 1, [0., 0., 0.]),
-                   'rotate': ('v3', -30, 30, [0., 0., 0.]), 'scale': ('float', .9, 1.1, 1.),
-                   'smooth': ('float', 0, 5, 0.), 'push': ('float', -.05, .05, 0.)},
+    # Then, each frame: stretch_iterations rounds of edge-length correction towards the rest shape (input 2, else the
+    # start) and of pushing points collide_gap out of the lower layer (input 1); points deeper than collide_depth stay.
+    'sim_solver': dict(_HOLD, frame=('int', 2, 120, 48), translate=('v3', -1, 1, [0., 0., 0.]),
+                       rotate=('v3', -30, 30, [0., 0., 0.]), scale=('float', .9, 1.1, 1.),
+                       smooth=('float', 0, 5, 0.), push=('float', -.05, .05, 0.),
+                       collide_gap=('float', .0001, .2, .002), collide_depth=('float', .001, 1, .05),
+                       stretch_iterations=('int', 0, 50, 0), stretch_strength=('float', .01, 1, 1.)),
     # Packed rigid bodies: pieces are connected parts or name values; static_group pieces never move and
     # sphere_group pieces collide as bounding spheres (the rest as oriented bounding boxes).
     'sim_rigid': {'frame': ('int', 2, 120, 48), 'substeps': ('int', 1, 10, 4), 'ground': ('int', 0, 1, 1),
@@ -99,6 +117,11 @@ RIGID_MOVING_SPEED = 0.05  # m/s; a piece faster than this at the end frame coun
 SOLVER_DEFAULTS = {'': ('d', 'null1', 'null2', 'null3', 'null4'), 'd': ('emptyobject1', 'sopgeo1', 's'),
                    'd/s': ('Prev_Frame', 'Input_1', 'Input_2', 'Input_3', 'Input_4')}
 MAX_SOLVER_WORK = 600000
+# With a lower layer, edge correction or pins: points x frame x iterations of the fixed VEX step.
+MAX_LAYER_WORK = 1500000
+MAX_PROXY_INPUT = 20000  # points of the cloth a proxy stands in for
+REPORT_KINDS = ('sim_cloth', 'sim_solver')  # their summary has 'cloth' (cloth_report.py) and 'seconds'
+CLOTH_CHECK_DEPTH = .05  # m: a cloth point behind the collider's nearest face and closer than this is inside it
 MAX_GRAINS = 2000
 GRAIN_SHAPE_POINTS = 6  # one octahedron per grain
 # Cost grows with points x frames; 900 points x 48 frames over a sphere took about 7 s in Core 17.5.460.
@@ -126,6 +149,21 @@ def has_post(params):
                              or params.get('thicken', 0) > 0)
 
 
+def holds(params):
+    """Strengths between free and fixed are asked for."""
+    return bool(params.get('pin_strength') or params.get('pin_falloff', 0) > 0)
+
+
+def layered(params, collider):
+    """sim_solver needs its fixed VEX step after the per-frame steps."""
+    return bool(collider or params['stretch_iterations'] or params.get('pin_group') or params.get('pin_strength'))
+
+
+def solved_points(params, points):
+    """Points Vellum solves for a cloth input of that many points."""
+    return min(points, params['proxy_points']) if params.get('proxy_points') else points
+
+
 def output_points(kind, points, params=None):
     """Projected points (an upper bound with Post-Process) a simulation node delivers from its input's points."""
     if kind == 'sim_grains':
@@ -138,20 +176,27 @@ def output_points(kind, points, params=None):
     return points
 
 
-def check_sim(kind, params, points):
+def check_sim(kind, params, points, collider=False):
     """Schema side: points is the projected input point count."""
+    if params.get('pin_falloff', 0) > 0 and not params.get('pin_group'):
+        raise ValueError('pin_falloff fades out around pin_group: name an upstream group node there')
     if kind == 'sim_softbody':
         defaults = PARAMS[kind]
         if params['interior'] == 'struts' and params['pressure'] != defaults['pressure'][3]:
             raise ValueError("sim_softbody interior 'struts' fills the body without pressure; leave pressure at 1")
         if params['interior'] == 'pressure' and any(params[k] != defaults[k][3] for k in STRUT_KEYS):
             raise ValueError("strut_stiffness, struts_per_point and strut_damping need sim_softbody interior 'struts'")
-    if kind == 'sim_cloth' and params.get('pin_group') and params['self_collisions']:
+    if kind == 'sim_cloth' and (params.get('pin_group') or params.get('pin_strength')) and params['self_collisions']:
         # Core 17.5.460: pinned cloth with self collisions did not cook to the same shape again from the saved HIP.
-        raise ValueError('sim_cloth with pin_group needs self_collisions 0 (pinned cloth with self collisions does not '
+        raise ValueError('sim_cloth with pin_group or pin_strength needs self_collisions 0 (pinned cloth with self collisions does not '
                          'cook the same again from the saved HIP)')
     if kind == 'sim_cloth':
         _check_cloth(params)
+        if params['proxy_points']:
+            if points > MAX_PROXY_INPUT:
+                raise ValueError('sim_cloth proxy_points stands in for at most %d points; its input projects %d'
+                                 % (MAX_PROXY_INPUT, points))
+            points = solved_points(params, points)
     if points > MAX_SIM_POINTS[kind]:
         raise ValueError('%s simulates at most %d points; its input projects %d' % (kind, MAX_SIM_POINTS[kind], points))
     if kind == 'sim_rigid':
@@ -160,6 +205,10 @@ def check_sim(kind, params, points):
         if points * params['frame'] > MAX_SOLVER_WORK:
             raise ValueError('sim_solver points x frame must stay within %d (%d x %d asked)'
                              % (MAX_SOLVER_WORK, points, params['frame']))
+        rounds = max(1, params['stretch_iterations'])
+        if layered(params, collider) and points * params['frame'] * rounds > MAX_LAYER_WORK:
+            raise ValueError('sim_solver points x frame x stretch_iterations must stay within %d (%d x %d x %d asked)'
+                             % (MAX_LAYER_WORK, points, params['frame'], rounds))
     elif kind == 'sim_grains':
         if MAX_GRAINS * params['frame'] > MAX_GRAIN_WORK:
             raise ValueError('sim_grains runs at most %d frames' % (MAX_GRAIN_WORK // MAX_GRAINS))
@@ -177,6 +226,11 @@ def _check_cloth(params):
         raise ValueError('stitch_rest_scale needs stitch_group and stitch_target')
     if params['subdivide'] == 'none' and params['subdivide_depth'] != defaults['subdivide_depth'][3]:
         raise ValueError("subdivide_depth needs subdivide 'catmull' or 'loop'")
+    if params['proxy_points'] and has_post(params):
+        raise ValueError('sim_cloth proxy_points delivers the input points in place; use subdivide, smooth and thicken on '
+                         'nodes after it')
+    if params['proxy_points'] and params['proxy_points'] < 50:
+        raise ValueError('sim_cloth proxy_points is 0 (off) or 50 to 4000')
 
 
 def _finite_box(box):
@@ -238,6 +292,13 @@ def valid_contacts(info, frame, body=None):
     return pairs == sorted(pairs)
 
 
+def worker_sim_error(stderr):
+    """Parent: why the worker stopped at a simulation node (its last line), for the AI to correct the request; else None."""
+    lines = [line.strip() for line in (stderr or '').splitlines() if line.strip()]
+    match = re.match(r'^ValueError: (simulation node [a-z][a-z0-9_]{0,23}: .*)$', lines[-1]) if lines else None
+    return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900] if match else None
+
+
 def verified_simulations(request, report):
     """The worker's per-simulation summary must name exactly the requested simulation nodes."""
     wanted = [n for n in json.loads(request).get('nodes', []) if n.get('type') in SIM_KINDS]
@@ -252,7 +313,7 @@ def verified_simulations(request, report):
         frame = node.get('params', {}).get('frame', PARAMS[node['type']]['frame'][3])
         rigid = node['type'] == 'sim_rigid'
         keys = (SUMMARY_KEYS + (CONTACT_SUMMARY_KEYS if node['type'] in CONTACT_KINDS else ())
-                + (RIGID_SUMMARY_KEYS if rigid else ()))
+                + (RIGID_SUMMARY_KEYS if rigid else ()) + (('cloth', 'seconds') if node['type'] in REPORT_KINDS else ()))
         if rigid and not (isinstance(info, dict) and set(info) == set(keys) and type(info['pieces']) is int
                           and type(info['moving']) is int and 0 < info['pieces'] <= MAX_RIGID_PIECES
                           and 0 <= info['moving'] <= info['pieces'] and _valid_depth(info['max_penetration'])
@@ -260,10 +321,13 @@ def verified_simulations(request, report):
             raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
         if (not isinstance(info, dict) or set(info) != set(keys) or info['id'] != node['id']
                 or info['type'] != node['type'] or info['frame'] != frame or type(info['points']) is not int
-                or not 0 < info['points'] <= output_points(node['type'], MAX_SIM_POINTS[node['type']],
-                                                           node.get('params'))
+                or not 0 < info['points'] <= output_points(
+                    node['type'], MAX_PROXY_INPUT if node.get('params', {}).get('proxy_points') else MAX_SIM_POINTS[node['type']],
+                    node.get('params'))
                 or not _finite_box(info['bounds_min']) or not _finite_box(info['bounds_max'])):
             raise ValueError('Simulation summary differs from the request: ' + str(node.get('id')))
+        if node['type'] in REPORT_KINDS and not (valid_report(info['cloth'], frame) and valid_seconds(info['seconds'])):
+            raise ValueError('Simulation cloth report is not valid: ' + str(node.get('id')))
         body = node['id'] if node['type'] == 'sim_softbody' else None
         if node['type'] in CONTACT_KINDS and not valid_contacts(info, frame, body):
             raise ValueError('Simulation contact summary is not valid: ' + str(node.get('id')))
@@ -298,8 +362,22 @@ def _pins(group):
 
 def keep_pattern(p):
     """attribdelete pattern for points and vertices: N, uv, Cd and the requested names stay."""
-    extra = (p.get('keep_attributes') or '').split()
-    return KEEP_POINT + ''.join(' ^' + name for name in extra if name != PIN_ATTRIBUTE)
+    extra = [name for name in (p.get('keep_attributes') or '').split() if name != PIN_ATTRIBUTE]
+    if p.get('proxy_points'):
+        extra += [name for name in (SOURCE, WEIGHT) if name not in extra]
+    return KEEP_POINT + ''.join(' ^' + name for name in extra)
+
+
+def _wrangle(name, run_over, code, links):
+    return (name, 'attribwrangle', [('class', 'menu', run_over), ('snippet', 'text', code)], links)
+
+
+def _held(p):
+    """[nodes that hold points], the last one's output being the geometry to go on with."""
+    if not holds(p):
+        return _pins(p['pin_group']) if p.get('pin_group') else []
+    nodes = [_promote('pin_points', p['pin_group'], 'IN')] if p.get('pin_group') else []
+    return nodes + [_wrangle('hold', 'point', strength_code(p), [(0, nodes[-1][0] if nodes else 'IN', 0)])]
 
 
 def solver_steps(item, collider=False):
@@ -314,7 +392,10 @@ def solver_steps(item, collider=False):
                                ('ry', 'scalar', p['rotate'][1]), ('rz', 'scalar', p['rotate'][2]),
                                ('scale', 'scalar', p['scale'])], [(0, 'Prev_Frame', 0)]),
             ('relax', 'smooth::2.0', [('strength', 'scalar', p['smooth'])], [(0, 'step', 0)]),
-            ('push', 'peak', [('dist', 'scalar', p['push'])], [(0, 'relax', 0)])]
+            ('push', 'peak', [('dist', 'scalar', p['push'])], [(0, 'relax', 0)])] + ([
+                _wrangle('layer', 'detail', layer_code(p, collider),
+                         [(0, 'push', 0), (1, 'Prev_Frame', 0)] + ([(2, 'Input_2', 0)] if collider else []))]
+                if layered(p, collider) else [])
 
 
 def _rigid(p, collider):
@@ -335,14 +416,30 @@ def _rigid(p, collider):
 
 
 def _cloth(p, collider):
-    """[pins] -> [point groups for attach / stitch] -> cloth -> [attach] -> [stitch] -> solver (or drape)."""
-    nodes = _pins(p['pin_group']) if p.get('pin_group') else []
+    """[pins] -> [point groups for attach / stitch] -> [proxy] -> cloth -> [attach] -> [stitch] -> solver (or drape)."""
+    nodes = _held(p)
     source = nodes[-1][0] if nodes else 'IN'
     for name, key in (('attach_points', 'attach_group'), ('stitch_points', 'stitch_group'),
                       ('stitch_target_points', 'stitch_target')):
         if p.get(key):
             nodes.append(_promote(name, p[key], source))
             source = name
+    if p.get('proxy_points'):
+        # The proxy keeps some of the input's own points (cloth_id says which), so each one stands for itself.
+        nodes += [_wrangle('ids', 'point', IDS, [(0, source, 0)]),
+                  ('parts', 'connectivity', [('connecttype', 'menu', 'prim'), ('attribname', 'text', 'cloth_part')], [(0, 'ids', 0)]),
+                  ('triangles', 'divide', [('convex', 'scalar', 1), ('usemaxsides', 'scalar', 1), ('numsides', 'scalar', 3)],
+                   [(0, 'parts', 0)]),
+                  ('proxy', 'polyreduce::2.0', [('target', 'menu', 'pt_count'), ('finalcount', 'scalar', p['proxy_points']),
+                                                ('originalpoints', 'scalar', 1), ('preservequads', 'scalar', 0),
+                                                ('equalizelengths', 'scalar', .001)], [(0, 'triangles', 0)]),
+                  _wrangle('snap', 'point', snap_code(p), [(0, 'proxy', 0), (1, 'parts', 0)]),
+                  _wrangle('swap', 'detail', FLIP, [(0, 'snap', 0)]),
+                  _wrangle('split', 'primitive', SPLIT, [(0, 'swap', 0)])]
+        source = 'split'
+    if holds(p):
+        nodes.append(_wrangle('soft_points', 'point', MARK_SOFT, [(0, source, 0)]))
+        source = 'soft_points'
     nodes.append(_skin(p, source))
     source = 'cloth'
     if p.get('attach_group') and collider:
@@ -358,7 +455,16 @@ def _cloth(p, collider):
                                                       ('stretchrestscale', 'scalar', p['stitch_rest_scale'])],
                       [(0, source, 0), (1, source, 1)]))
         source = 'stitch'
-    return nodes + [_solver(p, source, collider, p['self_collisions'])]
+    solver = _solver(p, source, collider, p['self_collisions'])
+    if holds(p):
+        nodes += [('soft_pins', 'vellumconstraints', [('constrainttype', 'menu', 'pin'), ('pintype', 'menu', 'soft'),
+                                                      ('pinrotation', 'menu', 'none'),
+                                                      ('grouptype', 'menu', 'points'), ('group', 'text', SOFT_GROUP),
+                                                      ('stretchstiffness', 'scalar', PIN_STIFFNESS)],
+                   [(0, source, 0), (1, source, 1)]),
+                  _wrangle('soften', 'primitive', SOFTEN, [(0, 'soft_pins', 1), (1, 'soft_pins', 0)])]
+        solver = solver[:3] + ([(0, 'soft_pins', 0), (1, 'soften', 0)] + solver[3][2:],)
+    return nodes + [solver]
 
 
 def _post(p):
@@ -371,11 +477,27 @@ def _post(p):
             ('post_normals', 'normal', [('type', 'menu', 'typevertex')], [(0, 'post', 0)])]
 
 
-def _simulate(kind, p, collider):
+def _solver_sop(p, collider, rest):
+    """sim_solver: [pins] -> [rest positions] -> Solver SOP, with the lower layer on its input 1."""
+    nodes = _held(p)
+    source = nodes[-1][0] if nodes else 'IN'
+    if nodes and not holds(p):
+        nodes.append(_wrangle('hold', 'point', 'f@%s = i@%s;\n' % (HOLD, PIN_ATTRIBUTE), [(0, source, 0)]))
+        source = 'hold'
+    if p['stretch_iterations']:
+        nodes.append(_wrangle('rest', 'point', rest_code(not rest), [(0, source, 0)] + ([(1, 'IN', 2)] if rest else [])))
+        source = 'rest'
+    if collider:
+        nodes.append(_wrangle('lower', 'point', LOWER, [(0, 'IN', 1)]))
+    return nodes + [('solver', 'solver', [('startframe', 'scalar', 1.), ('substep', 'scalar', 1)],
+                     [(0, source, 0)] + ([(1, 'lower', 0)] if collider else []))]
+
+
+def _simulate(kind, p, collider, rest=False):
     if kind == 'sim_rigid':
         return _rigid(p, collider)
     if kind == 'sim_solver':
-        return [('solver', 'solver', [('startframe', 'scalar', 1.), ('substep', 'scalar', 1)], [(0, 'IN', 0)])]
+        return _solver_sop(p, collider, rest)
     if kind == 'sim_cloth':
         return _cloth(p, collider)
     if kind == 'sim_softbody' and p['interior'] == 'struts':
@@ -396,17 +518,29 @@ def _simulate(kind, p, collider):
     return [grains, _solver(p, 'grains', collider)]
 
 
-def inner_nodes(item, collider):
+def inner_nodes(item, collider, rest=False):
     """[(name, Houdini type, [(parm, mode, value)], [(input, source, output)])] in build order.
     Source 'IN' is the subnet's own indirect input."""
     kind, p = item['type'], item['params']
     if kind == 'surface_fit':  # not a simulation, but the same kind of fixed subnet (built and observed by sim_build)
         from surface_fit import inner_nodes as fit_nodes
         return fit_nodes(item)
-    nodes = _simulate(kind, p, collider) + [
+    nodes = _simulate(kind, p, collider, rest) + [
         ('at_frame', 'timeshift', [('method', 'menu', 'byframe'), ('frame', 'scalar', float(p['frame'])),
                                    ('integerframe', 'scalar', 1), ('rangeclamp', 'menu', 'none')], [(0, 'solver', 0)])]
     last = 'at_frame'
+    if p.get('proxy_points'):
+        nodes += [_wrangle('turn', 'point', TURN, [(0, 'at_frame', 0), (1, 'split', 0)]),
+                  _wrangle('spread', 'point', spread_code(p.get('pin_group') or p.get('pin_strength')),
+                           [(0, 'parts', 0), (1, 'split', 0), (2, 'turn', 0)])]
+        last = 'spread'
+    if kind in REPORT_KINDS and collider:
+        # Side branch, not part of the output: contacts and crossings of the end shape with the collider.
+        reach = CONTACT_REACH * (p['thickness'] if kind == 'sim_cloth' else p['collide_gap'])
+        depth = CLOTH_CHECK_DEPTH if kind == 'sim_cloth' else p['collide_depth']
+        if kind == 'sim_cloth':
+            nodes.append(_wrangle('lower', 'point', LOWER, [(0, 'IN', 1)]))
+        nodes.append(_wrangle('end_check', 'detail', check_code(reach, depth), [(0, last, 0), (1, 'lower', 0)]))
     if kind == 'sim_cloth' and has_post(p):
         nodes += _post(p)
         last = 'post_normals'

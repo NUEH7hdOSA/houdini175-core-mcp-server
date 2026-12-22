@@ -1,8 +1,12 @@
 """Worker side of the simulation SOPs (Python 2.7, inside hython 17.5): build, check and cook the subnet."""
+import time
+
 import hou
 
-from sim_spec import (COLLIDER_PART, CONTACT_REACH, GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_RIGID_PIECES, MAX_RIGID_WORK,
-                      MAX_SIM_POINTS, RIGID_MOVING_SPEED, SOLVER_DEFAULTS, has_post, inner_nodes, output_points,
+import cloth_report
+from cloth_vex import HOLD
+from sim_spec import (REPORT_KINDS, COLLIDER_PART, CONTACT_REACH, GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_RIGID_PIECES, MAX_RIGID_WORK,
+                      MAX_PROXY_INPUT, MAX_SIM_POINTS, RIGID_MOVING_SPEED, SOLVER_DEFAULTS, has_post, inner_nodes, output_points,
                       rigid_contact_pairs, contact_pairs, solver_steps)
 
 STRING = (str, type(u''))
@@ -23,10 +27,10 @@ def _set(node, controls):
             raise ValueError('Simulation control %s/%s could not be set: %s' % (node.path(), name, error))
 
 
-def build_sim(subnet, item, collider):
+def build_sim(subnet, item, collider, rest=False):
     """Create the fixed inner network of one simulation subnet."""
     indirect = subnet.indirectInputs()
-    for name, kind, controls, links in inner_nodes(item, collider):
+    for name, kind, controls, links in inner_nodes(item, collider, rest):
         node = subnet.createNode(kind, name)
         if node.type().name() != kind:
             raise ValueError('Unexpected simulation node type: ' + node.type().name())
@@ -106,9 +110,9 @@ def _wiring(node, indirect):
     return sorted(wired)
 
 
-def observe_sim(subnet, item, collider):
+def observe_sim(subnet, item, collider, rest=False):
     """The reopened subnet holds exactly the fixed network, unlocked, with the requested values and wires."""
-    specs = inner_nodes(item, collider)
+    specs = inner_nodes(item, collider, rest)
     children = dict((n.name(), n) for n in subnet.children())
     indirect = list(subnet.indirectInputs())
     if set(children) != set(s[0] for s in specs):
@@ -129,10 +133,20 @@ def observe_sim(subnet, item, collider):
         _observe_steps(children['solver'], item, collider)
 
 
-def check_sim_cook(item, subnet, collider_node):
+def checked_sim(item, subnet, collider_node, rest_node=None):
+    """check_sim_cook, with every refusal in the one-line form sim_spec.worker_sim_error() hands to the reply."""
+    try:
+        return check_sim_cook(item, subnet, collider_node, rest_node)
+    except ValueError as error:
+        raise ValueError('simulation node %s: %s' % (item['id'], ' '.join(str(error).split())))
+
+
+def check_sim_cook(item, subnet, collider_node, rest_node=None):
     """Cook to the requested frame within the point limits; report what came out."""
+    began = time.time()
     source = subnet.inputs()[0].geometry()
-    limit = MAX_SIM_POINTS[item['type']]
+    p = item['params']
+    limit = MAX_PROXY_INPUT if p.get('proxy_points') else MAX_SIM_POINTS[item['type']]
     if len(source.points()) > limit:
         raise ValueError('%s input has %d points, more than %d' % (item['id'], len(source.points()), limit))
     if collider_node is not None and len(collider_node.geometry().points()) > MAX_COLLIDER_POINTS:
@@ -147,13 +161,22 @@ def check_sim_cook(item, subnet, collider_node):
             raise ValueError('%s makes %d grains; it needs 1 to %d (raise grain_size or shrink the input)'
                              % (item['id'], count, MAX_GRAINS))
         expected = count * GRAIN_SHAPE_POINTS
+    if rest_node is not None and _faces(rest_node.geometry()) != _faces(source):
+        raise ValueError('%s rest shape on input 2 needs the same points and faces, in the same order, as input 0' % item['id'])
+    if p.get('pin_strength'):
+        given = source.findPointAttrib(p['pin_strength'])
+        if given is None or given.size() != 1 or given.dataType() == hou.attribData.String:
+            raise ValueError('%s pin_strength %s is not a number attribute on the points of input 0 (it has %s)'
+                             % (item['id'], p['pin_strength'], ', '.join(a.name() for a in source.pointAttribs())[:300]))
+    if p.get('proxy_points'):
+        _check_proxy(item, subnet, source)
     if item['type'] == 'sim_rigid':
         pieces = _rigid_pieces(item, subnet)
     if item['params'].get('interior') == 'struts':
         # Struts are cast inward along N; an open surface, loose points or outward-facing normals give none, silently.
         _check_added(item, subnet, 'cloth', 'struts',
                      'found no interior struts: interior struts need a closed surface with outward normals')
-    names = [n[0] for n in inner_nodes(item, collider_node is not None)]
+    names = [n[0] for n in inner_nodes(item, collider_node is not None, rest_node is not None)]
     if 'attach' in names:
         # Vellum makes no attach constraint, silently, when the group is empty or holds no points.
         _check_added(item, subnet, 'cloth', 'attach', 'attached no points to the collider: attach_group %s holds no points'
@@ -162,12 +185,12 @@ def check_sim_cook(item, subnet, collider_node):
         _check_added(item, subnet, names[names.index('stitch') - 1], 'stitch',
                      'stitched no points: stitch_group %s or stitch_target %s holds no points'
                      % (item['params']['stitch_group'], item['params']['stitch_target']))
-    if item['params'].get('pin_group'):
-        pin = subnet.node('pin')
-        pin.cook(force=True)
+    if p.get('pin_group'):
+        pin = _cooked(item, subnet.node('hold' if 'hold' in names else 'pin'))
         pinned = sum(1 for point in pin.geometry().points() if point.attribValue('stopped'))
         if not pinned:
             raise ValueError('%s pin_group %s holds no points' % (item['id'], item['params']['pin_group']))
+    ready = time.time()
     subnet.cook(force=True)
     for node in subnet.allSubChildren():
         if node.errors():
@@ -197,9 +220,83 @@ def check_sim_cook(item, subnet, collider_node):
         check = _cooked(item, subnet.node('end_check')).geometry()
         info['end_intersections'] = int(check.intAttribValue('rb_penetrating'))
         info['max_penetration'] = round(float(check.floatAttribValue('rb_max_penetration')), 6)
+    if item['type'] in REPORT_KINDS:
+        info['cloth'] = _cloth_report(item, subnet, source, names)
+        info['seconds'] = {'setup': round(ready - began, 3), 'solve': round(time.time() - ready, 3), 'reload': 0.}
     if item['type'] == 'sim_softbody':
         info.update(_softbody_contacts(item, subnet, collider_node is not None))
     return info
+
+
+def _faces(geo):
+    return [[v.point().number() for v in prim.vertices()] for prim in geo.prims()]
+
+
+def _points(geo):
+    return cloth_report.triples(geo.pointFloatAttribValues('P'))
+
+
+def _check_proxy(item, subnet, source):
+    """The proxy holds points of the input at their own places, some of every part, within the solver's limit."""
+    light = _cooked(item, subnet.node('split')).geometry()
+    limit, count = item['params']['proxy_points'], len(light.points())
+    if not 0 < count <= limit:
+        raise ValueError('%s proxy could only be reduced to %d points, more than proxy_points %d: raise it, or fuse loose '
+                         'points first' % (item['id'], count, limit))
+    ids, places, full = light.pointIntAttribValues('cloth_id'), _points(light), _points(source)
+    lost = sum(1 for i in ids if i < 0)
+    apart = max([cloth_report._far(full[i], p) for i, p in zip(ids, places) if i >= 0] or [0])
+    if lost or apart > 1e-5 or len(set(ids)) != count:
+        raise ValueError('%s proxy points are not points of the input: %d of %d without one, %d share one, up to %g m apart'
+                         % (item['id'], lost, count, count - len(set(ids)), apart))
+    parts = cloth_report.part_of_points(len(full), _faces(source))
+    missing = set(range(max(parts) + 1)) - set(parts[i] for i in ids)
+    if missing:
+        raise ValueError('%s proxy lost %d of the %d connected parts: raise proxy_points'
+                         % (item['id'], len(missing), max(parts) + 1))
+
+
+def _cloth_report(item, subnet, source, names):
+    """The end shape against the start and the rest shape, before Post-Process."""
+    p = item['params']
+    solver = subnet.node('solver')
+    end_geo = subnet.node('spread' if 'spread' in names else 'at_frame').geometry()
+    start, end, faces = _points(source), _points(end_geo), _faces(source)
+    if 'hold' in names:
+        strengths = subnet.node('hold').geometry().pointFloatAttribValues(HOLD)
+    elif 'pin' in names:
+        strengths = [float(v) for v in subnet.node('pin').geometry().pointIntAttribValues('stopped')]
+    else:
+        strengths = [0.] * len(start)
+    rest = _points(subnet.inputs()[2].geometry()) if len(subnet.inputs()) > 2 and subnet.inputs()[2] is not None else start
+    if 'spread' in names and p.get('pin_group') or 'spread' in names and p.get('pin_strength'):
+        # The input's held points are put back in place whatever the proxy did, so the proxy's own are checked here.
+        light, solved = subnet.node('split').geometry(), subnet.node('at_frame').geometry()
+        held = [i for i, v in enumerate(light.pointIntAttribValues('stopped')) if v]
+        before, after = _points(light), _points(solved)
+        if any(s >= 1 for s in strengths) and not held:
+            raise ValueError('%s proxy kept none of the fixed points: raise proxy_points' % item['id'])
+        if held and max(cloth_report._far(before[i], after[i]) for i in held) > .001:
+            raise ValueError('%s fixed proxy points moved while solving' % item['id'])
+    frames = range(max(1, p['frame'] - 2), p['frame'] + 1)
+    contacts = dict.fromkeys(cloth_report.CONTACT_KEYS)
+    thickness = p.get('thickness', p.get('collide_gap'))
+    contacts['ground_points'] = sum(1 for q in end if q[1] <= CONTACT_REACH * thickness) if p.get('ground') else 0
+    if 'end_check' in names:
+        check = _cooked(item, subnet.node('end_check')).geometry()
+        contacts.update(collider_points=int(check.intAttribValue('ck_touching')), points_inside=int(check.intAttribValue('ck_inside')),
+                        crossings=int(check.intAttribValue('ck_crossing')), min_gap=round(float(check.floatAttribValue('ck_gap')), 6))
+    parts = cloth_report.part_of_points(len(start), faces)
+    light = None
+    if 'spread' in names:
+        if any(end_geo.pointIntAttribValues('cloth_lost')):
+            raise ValueError('%s proxy has no triangle for some input points: raise proxy_points' % item['id'])
+        light = cloth_report.proxy(parts, subnet.node('split').geometry().pointIntAttribValues('cloth_id'),
+                                   end_geo.pointFloatAttribValues('cloth_offset'))
+    report = {'pins': cloth_report.pins(strengths, start, end), 'edges': cloth_report.edges(faces, rest, end),
+              'motion': cloth_report.motion([(f, _points(solver.geometryAtFrame(f))) for f in frames]), 'contacts': contacts,
+              'seams': cloth_report.seams(parts, start, end, p.get('seam_distance', .0005), 2 * thickness), 'proxy': light}
+    return dict(report, warnings=cloth_report.warnings(report))
 
 
 def _check_added(item, subnet, before, after, problem):

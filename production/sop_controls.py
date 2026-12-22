@@ -124,7 +124,8 @@ def observe(root, graph):
         if specs[name]['type'] in SIM_KINDS or specs[name]['type'] == FIT_KIND:
             from sim_build import observe_sim
             inputs = node.inputs()
-            observe_sim(node, specs[name], len(inputs) > 1 and inputs[1] is not None)
+            observe_sim(node, specs[name], len(inputs) > 1 and inputs[1] is not None,
+                        len(inputs) > 2 and inputs[2] is not None)
         controls = {}
         for key, mode, _ in settings(specs[name]):
             parm = node.parmTuple(key) if mode == 'tuple' else node.parm(key)
