@@ -3,6 +3,7 @@
 Same data shape as sop_catalog: a bounded literal vocabulary, the pinned operator, and the controls those
 literals set.  Parameter names and menu tokens were read from Houdini 17.5.460.  Python 2.7 and 3, no Houdini.
 """
+from cop_vex import ENTRIES as VEX_ENTRIES
 from sop_catalog import ENUM, FLOAT, INT, P, TEXT, TOGGLE, resolve
 
 
@@ -143,6 +144,7 @@ for _name in ('add', 'subtract', 'multiply', 'max', 'min', 'over', 'under', 'ins
                                'params': {'fg_weight': FLOAT(0, 4, 1.), 'bg_weight': FLOAT(0, 4, 1.)},
                                'controls': [('fgweight', 'scalar', P('fg_weight')), ('bgweight', 'scalar', P('bg_weight')),
                                             ('useblur', 'scalar', 0), ('t', 'tuple', [0., 0.]), ('s', 'tuple', [1., 1.])]}
+CATALOG.update(VEX_ENTRIES)
 GENERATORS = tuple(sorted(k for k, v in CATALOG.items() if v['inputs'] == 0))
 
 

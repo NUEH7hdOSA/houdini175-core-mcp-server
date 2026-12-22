@@ -1,0 +1,39 @@
+{
+  "delivery": "hip_bgeo_glb",
+  "nodes": [{"id": "block", "type": "box", "params": {"size": [1, 1, 1]}}],
+  "connections": [],
+  "output": "block",
+  "textures": {
+    "resolution": 512,
+    "nodes": [
+      {"id": "noise", "type": "cop_noise", "params": {"type": "hq", "seed": 7, "frequency": [8, 8], "turbulence": 4, "amplitude": 0.5, "shift": 0.5}},
+      {"id": "flipx", "type": "cop_flip", "params": {"flip_x": 1, "flip_y": 0}},
+      {"id": "tilex", "type": "cop_blend", "params": {"factor": 0.5}},
+      {"id": "flipy", "type": "cop_flip", "params": {"flip_x": 0, "flip_y": 1}},
+      {"id": "height", "type": "cop_blend", "params": {"factor": 0.5}},
+      {"id": "tint", "type": "cop_color", "params": {"color": [0.45, 0.32, 0.2]}},
+      {"id": "albedo", "type": "cop_multiply", "params": {}},
+      {"id": "normal", "type": "cop_height_to_normal", "params": {"height_scale": 0.02}},
+      {"id": "occlusion", "type": "cop_levels", "params": {"out_min": 0.6}},
+      {"id": "roughness", "type": "cop_levels", "params": {"out_min": 0.55, "out_max": 0.9}},
+      {"id": "orm", "type": "cop_channel_pack", "params": {"blue": "zero"}}
+    ],
+    "connections": [
+      {"src": "noise", "dst": "flipx", "input": 0},
+      {"src": "noise", "dst": "tilex", "input": 0},
+      {"src": "flipx", "dst": "tilex", "input": 1},
+      {"src": "tilex", "dst": "flipy", "input": 0},
+      {"src": "tilex", "dst": "height", "input": 0},
+      {"src": "flipy", "dst": "height", "input": 1},
+      {"src": "height", "dst": "albedo", "input": 0},
+      {"src": "tint", "dst": "albedo", "input": 1},
+      {"src": "height", "dst": "normal", "input": 0},
+      {"src": "height", "dst": "occlusion", "input": 0},
+      {"src": "height", "dst": "roughness", "input": 0},
+      {"src": "occlusion", "dst": "orm", "input": 0},
+      {"src": "roughness", "dst": "orm", "input": 1}
+    ],
+    "outputs": ["albedo", "normal", "orm"],
+    "output_options": {"albedo": {"opaque": true}, "normal": {"opaque": true}, "orm": {"opaque": true}}
+  }
+}
