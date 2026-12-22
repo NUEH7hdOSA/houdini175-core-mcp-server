@@ -6,7 +6,8 @@
   "textures": {
     "resolution": 512,
     "nodes": [
-      {"id": "height", "type": "cop_noise", "params": {"type": "hq", "seed": 7, "frequency": [8, 8], "turbulence": 4, "amplitude": 0.5, "shift": 0.5}},
+      {"id": "noise", "type": "cop_noise", "params": {"type": "hq", "seed": 7, "frequency": [4, 4], "turbulence": 4, "amplitude": 0.5, "shift": 0.5}},
+      {"id": "height", "type": "cop_transform", "params": {"scale": [0.5, 0.5], "wrap": "mirror"}},
       {"id": "tint", "type": "cop_color", "params": {"color": [0.45, 0.32, 0.2]}},
       {"id": "albedo", "type": "cop_multiply", "params": {}},
       {"id": "normal", "type": "cop_height_to_normal", "params": {"height_scale": 0.02}},
@@ -15,6 +16,7 @@
       {"id": "orm", "type": "cop_channel_pack", "params": {"blue": "zero"}}
     ],
     "connections": [
+      {"src": "noise", "dst": "height", "input": 0},
       {"src": "height", "dst": "albedo", "input": 0},
       {"src": "tint", "dst": "albedo", "input": 1},
       {"src": "height", "dst": "normal", "input": 0},

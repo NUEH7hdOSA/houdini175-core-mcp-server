@@ -25,7 +25,8 @@ ENTRIES = {
         'description': 'Tangent-space normal map of a height image, normalized and encoded 0.5 + 0.5 n (flat = 0.5, 0.5, 1; alpha 1). '
                        'height_scale is the height of value 1 as a fraction of the image width, so the slope does not '
                        'depend on resolution (a per-pixel strength s equals s / resolution). source is the height channel. '
-                       'wrap repeat reads across the border (tileable height), clamp repeats the border pixel. Green is +V '
+                       'wrap repeat reads across the border (tileable height; one that does not tile, such as '
+                       'plain cop_noise, gets a line along the border), clamp repeats the border pixel. Green is +V '
                        '(OpenGL, glTF); flip_green 1 gives -V (DirectX). An output of this node is written linear by default.'},
     'cop_channel_pack': {
         'op': 'vopcop2filter', 'inputs': PACK_INPUTS, 'min_inputs': 1,
