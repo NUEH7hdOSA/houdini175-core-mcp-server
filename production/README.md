@@ -105,7 +105,9 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 ### AI が最初に読む手順（初期化応答の instructions）
 
-初期化応答の `instructions` には、フォルダーの状態に続けて目的別の手順が入ります。手順は、最初に `server_status` を呼ぶこと、ジョブの前に同じ引数で見積りを通すこと、応答を失ったら `job_result` を使うこと、そして目的ごとのツールの順番（形を作る、組み立ててリグを付けて書き出す、既存の .hip を見る・変える、HDA を使う）と、承認が要る操作です。手順に出てくるツール名と、検査が受け付けるキーが説明文と型定義に載っていることは、`test_tool_guide.py` で確かめています。
+初期化応答の `instructions` は、最初に呼ぶツール・目的別のツールの選び方・単位・承認の短いまとめ、フォルダーの状態、詳しい手順の順に並びます。Claude Code のように、`instructions` やツールの説明を先頭の約 2048 文字で切るクライアントがあるので、まとめとフォルダーの状態はその中に収めています。`sop_graph_job` と `assembly_job` の長い説明も、先頭に要約を置きました。切られた続きは `usage_guide` で読めます。長さは `test_usage_guide.py` で確かめています。
+
+詳しい手順は、最初に `server_status` を呼ぶこと、ジョブの前に同じ引数で見積りを通すこと、応答を失ったら `job_result` を使うこと、そして目的ごとのツールの順番（形を作る、組み立ててリグを付けて書き出す、既存の .hip を見る・変える、HDA を使う）と、承認が要る操作です。手順に出てくるツール名と、検査が受け付けるキーが説明文と型定義に載っていることは、`test_tool_guide.py` で確かめています。
 
 手順には、単位などの約束（長さは m、Y が上、角度は度、シミュレーションの `frame` は 24 fps での終わりのフレーム）と、目的別のつなぎ方も入っています。
 
@@ -116,9 +118,13 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 `sop_graph_job` の型定義では、すべてのノードの種類に説明（`description`）があり、入力0・入力1が何か（たとえば `sim_*` は入力1が動かない衝突物、`ray` は入力1が当てる面）を書いています。数値・メニューのパラメータには、省略したときにサーバーが使う既定値（`default`）が付き、`grid`・`group_box`・`polyreduce`・`ray`・`sim_cloth`・`sim_rigid` などの主なパラメータには意味と単位の説明が付きます。説明の元は `node_help.py` です。
 
+### 目的別の手順を読む（usage_guide）
+
+`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`cloth`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
+
 ### 作例（sop_graph_examples）
 
-`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（体の上に置いた布の後ろ端を留めて、前へ垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）、`surface_fit`（輪を手足の周りに沿わせて、全周のすき間を読む）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
+`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（体の上に置いた布の後ろ端を留めて、前へ垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）、`surface_fit`（輪を手足の周りに沿わせて、全周のすき間を読む）、`pbr_textures`（端がつながる albedo・normal・ORM の3枚の PNG）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
 
 ### 見積りのヒントと、グループ指定の拒否
 
@@ -200,7 +206,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 `server_status`（引数なし）は Houdini を起動せず、ジョブ枠も使いません。`server_instance`（サーバープロセスごとに新しい値）と `process_id`、`started_at`、`uptime_seconds`、この照会の前のアイドル秒数、`idle_timeout_seconds`（`null` は上限なし）、ジョブ枠の上限・使用数・残り、直近のジョブ（ツール名、`request_sha256`、成功か失敗か、ジョブID）を返します。`server_instance` が前と同じならサーバーは再起動していないので、切断はクライアント側の問題と判断できます。サーバーは1回に1つの呼び出しだけを処理するため、この応答が返った時点で実行中のジョブはありません。
 
-動いているコードと使える機能も返します。`code.sha256_at_start` は `FILELIST.txt` に載っているファイルの起動時のハッシュです。`code.git_commit_at_start` は、Git の作業フォルダーから起動したときのコミットです（コマンドは実行せず、`.git` のファイルを読むだけです）。`code.changed_on_disk_since_start` が `true` のときは、起動したあとでファイルが更新されています。このプロセスのツール定義と検査は古いので、MCP サーバーを起動し直してください（クライアントで接続し直します）。`tools` はこのプロセスが出しているツール名です。`features` は、assembly_job の部品・書き出し・chain_weights とシミュレーションのノードが受け付けるキーで、検査に使う定義から作ります。新しい機能を使う前に、ここに目的のキーがあるかを確かめられます。パスやファイル名は含みません。
+動いているコードと使える機能も返します。`code.sha256_at_start` は `FILELIST.txt` に載っているファイルの起動時のハッシュです。`code.git_commit_at_start` は、Git の作業フォルダーから起動したときのコミットです（コマンドは実行せず、`.git` のファイルを読むだけです）。`code.changed_on_disk_since_start` が `true` のときは、起動したあとでファイルが更新されています。このプロセスのツール定義と検査は古いので、MCP サーバーを起動し直してください（クライアントで接続し直します）。`tools` はこのプロセスが出しているツール名です。`features` は、assembly_job の部品・書き出し・chain_weights とシミュレーションのノードが受け付けるキーと、`textures` で使えるノードの種類で、検査に使う定義から作ります。新しい機能を使う前に、ここに目的のキーがあるかを確かめられます。パスやファイル名は含みません。
 
 `limits` には、ツールごとの上限が入ります（`sop_graph_job` のノード数・接続数・点数・シミュレーション数、`assembly_job` の部品数・点数・骨・鎖・モーフ・バリアント数、`compare_skinned` の頂点数、`hip_edit_job` の変更数、要求1行のバイト数など）。`seconds` は、そのジョブを止めるまでの秒数です。どの値も、要求を断る検査と同じ定数から作るので、表の値ちょうどまでは通り、1つ多いと断られます。大きい作業を分けるときは、先にここを見てください。
 

@@ -5,6 +5,9 @@ it follows and what to change for your own model.  Generic shapes only: a box st
 Python 2.7 and 3 compatible, no Houdini imports.
 """
 import copy
+import io
+import json
+import os
 
 
 def _link(src, dst, slot=0):
@@ -269,9 +272,29 @@ GROUP_TRANSFER = {
     },
 }
 
+with io.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'example_pbr_textures.json'), encoding='utf-8') as _file:
+    _PBR_REQUEST = json.load(_file)
+
+PBR_TEXTURES = {
+    'goal': 'Make a tileable albedo, normal and ORM (occlusion, roughness, metallic) texture set as PNGs.',
+    'steps': [
+        'textures is a graph of its own next to the SOP nodes; a job still needs some geometry, here a plain box.',
+        'cop_noise does not tile: blending it with its cop_flip copies (left-right, then up-down, factor 0.5) gives a '
+        'height image whose edges meet.',
+        'cop_height_to_normal turns the height into a normal map (green +V; flip_green 1 for DirectX).',
+        'cop_levels makes occlusion and roughness from the same height; cop_channel_pack puts them into one ORM image '
+        '(blue "zero": not metallic).',
+        'opaque true writes alpha 255. The normal and ORM outputs are written linear, the albedo sRGB; '
+        'textures.<id> in the reply has has_srgb_chunk, min_alpha and mean_rgba.',
+    ],
+    'adapt': 'Change frequency, seed, the tint color and height_scale; resolution up to 1024 with at most 6 nodes. Name '
+             'the outputs in a materials entry (base_color_texture, roughness_texture) to shade geometry that has uv.',
+    'request': _PBR_REQUEST,
+}
+
 EXAMPLES = {'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
             'cloth_stitch': CLOTH_STITCH, 'rigid_drop': RIGID_DROP, 'lod': LOD,
-            'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT}
+            'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}
 
 
 def examples_call(args):

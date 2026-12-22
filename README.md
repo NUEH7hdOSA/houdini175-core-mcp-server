@@ -18,7 +18,8 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `hip_edit_job` | HIP のコピーのパラメータを範囲内で変えて別名で保存し、任意で Mantra の PNG を出します |
 | `hip_rig_job` | HIP のコピーのリグに骨の列を足し、指定した範囲の点だけウェイトを書き換えて別名で保存します。ほかの点と骨が変わっていないこと、静止時に動かないことを確かめます |
 | `sop_graph_estimate` | `sop_graph_job` と同じ引数で、ノードごとの見積り点数と上限までの余裕、シミュレーションの終わりの秒数や剛体のピース数の上限、通るけれど意図と違いそうな指定のヒントを返します。Houdini は起動しません |
-| `sop_graph_examples` | よくある目的（布を体に掛ける、端を留めて垂らす、体に貼る、縫い合わせる、剛体を落とす、LOD、接している所をグループにする）の、そのまま見積りを通る `sop_graph_job` の要求と手順を返します。Houdini は起動しません |
+| `usage_guide` | 目的別（形・布・剛体・輪を沿わせる・LOD・テクスチャ・レンダー・組み立て・体の比率・ファイルの検査・HIP・HDA など）の手順と、`sop_graph_job`・`assembly_job` の説明の全文、`assembly_job` の要求のひな形を返します。クライアントが長い説明を途中で切っても、ここから全文を読めます。Houdini は起動しません |
+| `sop_graph_examples` | よくある目的（布を体に掛ける、端を留めて垂らす、体に貼る、縫い合わせる、剛体を落とす、LOD、接している所をグループにする、輪を手足に沿わせる、つなぎ目のない albedo・normal・ORM を作る）の、そのまま見積りを通る `sop_graph_job` の要求と手順を返します。Houdini は起動しません |
 | `server_status` | サーバーの状態（起動からの時間、アイドル上限、ジョブ枠の残り、直近のジョブ、各フォルダーの有効・無効と読み取り可否、起動時のコードのハッシュとコミット、ツールごとの上限、起動後にファイルが更新されたか、使えるツールと機能のキー）。Houdini は起動しません |
 | `compare_skinned` | スキン付き GLB を 2 つ（読み込みフォルダのファイルか、前の assembly_job の書き出し）比べ、静止時の位置、逆バインドを通したスキンの位置、モーフ単独、骨ごとのウェイト、関節の行列について、最大の差とその頂点の番号を返します。任意のポーズでも比べられます。Houdini は起動しません |
 | `compare_rebind` | 骨の位置だけを変えて付け直した GLB を元の GLB と比べ、元の位置、変わった関節の行列、非ゼロの影響と重み、古いままの逆バインドをまとめて返します。Houdini は起動しません |
@@ -31,24 +32,67 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `assembly_controls_job` | 体の比率を変える操作を宣言し、条件ごとに組み直し・キャプチャのやり直し・書き出しを 1 回の呼び出しで行います。既定の値に戻した回が最初の回と頂点・モーフまで一致することも確かめます |
 | `assembly_estimate` | `assembly_job` と同じ引数で、部品ごとの記録済み点数・合計と上限、表示の組み合わせの結果を返します。スキン付き FBX・GLB は骨の木・ウェイトのある骨・最大影響数・モーフも先に読みます。Houdini は起動しません |
 
-`sop_graph_job` には次の追加機能があります：オブジェクト配置と親子付け、マテリアル（Principled ほか、VOP の Material Builder）、Mantra の 1 枚レンダー、COP2 テクスチャ、キーフレームと CHOP のアニメーション、右クリック相当の操作（スペアパラメータ、チャンネル参照、HScript 式）、Wedge（最小限の TOP）、ファイル書き出し（bgeo・obj・ply・stl・abc・fbx）、HDA 化、骨とスキンの FBX 書き出し、AI が書いた VEX（承認制）。各機能の引数と例は [production/README.md](production/README.md) にあります。
+`sop_graph_job` には次の追加機能があります：輪やベルトを体に沿わせる `surface_fit`、最終的な大きさで面が残るかの検査（`final_check`）、オブジェクト配置と親子付け、マテリアル（Principled ほか、VOP の Material Builder）、Mantra の 1 枚レンダー、COP2 テクスチャ（法線マップと ORM マップを含む 44 種のノード）、キーフレームと CHOP のアニメーション、右クリック相当の操作（スペアパラメータ、チャンネル参照、HScript 式）、Wedge（最小限の TOP）、ファイル書き出し（bgeo・obj・ply・stl・abc・fbx）、HDA 化、骨とスキンの FBX 書き出し、AI が書いた VEX（承認制）。各機能の引数と例は [production/README.md](production/README.md) にあります。
 
-初めて使う AI 向けに、初期化応答の `instructions` に目的ごとの手順（布のドレープ、剛体、LOD、グループ、組み立てと書き出し）を入れ、`sop_graph_job` の型定義では、すべてのノードの種類に入力の意味（入力0・入力1が何か）の説明を、数値とメニューのパラメータに省略したときの既定値を付けています。
+`assembly_job` の書き出しでは、動かす部品ごとの原点と親（`hierarchy`）、揺れる付属品を独自の骨格の GLB に分けること（`accessories`）、面の上の取り付け点（`attachments`）、当たり判定（`colliders`）もできます。
+
+初めて使う AI 向けに、初期化応答の `instructions` の先頭に、最初に呼ぶツールと目的別のツールの選び方を短くまとめ、その後に詳しい手順を入れています。長い文を先頭の約 2048 文字で切るクライアント（Claude Code など）でも、先頭だけで使い始められ、続きは `usage_guide` で読めます。`sop_graph_job` の型定義では、すべてのノードの種類に入力の意味（入力0・入力1が何か）の説明を、数値とメニューのパラメータに省略したときの既定値を付けています。
 
 ## 使い方
 
 1. Houdini Core 17.5.460 と Python 3.12 を用意します。
-2. MCP クライアントに、作業フォルダを `production/` にして次のコマンドを登録します。
+2. このリポジトリを、自分が所有する普通のフォルダー（ドライブ直下・ネットワーク共有・ジャンクションは不可）に置きます。
+3. MCP クライアントにサーバーを登録します（下の例の `C:\path\to` を置いた場所に変えます）。
+4. クライアントを起動し直すか、新しいチャットを開き、AI に「`server_status` を呼んで」と頼みます。`tools` に使えるツール、`libraries` に各フォルダーの状態が出れば準備完了です。
 
-```powershell
-py -3.12 -B production_adapter.py
+サーバーは MCP クライアントから起動してください。クライアントのシェル（サンドボックス内）から直接起動すると、標準 OBJ の読み戻しが失敗することがあります。
+
+**Claude Code**（プロジェクト直下の `.mcp.json`。`timeout` はミリ秒）
+
+```json
+{
+  "mcpServers": {
+    "houdini175": {
+      "command": "py",
+      "args": ["-3.12", "-B", "C:\\path\\to\\houdini175-core-mcp-server\\production\\production_adapter.py"],
+      "env": {
+        "BOUNDED_MCP_IMPORT_DIR": "C:\\path\\to\\io\\import",
+        "BOUNDED_MCP_EXPORT_DIR": "C:\\path\\to\\io\\export"
+      },
+      "timeout": 1800000
+    }
+  }
+}
 ```
 
-3. 試験だけなら Houdini は要りません。
+**Codex**（`%USERPROFILE%\.codex\config.toml`。待ち時間の既定は 60 秒で、布や組み立てには足りません）
+
+```toml
+[mcp_servers.houdini175]
+command = "py"
+args = ["-3.12", "-B", 'C:\path\to\houdini175-core-mcp-server\production\production_adapter.py']
+cwd = 'C:\path\to\houdini175-core-mcp-server\production'
+startup_timeout_sec = 30
+tool_timeout_sec = 1800
+
+[mcp_servers.houdini175.env]
+BOUNDED_MCP_IMPORT_DIR = 'C:\path\to\io\import'
+BOUNDED_MCP_EXPORT_DIR = 'C:\path\to\io\export'
+```
+
+`env` のフォルダーは先に作っておきます。使わないものは行ごと省けます。1 回のジョブはたいてい 4 分以内ですが、`assembly_controls_job` は Houdini を最大 5 回起動するので、待ち時間を長めにしています。
+
+### 新しい版にする・起動し直す
+
+動いているサーバーは、起動したときのコードのまま動きます。新しい版にするには `git pull` のあとで、クライアントからサーバーを起動し直します（Claude Code は `/mcp` から再接続、Codex は新しいチャットを開くか再起動）。`server_status` の `code.changed_on_disk_since_start` が `true` なら、まだ古いサーバーです。Houdini を起動するジョブの枠（1 プロセス 6 回）も、起動し直すと戻ります。
+
+### 試験
+
+Houdini は要りません。
 
 ```powershell
 cd production
-py -3.12 -B -m unittest discover -v
+py -3.12 -B -m unittest discover
 ```
 
 ### サーバー起動時の設定（環境変数、すべて任意）
@@ -68,6 +112,7 @@ AI のツール呼び出しからは変えられません。MCP クライアン�
 | `BOUNDED_MCP_HSCRIPT_AUTO_APPROVE=1` | HScript 式（node_ops）を承認画面なしで使う |
 | `BOUNDED_MCP_HDA_AUTO_APPROVE=1` | コードやファイル参照を含む自分の HDA を承認画面なしで使う |
 | `BOUNDED_MCP_HIP_AUTO_APPROVE=1` | コードを含む自分の HIP を承認画面なしで開く |
+| `BOUNDED_MCP_OCL_DEVICETYPE=GPU` | 布・ソフトボディ・粒（Vellum）の OpenCL を GPU で動かす。CPU の OpenCL で失敗する PC（ログに `clBuildProgram` の失敗が出る）で使います |
 | `BOUNDED_MCP_IDLE_TIMEOUT_SECONDS` | 何もしない時間がこの秒数（60〜604800）続いたらサーバーを終了。未指定なら、クライアントが接続を閉じるまで動き続けます |
 
 自動承認は、誰もコードを読まずに実行することになります。信頼できる用途だけで使ってください。
@@ -78,7 +123,7 @@ Houdini を起動するジョブは、1つのサーバープロセスにつき6�
 
 Houdini Core 17.5.460 / 同梱 Python 2.7.15 / Python 3.12 で確認しています。
 
-- 単体・回帰試験 405 件（Windows の Python 3.12 ですべて合格。うち 26 件は Windows 専用で、Linux では実行できません）
+- 単体・回帰試験 743 件（Windows の Python 3.12 ですべて合格。うち 27 件は Windows 専用で、Linux では実行できません）
 - 各機能は、追加のたびに実機の Core 17.5.460 でジョブを走らせ、保存したファイルを開き直して確かめています。`assembly_job` の骨・ウェイト・モーフ・表示の組み合わせ・FBX・GLB は、汎用の試験データ（Mixamo 風の骨名と cm 単位、骨のロール、既定外の捕捉領域を含む）と、手元の実際のキャラクターデータ（リポジトリには含めません）で確かめました。結果は [production/README.md](production/README.md) の各節に書いています。
 
 ## 注意

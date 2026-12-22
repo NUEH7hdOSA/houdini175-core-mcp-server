@@ -1,0 +1,235 @@
+"""How a client works with this server, by goal: initialize instructions and the usage_guide tool (no Houdini).
+
+Some clients cut what a server says about itself: Claude Code keeps about the first 2048 characters of the initialize
+instructions and of each tool description.  So START and SUMMARIES hold what is needed first and fit in that
+(test_usage_guide checks the sizes), and usage_guide returns the full text, which is a tool result and not cut there.
+Python 3 (parent).
+"""
+CLIENT_TEXT_LIMIT = 2048  # characters a client may keep of the instructions or of one tool description
+
+START = (
+        'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file '
+        'paths.\n1. server_status: folders ready or not, limits, jobs left (6 Houdini jobs per server '
+        'process).\n2. usage_guide: call order for your goal by topic, and full tool descriptions; '
+        'sop_graph_examples: ready requests to adapt. Both start no Houdini. This text may be cut by your '
+        'client, those replies are not.\n3. Before each job send the same arguments to its estimate tool, fix '
+        'what it names (error.data.path), then send the job once.\n4. Lost reply: job_result with '
+        'request_sha256, do not resend.\nWhich tool:\n- geometry, cloth, rigid bodies, fitting, LOD, textures, '
+        'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
+        'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
+        'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report\n- existing '
+        '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
+        'list_import_files; user HDAs: hda_library_job; another folder: session_library\nUnits: metres, Y up, '
+        "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
+        'first.\n')
+
+STEPS = (
+        '1. First call server_status: it shows the folder libraries (import, hip, hda, export, labs) and '
+        'what the user must do for one that is not ready, limits (the largest accepted counts and job '
+        'seconds of each tool), the Houdini job budget left (6 per server process; list, estimate, examples, '
+        'usage_guide, status and job_result calls do not count), the tools and feature keys this process '
+        'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
+        'new features).\n2. For a pipeline you have not built before, read a worked request from '
+        'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, rigid_drop, lod, '
+        'group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
+        'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
+        'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
+        'projected point counts, a simulations summary and hints (requests that pass but probably do not do '
+        'what you meant). Fix and estimate again until it passes with no hints you did not intend, then send '
+        'the job once.\n4. If a job reply is lost, call job_result with its request_sha256 instead of sending '
+        'it again.\nConventions: metres, Y up, degrees; simulation frame is the end frame at 24 fps (48 = 2 '
+        's) and the node returns the shape at that frame. A left-out param takes the default shown in the '
+        'schema. Every node type in the sop_graph_job schema has a description with its inputs (e.g. sim_* '
+        'input 0 is simulated, optional input 1 a static collider; ray input 1 is the surface hit; '
+        'group_transfer input 1 has the group).')
+
+RULES = (
+        'sop_graph_job rules that are easy to miss: connections run forward only (src must come before dst '
+        'in the nodes list); every node must feed the output (no side branches); grid lies in the XZ plane '
+        'at the origin (turn it with an xform); at most 2 simulation nodes per job.')
+
+APPROVAL = (
+        'VEX wrangles, group_expression, HScript expressions in node_ops, HDAs with code and .hip files with '
+        'code run only after the MCP user approves them (a prompt from the client, or an auto-approve '
+        'setting the user chose at server start; server_status client_can_show_approval_prompts false and no '
+        'auto-approve means such a job is refused before Houdini starts); say so before you send such a job. '
+        'Never ask for paths: files are named only as the list tools show them, and outputs go to the job '
+        'folder and the export folder the user configured. Limits are in each tool description and schema; a '
+        'refusal names the field and its allowed range.')
+
+# topic -> (what it is for, how to do it)
+TOPICS = {
+    'geometry': ('make, import or change geometry, GLB and file exports, final-size check',
+        'Make or change geometry: (list_import_files for file_import) -> sop_graph_estimate -> '
+        'sop_graph_job. Its reply gives job_id and the sha256 of geometry.bgeo.sc; later jobs reuse it as '
+        '{"job","sha256"} (job_output node or an assembly part). delivery hip_bgeo_glb adds a verified '
+        'static GLB of the output node; exports writes other nodes as bgeo.sc/obj/ply/stl/abc/fbx files. '
+        'Small pieces modelled larger and scaled down later: add final_check {scale} and read whether faces '
+        'survive at that size.'),
+    'cloth': ('drape, pin, attach or sew cloth on a body',
+        'Drape cloth or a bag on a body: cloth (grid, or your mesh) -> remesh (even triangles, declare '
+        'max_points) -> group_box on the points to hold -> sim_cloth with the body on input 1 (<=5000 '
+        'points), drape 1, and pin_group (held where they start; self_collisions 0) or attach_group (held to '
+        'the body) or stitch_group + stitch_target (sew two edges) -> a second sim_cloth with the same body '
+        'on input 1 to settle (the first result becomes its rest shape) with Post-Process '
+        'smooth/thicken/subdivide on this last one -> fuse + clean -> delivery hip_bgeo_glb (for pinned, '
+        'attached or stitched cloth one sim_cloth is usually enough). Input points x frame <= 150000. '
+        'keep_attributes boneCapture carries existing skin weights through both solves. To push points back '
+        'out of the body afterwards: attribcopy (attribute P, new_name prevpos, input 1 the shape before the '
+        'sim, same points) -> detangle_collider (input 1 the body). An empty pin/attach/stitch group stops '
+        'the job after it started, so make each group_box a little larger than the edge it should catch.'),
+    'rigid': ('falling and colliding pieces with a contact report',
+        'Rigid bodies (falling, stacking, colliding boxes, balls, fracture pieces): name each piece (name '
+        'node, or box -> scatter -> voronoifracture, whose pieces report as piece<n>) -> merge -> sim_rigid '
+        'pieces name (or pieces connected), sphere_group for balls, static_group for walls, input 1 a static '
+        'collider; the reply has the contact report (contacts, first_contact_frames, end_intersections, '
+        'max_penetration).'),
+    'fit': ('lay a ring, belt or strip on a body and read the gap',
+        'Fit a ring, belt or strip to a body: model it around the origin with a guide curve along it -> '
+        'surface_fit (input 1 the body, input 2 the guide, origin and orient from an attachment point) -> '
+        'normal; the reply lists the gap around the whole guide and the contact places.'),
+    'lod': ('levels of detail',
+        'Levels of detail: chain polyreduce nodes (percentage of their input, or target poly_count with '
+        'count), preserve_quads 1; exports writes the intermediate levels, the output node is the last level.'),
+    'groups': ('select parts by group ids',
+        'Groups: group_box, group_normal, group_every, group_expression (VEX, approval), group_combine, '
+        'group_rename and ray with hit_group 1 make a group; later nodes name it by that node id (never by a '
+        'pattern), group_name only sets the Houdini name. group_transfer copies a group of input 1 onto '
+        'input 0 (still named by the maker id); group_delete removes it.'),
+    'textures': ('normal, ORM and other maps as PNG, materials',
+        'Textures and materials: the textures block of sop_graph_job is its own COP2 graph (nodes, '
+        'connections, outputs; no input files needed) and saves each output as a PNG. Normal map: a tileable '
+        'height image -> cop_height_to_normal (height_scale is the height of white as a fraction of the '
+        'image width; green is +V, flip_green 1 for DirectX). ORM map: cop_channel_pack (occlusion, '
+        'roughness, metallic on inputs 0-2; with no metallic image set blue "zero"). cop_emboss is a lit '
+        'relief picture, not a normal map. The reply gives has_srgb_chunk, min_alpha and mean_rgba of each '
+        'PNG, so you need not open it. To use an output, name it in a materials entry (base_color_texture, '
+        'roughness_texture, metallic_texture, emission_texture), give the geometry a uv and assign the '
+        'material with output_material. The example pbr_textures makes a tileable albedo, normal and ORM set.'),
+    'render': ('pictures, placement, animation, variations, new HDAs',
+        'See, place and vary the result: render draws one Mantra PNG (camera, light, up to 640x480; aovs for '
+        'depth and normals, turntable for a contact sheet); scene places up to 16 objects with parents; '
+        'animation adds keyframes or CHOPs on them; wedge varies one number of one node over 2-6 values and '
+        'writes each result; node_ops links parms with channel references or HScript (approval); make_hda '
+        'saves job nodes as a new HDA with chosen parms on top. All are optional blocks of sop_graph_job and '
+        'can be combined with the same nodes.'),
+    'assembly': ('put parts together, bones, weights, morphs, spring chains, game FBX/GLB',
+        'Assemble a model, rig it and export for a game: list_import_files (sha256 of each file) -> '
+        'assembly_estimate -> assembly_job with parts (job outputs or .bgeo/.fbx/.glb files; names or groups '
+        'pick pieces; skin true keeps weights), rig.skeleton (a skeleton .json or the skinned file itself), '
+        'optional morphs, variants and rules, and export (fbx and/or glb with skin weights and morphs, '
+        'colliders, render; hierarchy gives separate static pieces their own pivot and parent in the GLB; '
+        'accessories writes parts that swing on added chains as GLBs with their own skeleton and keeps the '
+        'body skeleton as it was). Spring bones on an existing skin: rig.add_chains then rig.chain_weights '
+        'on a point group or name values (radius limits the reach, weights_from copies weights from another '
+        'geometry with the same points); every point outside them keeps its weights to the bit. '
+        'rig.test_pose checks a swing in Houdini and in the GLB/FBX. inspect_assembly with the job_id lists '
+        'the file dependencies of the assembled HIP and the parms to edit in it. A new bone tree for one '
+        'mesh: sop_graph_job rig (Capture Proximity).'),
+    'proportions': ('change body proportions of a rigged model',
+        'Change the proportions of a rigged model: rig.parametric in assembly_job takes one table of joint '
+        'positions and section scales and carries weights, morphs and binds along. assembly_controls_job '
+        'takes named controls and up to 3 sets of values, runs the assembly for each (up to 5 Houdini runs, '
+        'one budget job, several minutes) and compares every GLB with the defaults. If only the bones were '
+        'moved, check the result with compare_rebind.'),
+    'check_files': ('compare GLBs, check motion, measure images, without Houdini',
+        'Check finished files without Houdini or budget: compare_skinned (two skinned .glb, every '
+        'difference), compare_rebind (only the bones should have moved), motion_check (ground contact, '
+        'turned or folded faces and joint determinants through an animation), measurement_report (PNG '
+        'silhouettes and values measured in another program, tied to file hashes).'),
+    'hip': ('read or edit an existing .hip, add bones to its rig',
+        'Look at or change an existing .hip: list_hip_files -> hip_inspect_job (node paths and parms) -> '
+        'hip_edit_job (numeric/menu parms only, saved as a new file, optional render) or hip_rig_job (new '
+        'bone chains under existing bones, and weights for chosen points only).'),
+    'hda': ("use the user's own HDAs",
+        "Use the user's HDAs: hda_library_job (assets, parms and ranges) -> user_hda0..2 nodes in "
+        'sop_graph_job.'),
+    'folders': ('input and output folders, job budget, restart',
+        'Folders: the user sets them when the server starts. When a library in server_status is not ready, '
+        'tell the user its action. When the user listed several folders (libraries.<name>.choices), '
+        'session_library switches to one of them by name for this server process after the user approves it. '
+        'Never ask for or send a path. When the 6 Houdini jobs are used up, the user restarts the server (or '
+        'reconnects it in the client); files of earlier jobs stay usable by job_id and sha256.'),
+}
+
+# The first part of a tool description that is longer than CLIENT_TEXT_LIMIT.
+SUMMARIES = {
+    'sop_graph_job': (
+        'Build geometry from a list of nodes in a NEW isolated Houdini job and get checked files (HIP, BGEO, '
+        'OBJ or GLB). Call sop_graph_estimate with the same arguments first. Request: nodes [{id, type, '
+        'params}] (up to 64), connections [{src, dst, input}] running forward only, output (the node to '
+        'deliver); every node must feed the output. The nodes[].type schema lists every type with its '
+        'inputs, params and defaults: modelling, UV, groups, VDB, heightfields, fracture, simulation '
+        '(sim_cloth, sim_softbody, sim_grains, sim_solver, sim_rigid), surface_fit (lay a ring or belt on a '
+        'body), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
+        'job by job_id and sha256), user_hda0-2, labs_*, vex_wrangle (user approval).\nOptional blocks: '
+        'delivery (hip_bgeo_glb adds a GLB), final_check (do faces survive when the piece is scaled down '
+        'later), textures (COP2 maps as PNG, incl. cop_height_to_normal and cop_channel_pack for ORM), '
+        'materials + output_material, render (Mantra PNG), scene (objects and parents), animation, exports '
+        '(bgeo.sc/obj/ply/stl/abc/fbx), wedge (vary one number), make_hda, node_ops (channel links, HScript, '
+        'keys), rig (new bones for one mesh, skinned FBX).\nReply: job_id, files with sha256 (pass them to '
+        'later jobs) and a report per block. Ready requests: sop_graph_examples. Call order per goal and the '
+        'full text of this description: usage_guide {"topic": "sop_graph_job"}.\nDetails: '),
+    'assembly_job': (
+        'Put finished parts into one NEW HIP, optionally with bones, skin weights and morphs, and export a '
+        'game FBX/GLB that is read back and checked. Call assembly_estimate with the same arguments first. '
+        'parts (up to 32): [{id, source, max_points}], source {"job","sha256"} (an earlier job output) or '
+        '{"file","sha256"} (.bgeo, .bgeo.sc, skinned .fbx/.glb from list_import_files); optional '
+        'names/groups (pick pieces), translate/rotate/scale, skin true (keep its weights), morphs, min_size.\n'
+        'Optional rig: skeleton (a skeleton .json or the skinned file itself), add_chains + chain_weights '
+        '(new swinging bones, weights only on chosen points), parametric (new proportions), basis, '
+        'test_pose. Optional variants and rules (which parts show together).\nOptional export: format fbx/glb '
+        'or formats, split_names, joint_axes, materials + material_assign, colliders, attachments (points on '
+        'the surface tied to a bone), hierarchy (own pivot and parent for static pieces), accessories '
+        '(swinging parts as GLBs with their own skeleton), render with a pose.\ndelivery is always hip_bgeo. Reply: job_id, export.files '
+        'with sha256, stages with seconds, and one check per block; a failed job names its stage. '
+        'inspect_assembly opens the result again and lists what can be edited; compare_skinned compares its '
+        'GLB with another.\nA request template and the full text of this description: usage_guide {"topic": '
+        '"assembly_job"}.\nDetails: '),
+}
+
+ASSEMBLY_TEMPLATE = {
+    'parts': [{'id': 'body', 'source': {'file': 'character.glb', 'sha256': '0' * 64}, 'max_points': 20000, 'skin': True},
+              {'id': 'hat', 'source': {'job': '0' * 32, 'sha256': '0' * 64}, 'max_points': 5000,
+               'translate': [0, 1.6, 0]}],
+    'rig': {'skeleton': {'file': 'character.glb', 'sha256': '0' * 64}},
+    'export': {'format': 'glb', 'hierarchy': [{'mesh': 'hat', 'parent_bone': 'Head'}]},
+}
+
+
+def guide():
+    """The whole guide: what initialize carries after START, for clients that read all of it."""
+    lines = ['Details (usage_guide returns the same by topic).', STEPS, 'Goals and their call order:']
+    lines += ['- ' + TOPICS[name][1] for name in TOPICS]
+    return '\n'.join(lines + [RULES, 'Approval: ' + APPROVAL])
+
+
+def usage_call(args, descriptions):
+    """{} lists the topics; {"topic": name} gives one; a long tool name gives its full description."""
+    if not isinstance(args, dict) or set(args) - {'topic'}:
+        raise ValueError('usage_guide takes only topic (optional)')
+    if 'topic' not in args:
+        return {'steps': STEPS, 'topics': dict((name, TOPICS[name][0]) for name in TOPICS),
+                'full_tool_descriptions': sorted(SUMMARIES), 'rules': RULES, 'approval': APPROVAL,
+                'next': 'Call again with {"topic": one of topics or full_tool_descriptions}.'}
+    topic = args['topic']
+    if not isinstance(topic, str):
+        raise ValueError('topic must be text')
+    if topic in SUMMARIES:
+        value = {'topic': topic, 'text': descriptions[topic]}
+    elif topic in TOPICS:
+        value = {'topic': topic, 'text': TOPICS[topic][1], 'rules': RULES}
+    else:
+        raise ValueError('unknown topic %r; one of %s' % (topic, ', '.join(list(TOPICS) + sorted(SUMMARIES))))
+    if topic in ('assembly', 'assembly_job'):
+        value['request_template'] = ASSEMBLY_TEMPLATE
+        value['template_note'] = ('The shape of an assembly_job request, not a runnable one: a skinned GLB of the import '
+                                  'folder with a hat from an earlier job on its Head bone. Put in your own files, '
+                                  'hashes, job id and bone name, then call assembly_estimate.')
+    return value
+
+
+def usage_schema():
+    return {'type': 'object', 'additionalProperties': False,
+            'properties': {'topic': {'type': 'string', 'enum': list(TOPICS) + sorted(SUMMARIES)}}}
