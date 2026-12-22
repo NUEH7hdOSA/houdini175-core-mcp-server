@@ -158,6 +158,8 @@ def main():
  cwd=validate_working_directory(BASE,os.getcwd())
  verify_before_geometry(cwd,raw,hou)
  assert hou.applicationVersion()==(17,5,460)
+ from job_stages import mark
+ mark(cwd,'input_check')
  out=os.path.join(cwd,'artifacts');os.mkdir(out);check_path(cwd,out)
  folder=None
  from assembly_fbx import export_inputs
@@ -185,6 +187,7 @@ def main():
   chain_reports=apply_chains(hou,spec,existing,added,out,FOLDER,folder)
   for part in spec['parts']:
    if part['skin']:part['folder']=CHAINS
+ mark(cwd,'assembly')
  rig_net=hou.node('/obj').createNode('subnet','Rig') if 'rig' in spec else None
  nodes={}
  for part in spec['parts']:
@@ -216,6 +219,7 @@ def main():
  variants=_variants(spec,nodes) if 'variants' in spec else None
  hip=os.path.join(out,'assembly.hip')
  hou.hipFile.save(hip.replace('\\','/'))
+ mark(cwd,'reopen')
  hou.hipFile.clear(suppress_save_prompt=True)
  hou.hipFile.load(hip.replace('\\','/'),suppress_save_prompt=True,ignore_load_warnings=True)
  reopened_nodes,transforms={},{}
@@ -236,9 +240,11 @@ def main():
  if variants is not None and _variants(spec,reopened_nodes,True)!=variants:raise ValueError('reopened variants differ from the saved scene')
  exported=None
  if 'export' in spec:
+  mark(cwd,'export')
   from assembly_fbx import export_assembly
   build=lambda parent,piece,name,keep:_build_part(parent,piece,FOLDER,name,keep)
   exported=export_assembly(hou,spec,reopened_nodes,reopened_bones,regions,out,build,_cook,variants,skeleton,folder)
+ mark(cwd,'report')
  report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
          'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}

@@ -9,9 +9,14 @@ parameter's default is the job's literal value, so the copy cooks exactly like t
 Validation: Python 2.7 and 3, no Houdini imports.  *_houdini helpers run in hython.
 """
 import hashlib
+import json
+import math
 import os
 import re
 import shutil
+import time
+
+from input_errors import InputError, shown
 
 try:
     STRING = (basestring,)  # noqa: F821 (Python 2.7 worker)
@@ -24,10 +29,81 @@ MAX_PROMOTED = 32
 REFUSED_KINDS = ('noise_material',)  # its shader lives outside the SOP network
 SCRATCH = 'make_hda_scratch'
 TOLERANCE = 1e-4
+CHECK_SECONDS = 10.  # changed-value cooks stop here; the rest is reported as not checked
+XYZ = ('t', 'r', 's', 'p', 'size', 'origin', 'dir', 'center')
+REQUIRED = ('node', 'parm', 'name', 'min', 'max')
+LIMIT = 1e6
+
+
+def _controls(item):
+    """[(channel, value)] of the numeric controls the job sets on this node.
+
+    Only tuples Houdini splits into x, y, z are expanded; another one (a colour, a tube radius) is listed as its name
+    with * and no value, because its channel letters differ from node to node."""
+    from sop_controls import settings
+    found = []
+    for name, mode, value in settings(item):
+        if mode == 'scalar' and type(value) in (int, float):
+            found.append((name, value))
+        elif mode == 'tuple' and all(type(v) in (int, float) for v in value):
+            found.extend((name + c, v) for c, v in zip('xyz', value)) if name in XYZ else found.append((name + '*', None))
+    return found
+
+
+def _example(nodes, chosen, node=None):
+    """A promote entry that this very job would accept, as compact JSON; None when no chosen node has a control."""
+    for name in ([node] if node in chosen else []) + list(chosen):
+        controls = [c for c in _controls(nodes[name]) if c[1] is not None]
+        if controls:
+            parm, value = controls[0]
+            return json.dumps({'node': name, 'parm': parm, 'name': 'my_' + re.sub('[^a-z0-9_]', '_', parm.lower())[:20],
+                               'min': value - 1, 'max': value + 1}, sort_keys=True)
+    return None
+
+
+def _promote_entry(entry, where, nodes, chosen, promoted):
+    """One checked promote entry; every refusal names the field and shows an entry that would pass."""
+    from node_ops import PARM, SPARE, _owner_control
+    keys = 'node, parm, name, min and max (label is optional)'
+    if not isinstance(entry, dict):
+        raise InputError(where, 'a promote entry is an object with ' + keys, example=_example(nodes, chosen))
+    example = _example(nodes, chosen, entry.get('node') if isinstance(entry.get('node'), STRING) else None)
+    unknown = sorted(str(k) for k in set(entry) - set(REQUIRED) - {'label'})
+    if unknown:
+        raise InputError(where + '.' + shown(unknown[0]).strip("u'"), 'unknown key; a promote entry takes ' + keys, example=example)
+    missing = [k for k in REQUIRED if k not in entry]
+    if missing:
+        raise InputError(where + '.' + missing[0], 'missing required key%s %s; a promote entry takes %s'
+                         % ('s' if len(missing) > 1 else '', ', '.join(missing), keys), example=example)
+    node, parm, name, label = entry['node'], entry['parm'], entry['name'], entry.get('label', entry['name'])
+    if not isinstance(node, STRING) or node not in chosen:
+        raise InputError(where + '.node', '%s is not one of make_hda.nodes' % shown(node), allowed=', '.join(chosen), example=example)
+    if not isinstance(parm, STRING) or not PARM.match(parm) or _owner_control(nodes[node], parm) is None:
+        raise InputError(where + '.parm', '%s is not a numeric control the job sets on %s' % (shown(parm), node),
+                         allowed=', '.join(c for c, _ in _controls(nodes[node])[:40]) or 'none on this node', example=example)
+    if any((p['node'], p['parm']) == (node, parm) for p in promoted):
+        raise InputError(where + '.parm', '%s/%s is already promoted by an earlier entry' % (node, parm))
+    if not isinstance(name, STRING) or not SPARE.match(name):
+        raise InputError(where + '.name', '%s is not a parameter name: 1-24 lowercase letters, digits or _, a letter first'
+                         % shown(name), example=example)
+    if any(p['name'] == name for p in promoted):
+        raise InputError(where + '.name', '%s is already the name of an earlier entry; each name is used once' % name)
+    if not isinstance(label, STRING) or not LABEL.match(label):
+        raise InputError(where + '.label', 'a label is 1-48 letters, digits, spaces or _.()-')
+    for key in ('min', 'max'):
+        if type(entry[key]) not in (int, float) or not -LIMIT <= entry[key] <= LIMIT:
+            raise InputError(where + '.' + key, '%s must be a number from %g to %g' % (key, -LIMIT, LIMIT), example=example)
+    if not entry['min'] < entry['max']:
+        raise InputError(where + '.min', 'min %g must be below max %g' % (entry['min'], entry['max']))
+    value = dict(_controls(nodes[node])).get(parm)
+    if value is not None and not entry['min'] <= value <= entry['max']:
+        raise InputError(where + ('.min' if value < entry['min'] else '.max'),
+                         'the job sets %s/%s to %g, which must lie from min to max' % (node, parm, value), value=value)
+    return {'node': str(node), 'parm': str(parm), 'name': str(name), 'label': str(label),
+            'min': float(entry['min']), 'max': float(entry['max'])}
 
 
 def validate_make_hda(value, graph):
-    from node_ops import PARM, SPARE, _owner_control
     if not isinstance(value, dict) or set(value) - {'name', 'label', 'nodes', 'output', 'promote'} \
             or not {'name', 'nodes', 'output'} <= set(value):
         raise ValueError('make_hda takes name, label, nodes, output and promote')
@@ -51,31 +127,16 @@ def validate_make_hda(value, graph):
     order = [n['id'] for n in graph['nodes'] if n['id'] in chosen]
     raw = value.get('promote', [])
     if type(raw) is not list or len(raw) > MAX_PROMOTED:
-        raise ValueError('promote lists at most %d parameters' % MAX_PROMOTED)
-    promoted, names, targets = [], set(), set()
-    for entry in raw:
-        if not isinstance(entry, dict) or set(entry) - {'node', 'parm', 'name', 'label', 'min', 'max'} \
-                or not {'node', 'parm', 'name', 'min', 'max'} <= set(entry):
-            raise ValueError('promote entries take node, parm, name, label, min and max')
-        node, parm, pname = entry['node'], entry['parm'], entry['name']
-        if node not in chosen or not isinstance(parm, STRING) or not PARM.match(parm) or _owner_control(nodes[node], parm) is None:
-            raise ValueError('promote needs a numeric control the job sets on one of the HDA nodes: %s/%s' % (node, parm))
-        if not isinstance(pname, STRING) or not SPARE.match(pname) or pname in names or (node, parm) in targets:
-            raise ValueError('promoted names are distinct lowercase names, one per parm')
-        plabel = entry.get('label', pname)
-        if not isinstance(plabel, STRING) or not LABEL.match(plabel):
-            raise ValueError('promoted labels are 1-48 plain characters')
-        lo, hi = entry['min'], entry['max']
-        if type(lo) not in (int, float) or type(hi) not in (int, float) or not -1e6 <= lo < hi <= 1e6:
-            raise ValueError('promote min must be below max')
-        names.add(pname)
-        targets.add((node, parm))
-        promoted.append({'node': str(node), 'parm': str(parm), 'name': str(pname), 'label': str(plabel),
-                         'min': float(lo), 'max': float(hi)})
+        raise InputError('make_hda.promote', 'must be a list of at most %d entries' % MAX_PROMOTED, maximum=MAX_PROMOTED)
+    promoted = []
+    for index, entry in enumerate(raw):
+        promoted.append(_promote_entry(entry, 'make_hda.promote[%d]' % index, nodes, order, promoted))
     driven = set((d['node'], d['parm']) for d in (graph.get('node_ops') or {}).get('driven', []))
     keyed = set((k['node'], k['parm']) for k in (graph.get('node_ops') or {}).get('keys', []))
-    if targets & (driven | keyed):
-        raise ValueError('A promoted parm cannot also carry a node_ops reference, expression or keys')
+    for index, item in enumerate(promoted):
+        if (item['node'], item['parm']) in driven | keyed:
+            raise InputError('make_hda.promote[%d].parm' % index, '%s/%s also carries a node_ops reference, expression or '
+                             'keys; promote another parm or drop that node_ops entry' % (item['node'], item['parm']))
     for item in (graph.get('node_ops') or {}).get('driven', []):
         if item['node'] in chosen:
             sources = re.findall(r'\.\./([a-z][a-z0-9_]{0,23})/', item['expression'])
@@ -144,6 +205,74 @@ def build_hda(hou, root, spec, out):
     return final
 
 
+def nearby_value(value, low, high, integer):
+    """Another value of a promoted parm, a modest step toward the side with more room; None when there is none."""
+    if integer:
+        low, high = int(math.ceil(low)), int(math.floor(high))
+        steps = [value + 1, value - 1] if high - value >= value - low else [value - 1, value + 1]
+        return next((v for v in steps if low <= v <= high), None)
+    up, down = high - value, value - low
+    step = min(max(up, down) / 2., max(abs(value) * .25, .05))
+    return (value + step if up >= down else value - step) if step > 0 else None
+
+
+def largest_difference(first, second):
+    """Largest coordinate difference of two flat position lists of the same length."""
+    return max([abs(a - b) for a, b in zip(first, second)] or [0.])
+
+
+def _measured(hou, node):
+    """(points, primitives, flat positions) after a cook, or None when the node cannot cook with these values."""
+    try:
+        node.cook(force=True)
+        geo = node.geometry()
+        return len(geo.points()), len(geo.prims()), geo.pointFloatAttribValues('P')
+    except hou.OperationFailed:
+        return None
+
+
+def check_changed_values(hou, root, spec, instance, original, clock=time.time):
+    """Set each promoted parm, and the job parm it stands for, to the same other value: both must cook alike."""
+    checks, start, slowest = [], clock(), 0.
+    base = _measured(hou, original)
+    for item in spec['promote']:
+        outer, inner = instance.parm(item['name']), root.node(item['node']).parm(item['parm'])
+        value, kept = outer.eval(), inner.eval()
+        other = nearby_value(value, item['min'], item['max'], outer.parmTemplate().type().name() == 'Int')
+        entry = {'name': item['name'], 'value': other, 'checked': False}
+        checks.append(entry)
+        if other is None:
+            entry['reason'] = 'no other value fits the range'
+            continue
+        if clock() - start + slowest > CHECK_SECONDS:
+            entry['reason'] = 'the time for these checks (%d s) was used up' % CHECK_SECONDS
+            continue
+        began = clock()
+        try:
+            outer.set(other)
+            inner.set(other)
+            a, b = _measured(hou, instance), _measured(hou, original)
+        finally:
+            outer.set(value)
+            inner.set(kept)
+        slowest = max(slowest, clock() - began)
+        if a is None and b is None:
+            entry['reason'] = 'neither the job node nor the HDA cooks with this value'
+            continue
+        if a is None or b is None or a[:2] != b[:2]:
+            raise ValueError('HDA instance with %s = %r cooks differently from the job with %s/%s at that value'
+                             % (item['name'], other, item['node'], item['parm']))
+        difference = largest_difference(a[2], b[2])
+        size = max([1.] + [abs(v) for v in b[2]])
+        if not difference <= TOLERANCE * size:
+            raise ValueError('HDA instance with %s = %r differs from the job by %g' % (item['name'], other, difference))
+        entry.update(checked=True, points=a[0], max_difference=difference,
+                     output_changed=base is None or b[:2] != base[:2] or largest_difference(b[2], base[2]) > 1e-9)
+    if checks:
+        original.cook(force=True)
+    return checks
+
+
 def verify_hda(hou, root, spec, path):
     """Install the saved HDA, cook one instance on the job's own inputs and compare with the original output."""
     hou.hda.installFile(path, change_oplibraries_file=False)
@@ -179,18 +308,19 @@ def verify_hda(hou, root, spec, path):
         promoted = [{'name': i['name'], 'label': i['label'], 'default': instance.parm(i['name']).eval(),
                      'min': i['min'], 'max': i['max'], 'drives': i['node'] + '/' + i['parm']} for i in spec['promote']]
         points = len(a.points())
+        changed = check_changed_values(hou, root, spec, instance, original)
     finally:
         holder.destroy()
     digest = hashlib.sha256()
     with open(path, 'rb') as handle:
         digest.update(handle.read())
     return {'name': spec['name'], 'label': spec['label'], 'file': os.path.basename(path), 'sha256': digest.hexdigest(),
-            'nodes': list(spec['nodes']), 'inputs': list(spec['inputs']), 'promoted': promoted, 'points': points}
+            'nodes': list(spec['nodes']), 'inputs': list(spec['inputs']), 'promoted': promoted, 'points': points,
+            'changed_value_checks': changed}
 
 
 def verified_make_hda(job, request, report):
     """Parent: artifacts/hda holds exactly the requested HDA, with the hash the worker reported."""
-    import json
     from schema import validate_sop_request
     graph, _ = validate_sop_request(json.loads(request))
     spec = graph.get('make_hda')
@@ -225,5 +355,9 @@ def make_hda_schema():
             'description': 'Collapse job nodes into a new SOP HDA saved as artifacts/<name>.hda (the job network is '
                            'unchanged). Links from other job nodes become the HDA inputs (up to 4, in graph order). '
                            'promote adds HDA parameters that drive a numeric control of an inner node (e.g. sizex); its '
-                           'default is the job value, which must lie in min..max. The saved HDA is installed after the '
-                           'HIP is reopened and must cook like the original output node.'}
+                           'default is the job value, which must lie in min..max, e.g. {"node": "b", "parm": "sizey", '
+                           '"name": "height", "min": 0.1, "max": 10}; label is optional. A refused entry names its '
+                           'field (make_hda.promote[i].parm) and shows an entry this job accepts. The saved HDA is '
+                           'installed after the HIP is reopened and must cook like the original output node, first with '
+                           'the job values, then with each promoted parm at another value in its range set on both '
+                           '(reply make_hda.changed_value_checks; output_changed false: the parm has no visible effect).'}
