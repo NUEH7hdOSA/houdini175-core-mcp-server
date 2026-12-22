@@ -174,5 +174,6 @@ def textures_schema():
             'description': 'Optional COP2 texture graph (square images, %s px). Generators: %s. Two-input nodes take '
                            'input 0 as foreground A and input 1 as background B. Each output id is written as '
                            'artifacts/cop/<id>.png (sRGB 8-bit RGBA unless output_options sets linear or opaque) and can feed material base_color_texture, '
-                           'roughness_texture, metallic_texture or emission_texture (needs uv on the geometry).'
+                           'roughness_texture, metallic_texture or emission_texture (needs uv on the geometry). The reply lists per output '
+                           'width, height, has_srgb_chunk, min_alpha (0-255) and mean_rgba (0-1, as stored), read back from the PNG.'
                            % ('/'.join(str(r) for r in RESOLUTIONS), ', '.join(GENERATORS))}

@@ -1045,7 +1045,7 @@ Houdini Core 17.5 では DOP Network 自体が編集禁止なので、Bullet の
 
 作った画像はマテリアルのテクスチャにできます。`materials` の各項目に `base_color_texture`・`roughness_texture`・`metallic_texture`・`emission_texture` として出力IDを入れると、`$HIP/cop/<id>.png` を読みます（値は各項目の数値に掛かります）。形には `uv` が必要です（`uv_project` など）。
 
-保存したHIPを開き直し、全ノードの値と接続が要求どおりで、出力を計算し直すと画素が同じになることを確かめます。親プロセスはPNGを Houdini の外で読み直し、大きさとSHA-256を照合します。Core 17.5.460 で最初の35種すべて（あとから足した7種も同じ流れで）を「作る→保存→開き直し→同じ画素か」で確かめ、COPのテクスチャを貼った球をレンダーして無地のときと画像が変わること、1024px の出力4枚で約39秒かかることを確認しました。`textures` を含むジョブの時間上限は105秒です。例は [example_textures.json](example_textures.json) です。
+保存したHIPを開き直し、全ノードの値と接続が要求どおりで、出力を計算し直すと画素が同じになることを確かめます。親プロセスはPNGを Houdini の外で読み直し、大きさとSHA-256、sRGB チャンクの有無と `opaque` が要求どおりかを照合します。応答の `textures.<id>` には、読み直した PNG から求めた `width`、`height`、`has_srgb_chunk`、`min_alpha`（0〜255 の整数）、`mean_rgba`（R・G・B・A それぞれの平均、0〜1）が入るので、クライアント側でPNGを開き直さずに確かめられます。平均は保存した 8bit の値のままで、sRGB の出力をリニアに戻してはいません。Core 17.5.460 で最初の35種すべて（あとから足した7種も同じ流れで）を「作る→保存→開き直し→同じ画素か」で確かめ、COPのテクスチャを貼った球をレンダーして無地のときと画像が変わること、1024px の出力4枚で約39秒かかることを確認しました。`textures` を含むジョブの時間上限は105秒です。例は [example_textures.json](example_textures.json) です。
 
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 
