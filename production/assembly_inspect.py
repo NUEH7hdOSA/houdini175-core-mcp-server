@@ -101,6 +101,12 @@ def classify(raw, expanded, hip_folder, houdini_folder):
     return 'external'
 
 
+def part_source(copied):
+    """Where a part came from: the requested source, or what a report from before that was recorded has."""
+    given = copied.get('source') or copied
+    return dict((key, given[key]) for key in ('job', 'file', 'sha256') if key in given)
+
+
 def relative(path, folder):
     """path below folder with forward slashes."""
     path, folder = [os.path.normpath(p).replace('\\', '/') for p in (path, folder)]
@@ -278,7 +284,7 @@ def inspect(hou, cwd, out, request, runs):
                          'same_as_job': (len(geo.iterPoints()), len(geo.iterPrims())) == (item['points'], item['primitives']),
                          'depends_on': sorted(n.parm('objpath1').eval() for n in obj.children() if n.type().name() == 'object_merge')})
     missing = [f['path'] for f in files if not f['found']]
-    sources = dict((p['id'], dict((k, v) for k, v in (p.get('copy') or {}).items() if k in ('job', 'file', 'sha256'))) for p in claimed['parts'])
+    sources = dict((p['id'], part_source(p.get('copy') or {})) for p in claimed['parts'])
     for record in parts:
         record['source'] = sources[record['id']]
     report = {'version': 1, 'job': request['job'], 'hip_sha256': request['hip_sha256'],

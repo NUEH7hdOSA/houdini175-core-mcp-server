@@ -61,6 +61,12 @@ class InspectTests(unittest.TestCase):
         reply = server.handle({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'inspect_assembly', 'arguments': {'job': 'e' * 32}}})
         self.assertEqual((reply['error']['data']['path'], server.jobs), ('job', 0))
 
+    def test_the_part_source_is_the_requested_file(self):
+        copied = {'file': 'tube.glb', 'bytes': 1, 'sha256': 'a' * 64}
+        self.assertEqual(inspection.part_source(copied), {'file': 'tube.glb', 'sha256': 'a' * 64})
+        asked = {'file': 'tube_skin.glb', 'sha256': 'a' * 64}
+        self.assertEqual(inspection.part_source(dict(copied, source=asked)), asked)
+
     def test_references_are_sorted_by_where_they_point(self):
         kind = lambda raw, expanded=None: inspection.classify(raw, expanded or raw, 'D:/work/inspected', 'C:/Houdini')
         self.assertEqual(kind('$HIP/parts/a.bgeo.sc', 'D:/work/inspected/parts/a.bgeo.sc'), 'own')
