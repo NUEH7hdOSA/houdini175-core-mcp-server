@@ -76,6 +76,15 @@ class ProxyTests(unittest.TestCase):
         self.assertIn(('ptdel', 'text', '* ^N ^uv ^Cd ^cloth_src ^cloth_weight'), nodes['clean'][2])
         self.assertIn(('finalcount', 'scalar', 60), nodes['proxy'][2])
 
+    def test_the_proxy_keeps_holds_and_groups(self):
+        code = snippet(network('sim_cloth', {'pin_group': 'top', 'pin_falloff': 2, 'proxy_points': 60, 'attach_group': 'top'},
+                               lower=True)[1]['snap'])
+        for line in ('f@sim_hold = point(1, "sim_hold", near);', 'i@stopped = point(1, "stopped", near);',
+                     'setpointgroup(0, "top", @ptnum, inpointgroup(1, "top", near));'):
+            self.assertIn(line, code)
+        plain = snippet(network('sim_cloth', {'proxy_points': 60})[1]['snap'])
+        self.assertNotIn('stopped', plain)
+
     def test_the_limits_count_the_proxy(self):
         big = graph(params={'proxy_points': 2000, 'frame': 60}, rows=64, cols=64)
         self.assertEqual(validate_graph(big)['node_points']['c'], 4096)
@@ -133,7 +142,7 @@ class LayerTests(unittest.TestCase):
         p = validate_graph(graph('sim_solver', {'pin_group': 'top', 'pin_falloff': .1}, True))['nodes'][-1]['params']
         for code in (cloth_vex.strength_code(p), cloth_vex.layer_code(p, True), cloth_vex.check_code(.01, .05),
                      cloth_vex.spread_code(True), cloth_vex.rest_code(False), cloth_vex.TURN, cloth_vex.LOWER, cloth_vex.SOFTEN,
-                     cloth_vex.SNAP):
+                     cloth_vex.snap_code(dict(p, attach_group='top'))):
             self.assertIsNone(re.search(r'\$[A-Z]', code))
             self.assertEqual(code.count('{'), code.count('}'))
 
@@ -169,6 +178,16 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(value, {'parts': 2, 'pairs': 2, 'max_gap': .03, 'mean_gap': .03, 'opened': 2})
         self.assertEqual(cloth_report.proxy(parts[:8], [0, 2, 5], [0, .002])['parts'],
                          [{'points': 4, 'proxy_points': 2}, {'points': 4, 'proxy_points': 1}])
+
+    def test_a_broken_shape_is_named(self):
+        from test_sim import cloth_summary
+        report = copy.deepcopy(cloth_summary()['cloth'])
+        self.assertEqual(cloth_report.warnings(report), [])
+        report['edges']['max_stretch'] = 59.9
+        report['contacts'].update(crossings=3, points_inside=0, collider_points=0, min_gap=.1)
+        self.assertFalse(cloth_report.valid_report(report, 48))
+        report['warnings'] = ['edge_stretched_over_50_percent', 'cuts_into_collider']
+        self.assertTrue(cloth_report.valid_report(report, 48))
 
     def test_a_changed_report_is_refused(self):
         from test_sim import cloth_summary

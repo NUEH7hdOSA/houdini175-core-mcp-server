@@ -269,6 +269,15 @@ def _cloth_report(item, subnet, source, names):
     else:
         strengths = [0.] * len(start)
     rest = _points(subnet.inputs()[2].geometry()) if len(subnet.inputs()) > 2 and subnet.inputs()[2] is not None else start
+    if 'spread' in names and p.get('pin_group') or 'spread' in names and p.get('pin_strength'):
+        # The input's held points are put back in place whatever the proxy did, so the proxy's own are checked here.
+        light, solved = subnet.node('split').geometry(), subnet.node('at_frame').geometry()
+        held = [i for i, v in enumerate(light.pointIntAttribValues('stopped')) if v]
+        before, after = _points(light), _points(solved)
+        if any(s >= 1 for s in strengths) and not held:
+            raise ValueError('%s proxy kept none of the fixed points: raise proxy_points' % item['id'])
+        if held and max(cloth_report._far(before[i], after[i]) for i in held) > .001:
+            raise ValueError('%s fixed proxy points moved while solving' % item['id'])
     frames = range(max(1, p['frame'] - 2), p['frame'] + 1)
     contacts = dict.fromkeys(cloth_report.CONTACT_KEYS)
     thickness = p.get('thickness', p.get('collide_gap'))
@@ -284,9 +293,10 @@ def _cloth_report(item, subnet, source, names):
             raise ValueError('%s proxy has no triangle for some input points: raise proxy_points' % item['id'])
         light = cloth_report.proxy(parts, subnet.node('split').geometry().pointIntAttribValues('cloth_id'),
                                    end_geo.pointFloatAttribValues('cloth_offset'))
-    return {'pins': cloth_report.pins(strengths, start, end), 'edges': cloth_report.edges(faces, rest, end),
-            'motion': cloth_report.motion([(f, _points(solver.geometryAtFrame(f))) for f in frames]), 'contacts': contacts,
-            'seams': cloth_report.seams(parts, start, end, p.get('seam_distance', .0005), 2 * thickness), 'proxy': light}
+    report = {'pins': cloth_report.pins(strengths, start, end), 'edges': cloth_report.edges(faces, rest, end),
+              'motion': cloth_report.motion([(f, _points(solver.geometryAtFrame(f))) for f in frames]), 'contacts': contacts,
+              'seams': cloth_report.seams(parts, start, end, p.get('seam_distance', .0005), 2 * thickness), 'proxy': light}
+    return dict(report, warnings=cloth_report.warnings(report))
 
 
 def _check_added(item, subnet, before, after, problem):

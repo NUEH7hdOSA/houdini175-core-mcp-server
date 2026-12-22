@@ -17,7 +17,8 @@ MOTION_KEYS = ('frames', 'max_speed', 'mean_speed', 'settled')
 CONTACT_KEYS = ('collider_points', 'ground_points', 'points_inside', 'crossings', 'min_gap')
 SEAM_KEYS = ('parts', 'pairs', 'max_gap', 'mean_gap', 'opened')
 PROXY_KEYS = ('points', 'max_offset', 'parts', 'parts_truncated')
-REPORT_KEYS = ('pins', 'edges', 'motion', 'contacts', 'seams', 'proxy')
+REPORT_KEYS = ('pins', 'edges', 'motion', 'contacts', 'seams', 'proxy', 'warnings')
+TORN = .5   # an edge half as long again as at rest: the shape is most likely broken
 SECOND_KEYS = ('setup', 'solve', 'reload')
 
 
@@ -145,6 +146,16 @@ def proxy(full_parts, proxy_ids, offsets):
             'parts_truncated': count > MAX_PARTS_LISTED}
 
 
+def warnings(report):
+    """What a reader should look at before using the shape, as fixed words."""
+    contacts = report['contacts']
+    return [word for word, found in (
+        ('edge_stretched_over_50_percent', report['edges']['max_stretch'] > TORN),
+        ('cuts_into_collider', bool(contacts['crossings'] or contacts['points_inside'])),
+        ('seam_opened', report['seams']['opened'] > 0),
+        ('still_moving', not report['motion']['settled'])) if found]
+
+
 def _count(value):
     return type(value) is int and value >= 0
 
@@ -165,7 +176,7 @@ def valid_report(value, frame):
     """The shape and the sanity of one node's cloth report."""
     if not _keys(value, REPORT_KEYS):
         return False
-    pin, edge, move, contact, seam, light = [value[k] for k in REPORT_KEYS]
+    pin, edge, move, contact, seam, light = [value[k] for k in REPORT_KEYS[:6]]
     if not (_keys(pin, PIN_KEYS) and all(_count(pin[k]) for k in ('fixed', 'partial', 'free'))
             and isinstance(pin['strength_histogram'], list) and len(pin['strength_histogram']) == BINS
             and all(_count(v) for v in pin['strength_histogram'])
@@ -190,6 +201,8 @@ def valid_report(value, frame):
         return False
     if not (_keys(seam, SEAM_KEYS) and all(_count(seam[k]) for k in ('parts', 'pairs', 'opened'))
             and seam['opened'] <= seam['pairs'] and _amount(seam['max_gap']) and _amount(seam['mean_gap'])):
+        return False
+    if value['warnings'] != warnings(value):
         return False
     return light is None or (
         _keys(light, PROXY_KEYS) and _count(light['points']) and light['points'] > 0 and _amount(light['max_offset'])

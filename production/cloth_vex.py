@@ -27,7 +27,8 @@ i@stopped = f@sim_hold == 1;
 IDS = 'i@cloth_id = @ptnum;\n'
 
 # How each proxy point turned between the rest and the simulated proxy: the mean of its triangles' rotations.
-# PolyReduce may average the id or move a point a little: each proxy point becomes the nearest input point of its part.
+# PolyReduce does not carry point values and groups over reliably (17.5.460: held points came out free): each proxy point
+# becomes the nearest input point of its part again, with that point's hold and groups.
 SNAP = r'''// fixed proxy points: point wrangle; input 0 the reduced cloth, input 1 the input cloth with ids and parts
 int mine = -1, own[] = pointprims(0, @ptnum);
 if (len(own)) mine = prim(0, "cloth_part", own[0]);
@@ -39,6 +40,7 @@ foreach (int near; nearpoints(1, @P, 1e6, 64)) {
         vector place = point(1, "P", near);
         i@cloth_id = near;
         @P = place;
+        $CARRY
         break;
     }
 }
@@ -60,7 +62,7 @@ MARK_SOFT = 'i@group_sim_soft = f@sim_hold > 0 && f@sim_hold < 1;\n'
 TURN = r'''// fixed proxy rotations: point wrangle; input 0 the simulated proxy, input 1 the same proxy at rest
 function int axes(vector a; vector b; vector c; matrix3 m) {
     vector x = b - a, n = cross(b - a, c - a);
-    if (length(x) < 1e-9 || length(n) < 1e-14) return 0;
+    if (length(x) < 1e-9 || length(n) < 1e-4 * dot(x, x)) return 0;
     x = normalize(x); n = normalize(n);
     m = set(x, cross(n, x), n);
     return 1;
@@ -92,9 +94,16 @@ if (found >= 0) {
     vector a = point(1, "P", pp[0]), b = point(1, "P", pp[1]), c = point(1, "P", pp[2]);
     vector foot = primuv(1, "P", found, uv);
     vector n = cross(b - a, c - a);
-    float area = max(dot(n, n), 1e-30);
-    vector w = set(dot(cross(c - b, foot - b), n), dot(cross(a - c, foot - c), n), dot(cross(b - a, foot - a), n)) / area;
-    w = max(w, 0);
+    float ab = distance(a, b), bc = distance(b, c), ca = distance(c, a), most = max(ab, bc, ca), t;
+    vector w;
+    if (length(n) < 1e-4 * most * most) {  // three points in a row: weights along the longest side
+        if (ab == most) { t = clamp(dot(foot - a, b - a) / max(ab * ab, 1e-30), 0, 1); w = set(1 - t, t, 0); }
+        else if (bc == most) { t = clamp(dot(foot - b, c - b) / max(bc * bc, 1e-30), 0, 1); w = set(0, 1 - t, t); }
+        else { t = clamp(dot(foot - c, a - c) / max(ca * ca, 1e-30), 0, 1); w = set(t, 0, 1 - t); }
+    } else {
+        w = set(dot(cross(c - b, foot - b), n), dot(cross(a - c, foot - c), n), dot(cross(b - a, foot - a), n)) / dot(n, n);
+        w = max(w, 0);
+    }
     w /= max(w.x + w.y + w.z, 1e-30);
     vector4 q0 = point(2, "cloth_turn", pp[0]), q1 = point(2, "cloth_turn", pp[1]), q2 = point(2, "cloth_turn", pp[2]);
     if (dot(q0, q1) < 0) q1 = -q1;
@@ -192,6 +201,19 @@ def strength_code(p):
     read = 'float given = point(0, "%s", @ptnum); hold = clamp(given, 0, 1);' % name if name else ''
     return _fill(STRENGTH, FROM_ATTRIBUTE=read, GROUP=str(p.get('pin_group') or ''), FALLOFF=float(p.get('pin_falloff', 0)),
                  FREE=FREE, FULL=FULL)
+
+
+def snap_code(p):
+    """The proxy points with the values and the point groups the constraints after them read."""
+    lines = []
+    for name, kind, wanted in ((HOLD, 'f', p.get('pin_strength') or p.get('pin_falloff', 0) > 0),
+                               ('stopped', 'i', p.get('pin_group') or p.get('pin_strength'))):
+        if wanted:
+            lines.append('%s@%s = point(1, "%s", near);' % (kind, name, name))
+    for key in ('attach_group', 'stitch_group', 'stitch_target'):
+        if p.get(key):
+            lines.append('setpointgroup(0, "%s", @ptnum, inpointgroup(1, "%s", near));' % (p[key], p[key]))
+    return _fill(SNAP, CARRY='\n        '.join(lines))
 
 
 def spread_code(held):

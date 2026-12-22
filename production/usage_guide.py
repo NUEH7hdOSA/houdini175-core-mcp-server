@@ -83,7 +83,7 @@ TOPICS = {
         'solves a light copy of up to 20000 points and carries them along; pin_strength (a 0-1 point attribute) or '
         'pin_falloff holds points softly; then sim_solver with the layer below on input 1 and the cloth before the drape on '
         'input 2 restores edge lengths (stretch_iterations) without cutting into it. Work from the inside out, one layer per '
-        'job. The reply gives simulations[].cloth: pins, edges, motion.settled, contacts, seams, proxy.'),
+        'job. The reply gives simulations[].cloth: pins, edges, motion.settled, contacts, seams, proxy; read its warnings first.'),
     'rigid': ('falling and colliding pieces with a contact report',
         'Rigid bodies (falling, stacking, colliding boxes, balls, fracture pieces): name each piece (name '
         'node, or box -> scatter -> voronoifracture, whose pieces report as piece<n>) -> merge -> sim_rigid '

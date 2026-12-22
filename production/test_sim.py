@@ -28,7 +28,7 @@ def cloth_summary(frame=48):
     contacts = dict(dict.fromkeys(CONTACT_KEYS), ground_points=0)
     report = {'pins': pins([0.] * 3, points, points), 'edges': edges([[0, 1, 2]], points, points),
               'motion': motion([(frame - 1, points), (frame, points)]), 'contacts': contacts,
-              'seams': seams([0] * 3, points, points, .001, .01), 'proxy': None}
+              'seams': seams([0] * 3, points, points, .001, .01), 'proxy': None, 'warnings': []}
     return dict(summary(frame), cloth=report, seconds={'setup': .1, 'solve': 1.5, 'reload': 2.})
 
 
