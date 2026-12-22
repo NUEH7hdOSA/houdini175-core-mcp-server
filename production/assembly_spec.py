@@ -709,6 +709,7 @@ def geometry_digest(geo):
 def assembly_schema():
     from assembly_materials import materials_schema
     from assembly_hierarchy import hierarchy_schema
+    from assembly_accessory import accessories_schema
     vec = {'type': 'array', 'items': {'type': 'number'}, 'minItems': 3, 'maxItems': 3}
     sha = {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}
     source = {'oneOf': [
@@ -899,6 +900,7 @@ def assembly_schema():
                                                                                       'Default false: POSITION deltas only'},
                                                      'render': _render_schema(),
                                                      'hierarchy': hierarchy_schema(),
+                                                     'accessories': accessories_schema(),
                                                      'attachments': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
                                                          'type': 'object', 'required': ['name', 'part', 'primitive', 'barycentric', 'bone'],
                                                          'additionalProperties': False,

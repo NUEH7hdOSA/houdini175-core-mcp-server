@@ -19,7 +19,7 @@ GLB_FILE = 'assembly.glb'
 FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments', 'morph_normals', 'hierarchy'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments', 'morph_normals', 'hierarchy', 'accessories'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
@@ -103,6 +103,12 @@ def validate_export(value, part_ids=(), rig=None, skinned=(), morphed=()):
             raise InputError('export.hierarchy', 'only changes the GLB: add "glb" to the formats')
         from assembly_hierarchy import validate_hierarchy
         result['hierarchy'] = validate_hierarchy(value['hierarchy'], part_ids, skinned, morphed, split, rig)
+    if 'accessories' in value:
+        if 'glb' not in formats:
+            raise InputError('export.accessories', 'are GLB files: add "glb" to the formats')
+        from assembly_accessory import check_bone_uses, validate_accessories
+        result['accessories'] = validate_accessories(value['accessories'], skinned, rig, part_ids)
+        check_bone_uses(result, rig['add_chains'])
     if 'render' in value:
         from assembly_render import validate_assembly_render
         result['render'] = validate_assembly_render(value['render'], rig)
@@ -149,6 +155,7 @@ def expected_files(spec):
         + ([COLLIDERS] if spec['export'].get('colliders') else []) \
         + (['attachments.json'] if spec['export'].get('attachments') else []) \
         + ([RENDER] if 'render' in spec['export'] else []) + sorted(texture_files(spec)) \
+        + ['accessory_%s.glb' % a['id'] for a in spec['export'].get('accessories') or []] \
         + (['joint_axes.json'] if 'glb' in spec['export']['formats'] and 'rig' in spec else [])
 
 
@@ -270,6 +277,11 @@ def check_report(spec, report, folder):
         if 'hierarchy' in spec['export']:
             from assembly_hierarchy import check_parent
             check_parent(spec['export']['hierarchy'], export['glb'].get('hierarchy'), read['document'])
+        if 'accessories' in spec['export']:
+            from assembly_accessory import check_parent as check_accessories
+            from skinned_files import kind
+            skeleton = os.path.join(os.path.dirname(folder), 'rig', 'skeleton' + (kind(spec['rig']['skeleton']['file']) or '.json'))
+            check_accessories(spec, export['glb'], folder, skeleton)
     if 'render' in spec['export']:
         from assembly_render import FILE as RENDER
         from render_png import read_png
@@ -354,8 +366,18 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
         glb_plan = [(name, part, source, obj, (part.get('morph_pairs') or []) if blend is not None else [],
                      (part.get('morphs') or {}).get('kind')) for name, part, source, blend, obj in plan]
         files[GLB_FILE] = os.path.join(folder, GLB_FILE)
+        original = None
+        if export.get('accessories'):
+            from assembly_accessory import file_name, original_skeleton
+            from skinned_files import kind as file_kind
+            original = original_skeleton(os.path.join(out, 'rig', 'skeleton' + (file_kind(spec['rig']['skeleton']['file']) or '.json')),
+                                         spec['rig'].get('unit'))
+            heads = dict((b['id'], b['head']) for b in skeleton)
+            original = [dict(b, head=heads.get(b['id']) if b['head'] is None else b['head']) for b in original]
+            files.update((file_name(a['id']), os.path.join(folder, file_name(a['id']))) for a in export['accessories'])
         report['glb'] = export_glb(hou, glb_plan, bones, regions, cook, folder, export, skeleton, import_folder,
-                                   (spec.get('rig') or {}).get('test_pose'), (spec.get('rig') or {}).get('basis'))
+                                   (spec.get('rig') or {}).get('test_pose'), (spec.get('rig') or {}).get('basis'),
+                                   (spec.get('rig') or {}).get('add_chains'), original)
         if bones:
             from assembly_glb import REST_DELTAS_FILE
             files[REST_DELTAS_FILE] = os.path.join(folder, REST_DELTAS_FILE)
@@ -379,7 +401,8 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
         else:
             worlds = dict((n, tuple(b.worldTransform().asTuple())) for n, b in bones.items())
             names = None
-        records, attached = attach(export['attachments'], houdini_lookup(hou, nodes, cook), worlds, names, len(bones))
+        records, attached = attach(export['attachments'], houdini_lookup(hou, nodes, cook), worlds, names,
+                                   len(bones) - sum(len(a['joints']) - 1 for a in (report.get('glb') or {}).get('accessories') or []))
         attached['bone_frames'] = 'glb joints read back' if names is not None else 'houdini bones (no glb)'
         files[ATTACHMENTS] = os.path.join(folder, ATTACHMENTS)
         write_attachments(files[ATTACHMENTS], records, attached)
