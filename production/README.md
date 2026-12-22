@@ -704,6 +704,8 @@ ROP FBX は 1e-6 ほどより小さいずれを書かないので、それは許
 
 `export.attachments` を付けると、部品の表面に固定した取り付け点（武器や装飾を付ける位置）を、骨から見た位置と向きで書き出します（64個まで、骨は増やしません）。各点は `{"name", "part", "primitive", "barycentric": [a, b, c], "bone"}` と、任意の `corners`（その多角形の頂点番号 3 つ、既定 `[0, 1, 2]`）・`offset`（面の法線方向の m）です。`primitive` は、部品の `names`・`groups` で絞ったあとのジオメトリのプリミティブ番号です。位置は 3 つの角の重み付き平均（＋法線方向の offset）、向きは右手系で、Y が面の法線（Houdini の多角形の法線の側）、X が角 0 から角 1 への辺を法線に垂直にしたもの、Z = X × Y です。骨の向きは書いた GLB を読み直した関節の行列（`joint_axes` の選び方がそのまま効きます。FBX だけのときは Houdini の骨）で、`local` = 骨のワールドの逆 × 取り付け点のワールド です。`export/attachments.json` に、点ごとのワールドと骨ローカルの位置・四元数 `[x, y, z, w]`・行列、角の位置を書きます。三角形の中にあること、面からの距離が offset に等しいこと、行列式が +1、骨のワールド × ローカルがワールドに戻ること、読み直した GLB の関節の数がリグの骨の数のままであることを確かめます（応答の `export.attachments`）。
 
+`export.hierarchy` を付けると、GLB の静的なメッシュごとに原点（回転の中心）と親を決められます（64個まで、GLB だけ）。留め具や粒のように、ゲーム側で別々に動かす部品に使います。各要素は `{"mesh"}` と、任意の `origin`（ワールドの m `[x, y, z]`、または外形の中心 `"center"`）・`rotate`（ワールドの度、X → Y → Z の順）・`parent`（別の静的メッシュ）または `parent_bone`（リグの骨）です。`mesh` と `parent` は `"部品 id"`、`split_names` のときは `"部品 id:名前"` で書きます。`origin`・`rotate` を省くと部品自身の位置と向きを使います。メッシュの見た目の位置は変わりません：頂点を新しい原点からの座標に書き直し、部品の `scale` は頂点に焼き込みます。書いた GLB を読み直して、親の名前、親から見たローカル変換、親子をたどって戻した全頂点のワールド位置を、要求と Houdini のシーンに比べます。応答の `export.glb.hierarchy.nodes` に、メッシュごとの `parent`・`origin_world`・`local`（位置と四元数）・`local_max_error`・`world_position_max_error` が入ります。スキン付きの部品（骨が動かす）とモーフ付きの部品は指定できず、親の循環や無い名前は断ります。
+
 `export.render` を付けると、書き出したファイルを読み直したあとで、組み立てたシーンを Mantra で1枚描き、`render.png` を書き出しフォルダに置きます。設定は sop_graph_job の `render` と同じ（カメラ・ライト・追加ライト3つまで・環境光・解像度 640×480 まで・サンプル 4 まで）で、エンジンは raytrace か pbrraytrace です。ターンテーブル・AOV・環境マップはここでは使えません。`pose` に最大16本の `{"bone", "rotate": [x, y, z]}`（度、休止の回転に足す）を書くと、その姿勢で描きます。書き出すファイルは休止姿勢のままで、描いたあとは骨を元に戻します。親プロセスは画像の大きさと、真っ黒でないことを確かめます。Core 17.5.460 で、円柱の腕の骨 b1 を z に 35° 回して描いた画像と休止の画像が違い、どちらのジョブの GLB も同じハッシュであること、リグに無い骨を断ることを確かめました。
 
 #### GLB（glTF 2.0 バイナリ）
@@ -1041,17 +1043,24 @@ Houdini Core 17.5 では DOP Network 自体が編集禁止なので、Bullet の
 
 ### COP2で画像を作る（textures）
 
-`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。任意の `output_options` で、出力ごとに PNG の形式を変えられます。`{"<出力の id>": {`color_space`: `srgb` か `linear`, `opaque`: true か false}}` の形で、`outputs` に無い id や知らないキーは断ります。`"color_space": "linear"` にすると、RGB を sRGB の曲線に通さず、0〜1 に収めて `round(255 × 値)` で 8bit にし、sRGB チャンクを付けずに書きます（法線・ラフネス・高さなどのデータ用の画像向け）。`"opaque": true` にすると、すべての画素のアルファを 255 にします。書かない出力、書かないキーは従来どおり（sRGB、アルファは COP の A 面、A 面が無ければ 1）です。使えるのは次の42種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
+`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。任意の `output_options` で、出力ごとに PNG の形式を変えられます。`{"<出力の id>": {`color_space`: `srgb` か `linear`, `opaque`: true か false}}` の形で、`outputs` に無い id や知らないキーは断ります。`"color_space": "linear"` にすると、RGB を sRGB の曲線に通さず、0〜1 に収めて `round(255 × 値)` で 8bit にし、sRGB チャンクを付けずに書きます（法線・ラフネス・高さなどのデータ用の画像向け）。`"opaque": true` にすると、すべての画素のアルファを 255 にします。書かない出力、書かないキーは従来どおり（sRGB、アルファは COP の A 面、A 面が無ければ 1）です。ただし `cop_height_to_normal` と `cop_channel_pack` の出力はデータ用なので、`color_space` を書かなければ `linear` になります。使えるのは次の44種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
 
 - 生成（入力0）：`cop_color`、`cop_colorwheel`、`cop_font`、`cop_noise`、`cop_ramp`、`cop_shape`
-- フィルタ（入力1）：`cop_blur`、`cop_bright`、`cop_clamp`、`cop_colorcorrect`、`cop_contrast`、`cop_defocus`、`cop_edge`、`cop_emboss`、`cop_expand`、`cop_flip`、`cop_gamma`、`cop_grain`、`cop_hsv`、`cop_invert`、`cop_levels`、`cop_median`、`cop_mono`、`cop_quantize`、`cop_radialblur`、`cop_sharpen`、`cop_streak`、`cop_transform`
+- フィルタ（入力1）：`cop_blur`、`cop_bright`、`cop_clamp`、`cop_colorcorrect`、`cop_contrast`、`cop_defocus`、`cop_edge`、`cop_emboss`、`cop_expand`、`cop_flip`、`cop_gamma`、`cop_grain`、`cop_height_to_normal`、`cop_hsv`、`cop_invert`、`cop_levels`、`cop_median`、`cop_mono`、`cop_quantize`、`cop_radialblur`、`cop_sharpen`、`cop_streak`、`cop_transform`
 - 合成（入力2、入力0が前景A・入力1が背景B）：`cop_add`、`cop_atop`、`cop_blend`、`cop_diff`、`cop_inside`、`cop_max`、`cop_min`、`cop_multiply`、`cop_outside`、`cop_over`、`cop_screen`、`cop_subtract`、`cop_under`、`cop_xor`
+- チャンネル合成（入力1〜4）：`cop_channel_pack`
+
+`cop_height_to_normal` は、高さの画像を接空間の法線マップ（正規化済み、`0.5 + 0.5 × n`、平らな所は `[0.5, 0.5, 1]`、アルファ1）に1ノードで変えます。`height_scale`（0〜10、既定 0.05）は「値1の高さが画像の幅の何倍か」で、解像度を変えても傾きは同じです（1画素あたりの強さ s で考えるなら `s / resolution`）。`source`（`lum`・`red`・`green`・`blue`・`alpha`）は高さに使うチャンネル、`method` は `sobel`（既定）か `central`、`wrap` は端で反対側を読む `repeat`（既定、繰り返し模様向け）か端の画素を使う `clamp` です。`cop_noise` のように端がつながらない高さに `repeat` を使うと、外周1画素の傾きが急になって線が出ます。`clamp` にするか、`cop_flip` で左右（と上下）を反転した画像を `cop_blend`（`factor` 0.5）で重ね、端がつながる高さにしてから渡してください（`cop_transform` の縮小と `mirror` では、折り返しに線が出ます）。緑は +V（OpenGL・glTF 向き）で、`flip_green: 1` にすると −V（DirectX 向き）になります。`cop_emboss` は光を当てた浮き彫りの画像を作るノードで、法線マップ用ではありません。
+
+`cop_channel_pack` は、1〜4枚の画像のチャンネルを1枚の RGBA にまとめます。`red`・`green`・`blue`・`alpha` のそれぞれに `"<入力番号>.<lum|red|green|blue|alpha>"` か `"zero"`・`"one"` を書きます。既定は ORM 用（入力0が AO、入力1がラフネス、入力2がメタリック、アルファ1）です。メタリックの画像が無ければ `"blue": "zero"` にして入力を2つにします。入力は0から順につなぎ、つないだ入力はどれかのチャンネルで使います。
+
+この2つは標準の VOP COP2 Filter の中に、サーバーが決めた固定の VEX を入れて作ります。要求からコードは受け取らないので、VEX の承認は要りません。albedo・normal・ORM の端がつながる3枚を11ノードで作る例は [example_pbr_textures.json](example_pbr_textures.json) です。Core 17.5.460 の実ジョブで、`source`・`method`・`wrap`・`flip_green` を変えた法線と4入力の合成を、Python で計算し直した値と比べて差が 0.00025 以下（8bit の1段階より小さい）であること、平らな高さが `[128, 128, 255]` になること、1024px の法線と合成の2枚で約24秒かかることを確認しました。
 
 `resolution` は 64・128・256・512・1024 のどれか（正方形、既定256）。ノードは24個まで、出力は4枚までで、ノード数×画素数は 24×512×512 までです（1024なら6ノード）。`cop_font` の文字は32文字までの記号つき英数字だけで、`$` や `` ` `` は使えません。COP2 の Tile は画像の大きさを変えるので入れていません。繰り返し模様は `cop_transform` の `scale` を1未満にし `wrap` を `repeat` にして作ります。
 
 作った画像はマテリアルのテクスチャにできます。`materials` の各項目に `base_color_texture`・`roughness_texture`・`metallic_texture`・`emission_texture` として出力IDを入れると、`$HIP/cop/<id>.png` を読みます（値は各項目の数値に掛かります）。形には `uv` が必要です（`uv_project` など）。
 
-保存したHIPを開き直し、全ノードの値と接続が要求どおりで、出力を計算し直すと画素が同じになることを確かめます。親プロセスはPNGを Houdini の外で読み直し、大きさとSHA-256を照合します。Core 17.5.460 で最初の35種すべて（あとから足した7種も同じ流れで）を「作る→保存→開き直し→同じ画素か」で確かめ、COPのテクスチャを貼った球をレンダーして無地のときと画像が変わること、1024px の出力4枚で約39秒かかることを確認しました。`textures` を含むジョブの時間上限は105秒です。例は [example_textures.json](example_textures.json) です。
+保存したHIPを開き直し、全ノードの値と接続が要求どおりで、出力を計算し直すと画素が同じになることを確かめます。親プロセスはPNGを Houdini の外で読み直し、大きさとSHA-256、sRGB チャンクの有無と `opaque` が要求どおりかを照合します。応答の `textures.<id>` には、読み直した PNG から求めた `width`、`height`、`has_srgb_chunk`、`min_alpha`（0〜255 の整数）、`mean_rgba`（R・G・B・A それぞれの平均、0〜1）が入るので、クライアント側でPNGを開き直さずに確かめられます。平均は保存した 8bit の値のままで、sRGB の出力をリニアに戻してはいません。Core 17.5.460 で最初の35種すべて（あとから足した7種も同じ流れで）を「作る→保存→開き直し→同じ画素か」で確かめ、COPのテクスチャを貼った球をレンダーして無地のときと画像が変わること、1024px の出力4枚で約39秒かかることを確認しました。`textures` を含むジョブの時間上限は105秒です。例は [example_textures.json](example_textures.json) です。
 
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 
