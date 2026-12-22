@@ -83,6 +83,7 @@ class LimitTests(unittest.TestCase):
         self.assertEqual(seconds('sop_graph_job', {'nodes': [], 'render': {'turntable': 8}}), 240)
         self.assertEqual(seconds('sop_graph_job', {'nodes': [], 'wedge': {}}), 240)
         self.assertEqual(seconds('sop_graph_job', {'nodes': [{'type': 'sim_cloth'}]}), 240)
+        self.assertEqual(seconds('sop_graph_job', {'nodes': [{'type': 'surface_fit'}]}), 240)
         self.assertEqual((seconds('assembly_job', {'parts': []}), seconds('assembly_job', {'rig': {}})), (105, 240))
         self.assertEqual((seconds('hip_edit_job', {}), seconds('hip_inspect_job', {})), (105, 105))
 

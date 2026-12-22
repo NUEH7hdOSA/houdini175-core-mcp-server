@@ -33,7 +33,8 @@ def _rows(m):
 
 
 def skeleton_list(joints, originals=None):
-    """[{id, name, parent, head, tail, basis, rotation}] in parent-first order from [(name, parent, world 16)]; a
+    """[{id, name, parent, head, tail, basis, rotation, joint_matrix}] in parent-first order from [(name, parent, world
+    16)]; joint_matrix: the rotation comes from a joint's matrix, so its layout is known (assembly_joints). A
     leaf's tail continues its parent's direction by TAIL m. originals maps a Houdini node name back to the file's
     joint name (FBX import renames joints whose names are not node names)."""
     by = dict((name, (parent, world)) for name, parent, world in joints)
@@ -60,7 +61,8 @@ def skeleton_list(joints, originals=None):
             tail = [h + TAIL * u / length for h, u in zip(head, up)] if length > 1e-6 else [head[0], head[1] + TAIL, head[2]]
         rows = _rows(world)
         out.append({'id': node_name(name), 'name': (originals or {}).get(name, name), 'parent': None if parent is None else node_name(parent),
-                    'head': head, 'tail': tail, 'basis': rows, 'rotation': rows})
+                    'head': head, 'tail': tail, 'basis': rows, 'rotation': rows,
+                    'joint_matrix': True})
     return out
 
 

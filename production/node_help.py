@@ -29,6 +29,8 @@ INPUTS = {
     'vdb_combine': 'input 0 VDB A, input 1 VDB B',
     'vex_wrangle2': 'input 0 the geometry run over, input 1 read with point(1, ...) etc.',
     'detangle_collider': 'input 0 the shape with prevpos (from attribcopy), input 1 a static collider',
+    'surface_fit': 'input 0 the accessory, input 1 the surface (body) it lies on, input 2 the guide: one polyline or '
+                   'closed polygon along the middle of the accessory (circle, curve, resample; at most 256 points)',
     'intersection_stitch': 'inputs 0 and 1 are cut along their intersection and stitched',
     'labs_uv_transfer': 'input 0 receives uv, input 1 the source with uv',
 }
@@ -66,6 +68,10 @@ SUMMARY = {
     'blast': 'Deletes (or keeps, keep_selected 1) the elements of an upstream group.',
     'ray': 'Projects input-0 points onto input 1 (method minimum: closest point; project: along dir or N). '
            'hit_group 1 makes a group of the points that hit, so later nodes can refer to this node id.',
+    'surface_fit': 'Lays a ring, band, strip or chain along a surface: each cross section moves rigidly to its place on the '
+                   'surface, so it keeps its shape. The reply (surface_fits) has the gap around the whole guide '
+                   '(gap_min, gap_max, one entry per guide point), the contact places and any penetration. Drops N: put a '
+                   'normal node after it.',
     'pack': 'Packs each connected piece (or each name value) into a packed primitive; only unpack or sim_rigid read it.',
     'attribcopy': 'Copies one attribute from input 1 by element number; attribute P with new_name prevpos or rest '
                   'stores input-1 positions under that name (detangle needs prevpos).',
@@ -120,6 +126,20 @@ PARAMETERS = {
     ('ray', 'dir_from'): 'vector uses dir; normal uses each point N',
     ('ray', 'group'): 'id of an upstream group node; empty = all points',
     ('ray', 'hit_group'): '1 makes a point group of the hits (named group_name, else this node id)',
+    ('surface_fit', 'space'): 'attachment: accessory and guide are modelled around the frame origin/orient and placed by it; '
+                              'world: they are already in place',
+    ('surface_fit', 'origin'): 'attachment point, world m (e.g. world.position in export/attachments.json)',
+    ('surface_fit', 'orient'): 'attachment frame, unit quaternion [x, y, z, w] (e.g. world.quaternion there)',
+    ('surface_fit', 'method'): 'around: each guide point goes to the surface along the ray from the frame axis through it '
+                               '(rings, belts, collars; the axis must run inside the body); nearest: to the closest '
+                               'surface point, the frame Y being the up side of the accessory (strips)',
+    ('surface_fit', 'axis'): 'around only: the frame axis the ring goes around',
+    ('surface_fit', 'clearance'): 'm between the surface and the lowest side of the cross sections, at each guide point',
+    ('surface_fit', 'max_distance'): 'm; a guide point that finds no surface within it stops the job',
+    ('surface_fit', 'smooth_normals'): 'times the surface normals are averaged along the guide (less twist on coarse surfaces)',
+    ('surface_fit', 'contact_distance'): 'm; guide points whose gap is at most this are listed as contacts',
+    ('surface_fit', 'follow_skin'): '1 copies boneCapture from the surface, one set of weights per cross section, so a rig '
+                                    'moves each section as a whole with the skin under it',
     ('fuse', 'distance'): 'm',
     ('remesh', 'target_edge'): 'edge length m',
     ('remesh', 'max_points'): 'declared upper bound of the points remesh makes (about 1.2 x surface area / '

@@ -263,6 +263,14 @@ def run_admitted_job(name, args, job):
     simulated = verified_simulations(request, report)
     if simulated is not None:
      info['simulations'] = simulated
+    from surface_fit import verified_fits
+    fitted = verified_fits(request, report)
+    if fitted is not None:
+     info['surface_fits'] = fitted
+    from final_scale import verified_final
+    final = verified_final(request, report)
+    if final is not None:
+     info['final_check'] = final
     from rig_build import verified_rig
     rigged = verified_rig(str(run), request, report)
     if rigged is not None:
@@ -438,6 +446,10 @@ def run_admitted_job(name, args, job):
    hda_error = worker_hda_error(completed.stderr)
    if hda_error:
     failure.job_id, failure.hda_error = run.name, hda_error
+   from surface_fit import worker_fit_error
+   fit_error = worker_fit_error(completed.stderr)
+   if fit_error:
+    failure.job_id, failure.fit_error = run.name, fit_error
   if exception_receipt is not None:
    failure.exception_receipt = exception_receipt
   if exception_status in ('different_exception', 'invalid_markers'):
