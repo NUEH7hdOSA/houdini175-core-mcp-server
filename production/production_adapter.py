@@ -12,6 +12,8 @@ JOB_FAILURE = 'Isolated job unavailable/failed; partial files retained, do not a
 def failure_text(failure):
     if getattr(failure, 'vex_error', None):
         return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.vex_error}. Nothing was delivered; fix the VEX and send a new job.'
+    if getattr(failure, 'fit_error', None):
+        return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.fit_error}. Nothing was delivered; correct the request and send a new job.'
     if getattr(failure, 'hip_refusal', None):
         return 'HIP job did not complete: ' + str(failure.hip_refusal)[:600] + ' Job ID: ' + str(failure.job_id) + '.'
     if isinstance(failure, WorkerDirectoryEncodingError):

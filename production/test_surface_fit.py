@@ -3,6 +3,7 @@ import copy
 import json
 import math
 import unittest
+from unittest import mock
 
 import surface_fit as sf
 from recipes import EXAMPLES
@@ -112,6 +113,18 @@ class FitTests(unittest.TestCase):
         self.assertLess(change, 1e-9)
         self.assertTrue(any(.4 < s % 1. < .6 for s in along))
 
+    def test_a_sparse_guide_does_not_hide_where_the_ring_stands_off(self):
+        oval = tube(lambda a: .07 + .015 * math.cos(2 * a), sides=128)
+        points, after, along, _, _, info = self.run_fit(oval, guide_cols=6)
+        shell = sf.Surface(oval)
+        sections = {}
+        for p, s in zip(after, along):
+            sections.setdefault(round(s, 3) % 6, []).append(shell.distance(p)[0])
+        widest = max(min(v) for v in sections.values())
+        self.assertGreater(widest, max(s['gap'] for s in info['sections']) + .001)
+        self.assertAlmostEqual(info['gap_max'], widest, places=5)
+        self.assertEqual(info['widest']['gap'], info['gap_max'])
+
     def test_the_attachment_frame_places_the_ring(self):
         half = math.sqrt(.5)
         params = defaults(origin=[1., 2., 3.], orient=[half, 0., 0., half], clearance=0.)  # Y becomes Z
@@ -187,13 +200,28 @@ class RequestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'three inputs'):
             validate_graph(request)
 
+    def test_a_worker_refusal_reaches_the_reply(self):
+        import production_adapter
+        item = {'id': 'fit', 'params': {}}
+        for text in ('fit: guide point 47 found no surface', 'fit guide (input 2) must be one polyline', 'the surface has no faces'):
+            with mock.patch.object(sf, 'check_fit_cook', side_effect=ValueError(text)):
+                with self.assertRaises(ValueError) as caught:
+                    sf.checked_fit(None, item, None)
+            line = sf.worker_fit_error('Traceback\n  File "x"\nValueError: %s\n' % caught.exception)
+            self.assertEqual(line, 'surface_fit node fit: ' + text.replace('fit: ', '').replace('fit guide', 'guide'))
+            failure = RuntimeError('Native delivery failed')
+            failure.job_id, failure.fit_error = 'abc', line
+            self.assertIn(line, production_adapter.failure_text(failure))
+        for other in ('ValueError: Volume too fine', 'surface_fit node fit: x', '', None):
+            self.assertIsNone(sf.worker_fit_error(other))
+
     def test_summary_must_match_the_request(self):
         request = json.dumps({'nodes': [{'id': 'fit', 'type': 'surface_fit', 'params': {}}]})
         info = dict.fromkeys(sf.SUMMARY_KEYS, 0)
         info.update(id='fit', type='surface_fit', guides=3, sections=[{'gap': .1}, {'gap': .3}], contacts=[], gap_min=.1,
-                    gap_max=.3, gap_mean=.2, follow_skin=None)
+                    gap_max=.3, widest={'along': 1., 'gap': .3}, gap_mean=.2, follow_skin=None)
         self.assertEqual(sf.verified_fits(request, {'surface_fits': [info]}), [info])
-        for change in ({'id': 'x'}, {'gap_max': .2}, {'contact_count': 1}, {'follow_skin': {}}, {'section_max_change': 1.}):
+        for change in ({'id': 'x'}, {'gap_max': .2}, {'gap_max': .4}, {'contact_count': 1}, {'follow_skin': {}}, {'section_max_change': 1.}):
             with self.assertRaises(ValueError):
                 sf.verified_fits(request, {'surface_fits': [dict(info, **change)]})
         with self.assertRaises(ValueError):

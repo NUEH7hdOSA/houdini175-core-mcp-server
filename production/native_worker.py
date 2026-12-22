@@ -185,7 +185,7 @@ def main():
  import_info=copy_imports(hou, graph, out)
  root=hou.node('/obj').createNode('geo','job_geometry',run_init_scripts=False);nodes={}
  from sim_spec import SIM_KINDS
- from surface_fit import KIND as FIT_KIND,check_fit_cook
+ from surface_fit import KIND as FIT_KIND,checked_fit
  colliders=dict((l['dst'],l['src']) for l in graph['connections'] if l['input']==1)
  for item in graph['nodes']:
   kind=houdini_type(item['type'],item['params']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
@@ -203,7 +203,7 @@ def main():
   if item['type'] in SIM_KINDS:
    from sim_build import check_sim_cook
    sim_info.append(check_sim_cook(item, nodes[item['id']], nodes.get(colliders.get(item['id']))))
- fit_info=[check_fit_cook(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FIT_KIND]
+ fit_info=[checked_fit(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FIT_KIND]
  from vop_graph import check_vop_cook
  for item in graph['nodes']:
   if item['type']=='attrib_vop':check_vop_cook(item['id'], nodes[item['id']])
