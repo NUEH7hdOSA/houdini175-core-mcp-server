@@ -8223,6 +8223,23 @@
     }
    }
   },
+  "vopcop2filter": {
+   "inputs": [
+    1,
+    4
+   ],
+   "parms": {
+    "maskinput": {
+     "menu": [
+      "first",
+      "mask",
+      "off"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
   "xform": {
    "inputs": [
     1,

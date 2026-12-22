@@ -2,6 +2,7 @@
 import hashlib
 import os
 
+import cop_vex
 from cop_catalog import CATALOG, controls
 from cop_spec import FOLDER
 from scene_build import _apply, _check
@@ -56,6 +57,8 @@ def build_textures(hou, textures):
         if cop.type().name() != CATALOG[node['type']]['op']:
             raise ValueError('Unexpected COP2 type: ' + cop.type().name())
         _apply(cop, _node_controls(node, textures['resolution']))
+        if cop_vex.is_vex(node['type']):
+            cop_vex.build(cop, node)
         made[node['id']] = cop
     for link in textures['connections']:
         made[link['dst']].setInput(link['input'], made[link['src']])
@@ -71,6 +74,11 @@ def write_textures(hou, textures, out):
     os.mkdir(folder)
     check_path(os.path.dirname(out), folder)
     report = {}
+    for node in textures['nodes']:
+        if cop_vex.is_vex(node['type']):
+            cop = hou.node(NETWORK + '/' + node['id'])
+            cop.cook(force=True)
+            cop_vex.require_cooked(cop, node['id'])
     for output in textures['outputs']:
         color_space, opaque = output_format(textures, output)
         rgba = _pixels(hou.node(NETWORK + '/' + output), textures['resolution'], color_space, opaque)
@@ -94,6 +102,8 @@ def verify_textures(hou, textures, written):
         if cop.type().name() != CATALOG[node['type']]['op']:
             raise ValueError('Saved texture node type changed: ' + node['id'])
         _check(cop, _node_controls(node, textures['resolution']), node['id'])
+        if cop_vex.is_vex(node['type']):
+            cop_vex.check(cop, node)
         wired = dict((i, n.name()) for i, n in enumerate(cop.inputs()) if n is not None)
         expected = dict((l['input'], l['src']) for l in textures['connections'] if l['dst'] == node['id'])
         if wired != expected:

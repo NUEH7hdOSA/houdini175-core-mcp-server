@@ -302,6 +302,7 @@ def verified_textures(job, request, report):
     """Re-read every artifacts/cop/<id>.png outside Houdini and tie it to the report and the request."""
     from render_png import read_png
     from schema import validate_sop_request
+    from cop_spec import output_format
     textures = validate_sop_request(json.loads(request))[0].get('textures')
     folder = os.path.join(job, 'artifacts', 'cop')
     claimed = report.get('textures')
@@ -322,12 +323,15 @@ def verified_textures(job, request, report):
         with open(path, 'rb') as stream:
             data = stream.read()
         entry = claimed[output]
-        png = read_png(data)
+        png = read_png(data, statistics=True)
+        color_space, opaque = output_format(textures, output)
         if (not isinstance(entry, dict) or entry.get('bytes') != len(data) or entry.get('sha256') != hashlib.sha256(data).hexdigest()
+                or png['has_srgb_chunk'] != (color_space == 'srgb') or (opaque and png['min_alpha'] != 255)
                 or entry.get('file') != 'cop/' + output + '.png'
                 or [png['width'], png['height']] != [textures['resolution']] * 2 or png['channels'] != 4 or png['bit_depth'] != 8):
             raise ValueError('Texture evidence differs from ' + output + '.png')
-        result[output] = dict(entry, width=png['width'], height=png['height'], mean=png['mean'], verified_outside_houdini=True)
+        result[output] = dict(entry, width=png['width'], height=png['height'], mean=png['mean'], has_srgb_chunk=png['has_srgb_chunk'],
+                              min_alpha=png['min_alpha'], mean_rgba=png['mean_rgba'], verified_outside_houdini=True)
     return result
 
 

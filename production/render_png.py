@@ -34,12 +34,15 @@ def _unfilter(data, width, height, bpp):
     return rows
 
 
-def read_png(blob):
-    """Return size, layout, mean/max of the colour channels (0..1) and the share of pixels with alpha."""
+def read_png(blob, statistics=False):
+    """Return size, layout, mean/max of the colour channels (0..1) and the share of pixels with alpha.
+
+    statistics=True (8-bit RGBA only) adds has_srgb_chunk, min_alpha (0..255 as stored) and mean_rgba (0..1 as stored,
+    an sRGB-encoded image is not decoded)."""
     blob = bytearray(blob)
     if bytes(blob[:8]) != SIGNATURE:
         raise ValueError('Render is not a PNG')
-    offset, header, idat = 8, None, bytearray()
+    offset, header, idat, tags = 8, None, bytearray(), set()
     while offset < len(blob):
         length = struct.unpack('>I', bytes(blob[offset:offset + 4]))[0]
         tag = bytes(blob[offset + 4:offset + 8])
@@ -47,6 +50,7 @@ def read_png(blob):
         crc = struct.unpack('>I', bytes(blob[offset + 8 + length:offset + 12 + length]))[0]
         if zlib.crc32(bytes(blob[offset + 4:offset + 8 + length])) & 0xffffffff != crc:
             raise ValueError('Invalid PNG checksum')
+        tags.add(tag)
         if tag == b'IHDR':
             header = struct.unpack('>IIBBBBB', bytes(data))
         elif tag == b'IDAT':
@@ -75,6 +79,12 @@ def read_png(blob):
                 total += value
                 peak = max(peak, value)
     count = width * height * colour_channels
-    return {'width': width, 'height': height, 'channels': channels, 'bit_depth': depth,
-            'mean': total / scale / count, 'max': peak / scale,
-            'coverage': covered / float(width * height) if alpha is not None else None}
+    result = {'width': width, 'height': height, 'channels': channels, 'bit_depth': depth,
+              'mean': total / scale / count, 'max': peak / scale,
+              'coverage': covered / float(width * height) if alpha is not None else None}
+    if statistics:
+        if channels != 4 or depth != 8:
+            raise ValueError('PNG statistics need 8-bit RGBA')
+        result.update(has_srgb_chunk=b'sRGB' in tags, min_alpha=min(min(row[3::4]) for row in rows),
+                      mean_rgba=[sum(sum(row[c::4]) for row in rows) / scale / (width * height) for c in range(4)])
+    return result
