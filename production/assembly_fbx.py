@@ -19,7 +19,7 @@ GLB_FILE = 'assembly.glb'
 FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments', 'morph_normals'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments', 'morph_normals', 'hierarchy'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
@@ -52,7 +52,7 @@ def _joint_axes(value, formats):
     return value if isinstance(value, dict) else str(value)
 
 
-def validate_export(value, part_ids=(), rig=None):
+def validate_export(value, part_ids=(), rig=None, skinned=(), morphed=()):
     """The export block: format(s), split_names, joint_axes, mesh_names, materials; InputError says where."""
     from input_errors import InputError
     usage = ('takes {"format": "fbx" or "glb"} or {"formats": ["fbx", "glb"]} and optional split_names, joint_axes, '
@@ -98,6 +98,11 @@ def validate_export(value, part_ids=(), rig=None):
             raise InputError('export.attachments', 'needs a rig: attachments are given in a bone frame')
         from assembly_attachments import validate_attachments
         result['attachments'] = validate_attachments(value['attachments'], part_ids)
+    if 'hierarchy' in value:
+        if 'glb' not in formats:
+            raise InputError('export.hierarchy', 'only changes the GLB: add "glb" to the formats')
+        from assembly_hierarchy import validate_hierarchy
+        result['hierarchy'] = validate_hierarchy(value['hierarchy'], part_ids, skinned, morphed, split, rig)
     if 'render' in value:
         from assembly_render import validate_assembly_render
         result['render'] = validate_assembly_render(value['render'], rig)
@@ -262,6 +267,9 @@ def check_report(spec, report, folder):
             raise ValueError('the GLB meshes differ from the report')
         if any(isinstance(i, TEXT) and i not in expected for i in read['images']):
             raise ValueError('the GLB refers to a texture that is not next to it')
+        if 'hierarchy' in spec['export']:
+            from assembly_hierarchy import check_parent
+            check_parent(spec['export']['hierarchy'], export['glb'].get('hierarchy'), read['document'])
     if 'render' in spec['export']:
         from assembly_render import FILE as RENDER
         from render_png import read_png
@@ -322,7 +330,7 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
         for name in present:
             def keep(geo, pairs, kind=(part.get('morphs') or {}).get('kind')):
                 return [p for p in pairs if any(abs(v) > 0. for v in _offsets(geo, p[1], kind))]
-            piece = dict(part, names=[name])
+            piece = dict(part, names=[name], piece=name)
             target = name_of(part['id'], name)
             _free(hou, target, part['id'], name)
             piece_nodes = build_part(obj.parent(), piece, target, keep)

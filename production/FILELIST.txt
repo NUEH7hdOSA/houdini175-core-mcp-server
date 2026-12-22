@@ -193,3 +193,5 @@ test_attachments.py
 test_joint_axes.py
 session_library.py
 test_session_library.py
+assembly_hierarchy.py
+test_hierarchy.py
