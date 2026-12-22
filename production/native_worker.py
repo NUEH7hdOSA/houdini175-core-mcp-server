@@ -203,8 +203,8 @@ def main():
  sim_info=[]
  for item in graph['nodes']:
   if item['type'] in SIM_KINDS:
-   from sim_build import check_sim_cook
-   sim_info.append(check_sim_cook(item, nodes[item['id']], nodes.get(colliders.get(item['id'])), nodes.get(rests.get(item['id']))))
+   from sim_build import checked_sim
+   sim_info.append(checked_sim(item, nodes[item['id']], nodes.get(colliders.get(item['id'])), nodes.get(rests.get(item['id']))))
  fit_info=[checked_fit(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FIT_KIND]
  from vop_graph import check_vop_cook
  for item in graph['nodes']:

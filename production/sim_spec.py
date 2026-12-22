@@ -14,8 +14,9 @@ a Solver SOP moves each packed primitive with fixed, server-written VEX.
 """
 import json
 import math
+import re
 
-from cloth_vex import (HOLD, IDS, LOWER, MARK_SOFT, PIN_STIFFNESS, SOFT_GROUP, SOFTEN, SOURCE, SPLIT, TURN, WEIGHT,
+from cloth_vex import (HOLD, IDS, LOWER, MARK_SOFT, PIN_STIFFNESS, SOFT_GROUP, SNAP, SOFTEN, SOURCE, SPLIT, TURN, WEIGHT,
                        check_code, layer_code, rest_code, spread_code, strength_code)
 from cloth_report import valid_report, valid_seconds
 from rigid_vex import NAME_PIECES, PENETRATION_TOLERANCE, SHAPE, end_check_code, mark_code, setup_code, step_code
@@ -291,6 +292,13 @@ def valid_contacts(info, frame, body=None):
     return pairs == sorted(pairs)
 
 
+def worker_sim_error(stderr):
+    """Parent: why the worker stopped at a simulation node (its last line), for the AI to correct the request; else None."""
+    lines = [line.strip() for line in (stderr or '').splitlines() if line.strip()]
+    match = re.match(r'^ValueError: (simulation node [a-z][a-z0-9_]{0,23}: .*)$', lines[-1]) if lines else None
+    return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900] if match else None
+
+
 def verified_simulations(request, report):
     """The worker's per-simulation summary must name exactly the requested simulation nodes."""
     wanted = [n for n in json.loads(request).get('nodes', []) if n.get('type') in SIM_KINDS]
@@ -425,7 +433,8 @@ def _cloth(p, collider):
                   ('proxy', 'polyreduce::2.0', [('target', 'menu', 'pt_count'), ('finalcount', 'scalar', p['proxy_points']),
                                                 ('originalpoints', 'scalar', 1), ('preservequads', 'scalar', 0),
                                                 ('equalizelengths', 'scalar', .001)], [(0, 'triangles', 0)]),
-                  _wrangle('split', 'primitive', SPLIT, [(0, 'proxy', 0)])]
+                  _wrangle('snap', 'point', SNAP, [(0, 'proxy', 0), (1, 'parts', 0)]),
+                  _wrangle('split', 'primitive', SPLIT, [(0, 'snap', 0)])]
         source = 'split'
     if holds(p):
         nodes.append(_wrangle('soft_points', 'point', MARK_SOFT, [(0, source, 0)]))
@@ -520,7 +529,7 @@ def inner_nodes(item, collider, rest=False):
                                    ('integerframe', 'scalar', 1), ('rangeclamp', 'menu', 'none')], [(0, 'solver', 0)])]
     last = 'at_frame'
     if p.get('proxy_points'):
-        nodes += [_wrangle('turn', 'point', TURN, [(0, 'at_frame', 0), (1, 'proxy', 0)]),
+        nodes += [_wrangle('turn', 'point', TURN, [(0, 'at_frame', 0), (1, 'split', 0)]),
                   _wrangle('spread', 'point', spread_code(p.get('pin_group') or p.get('pin_strength')),
                            [(0, 'parts', 0), (1, 'split', 0), (2, 'turn', 0)])]
         last = 'spread'

@@ -450,6 +450,10 @@ def run_admitted_job(name, args, job):
    fit_error = worker_fit_error(completed.stderr)
    if fit_error:
     failure.job_id, failure.fit_error = run.name, fit_error
+   from sim_spec import worker_sim_error
+   sim_error = worker_sim_error(completed.stderr)
+   if sim_error:
+    failure.job_id, failure.sim_error = run.name, sim_error
   if exception_receipt is not None:
    failure.exception_receipt = exception_receipt
   if exception_status in ('different_exception', 'invalid_markers'):

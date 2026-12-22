@@ -27,6 +27,22 @@ i@stopped = f@sim_hold == 1;
 IDS = 'i@cloth_id = @ptnum;\n'
 
 # How each proxy point turned between the rest and the simulated proxy: the mean of its triangles' rotations.
+# PolyReduce may average the id or move a point a little: each proxy point becomes the nearest input point of its part.
+SNAP = r'''// fixed proxy points: point wrangle; input 0 the reduced cloth, input 1 the input cloth with ids and parts
+int mine = -1, own[] = pointprims(0, @ptnum);
+if (len(own)) mine = prim(0, "cloth_part", own[0]);
+i@cloth_id = -1;
+foreach (int near; nearpoints(1, @P, 1e6, 64)) {
+    int other = -1, theirs[] = pointprims(1, near);
+    if (len(theirs)) other = prim(1, "cloth_part", theirs[0]);
+    if (other == mine) {
+        vector place = point(1, "P", near);
+        i@cloth_id = near;
+        @P = place;
+        break;
+    }
+}
+'''
 SPLIT = 'setprimgroup(0, sprintf("cloth_part_%d", i@cloth_part), @primnum, 1);\n'
 
 # Vellum's soft pins get their point's strength: 1000 just below fixed, a tenth as stiff for each quarter less.  In Core

@@ -20,6 +20,8 @@ def _failure_text(failure):
         return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.hda_error}. Nothing was delivered; fix make_hda and send a new job.'
     if getattr(failure, 'fit_error', None):
         return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.fit_error}. Nothing was delivered; correct the request and send a new job.'
+    if getattr(failure, 'sim_error', None):
+        return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.sim_error}. Nothing was delivered; correct the request and send a new job.'
     if getattr(failure, 'hip_refusal', None):
         return 'HIP job did not complete: ' + str(failure.hip_refusal)[:600].rstrip(' .') + '. Job ID: ' + str(failure.job_id) + '.'
     if isinstance(failure, WorkerDirectoryEncodingError):

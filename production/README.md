@@ -1134,6 +1134,8 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 - `proxy`：軽い布の点数、部分ごとの元の点数と軽い布の点数、元の点と軽い布の面の最大距離（使わなければ null）。
 - `seconds`：準備（`setup`）、計算（`solve`）、保存した HIP を開き直しての再計算（`reload`。ジョブ全体で1つの値）。
 
+グループが空、属性がない、軽い布にできないなどでシミュレーションのノードが止まったときは、応答にそのノードと理由が入ります。
+
 `sop_graph_estimate` の `simulations[].group_points` は、留める・貼る・縫うグループの点数を Houdini を起動せずに数えます。数えられるのは、`grid`・`box`・`xform`・`merge`・`triangulate`・`attribcreate`・色や UV のノードと、点を選ぶ `group_box`・`group_every`・`group_combine`・`group_rename` だけでできた流れです。ほかのノード（`remesh` やファイルの読み込みなど）があるときは `points` が null になり、`reason` に理由が入ります。0点のグループは `hints` で知らせます。
 
 布を体に沿わせる・縫う・仕上げるための項目もあります（どれも省略でき、指定しなければ中身は上のままです）。

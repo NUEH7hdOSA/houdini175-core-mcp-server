@@ -67,7 +67,7 @@ class PinStrengthTests(unittest.TestCase):
 class ProxyTests(unittest.TestCase):
     def test_the_proxy_is_solved_and_every_input_point_follows(self):
         item, nodes, names = network('sim_cloth', {'pin_group': 'top', 'proxy_points': 60}, lower=True)
-        self.assertEqual(names, ['pin_points', 'pin', 'ids', 'parts', 'triangles', 'proxy', 'split', 'cloth', 'solver', 'at_frame',
+        self.assertEqual(names, ['pin_points', 'pin', 'ids', 'parts', 'triangles', 'proxy', 'snap', 'split', 'cloth', 'solver', 'at_frame',
                                  'turn', 'spread', 'lower', 'end_check', 'clean', 'output0'])
         self.assertEqual(nodes['cloth'][3], [(0, 'split', 0)])
         self.assertEqual(nodes['spread'][3], [(0, 'parts', 0), (1, 'split', 0), (2, 'turn', 0)])
@@ -83,6 +83,19 @@ class ProxyTests(unittest.TestCase):
                        {'proxy_points': 2000, 'frame': 60, 'thicken': 1}):
             with self.subTest(params=params), self.assertRaises(ValueError):
                 validate_graph(graph(params=params, rows=64, cols=64))
+
+
+class RefusalTests(unittest.TestCase):
+    def test_the_worker_reason_reaches_the_reply(self):
+        from production_adapter import failure_text
+        from sim_spec import worker_sim_error
+        reason = 'simulation node c: c pin_group top holds no points'
+        self.assertEqual(worker_sim_error('Traceback\n  File "x"\nValueError: %s\n' % reason), reason)
+        for other in ('', None, 'ValueError: other', 'KeyError: simulation node c: x'):
+            self.assertIsNone(worker_sim_error(other))
+        failure = RuntimeError('stopped')
+        failure.job_id, failure.sim_error, failure.native_delivery_failed = '0' * 32, reason, True
+        self.assertIn(reason, failure_text(failure))
 
 
 class LayerTests(unittest.TestCase):
@@ -119,7 +132,8 @@ class LayerTests(unittest.TestCase):
     def test_codes_hold_no_unfilled_names(self):
         p = validate_graph(graph('sim_solver', {'pin_group': 'top', 'pin_falloff': .1}, True))['nodes'][-1]['params']
         for code in (cloth_vex.strength_code(p), cloth_vex.layer_code(p, True), cloth_vex.check_code(.01, .05),
-                     cloth_vex.spread_code(True), cloth_vex.rest_code(False), cloth_vex.TURN, cloth_vex.LOWER, cloth_vex.SOFTEN):
+                     cloth_vex.spread_code(True), cloth_vex.rest_code(False), cloth_vex.TURN, cloth_vex.LOWER, cloth_vex.SOFTEN,
+                     cloth_vex.SNAP):
             self.assertIsNone(re.search(r'\$[A-Z]', code))
             self.assertEqual(code.count('{'), code.count('}'))
 

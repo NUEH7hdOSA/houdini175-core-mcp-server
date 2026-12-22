@@ -133,6 +133,14 @@ def observe_sim(subnet, item, collider, rest=False):
         _observe_steps(children['solver'], item, collider)
 
 
+def checked_sim(item, subnet, collider_node, rest_node=None):
+    """check_sim_cook, with every refusal in the one-line form sim_spec.worker_sim_error() hands to the reply."""
+    try:
+        return check_sim_cook(item, subnet, collider_node, rest_node)
+    except ValueError as error:
+        raise ValueError('simulation node %s: %s' % (item['id'], ' '.join(str(error).split())))
+
+
 def check_sim_cook(item, subnet, collider_node, rest_node=None):
     """Cook to the requested frame within the point limits; report what came out."""
     began = time.time()
@@ -230,14 +238,17 @@ def _points(geo):
 
 def _check_proxy(item, subnet, source):
     """The proxy holds points of the input at their own places, some of every part, within the solver's limit."""
-    light = _cooked(item, subnet.node('proxy')).geometry()
+    light = _cooked(item, subnet.node('split')).geometry()
     limit, count = item['params']['proxy_points'], len(light.points())
     if not 0 < count <= limit:
         raise ValueError('%s proxy could only be reduced to %d points, more than proxy_points %d: raise it, or fuse loose '
                          'points first' % (item['id'], count, limit))
     ids, places, full = light.pointIntAttribValues('cloth_id'), _points(light), _points(source)
-    if len(set(ids)) != count or any(cloth_report._far(full[i], p) > 1e-5 for i, p in zip(ids, places)):
-        raise ValueError('%s proxy points are not points of the input' % item['id'])
+    lost = sum(1 for i in ids if i < 0)
+    apart = max([cloth_report._far(full[i], p) for i, p in zip(ids, places) if i >= 0] or [0])
+    if lost or apart > 1e-5 or len(set(ids)) != count:
+        raise ValueError('%s proxy points are not points of the input: %d of %d without one, %d share one, up to %g m apart'
+                         % (item['id'], lost, count, count - len(set(ids)), apart))
     parts = cloth_report.part_of_points(len(full), _faces(source))
     missing = set(range(max(parts) + 1)) - set(parts[i] for i in ids)
     if missing:
@@ -271,7 +282,7 @@ def _cloth_report(item, subnet, source, names):
     if 'spread' in names:
         if any(end_geo.pointIntAttribValues('cloth_lost')):
             raise ValueError('%s proxy has no triangle for some input points: raise proxy_points' % item['id'])
-        light = cloth_report.proxy(parts, subnet.node('proxy').geometry().pointIntAttribValues('cloth_id'),
+        light = cloth_report.proxy(parts, subnet.node('split').geometry().pointIntAttribValues('cloth_id'),
                                    end_geo.pointFloatAttribValues('cloth_offset'))
     return {'pins': cloth_report.pins(strengths, start, end), 'edges': cloth_report.edges(faces, rest, end),
             'motion': cloth_report.motion([(f, _points(solver.geometryAtFrame(f))) for f in frames]), 'contacts': contacts,
