@@ -83,7 +83,11 @@ TOPICS = {
         'solves a light copy of up to 20000 points and carries them along; pin_strength (a 0-1 point attribute) or '
         'pin_falloff holds points softly; then sim_solver with the layer below on input 1 and the cloth before the drape on '
         'input 2 restores edge lengths (stretch_iterations) without cutting into it. Work from the inside out, one layer per '
-        'job. The reply gives simulations[].cloth: pins, edges, motion.settled, contacts, seams, proxy; read its warnings first.'),
+        'job. The reply gives simulations[].cloth: pins, edges, motion.settled, contacts, seams, proxy; read its warnings first. '
+        'Two limits: with proxy_points, edges across a fold of the light cloth can change length a lot (read '
+        'edges.over_5_percent, a 0-1 share, next to max_stretch; finish with sim_solver or raise proxy_points); and seams '
+        'counts only points within seam_distance at the start, so the gap left by stitch_group between panels that began '
+        'apart is not reported: seams.pairs 0 does not mean closed, measure it in the saved HIP or BGEO.'),
     'rigid': ('falling and colliding pieces with a contact report',
         'Rigid bodies (falling, stacking, colliding boxes, balls, fracture pieces): name each piece (name '
         'node, or box -> scatter -> voronoifracture, whose pieces report as piece<n>) -> merge -> sim_rigid '
