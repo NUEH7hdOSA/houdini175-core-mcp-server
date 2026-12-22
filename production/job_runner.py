@@ -417,6 +417,10 @@ def run_admitted_job(name, args, job):
    vex_error = worker_vex_error(completed.stderr)
    if vex_error:
     failure.job_id, failure.vex_error = run.name, vex_error
+   from surface_fit import worker_fit_error
+   fit_error = worker_fit_error(completed.stderr)
+   if fit_error:
+    failure.job_id, failure.fit_error = run.name, fit_error
   if exception_receipt is not None:
    failure.exception_receipt = exception_receipt
   if exception_status in ('different_exception', 'invalid_markers'):

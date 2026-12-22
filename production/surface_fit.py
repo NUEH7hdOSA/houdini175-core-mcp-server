@@ -15,6 +15,7 @@ centres from the surface around the whole guide. Python 2.7 and 3; hou is only t
 """
 import json
 import math
+import re
 from string import Template
 
 KIND = 'surface_fit'
@@ -34,7 +35,7 @@ MAX_WORK = 1000000  # accessory points x guide points
 MAX_CONTACTS = 64
 AGREE = 1e-4        # m: VEX result against the Python one, and hits against the surface
 SECTION_KEY = 1e-3  # guide steps within which two points belong to the same cross section
-SUMMARY_KEYS = ('id', 'type', 'points', 'guides', 'closed', 'gap_min', 'gap_max', 'gap_mean', 'sections', 'contacts',
+SUMMARY_KEYS = ('id', 'type', 'points', 'guides', 'closed', 'gap_min', 'gap_max', 'gap_mean', 'widest', 'sections', 'contacts',
                 'contact_count', 'penetrating_samples', 'deepest', 'samples', 'section_edges', 'section_max_change',
                 'inward_hits', 'follow_skin', 'bounds_min', 'bounds_max')
 
@@ -433,6 +434,19 @@ def _section(position, count):
     return int(math.floor(position + .501)) % count
 
 
+def _cross_sections(along, count, closed):
+    """The accessory's own cross sections: lists of 3 or more points at one place along the guide."""
+    order, groups = sorted(range(len(along)), key=lambda k: along[k]), []
+    for k in order:
+        if groups and along[k] - along[groups[-1][-1]] < SECTION_KEY:
+            groups[-1].append(k)
+        else:
+            groups.append([k])
+    if closed and len(groups) > 1 and along[groups[0][0]] + count - along[groups[-1][-1]] < SECTION_KEY:
+        groups[0] = groups.pop() + groups[0]
+    return [g for g in groups if len(g) > 2]
+
+
 def measure(surface, points, polygons, along, count, closed, params, hits):
     """The distance part of the summary. polygons: the accessory's point numbers per face (their centres are sampled)."""
     samples = [(p, _section(s, count)) for p, s in zip(points, along)]
@@ -442,9 +456,10 @@ def measure(surface, points, polygons, along, count, closed, params, hits):
             for k in face:
                 centre = _add(centre, points[k], 1. / len(face))
             samples.append((centre, _section(along[face[0]], count)))
-    gaps, inside, deepest = {}, 0, 0.
+    gaps, inside, deepest, found = {}, 0, 0., []
     for p, section in samples:
         d, q, prim = surface.distance(p)
+        found.append(d)
         if d < -1e-6:
             inside += 1
             deepest = max(deepest, -d)
@@ -468,7 +483,14 @@ def measure(surface, points, polygons, along, count, closed, params, hits):
         contacts.append({'from_guide': run[0], 'to_guide': run[-1], 'closest_guide': at, 'gap': round(d, 6),
                          'position': r(q), 'position_local': r(to_local(params, q)), 'surface_primitive': prim})
     values = [g[0] for g in gaps.values()]
-    return {'gap_min': round(min(values), 6), 'gap_max': round(max(values), 6), 'gap_mean': round(sum(values) / len(values), 6),
+    # Between sparse guide points the accessory can stand off further than at any of them: look at its own cross sections.
+    far = max(gaps, key=lambda i: gaps[i][0])
+    widest = {'along': float(far), 'gap': round(gaps[far][0], 6)}
+    for group in _cross_sections(along, count, closed):
+        gap = round(min(found[k] for k in group), 6)
+        if gap > widest['gap']:
+            widest = {'along': round(along[group[0]], 6), 'gap': gap}
+    return {'gap_min': round(min(values), 6), 'gap_max': widest['gap'], 'widest': widest, 'gap_mean': round(sum(values) / len(values), 6),
             'sections': sections, 'contacts': contacts[:MAX_CONTACTS], 'contact_count': len(contacts),
             'penetrating_samples': inside, 'deepest': round(deepest, 6), 'samples': len(samples)}
 
@@ -563,6 +585,24 @@ def check_fit_cook(hou, item, subnet):
     return info
 
 
+def checked_fit(hou, item, subnet):
+    """check_fit_cook, with every refusal in the one-line form worker_fit_error() hands to the reply."""
+    try:
+        return check_fit_cook(hou, item, subnet)
+    except ValueError as refused:
+        text, name = str(refused), item['id']
+        if text.startswith((name + ':', name + ' ', name + '/')):
+            text = text[len(name):].lstrip(': ')
+        raise ValueError('surface_fit node %s: %s' % (name, ' '.join(text.split())))
+
+
+def worker_fit_error(stderr):
+    """Parent: the worker's own surface_fit refusal (its last line), for the AI to correct the request; else None."""
+    lines = [line.strip() for line in (stderr or '').splitlines() if line.strip()]
+    match = re.match(r'^ValueError: (surface_fit node [a-z][a-z0-9_]{0,23}: .*)$', lines[-1]) if lines else None
+    return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900] if match else None
+
+
 def _corners(positions, faces):
     return [[positions[k] for k in face] for face in faces]
 
@@ -615,7 +655,8 @@ def verified_fits(request, report):
                 or not isinstance(info['contacts'], list) or len(info['contacts']) != min(info['contact_count'], MAX_CONTACTS)
                 or not info['gap_min'] <= info['gap_mean'] <= info['gap_max']
                 or info['gap_min'] != min(s['gap'] for s in info['sections'])
-                or info['gap_max'] != max(s['gap'] for s in info['sections'])
+                or info['gap_max'] < max(s['gap'] for s in info['sections'])
+                or info['gap_max'] != info['widest']['gap']
                 or not 0 <= info['section_max_change'] <= AGREE
                 or (info['follow_skin'] is not None) != bool(node.get('params', {}).get('follow_skin', 0))):
             raise ValueError('Surface fit summary differs from the request: ' + str(node.get('id')))
