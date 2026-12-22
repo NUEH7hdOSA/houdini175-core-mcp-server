@@ -45,6 +45,85 @@ foreach (int near; nearpoints(1, @P, 1e6, 64)) {
     }
 }
 '''
+# PolyReduce leaves needles on flat cloth (17.5.460): three points in a row fold while solving and tear the input points
+# along.  Edges are swapped to the better diagonal of their two triangles until none improves.  A half edge h runs from
+# T[h] to the next corner of its triangle h / 3; twin[h] is the same edge in the neighbour, -1 at a border.
+FLIP = r'''// fixed proxy edge swaps: detail wrangle over triangles
+function int after(int h) { return h - h % 3 + (h % 3 + 1) % 3; }
+function int before(int h) { return h - h % 3 + (h % 3 + 2) % 3; }
+function int joined(int T[]; int twin[]; int start; int d) {
+    int g = start;
+    for (int s = 0; s < 64; s++) {
+        if (T[after(g)] == d || T[before(g)] == d) return 1;
+        g = twin[before(g)];
+        if (g < 0) break;
+        if (g == start) return 0;
+    }
+    g = start;
+    for (int s = 0; s < 64; s++) {
+        g = twin[g];
+        if (g < 0) return 0;
+        g = after(g);
+        if (g == start) return 0;
+        if (T[after(g)] == d || T[before(g)] == d) return 1;
+    }
+    return 1;
+}
+int T[], twin[], part[];
+int tris = nprimitives(0);
+for (int i = 0; i < tris; i++) {
+    int pp[] = primpoints(0, i);
+    int piece = prim(0, "cloth_part", i);
+    push(part, piece);
+    for (int e = 0; e < 3; e++) push(T, pp[e]);
+}
+for (int h = 0; h < 3 * tris; h++) {
+    int a = T[h], b = T[after(h)], found = -1, same = 0, count = 0;
+    int around[] = pointprims(0, a);
+    foreach (int u; around) for (int e = 0; e < 3; e++) {
+        int k = 3 * u + e;
+        if (T[k] == b && T[after(k)] == a) { found = k; count++; }
+        if (T[k] == a && T[after(k)] == b) same++;
+    }
+    push(twin, count == 1 && same == 1 ? found : -1);
+}
+for (int pass = 0; pass < 10; pass++) {
+    int swapped = 0;
+    for (int h = 0; h < 3 * tris; h++) {
+        int k = twin[h];
+        if (k < 0) continue;
+        int a = T[h], b = T[after(h)], c = T[before(h)], d = T[before(k)];
+        vector pa = point(0, "P", a), pb = point(0, "P", b), pc = point(0, "P", c), pd = point(0, "P", d);
+        vector nt = cross(pb - pa, pc - pa), nu = cross(pa - pb, pd - pb), N = nt + nu;
+        float sc = length(nt), sd = length(nu), ab = length(pb - pa);
+        float cc = dot(pa - pc, pb - pc), cd = dot(pa - pd, pb - pd);
+        if (dot(nt, nu) < 0.8 * sc * sd && min(sc, sd) > 1e-4 * ab * ab) continue;  // a crease of the shape
+        float size = sqrt((sc * sc + cc * cc) * (sd * sd + cd * cd));
+        if (sc + sd < 1e-4 * ab * ab) { if (length(pd - pc) > 0.999 * ab) continue; }
+        else if (sc * cd + cc * sd >= -1e-3 * size) continue;
+        vector n1 = cross(pa - pc, pd - pc), n2 = cross(pb - pd, pc - pd);
+        if (dot(n1, N) < -1e-6 * size || dot(n2, N) < -1e-6 * size || dot(n1, n2) < -1e-6 * size) continue;
+        if (joined(T, twin, before(h), d)) continue;
+        int t = h - h % 3, u = k - k % 3;
+        int ca = twin[before(h)], bc = twin[after(h)], ad = twin[after(k)], db = twin[before(k)];
+        T[t] = c; T[t + 1] = a; T[t + 2] = d;
+        T[u] = d; T[u + 1] = b; T[u + 2] = c;
+        twin[t] = ca; twin[t + 1] = ad; twin[t + 2] = u + 2;
+        twin[u] = db; twin[u + 1] = bc; twin[u + 2] = t + 2;
+        if (ca >= 0) twin[ca] = t;
+        if (ad >= 0) twin[ad] = t + 1;
+        if (db >= 0) twin[db] = u;
+        if (bc >= 0) twin[bc] = u + 1;
+        swapped++;
+    }
+    if (swapped == 0) break;
+}
+for (int i = 0; i < tris; i++) {
+    removeprim(0, i, 0);
+    int made = addprim(0, "poly", T[3 * i], T[3 * i + 1], T[3 * i + 2]);
+    setprimattrib(0, "cloth_part", made, part[i]);
+}
+'''
 SPLIT = 'setprimgroup(0, sprintf("cloth_part_%d", i@cloth_part), @primnum, 1);\n'
 
 # Vellum's soft pins get their point's strength: 1000 just below fixed, a tenth as stiff for each quarter less.  In Core
@@ -212,7 +291,7 @@ def snap_code(p):
             lines.append('%s@%s = point(1, "%s", near);' % (kind, name, name))
     for key in ('attach_group', 'stitch_group', 'stitch_target'):
         if p.get(key):
-            lines.append('setpointgroup(0, "%s", @ptnum, inpointgroup(1, "%s", near));' % (p[key], p[key]))
+            lines.append('i@group_%s = inpointgroup(1, "%s", near);' % (p[key], p[key]))
     return _fill(SNAP, CARRY='\n        '.join(lines))
 
 

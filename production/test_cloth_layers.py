@@ -67,7 +67,7 @@ class PinStrengthTests(unittest.TestCase):
 class ProxyTests(unittest.TestCase):
     def test_the_proxy_is_solved_and_every_input_point_follows(self):
         item, nodes, names = network('sim_cloth', {'pin_group': 'top', 'proxy_points': 60}, lower=True)
-        self.assertEqual(names, ['pin_points', 'pin', 'ids', 'parts', 'triangles', 'proxy', 'snap', 'split', 'cloth', 'solver', 'at_frame',
+        self.assertEqual(names, ['pin_points', 'pin', 'ids', 'parts', 'triangles', 'proxy', 'snap', 'swap', 'split', 'cloth', 'solver', 'at_frame',
                                  'turn', 'spread', 'lower', 'end_check', 'clean', 'output0'])
         self.assertEqual(nodes['cloth'][3], [(0, 'split', 0)])
         self.assertEqual(nodes['spread'][3], [(0, 'parts', 0), (1, 'split', 0), (2, 'turn', 0)])
@@ -80,7 +80,7 @@ class ProxyTests(unittest.TestCase):
         code = snippet(network('sim_cloth', {'pin_group': 'top', 'pin_falloff': 2, 'proxy_points': 60, 'attach_group': 'top'},
                                lower=True)[1]['snap'])
         for line in ('f@sim_hold = point(1, "sim_hold", near);', 'i@stopped = point(1, "stopped", near);',
-                     'setpointgroup(0, "top", @ptnum, inpointgroup(1, "top", near));'):
+                     'i@group_top = inpointgroup(1, "top", near);'):
             self.assertIn(line, code)
         plain = snippet(network('sim_cloth', {'proxy_points': 60})[1]['snap'])
         self.assertNotIn('stopped', plain)

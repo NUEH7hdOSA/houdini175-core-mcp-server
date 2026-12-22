@@ -16,8 +16,8 @@ import json
 import math
 import re
 
-from cloth_vex import (HOLD, IDS, LOWER, MARK_SOFT, PIN_STIFFNESS, SOFT_GROUP, SOFTEN, SOURCE, SPLIT, TURN, WEIGHT,
-                       check_code, layer_code, rest_code, snap_code, spread_code, strength_code)
+from cloth_vex import (FLIP, HOLD, IDS, LOWER, MARK_SOFT, PIN_STIFFNESS, SOFT_GROUP, SOFTEN, SOURCE, SPLIT, TURN,
+                       WEIGHT, check_code, layer_code, rest_code, snap_code, spread_code, strength_code)
 from cloth_report import valid_report, valid_seconds
 from rigid_vex import NAME_PIECES, PENETRATION_TOLERANCE, SHAPE, end_check_code, mark_code, setup_code, step_code
 
@@ -434,7 +434,8 @@ def _cloth(p, collider):
                                                 ('originalpoints', 'scalar', 1), ('preservequads', 'scalar', 0),
                                                 ('equalizelengths', 'scalar', .001)], [(0, 'triangles', 0)]),
                   _wrangle('snap', 'point', snap_code(p), [(0, 'proxy', 0), (1, 'parts', 0)]),
-                  _wrangle('split', 'primitive', SPLIT, [(0, 'snap', 0)])]
+                  _wrangle('swap', 'detail', FLIP, [(0, 'snap', 0)]),
+                  _wrangle('split', 'primitive', SPLIT, [(0, 'swap', 0)])]
         source = 'split'
     if holds(p):
         nodes.append(_wrangle('soft_points', 'point', MARK_SOFT, [(0, source, 0)]))
