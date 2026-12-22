@@ -43,6 +43,8 @@ def limits():
     import hip_library
     import make_hda
     import material_spec
+    import measurement_report
+    import motion_check
     import rig_spec
     import scene_spec
     import schema
@@ -75,6 +77,11 @@ def limits():
         'assembly_controls_job': {'controls': assembly_controls.MAX_CONTROLS, 'conditions': assembly_controls.MAX_CONDITIONS,
                                   'seconds_per_condition': LONGEST_SECONDS},
         'compare_skinned': {'vertices_per_file': compare_skinned.MAX_VERTICES, 'bytes_per_file': compare_skinned.MAX_BYTES},
+        'motion_check': {'times': motion_check.MAX_FRAMES, 'sets': motion_check.MAX_SETS,
+                         'vertices_and_faces_x_times': motion_check.MAX_WORK, 'motion_file_bytes': motion_check.MAX_MOTION_BYTES},
+        'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
+                               'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
+                               'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},
         'hip_edit_job': {'edits': hip_edit.MAX_EDITS, 'seconds': LONG_SECONDS},
         'hip_inspect_job': {'nodes_listed': hip_library.MAX_NODES, 'bytes_per_file': hip_library.MAX_BYTES,
                             'seconds': LONG_SECONDS},

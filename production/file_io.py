@@ -19,6 +19,7 @@ FILE_RE = re.compile(FILE)
 GEOMETRY_EXTENSIONS = ('.bgeo', '.bgeo.sc', '.obj', '.ply', '.stl', '.fbx')
 ALEMBIC_EXTENSIONS = ('.abc',)
 SKINNED_EXTENSIONS = ('.glb',)
+DATA_EXTENSIONS = ('.json',)  # skeletons of assembly_job and motions of motion_check
 MAX_FILES = 64
 MAX_BYTES = 256 * 1024 * 1024
 KINDS = ('file_import', 'alembic_import', 'job_output')
@@ -36,7 +37,7 @@ def import_dir(environ=None):
 def _allowed(name):
     from render_spec import MAP_EXTENSIONS
     lower = name.lower()
-    return lower.endswith(GEOMETRY_EXTENSIONS + ALEMBIC_EXTENSIONS + SKINNED_EXTENSIONS + MAP_EXTENSIONS)
+    return lower.endswith(GEOMETRY_EXTENSIONS + ALEMBIC_EXTENSIONS + SKINNED_EXTENSIONS + DATA_EXTENSIONS + MAP_EXTENSIONS)
 
 
 def _node(name):
@@ -46,6 +47,8 @@ def _node(name):
         return 'alembic_import'
     if lower.endswith(SKINNED_EXTENSIONS):
         return 'assembly_job'
+    if lower.endswith(DATA_EXTENSIONS):
+        return 'assembly_job rig.skeleton or motion_check'
     return 'render.environment_map' if lower.endswith(MAP_EXTENSIONS) else 'file_import'
 
 
@@ -80,7 +83,7 @@ def import_listing():
                     'of these names and a max_points budget; images (hdr, exr, rat, pic, tif, png, jpg) go in '
                     'render.environment_map. Files are copied into the job before they are read. .fbx and .glb '
                     'files with skins are also assembly_job part sources and skeletons (bones and weights kept); assembly_job, '
-                    'weights_from, joint_axes references and textures name a file as {"file", "sha256"} with the sha256 '
+                    'weights_from, .json skeletons, joint_axes references and textures name a file as {"file", "sha256"} with the sha256 '
                     'listed here.'}
 
 
