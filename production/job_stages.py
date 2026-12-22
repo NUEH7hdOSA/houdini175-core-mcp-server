@@ -80,6 +80,14 @@ def listening(callback):
         _listener.pop()
 
 
+def announce(stage):
+    """Report a stage the parent itself begins, after the worker ended, to the current listener."""
+    if stage not in MEANING:
+        raise ValueError('unknown stage')
+    if _listener:
+        _listener[-1](stage)
+
+
 @contextmanager
 def watching(folder, poll=POLL_SECONDS):
     """Report new stages of the job in folder to the current listener until the block ends; nothing without one."""

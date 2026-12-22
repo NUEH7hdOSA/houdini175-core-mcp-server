@@ -329,6 +329,7 @@ def run_admitted_job(name, args, job):
     info['hip_inspection_verified'] = True
   if name == 'assembly_job' and not completed.returncode and not completed.timed_out:
    from assembly_spec import finish_assembly
+   job_stages.announce('final_check')
    try:
     report = finish_assembly(run, args)
    except (OSError, SecurityError, ValueError, TypeError, KeyError, RecursionError) as error:
@@ -433,6 +434,10 @@ def run_admitted_job(name, args, job):
    vex_error = worker_vex_error(completed.stderr)
    if vex_error:
     failure.job_id, failure.vex_error = run.name, vex_error
+   from make_hda import worker_hda_error
+   hda_error = worker_hda_error(completed.stderr)
+   if hda_error:
+    failure.job_id, failure.hda_error = run.name, hda_error
   if exception_receipt is not None:
    failure.exception_receipt = exception_receipt
   if exception_status in ('different_exception', 'invalid_markers'):

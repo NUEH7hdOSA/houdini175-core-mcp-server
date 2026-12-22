@@ -37,14 +37,26 @@ class StageFileTests(unittest.TestCase):
             failure.failed_stage = 'reopen'
             self.assertIn('Failed stage: reopen (', failure_text(failure))
 
+    def test_a_refusal_and_the_job_id_are_two_sentences(self):
+        for reason in ('no such bone', 'no such bone.'):
+            failure = RuntimeError('worker')
+            failure.job_id, failure.hip_refusal = 'abc', reason
+            self.assertIn('no such bone. Job ID: abc.', failure_text(failure))
+
+    def test_announce_needs_a_known_stage(self):
+        job_stages.announce('final_check')
+        with self.assertRaises(ValueError):
+            job_stages.announce('other')
+
     def test_progress_messages_follow_the_worker(self):
         def runner(name, args, **kw):
             with job_stages.watching(self.folder, poll=.005):
                 job_stages.mark(self.folder, 'input_check')
                 time.sleep(.05)
                 job_stages.mark(self.folder, 'assembly')
+            job_stages.announce('final_check')
             return {'job_id': 'abc'}
-        for token, expected in (('t1', ['input_check', 'assembly']), (7, ['input_check', 'assembly']), (None, []), ([1], []), (True, [])):
+        for token, expected in (('t1', ['input_check', 'assembly', 'final_check']), (7, ['input_check', 'assembly', 'final_check']), (None, []), ([1], []), (True, [])):
             with self.subTest(token=token):
                 sent = []
                 if os.path.exists(os.path.join(self.folder, job_stages.FILE)):
