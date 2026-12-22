@@ -1,11 +1,14 @@
 import copy
-import unittest
-
 import json
+import os
+import shutil
+import tempfile
+import unittest
+from unittest import mock
 
 import make_hda
 from input_errors import InputError
-from production_adapter import ProductionServer, input_schema
+from production_adapter import ProductionServer, failure_text, input_schema
 from schema import validate_sop_request
 
 
@@ -164,6 +167,49 @@ class MakeHdaTests(unittest.TestCase):
         self.assertFalse(run()[0]['output_changed'])
         clock = iter([0., 11.]).__next__
         self.assertIn('time', make_hda.check_changed_values(FakeHou, world, spec, world.instance, world.original, clock)[0]['reason'])
+
+    def build(self, kind):
+        """build_hda in a mocked Houdini whose copyNodesTo returns the copies in the opposite order."""
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder)
+        os.mkdir(os.path.join(folder, 'artifacts'))
+        graph, _ = validate_sop_request(job({'name': 'mcp_a', 'nodes': ['cp', 't'], 'output': 't', 'promote': [
+            {'node': 't', 'parm': 'strength', 'name': 'twist', 'min': -90, 'max': 90}]}))
+        copies = {}
+        for name in ('cp', 't'):
+            copies[name] = mock.MagicMock()
+            copies[name].name.return_value = name
+        parm = copies['t'].parm.return_value
+        parm.parmTemplate.return_value.type.return_value.name.return_value = kind
+        parm.eval.return_value = 20.
+        copies['cp'].parm.return_value = None
+        hou = mock.MagicMock()
+        hou.nodeType.return_value = None
+        hou.copyNodesTo.return_value = [copies['t'], copies['cp']]
+        subnet = hou.node.return_value.createNode.return_value.createNode.return_value
+        definition = subnet.createDigitalAsset.return_value.type.return_value.definition.return_value
+
+        def save(path, asset):
+            with open(path, 'w') as handle:
+                handle.write('hda')
+        definition.save.side_effect = save
+        path = make_hda.build_hda(hou, mock.MagicMock(), graph['make_hda'], os.path.join(folder, 'artifacts'))
+        self.assertTrue(os.path.isfile(path))
+        return parm
+
+    def test_copies_are_found_by_name_not_by_order(self):
+        self.assertEqual(self.build('Float').setExpression.call_args[0][0], 'ch("../twist")')
+
+    def test_a_worker_refusal_reaches_the_client(self):
+        with self.assertRaises(ValueError) as caught:
+            self.build('String')
+        reason = make_hda.worker_hda_error('Traceback (most recent call last):\nValueError: %s\n' % caught.exception)
+        self.assertEqual(reason, 'make_hda: Promoted parm is not a float or int: t/strength')
+        for other in ('ValueError: something else', 'IOError: make_hda: x', '', None):
+            self.assertIsNone(make_hda.worker_hda_error(other))
+        failure = RuntimeError('Native delivery failed')
+        failure.job_id, failure.hda_error = 'abc', reason
+        self.assertIn(reason, failure_text(failure))
 
     def test_channels_must_stay_inside(self):
         ops = {'spare_parms': [{'node': 'g', 'name': 'w', 'type': 'float', 'value': 1., 'min': .1, 'max': 5.}],
