@@ -213,6 +213,35 @@ LOD = {
     },
 }
 
+SURFACE_FIT = {
+    'goal': 'Fit a ring (bracelet, belt, collar) modelled at the origin around a limb, keeping its cross section, and read '
+            'the gap all around, GLB.',
+    'steps': [
+        'Model the ring around the origin, its axis along Y; the guide is a circle through the middle of its cross '
+        'sections, with one point per section of the ring.',
+        'surface_fit input 0 the ring, input 1 the body, input 2 the guide. origin and orient place the ring: the '
+        'position and quaternion of an attachment point; the frame axis (axis y) must run inside the limb.',
+        'surface_fits in the reply has gap_min / gap_max around the ring, the gap at each guide point and the contacts.',
+        'surface_fit drops normals, so normal follows it.',
+    ],
+    'adapt': 'Replace limb with your body (file_import or job_output) and origin / orient with your attachment point; '
+             'follow_skin 1 also copies boneCapture when the body has it. A strip lying on a surface: an open curve as '
+             'the guide and method nearest.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'ring', 'type': 'torus', 'params': {'radius': [0.1, 0.006], 'rows': 8, 'cols': 48}},
+            {'id': 'limb', 'type': 'sphere', 'params': {'radius': 0.5, 'rows': 24, 'cols': 32, 'scale': [0.14, 1, 0.1],
+                                                        'center': [0, 1, 0]}},
+            {'id': 'guide', 'type': 'circle', 'params': {'radius': [0.1, 0.1], 'divisions': 48}},
+            {'id': 'fit', 'type': 'surface_fit', 'params': {'origin': [0, 1.1, 0], 'clearance': 0.002}},
+            {'id': 'shade', 'type': 'normal', 'params': {}},
+        ],
+        'connections': [_link('ring', 'fit'), _link('limb', 'fit', 1), _link('guide', 'fit', 2), _link('fit', 'shade')],
+        'output': 'shade',
+    },
+}
+
 GROUP_TRANSFER = {
     'goal': 'Mark the part of one mesh that touches another (contact or overlap area) as a group.',
     'steps': [
@@ -242,7 +271,7 @@ GROUP_TRANSFER = {
 
 EXAMPLES = {'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
             'cloth_stitch': CLOTH_STITCH, 'rigid_drop': RIGID_DROP, 'lod': LOD,
-            'group_transfer': GROUP_TRANSFER}
+            'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT}
 
 
 def examples_call(args):
