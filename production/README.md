@@ -998,9 +998,29 @@ Core 17.5.460 で、素の HIP、Python エクスプレッション、Python SOP
 
 Core 17.5.460 で、移動（t）、メニュー（Sphere の type）、Mountain の高さ、ライトの強さを変えて保存し、開き直しの確認と 160×120 のレンダーまで通ることを確かめました（約 13 秒）。範囲外の値と Python 式つきのパラメータは理由つきで断り、書き出しモードの File SOP があるシーンは保存だけしてレンダーを断りました。
 
+### 自分の HIP のリグに骨の列を足す（hip_rig_job）
+
+`hip_rig_job` は、HIP フォルダの .hip のコピーを開き、今あるリグに骨の列を足して、選んだ点だけのウェイトを書き換え、`artifacts/edited.hip` に保存します。元のファイルは変えません。安全チェックと承認の決まりは `hip_inspect_job` と同じです。
+
+- `capture`：キャプチャのウェイトを出している SOP のパス（Bone Deform の直前）。`rig`：骨が並んでいるネットワークのパス。どちらも `hip_inspect_job` で調べられます
+- `chains`：`{"parent": 今ある骨などの名前, "bones": [{"name", "head", "tail"}]}`。位置はキャプチャしたときの姿勢での、ワールドの座標です
+- `weights`：`group`（点か面のグループ）か `names`（面の name の値）で選んだ範囲。`chains`・`root_blend`・`from`・`radius`・`max_influences` は `assembly_job` の `rig.chain_weights` と同じ意味です
+- `frame`（任意）：リグがキャプチャしたときの姿勢になっているフレーム
+
+指定したキャプチャ SOP のすぐ後ろに、決まった SOP をいくつか入れます。新しいウェイトは、固定した（ハードロックした）ノード `mcp_chain_weights` から範囲の点だけにコピーします。このため、元のキャプチャのノードはそのまま使え、範囲の外の点のウェイトは元のノードの結果のままです。キャプチャの骨の一覧そのものを上流で変えたときは、このジョブをもう一度実行してください。
+
+保存の前と、保存したファイルを開き直したあとに、次を確かめます。違っていれば失敗にします。
+
+- 今あるオブジェクトの親とワールドの位置・向きが変わっていない
+- 元のキャプチャ SOP のウェイトと、範囲の外の点の（骨、重み）の組が、ビット単位で同じ
+- キャプチャの姿勢で、スキンが動かない
+- 足した列の最初の骨を回すと、範囲の点だけが動く（`checks.probes`）
+
+元のキャプチャ SOP をパスで直接読んでいるノードは付け替えないので、`still_refer_to_the_old_capture` に並べます。ロックされた HDA の中、キャプチャの姿勢になっていないリグ、調理するとファイルを書くノードがあるシーンは断ります。
+
 #### .hiplc（Houdini Indie のファイル）
 
-`list_hip_files`・`hip_inspect_job`・`hip_edit_job` は .hiplc も扱えます。安全チェックと承認の決まりは .hip と同じです。.hipnc は対象外です。
+`list_hip_files`・`hip_inspect_job`・`hip_edit_job`・`hip_rig_job` は .hiplc も扱えます。安全チェックと承認の決まりは .hip と同じです。.hipnc は対象外です。
 .hiplc を開いたワーカーは Houdini の決まりで Indie に切り替わるので、編集結果は `artifacts/edited.hiplc` として .hiplc のまま保存されます（.hip には変換できません）。
 
 Core 17.5.460 で .hiplc を開き、移動を変えて edited.hiplc に保存し、開き直しの確認と 160×120 のレンダーまで通ることを確かめました（約 48 秒）。

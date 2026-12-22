@@ -206,3 +206,6 @@ test_measurement_report.py
 assembly_inspect.py
 assembly_inspect_worker.py
 test_assembly_inspect.py
+hip_rig.py
+hip_rig_worker.py
+test_hip_rig.py

@@ -5,7 +5,7 @@ Also the time limit of a job, which job_runner uses. Python 3 (parent), no Houdi
 from sim_spec import has_simulation
 
 SHORT_SECONDS, LONG_SECONDS, LONGEST_SECONDS = 45, 105, 240
-LONG_JOBS = ('hip_inspect_job', 'hip_edit_job', 'assembly_job', 'inspect_assembly')
+LONG_JOBS = ('hip_inspect_job', 'hip_edit_job', 'hip_rig_job', 'assembly_job', 'inspect_assembly')
 MAX_MESSAGE_BYTES = 32768
 
 
@@ -39,6 +39,7 @@ def limits():
     import file_io
     import hip_edit
     import hip_library
+    import hip_rig
     import make_hda
     import material_spec
     import measurement_report
@@ -80,6 +81,8 @@ def limits():
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},
         'hip_edit_job': {'edits': hip_edit.MAX_EDITS, 'seconds': LONG_SECONDS},
+        'hip_rig_job': {'chains': assembly_chains.MAX_CHAINS, 'bones': assembly_chains.MAX_ADDED_BONES,
+                        'weight_ranges': assembly_chains.MAX_RANGES, 'points': hip_rig.MAX_POINTS, 'seconds': LONG_SECONDS},
         'hip_inspect_job': {'nodes_listed': hip_library.MAX_NODES, 'bytes_per_file': hip_library.MAX_BYTES,
                             'seconds': LONG_SECONDS},
         'list_import_files': {'files_listed': file_io.MAX_FILES, 'bytes_per_file': file_io.MAX_BYTES},
