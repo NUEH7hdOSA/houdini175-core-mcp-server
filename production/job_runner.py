@@ -258,6 +258,10 @@ def run_admitted_job(name, args, job):
     fitted = verified_fits(request, report)
     if fitted is not None:
      info['surface_fits'] = fitted
+    from final_scale import verified_final
+    final = verified_final(request, report)
+    if final is not None:
+     info['final_check'] = final
     from rig_build import verified_rig
     rigged = verified_rig(str(run), request, report)
     if rigged is not None:

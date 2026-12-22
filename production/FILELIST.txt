@@ -201,3 +201,5 @@ assembly_hierarchy.py
 test_hierarchy.py
 surface_fit.py
 test_surface_fit.py
+final_scale.py
+test_final_scale.py

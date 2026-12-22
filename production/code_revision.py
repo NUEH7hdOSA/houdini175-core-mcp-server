@@ -88,12 +88,14 @@ def features():
     from sim_spec import PARAMS
     from surface_fit import PARAMS as FIT
     from rig_spec import SKIN_KEYS
+    from final_scale import KEYS as FINAL
     return {
         'assembly_job': sorted(ASSEMBLY),
         'assembly_job.parts': sorted(PART_KEYS),
         'assembly_job.export': sorted(EXPORT),
         'assembly_job.rig.chain_weights': sorted(RANGE_KEYS),
         'sop_graph_job.rig.skin': sorted(SKIN_KEYS),
+        'sop_graph_job.final_check': sorted(FINAL),
         'sop_graph_job.surface_fit': sorted(FIT['surface_fit']),
         'sop_graph_job.simulations': dict((kind, sorted(params)) for kind, params in sorted(PARAMS.items())),
     }

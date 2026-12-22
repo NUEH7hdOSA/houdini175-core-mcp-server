@@ -96,6 +96,13 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 `sop_graph_estimate` は `sop_graph_job` と同じ引数を受け取り、Houdini を起動せずジョブ枠も使わずに、各ノードの見積り点数と上限までの余裕、出力ノードとグラフ全体の合計、ノード数と接続数を上限と並べて返します。上限を超える要求には `sop_graph_job` と同じ位置付きの拒否（`error.data.path`）を返します。`file_import`・ユーザーHDA・VEX・`remesh` などは宣言した `max_points` で数えます。
 
+小さな形を大きめに作って後で縮める場合は、`final_check` に最終倍率を書きます：`{"scale": 0.01, "min_size": 0.00001}`（`scale` は 0.00001〜10000、`min_size` は縮小後に残ってほしい面の厚みで、単位は m、既定 0.00001）。ファイルは作業倍率のまま書き出し、検査だけをその倍率で行います。
+
+- 見積り：生成ノード（`box`・`grid`・`sphere`・`tube`・`torus`）の値と、その後の `xform`・`subdivide` から、最終倍率での一番短い面の辺（`final_check.smallest_edge`）を計算し、三角形の高さは辺の約0.71倍まで薄くなり得るので、その分を見込んで `min_size` を下回りそうなら（`fits` が false）、元のノードを指すヒントを返します。辺の長さが値だけでは決まらないノードは `not_estimated` に並びます。
+- ジョブ：cook した出力を最終倍率に縮め、ゲーム用ファイルと同じ32ビット小数に丸めてから、全部の三角形を測ります。応答の `final_check` に、`ok`、縮小後の寸法（`final_size`）、一番薄い三角形の厚み（`thinnest`）、`min_size` より薄くなった数（`too_small`）、丸めで面の向きが5度を超えて変わった数（`turned`）、重なってしまった点の数（`collapsed_points`）、該当箇所（`places`、8件まで）が入ります。もとから潰れている三角形は `degenerate_before` に分けて数えます。
+- `ok` が false でもジョブは止まりません。結果を見て、分割を減らすか寸法を見直してください。
+- `assembly_job` では、`scale` が 1 でない部品（または `min_size` を付けた部品）を同じ方法で測り、`parts[].final_check` に返します。`assembly_estimate` は、前のジョブの記録がある部品の縮小後の寸法を `final_size` に返します。
+
 ### AI が最初に読む手順（初期化応答の instructions）
 
 初期化応答の `instructions` には、フォルダーの状態に続けて目的別の手順が入ります。手順は、最初に `server_status` を呼ぶこと、ジョブの前に同じ引数で見積りを通すこと、応答を失ったら `job_result` を使うこと、そして目的ごとのツールの順番（形を作る、組み立ててリグを付けて書き出す、既存の .hip を見る・変える、HDA を使う）と、承認が要る操作です。手順に出てくるツール名と、検査が受け付けるキーが説明文と型定義に載っていることは、`test_tool_guide.py` で確かめています。
