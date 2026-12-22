@@ -38,6 +38,8 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 
 初めて使う AI 向けに、初期化応答の `instructions` の先頭に、最初に呼ぶツールと目的別のツールの選び方を短くまとめ、その後に詳しい手順を入れています。長い文を先頭の約 2048 文字で切るクライアント（Claude Code など）でも、先頭だけで使い始められ、続きは `usage_guide` で読めます。`sop_graph_job` の型定義では、すべてのノードの種類に入力の意味（入力0・入力1が何か）の説明を、数値とメニューのパラメータに省略したときの既定値を付けています。
 
+重ね着や細かい布の作り方（手順、そのまま使える要求、値の選び方、注意点）は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md) にあります。
+
 ## 使い方
 
 1. Houdini Core 17.5.460 と Python 3.12 を用意します。
@@ -123,12 +125,13 @@ Houdini を起動するジョブは、1つのサーバープロセスにつき6�
 
 Houdini Core 17.5.460 / 同梱 Python 2.7.15 / Python 3.12 で確認しています。
 
-- 単体・回帰試験 769 件（Windows の Python 3.12 ですべて合格。うち 27 件は Windows 専用で、Linux では実行できません）
+- 単体・回帰試験 770 件（Windows の Python 3.12 ですべて合格。うち 27 件は Windows 専用で、Linux では実行できません）
 - 各機能は、追加のたびに実機の Core 17.5.460 でジョブを走らせ、保存したファイルを開き直して確かめています。`assembly_job` の骨・ウェイト・モーフ・表示の組み合わせ・FBX・GLB は、汎用の試験データ（Mixamo 風の骨名と cm 単位、骨のロール、既定外の捕捉領域を含む）と、手元の実際のキャラクターデータ（リポジトリには含めません）で確かめました。結果は [production/README.md](production/README.md) の各節に書いています。
 
 ## 注意
 
 - 安全性の範囲と既知の制約は [production/SECURITY.md](production/SECURITY.md) にあります。特に、**サンドボックス内から起動すると標準 OBJ の読み戻しが失敗することがあります。**
+- 布を軽くして解く `proxy_points` は、折り目の近くで辺の長さが変わることがあります。離れた布を縫い寄せたあとのすき間は、結果に出ません。対処は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md#注意点) にあります。
 - 成果物は `production/runs/` に残ります。作品や個人のパスを含むことがあるので、公開や共有の前に中身を確認してください。
 
 ## リポジトリの構成

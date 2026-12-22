@@ -167,7 +167,8 @@ CLOTH_LAYER = {
         'contacts.crossings and points_inside (0 when nothing cuts into the lower layer).',
     ],
     'adapt': 'Do one layer per job from the inside out: merge the body and the finished inner layer (job_output) into the '
-             'lower layer of the next (<=5000 points, faces outward). keep_attributes boneCapture keeps skin weights.',
+             'lower layer of the next (<=5000 points, faces outward). keep_attributes boneCapture keeps skin weights. If '
+             'edges.over_5_percent (a 0-1 share) stays high near folds, raise proxy_points or stretch_iterations.',
     'request': {
         'delivery': 'hip_bgeo_glb',
         'nodes': [

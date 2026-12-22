@@ -1,5 +1,8 @@
 """Pin strength, light proxy, sim_solver layers, the cloth report and the group counts of the estimate (no Houdini)."""
 import copy
+import io
+import json
+import os
 import re
 import unittest
 from collections import UserString
@@ -100,6 +103,14 @@ class ProxyTests(unittest.TestCase):
                        {'proxy_points': 2000, 'frame': 60, 'thicken': 1}):
             with self.subTest(params=params), self.assertRaises(ValueError):
                 validate_graph(graph(params=params, rows=64, cols=64))
+
+
+class GuideTests(unittest.TestCase):
+    def test_the_guide_shows_the_example_request_as_it_is(self):
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'LAYERED_CLOTH.md')
+        with io.open(path, encoding='utf-8') as stream:
+            shown = stream.read().split('```json')[1].split('```')[0]
+        self.assertEqual(json.loads(shown), EXAMPLES['cloth_layer']['request'])
 
 
 class RefusalTests(unittest.TestCase):
