@@ -51,6 +51,15 @@ class FinalScaleTests(unittest.TestCase):
         self.assertEqual(value['hints'][0]['path'], 'nodes[0].params')
         self.assertAlmostEqual(value['final_check']['smallest_edge'], math.sin(math.pi / 8) * .05 * .0001, 12)
 
+    def test_the_estimate_leaves_room_for_triangle_heights(self):
+        # an edge just above min_size: the triangles of the ring are thinner than their shortest edge
+        polygons, P = ring(1., .05)
+        scale = 1.02e-5 / (2 * .05 * math.sin(math.pi / 8))
+        value = sop_estimate(job({'scale': scale}))['final_check']
+        self.assertGreater(value['smallest_edge'], value['min_size'])
+        self.assertFalse(value['fits'])
+        self.assertFalse(fs.measure(polygons, P, {'scale': scale, 'min_size': 1e-5})['ok'])
+
     def test_estimate_says_what_it_cannot_know(self):
         value = sop_estimate(job({'scale': .01}, extra=[{'id': 'bevel', 'type': 'polybevel', 'params': {}}]))['final_check']
         self.assertEqual((value['smallest_edge'], value['fits'], value['not_estimated']), (None, None, ['bevel']))

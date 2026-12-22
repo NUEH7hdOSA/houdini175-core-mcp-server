@@ -84,16 +84,17 @@ def estimate(graph):
         edges[name] = found
     found = edges[graph['output']]
     value = dict(final, smallest_edge=None, from_node=None, fits=None, not_estimated=unknown,
-                 note='smallest_edge is the shortest face edge of the known generator nodes at the final size, in metres; '
+                 note='smallest_edge is the shortest face edge of the known generator nodes at the final size, in metres; the '
+                      'job measures triangle heights, which can be 0.71 of it, so fits asks for that much more; '
                       'nodes in not_estimated change or make edges in a way that is only measured by the job (final_check '
                       'in its reply).')
     hints = []
     if found is not None:
         value.update(smallest_edge=found[0] * final['scale'], from_node=graph['nodes'][found[1]]['id'],
-                     fits=found[0] * final['scale'] >= final['min_size'])
+                     fits=found[0] * final['scale'] * math.sqrt(.5) >= final['min_size'])
         if not value['fits']:
             hints.append({'path': 'nodes[%d].params' % found[1],
-                          'hint': 'at the final scale %g the shortest edge of %s is about %.3g m, below min_size %g: use '
+                          'hint': 'at the final scale %g the shortest edge of %s is about %.3g m, so its triangles can be thinner than min_size %g: use '
                                   'fewer rows and cols or a larger size' % (final['scale'], value['from_node'],
                                                                            value['smallest_edge'], final['min_size'])})
     return value, hints
