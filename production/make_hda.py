@@ -8,6 +8,7 @@ parameter's default is the job's literal value, so the copy cooks exactly like t
 
 Validation: Python 2.7 and 3, no Houdini imports.  *_houdini helpers run in hython.
 """
+import functools
 import hashlib
 import json
 import math
@@ -148,6 +149,25 @@ def validate_make_hda(value, graph):
 
 # ---- worker side (hython 17.5, Python 2.7) ------------------------------------------------------------
 
+def _named(function):
+    """A refusal raised inside starts with "make_hda: ", which is how the parent knows it may show the line."""
+    @functools.wraps(function)
+    def call(*args, **kw):
+        try:
+            return function(*args, **kw)
+        except ValueError as error:
+            raise ValueError('make_hda: %s' % error)
+    return call
+
+
+def worker_hda_error(stderr):
+    """Parent: the worker's own one-line make_hda refusal, printable ASCII, or None."""
+    lines = [line.strip() for line in (stderr or '').splitlines() if line.strip()]
+    match = re.match(r'^ValueError: (make_hda: .+)$', lines[-1]) if lines else None
+    return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900] if match else None
+
+
+@_named
 def build_hda(hou, root, spec, out):
     """Copy the chosen nodes into a scratch subnet, promote parms, save artifacts/<name>.hda; the scratch is removed."""
     if hou.nodeType(hou.sopNodeTypeCategory(), spec['name']) is not None:
@@ -160,7 +180,10 @@ def build_hda(hou, root, spec, out):
     try:
         subnet = holder.createNode('subnet', spec['name'], run_init_scripts=False)
         originals = [root.node(n) for n in spec['nodes']]
-        copies = dict(zip(spec['nodes'], hou.copyNodesTo(originals, subnet)))
+        # copyNodesTo does not keep the given order, so the copies are found by name.
+        copies = dict((n.name(), n) for n in hou.copyNodesTo(originals, subnet))
+        if set(copies) != set(spec['nodes']):
+            raise ValueError('The copied nodes do not have the names of the job nodes')
         for name in spec['nodes']:
             for index, source in enumerate(root.node(name).inputs()):
                 if source is not None and source.name() in spec['inputs']:
@@ -273,6 +296,7 @@ def check_changed_values(hou, root, spec, instance, original, clock=time.time):
     return checks
 
 
+@_named
 def verify_hda(hou, root, spec, path):
     """Install the saved HDA, cook one instance on the job's own inputs and compare with the original output."""
     hou.hda.installFile(path, change_oplibraries_file=False)

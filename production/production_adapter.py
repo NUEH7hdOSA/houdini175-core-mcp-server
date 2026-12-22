@@ -16,8 +16,10 @@ def failure_text(failure):
 def _failure_text(failure):
     if getattr(failure, 'vex_error', None):
         return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.vex_error}. Nothing was delivered; fix the VEX and send a new job.'
+    if getattr(failure, 'hda_error', None):
+        return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.hda_error}. Nothing was delivered; fix make_hda and send a new job.'
     if getattr(failure, 'hip_refusal', None):
-        return 'HIP job did not complete: ' + str(failure.hip_refusal)[:600] + ' Job ID: ' + str(failure.job_id) + '.'
+        return 'HIP job did not complete: ' + str(failure.hip_refusal)[:600].rstrip(' .') + '. Job ID: ' + str(failure.job_id) + '.'
     if isinstance(failure, WorkerDirectoryEncodingError):
         return 'Houdini Core and its bundled Python use incompatible encodings for this folder. No usable short path was found. No worker was started.'
     if isinstance(failure, WorkerDirectoryTooLong):
