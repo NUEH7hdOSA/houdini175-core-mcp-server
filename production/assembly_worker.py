@@ -234,12 +234,17 @@ def main():
  reopened=_measure(spec,reopened_nodes,reopened_bones,regions,from_regions)
  if reopened!=parts:raise ValueError('reopened parts differ from the saved scene')
  if variants is not None and _variants(spec,reopened_nodes,True)!=variants:raise ValueError('reopened variants differ from the saved scene')
+ final={}
+ for part in spec['parts']:
+  if part['final_check']:
+   from final_scale import measure_geometry
+   final[part['id']]={'final_check':measure_geometry(_cook(reopened_nodes[part['id']][1],'part '+part['id']),part['final_check'])}
  exported=None
  if 'export' in spec:
   from assembly_fbx import export_assembly
   build=lambda parent,piece,name,keep:_build_part(parent,piece,FOLDER,name,keep)
   exported=export_assembly(hou,spec,reopened_nodes,reopened_bones,regions,out,build,_cook,variants,skeleton,folder)
- report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
+ report={'own_hip_reloaded':True,'parts':[dict(dict(parts[p['id']],**final.get(p['id'],{})),id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
          'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}
  if variants is not None:report['variants']=variants

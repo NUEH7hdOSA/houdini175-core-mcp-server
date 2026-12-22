@@ -293,6 +293,7 @@ def validate_sop_request(arguments):
     exports = graph.pop('exports', None)
     wedge = graph.pop('wedge', None)
     rig = graph.pop('rig', None)
+    final_check = graph.pop('final_check', None)
     result = validate_graph(graph)
     incoming = dict((n['id'], {}) for n in result['nodes'])
     for link in result['connections']:
@@ -351,6 +352,9 @@ def validate_sop_request(arguments):
     if make_hda is not None:
         from make_hda import validate_make_hda
         result['make_hda'] = validate_make_hda(make_hda, result)
+    if final_check is not None:
+        from final_scale import validate_final
+        result['final_check'] = validate_final(final_check)
     return result, delivery
 
 
