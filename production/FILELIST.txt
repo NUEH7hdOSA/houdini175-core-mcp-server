@@ -103,6 +103,10 @@ cop_catalog.py
 cop_catalog_parms_175.json
 cop_spec.py
 test_cop.py
+cop_vex.py
+test_cop_vex.py
+test_texture_statistics.py
+example_pbr_textures.json
 anim_build.py
 anim_spec.py
 chop_catalog_parms_175.json
@@ -209,3 +213,5 @@ test_assembly_inspect.py
 hip_rig.py
 hip_rig_worker.py
 test_hip_rig.py
+assembly_hierarchy.py
+test_hierarchy.py

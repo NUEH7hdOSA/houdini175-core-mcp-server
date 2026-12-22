@@ -134,7 +134,9 @@ def validate_assembly(args):
                 raise InputError('variants', 'variant %s shows nothing after the rules' % item['id'])
     if 'export' in args:
         from assembly_fbx import validate_export
-        spec['export'] = validate_export(args['export'], [p['id'] for p in spec['parts']], spec.get('rig'))
+        spec['export'] = validate_export(args['export'], [p['id'] for p in spec['parts']], spec.get('rig'),
+                                         [p['id'] for p in spec['parts'] if p['skin']],
+                                         [p['id'] for p in spec['parts'] if p['morphs']])
     return spec
 
 
@@ -520,6 +522,8 @@ def skeleton_bones(spec, folder, info=None):
     named = [('export.colliders[%d].bone' % i, c['bone']) for i, c in enumerate(export.get('colliders') or [])]
     named += [('export.render.pose[%d].bone' % i, p['bone']) for i, p in enumerate((export.get('render') or {}).get('pose', []))]
     named += [('export.attachments[%d].bone' % i, a['bone']) for i, a in enumerate(export.get('attachments') or [])]
+    named += [('export.hierarchy[%d].parent_bone' % i, h['parent_bone']) for i, h in enumerate(export.get('hierarchy') or [])
+              if h['parent_bone'] is not None]
     for where, bone in named:
         if node_name(bone) not in known:
             raise InputError(where, 'no bone %s in the skeleton or rig.add_chains (bones: %s)'
@@ -688,6 +692,7 @@ def geometry_digest(geo):
 
 def assembly_schema():
     from assembly_materials import materials_schema
+    from assembly_hierarchy import hierarchy_schema
     vec = {'type': 'array', 'items': {'type': 'number'}, 'minItems': 3, 'maxItems': 3}
     sha = {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}
     source = {'oneOf': [
@@ -873,6 +878,7 @@ def assembly_schema():
                                                                                       'gives them explicitly (checked against the base normals). '
                                                                                       'Default false: POSITION deltas only'},
                                                      'render': _render_schema(),
+                                                     'hierarchy': hierarchy_schema(),
                                                      'attachments': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
                                                          'type': 'object', 'required': ['name', 'part', 'primitive', 'barycentric', 'bone'],
                                                          'additionalProperties': False,
