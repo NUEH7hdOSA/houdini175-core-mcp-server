@@ -103,6 +103,10 @@ cop_catalog.py
 cop_catalog_parms_175.json
 cop_spec.py
 test_cop.py
+cop_vex.py
+test_cop_vex.py
+test_texture_statistics.py
+example_pbr_textures.json
 anim_build.py
 anim_spec.py
 chop_catalog_parms_175.json
@@ -193,7 +197,3 @@ test_attachments.py
 test_joint_axes.py
 session_library.py
 test_session_library.py
-cop_vex.py
-test_cop_vex.py
-test_texture_statistics.py
-example_pbr_textures.json
