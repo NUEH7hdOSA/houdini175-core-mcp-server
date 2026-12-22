@@ -1035,11 +1035,18 @@ Houdini Core 17.5 では DOP Network 自体が編集禁止なので、Bullet の
 
 ### COP2で画像を作る（textures）
 
-`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。任意の `output_options` で、出力ごとに PNG の形式を変えられます。`{"<出力の id>": {`color_space`: `srgb` か `linear`, `opaque`: true か false}}` の形で、`outputs` に無い id や知らないキーは断ります。`"color_space": "linear"` にすると、RGB を sRGB の曲線に通さず、0〜1 に収めて `round(255 × 値)` で 8bit にし、sRGB チャンクを付けずに書きます（法線・ラフネス・高さなどのデータ用の画像向け）。`"opaque": true` にすると、すべての画素のアルファを 255 にします。書かない出力、書かないキーは従来どおり（sRGB、アルファは COP の A 面、A 面が無ければ 1）です。使えるのは次の42種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
+`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。任意の `output_options` で、出力ごとに PNG の形式を変えられます。`{"<出力の id>": {`color_space`: `srgb` か `linear`, `opaque`: true か false}}` の形で、`outputs` に無い id や知らないキーは断ります。`"color_space": "linear"` にすると、RGB を sRGB の曲線に通さず、0〜1 に収めて `round(255 × 値)` で 8bit にし、sRGB チャンクを付けずに書きます（法線・ラフネス・高さなどのデータ用の画像向け）。`"opaque": true` にすると、すべての画素のアルファを 255 にします。書かない出力、書かないキーは従来どおり（sRGB、アルファは COP の A 面、A 面が無ければ 1）です。ただし `cop_height_to_normal` と `cop_channel_pack` の出力はデータ用なので、`color_space` を書かなければ `linear` になります。使えるのは次の44種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
 
 - 生成（入力0）：`cop_color`、`cop_colorwheel`、`cop_font`、`cop_noise`、`cop_ramp`、`cop_shape`
-- フィルタ（入力1）：`cop_blur`、`cop_bright`、`cop_clamp`、`cop_colorcorrect`、`cop_contrast`、`cop_defocus`、`cop_edge`、`cop_emboss`、`cop_expand`、`cop_flip`、`cop_gamma`、`cop_grain`、`cop_hsv`、`cop_invert`、`cop_levels`、`cop_median`、`cop_mono`、`cop_quantize`、`cop_radialblur`、`cop_sharpen`、`cop_streak`、`cop_transform`
+- フィルタ（入力1）：`cop_blur`、`cop_bright`、`cop_clamp`、`cop_colorcorrect`、`cop_contrast`、`cop_defocus`、`cop_edge`、`cop_emboss`、`cop_expand`、`cop_flip`、`cop_gamma`、`cop_grain`、`cop_height_to_normal`、`cop_hsv`、`cop_invert`、`cop_levels`、`cop_median`、`cop_mono`、`cop_quantize`、`cop_radialblur`、`cop_sharpen`、`cop_streak`、`cop_transform`
 - 合成（入力2、入力0が前景A・入力1が背景B）：`cop_add`、`cop_atop`、`cop_blend`、`cop_diff`、`cop_inside`、`cop_max`、`cop_min`、`cop_multiply`、`cop_outside`、`cop_over`、`cop_screen`、`cop_subtract`、`cop_under`、`cop_xor`
+- チャンネル合成（入力1〜4）：`cop_channel_pack`
+
+`cop_height_to_normal` は、高さの画像を接空間の法線マップ（正規化済み、`0.5 + 0.5 × n`、平らな所は `[0.5, 0.5, 1]`、アルファ1）に1ノードで変えます。`height_scale`（0〜10、既定 0.05）は「値1の高さが画像の幅の何倍か」で、解像度を変えても傾きは同じです（1画素あたりの強さ s で考えるなら `s / resolution`）。`source`（`lum`・`red`・`green`・`blue`・`alpha`）は高さに使うチャンネル、`method` は `sobel`（既定）か `central`、`wrap` は端で反対側を読む `repeat`（既定、繰り返し模様向け）か端の画素を使う `clamp` です。緑は +V（OpenGL・glTF 向き）で、`flip_green: 1` にすると −V（DirectX 向き）になります。`cop_emboss` は光を当てた浮き彫りの画像を作るノードで、法線マップ用ではありません。
+
+`cop_channel_pack` は、1〜4枚の画像のチャンネルを1枚の RGBA にまとめます。`red`・`green`・`blue`・`alpha` のそれぞれに `"<入力番号>.<lum|red|green|blue|alpha>"` か `"zero"`・`"one"` を書きます。既定は ORM 用（入力0が AO、入力1がラフネス、入力2がメタリック、アルファ1）です。メタリックの画像が無ければ `"blue": "zero"` にして入力を2つにします。入力は0から順につなぎ、つないだ入力はどれかのチャンネルで使います。
+
+この2つは標準の VOP COP2 Filter の中に、サーバーが決めた固定の VEX を入れて作ります。要求からコードは受け取らないので、VEX の承認は要りません。albedo・normal・ORM の3枚を7ノードで作る例は [example_pbr_textures.json](example_pbr_textures.json) です。
 
 `resolution` は 64・128・256・512・1024 のどれか（正方形、既定256）。ノードは24個まで、出力は4枚までで、ノード数×画素数は 24×512×512 までです（1024なら6ノード）。`cop_font` の文字は32文字までの記号つき英数字だけで、`$` や `` ` `` は使えません。COP2 の Tile は画像の大きさを変えるので入れていません。繰り返し模様は `cop_transform` の `scale` を1未満にし `wrap` を `repeat` にして作ります。
 

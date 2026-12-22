@@ -193,3 +193,7 @@ test_attachments.py
 test_joint_axes.py
 session_library.py
 test_session_library.py
+cop_vex.py
+test_cop_vex.py
+test_texture_statistics.py
+example_pbr_textures.json

@@ -7,6 +7,7 @@ import copy
 import re
 
 from cop_catalog import CATALOG, GENERATORS
+from cop_vex import check_inputs, is_vex
 
 MAX_NODES = 24
 MAX_LINKS = 32
@@ -73,7 +74,9 @@ def validate_textures(value):
             raise ValueError('Invalid or duplicate texture input')
         incoming[link['dst']][link['input']] = str(link['src'])
     for node in result:
-        if set(incoming[node['id']]) != set(range(CATALOG[node['type']]['inputs'])):
+        if 'min_inputs' in CATALOG[node['type']]:
+            check_inputs(node, incoming[node['id']])
+        elif set(incoming[node['id']]) != set(range(CATALOG[node['type']]['inputs'])):
             raise ValueError('Every texture input must be connected: ' + node['id'])
     if type(outputs) is not list or not 1 <= len(outputs) <= MAX_OUTPUTS or len(set(outputs)) != len(outputs) \
             or any(o not in index for o in outputs):
@@ -100,8 +103,8 @@ COLOR_SPACES = ('srgb', 'linear')
 def validate_output_options(value, outputs):
     """output_options: {output id: {color_space: 'srgb' or 'linear', opaque: bool}} for listed outputs only.
 
-    An output without an entry, or an entry without a key, keeps the default: sRGB-encoded RGB with an sRGB chunk,
-    and the alpha plane as cooked (1 where the node has none)."""
+    An output without an entry, or an entry without a key, keeps the default: sRGB-encoded RGB with an sRGB chunk
+    (linear for a cop_height_to_normal or cop_channel_pack output, which hold data), and the alpha plane as cooked (1 where the node has none)."""
     from schema import STRING
     if not isinstance(value, dict):
         raise ValueError('textures.output_options must be an object of output id to options')
@@ -126,9 +129,10 @@ def validate_output_options(value, outputs):
 
 
 def output_format(textures, output):
-    """(color_space, opaque) of one output; defaults 'srgb' and False."""
+    """(color_space, opaque) of one output; defaults 'srgb' ('linear' for the data nodes of cop_vex) and False."""
+    kind = [n['type'] for n in textures['nodes'] if n['id'] == output][0]
     options = (textures.get('output_options') or {}).get(output) or {}
-    return options.get('color_space', 'srgb'), bool(options.get('opaque', False))
+    return options.get('color_space', 'linear' if is_vex(kind) else 'srgb'), bool(options.get('opaque', False))
 
 
 def texture_file(output_id):
@@ -150,29 +154,31 @@ def _param_schema(spec):
 def textures_schema():
     variants = []
     for kind in sorted(CATALOG):
-        variants.append({'type': 'object', 'additionalProperties': False, 'required': ['id', 'type', 'params'],
+        note = {'description': CATALOG[kind]['description']} if 'description' in CATALOG[kind] else {}
+        variants.append(dict(note, **{'type': 'object', 'additionalProperties': False, 'required': ['id', 'type', 'params'],
                          'properties': {'id': {'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}$'},
                                         'type': {'const': kind},
                                         'params': {'type': 'object', 'additionalProperties': False,
-                                                   'properties': dict((k, _param_schema(s)) for k, s in CATALOG[kind]['params'].items())}}})
+                                                   'properties': dict((k, _param_schema(s)) for k, s in CATALOG[kind]['params'].items())}}}))
     return {'type': 'object', 'additionalProperties': False, 'required': ['nodes', 'outputs'],
             'properties': {'resolution': {'type': 'integer', 'enum': list(RESOLUTIONS), 'default': 256},
                            'nodes': {'type': 'array', 'minItems': 1, 'maxItems': MAX_NODES, 'items': {'oneOf': variants}},
                            'connections': {'type': 'array', 'maxItems': MAX_LINKS, 'items': {
                                'type': 'object', 'additionalProperties': False, 'required': ['src', 'dst', 'input'],
                                'properties': {'src': {'type': 'string'}, 'dst': {'type': 'string'},
-                                              'input': {'type': 'integer', 'minimum': 0, 'maximum': 1}}}},
+                                              'input': {'type': 'integer', 'minimum': 0, 'maximum': 3}}}},
                            'outputs': {'type': 'array', 'minItems': 1, 'maxItems': MAX_OUTPUTS, 'items': {'type': 'string'}},
                            'output_options': {'type': 'object', 'description': 'optional per-output PNG format, keyed by output id: '
-                                              'color_space "srgb" (default: RGB encoded with the sRGB curve, sRGB chunk written) or '
+                                              'color_space "srgb" (default, except linear for cop_height_to_normal and cop_channel_pack outputs: RGB encoded with the sRGB curve, sRGB chunk written) or '
                                               '"linear" (RGB stored as computed, clamped to 0-1, no sRGB chunk; for data maps such as '
                                               'normal, roughness or height maps); opaque true writes alpha 255 for every pixel '
                                               '(default false: the alpha plane as cooked, 1 where the node has none)',
                                               'additionalProperties': {'type': 'object', 'additionalProperties': False,
-                                                                       'properties': {'color_space': {'type': 'string', 'enum': list(COLOR_SPACES), 'default': 'srgb'},
+                                                                       'properties': {'color_space': {'type': 'string', 'enum': list(COLOR_SPACES)},
                                                                                       'opaque': {'type': 'boolean', 'default': False}}}}},
             'description': 'Optional COP2 texture graph (square images, %s px). Generators: %s. Two-input nodes take '
-                           'input 0 as foreground A and input 1 as background B. Each output id is written as '
+                           'input 0 as foreground A and input 1 as background B. cop_height_to_normal makes a normal map and '
+                           'cop_channel_pack an ORM map in one node each. Each output id is written as '
                            'artifacts/cop/<id>.png (sRGB 8-bit RGBA unless output_options sets linear or opaque) and can feed material base_color_texture, '
                            'roughness_texture, metallic_texture or emission_texture (needs uv on the geometry). The reply lists per output '
                            'width, height, has_srgb_chunk, min_alpha (0-255) and mean_rgba (0-1, as stored), read back from the PNG.'
