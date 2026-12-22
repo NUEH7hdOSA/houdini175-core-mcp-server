@@ -272,7 +272,8 @@ setdetailattrib(0, "ck_crossing", crossing); setdetailattrib(0, "ck_gap", gap);
 
 
 def _fill(code, **values):
-    return Template(code).substitute(dict((k, v if isinstance(v, str) else repr(v)) for k, v in values.items()))
+    # Only numbers go through repr: in the worker (Python 2.7) text can be unicode, and its repr would put u'...' into the VEX.
+    return Template(code).substitute(dict((k, repr(v) if isinstance(v, (int, float)) else '%s' % v) for k, v in values.items()))
 
 
 def strength_code(p):

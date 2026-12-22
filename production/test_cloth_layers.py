@@ -2,6 +2,7 @@
 import copy
 import re
 import unittest
+from collections import UserString
 
 import cloth_report
 import cloth_vex
@@ -84,6 +85,13 @@ class ProxyTests(unittest.TestCase):
             self.assertIn(line, code)
         plain = snippet(network('sim_cloth', {'proxy_points': 60})[1]['snap'])
         self.assertNotIn('stopped', plain)
+
+    def test_text_of_another_type_goes_into_the_code_as_it_is(self):
+        # As unicode in the Python 2.7 worker: not a str there, and its repr would be a VEX syntax error.
+        class Text(UserString):
+            def __repr__(self):
+                return "u'%s'" % self.data
+        self.assertEqual(cloth_vex._fill('$A = $B;', A=Text('x'), B=.5), 'x = 0.5;')
 
     def test_the_limits_count_the_proxy(self):
         big = graph(params={'proxy_points': 2000, 'frame': 60}, rows=64, cols=64)
