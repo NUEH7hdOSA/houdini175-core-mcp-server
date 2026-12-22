@@ -175,6 +175,27 @@ class ExportTests(unittest.TestCase):
             aa.check_parent(spec, report, self.folder, path)
 
 
+class JointMatrixTests(unittest.TestCase):
+    def test_file_joints_are_read_as_they_are(self):
+        from assembly_joints import skeleton_frames
+        from skinned_import import skeleton_list
+        turned = placed((0, 0, 45), (0, 0, 0))  # no axis of the joint follows the bone
+        bones = skeleton_list([('Root', None, turned), ('Arm', 'Root', placed((90, 0, 0), (1, .2, .3)))])
+        frames, report = skeleton_frames(bones)
+        self.assertEqual(report['read_as'], 'joint matrices')
+        for c in range(3):
+            for r in range(3):
+                self.assertAlmostEqual(frames['Root'][r][c], turned[4 * c + r], 12)
+
+    def test_a_glb_skeleton_passes_the_check_before_the_worker(self):
+        from assembly_spec import resolve_sources
+        spec = validate_assembly(request([CHARM], joint_axes='skeleton'))
+        named = [{'id': b['id'], 'name': b['id'], 'parent': b.get('parent')} for b in SKELETON]
+        record = {'path': 'x', 'bytes': 1, 'points': 3, 'primitives': 1}
+        with mock.patch('job_outputs.source_record', return_value=record), mock.patch('assembly_spec.skeleton_bones', return_value=named):
+            self.assertEqual(len(resolve_sources(spec, 'runs', 'imports')), 3)
+
+
 class BodyTests(unittest.TestCase):
     def original(self, turn=0.):
         world = placed((0, 0, turn), (0, 1, 0))

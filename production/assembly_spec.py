@@ -417,7 +417,8 @@ def resolve_sources(spec, runs, import_folder=None):
     _check_weight_sources(spec, records, runs, import_folder)
     if 'skeleton' in spec.get('rig', {}):
         bones = skeleton_bones(spec, import_folder or import_dir())
-        if 'export' in spec and spec['export']['joint_axes'] == 'skeleton':
+        # Before the worker converts a .fbx/.glb skeleton its bones are names and parents only; the worker reads their rotations.
+        if 'export' in spec and spec['export']['joint_axes'] == 'skeleton' and all('head' in b for b in bones):
             from assembly_joints import skeleton_frames
             try:
                 skeleton_frames(bones, spec['rig'].get('basis'))
