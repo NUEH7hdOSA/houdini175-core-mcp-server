@@ -417,7 +417,8 @@ def resolve_sources(spec, runs, import_folder=None):
     _check_weight_sources(spec, records, runs, import_folder)
     if 'skeleton' in spec.get('rig', {}):
         bones = skeleton_bones(spec, import_folder or import_dir())
-        if 'export' in spec and spec['export']['joint_axes'] == 'skeleton':
+        # Before the worker converts a .fbx/.glb skeleton its bones are names and parents only; the worker reads their rotations.
+        if 'export' in spec and spec['export']['joint_axes'] == 'skeleton' and all('head' in b for b in bones):
             from assembly_joints import skeleton_frames
             try:
                 skeleton_frames(bones, spec['rig'].get('basis'))
@@ -709,6 +710,7 @@ def geometry_digest(geo):
 def assembly_schema():
     from assembly_materials import materials_schema
     from assembly_hierarchy import hierarchy_schema
+    from assembly_accessory import accessories_schema
     vec = {'type': 'array', 'items': {'type': 'number'}, 'minItems': 3, 'maxItems': 3}
     sha = {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}
     source = {'oneOf': [
@@ -899,6 +901,7 @@ def assembly_schema():
                                                                                       'Default false: POSITION deltas only'},
                                                      'render': _render_schema(),
                                                      'hierarchy': hierarchy_schema(),
+                                                     'accessories': accessories_schema(),
                                                      'attachments': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
                                                          'type': 'object', 'required': ['name', 'part', 'primitive', 'barycentric', 'bone'],
                                                          'additionalProperties': False,

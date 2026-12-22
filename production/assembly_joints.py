@@ -121,6 +121,10 @@ def skeleton_frames(skeleton, declared=None):
                    'worst_alignment': round(min(cosines.values()), 6) if cosines else None,
                    'off_axis_bones': len(off), 'off_axis_examples': dict((k, angles[k]) for k in off[:8])}
         return frames, summary
+    if all(b.get('joint_matrix') for b in skeleton):
+        # The joints of a .fbx/.glb: nothing to fit, and their axes need not follow the bones.
+        frames = dict((b['id'], orthonormal(b['basis'], 'the rotation of bone %s' % b['id'])) for b in skeleton)
+        return frames, {'read_as': 'joint matrices', 'along_bone': None, 'worst_alignment': None, 'bones': len(frames)}
     fits = {}
     for how in ('rows', 'columns'):
         for axis in range(3):
