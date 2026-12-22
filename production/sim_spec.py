@@ -400,6 +400,9 @@ def inner_nodes(item, collider):
     """[(name, Houdini type, [(parm, mode, value)], [(input, source, output)])] in build order.
     Source 'IN' is the subnet's own indirect input."""
     kind, p = item['type'], item['params']
+    if kind == 'surface_fit':  # not a simulation, but the same kind of fixed subnet (built and observed by sim_build)
+        from surface_fit import inner_nodes as fit_nodes
+        return fit_nodes(item)
     nodes = _simulate(kind, p, collider) + [
         ('at_frame', 'timeshift', [('method', 'menu', 'byframe'), ('frame', 'scalar', float(p['frame'])),
                                    ('integerframe', 'scalar', 1), ('rangeclamp', 'menu', 'none')], [(0, 'solver', 0)])]
