@@ -98,7 +98,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 小さな形を大きめに作って後で縮める場合は、`final_check` に最終倍率を書きます：`{"scale": 0.01, "min_size": 0.00001}`（`scale` は 0.00001〜10000、`min_size` は縮小後に残ってほしい面の厚みで、単位は m、既定 0.00001）。ファイルは作業倍率のまま書き出し、検査だけをその倍率で行います。
 
-- 見積り：生成ノード（`box`・`grid`・`sphere`・`tube`・`torus`）の値と、その後の `xform`・`subdivide` から、最終倍率での一番短い面の辺（`final_check.smallest_edge`）を計算し、`min_size` を下回ると、元のノードを指すヒントを返します。辺の長さが値だけでは決まらないノードは `not_estimated` に並びます。
+- 見積り：生成ノード（`box`・`grid`・`sphere`・`tube`・`torus`）の値と、その後の `xform`・`subdivide` から、最終倍率での一番短い面の辺（`final_check.smallest_edge`）を計算し、三角形の高さは辺の約0.71倍まで薄くなり得るので、その分を見込んで `min_size` を下回りそうなら（`fits` が false）、元のノードを指すヒントを返します。辺の長さが値だけでは決まらないノードは `not_estimated` に並びます。
 - ジョブ：cook した出力を最終倍率に縮め、ゲーム用ファイルと同じ32ビット小数に丸めてから、全部の三角形を測ります。応答の `final_check` に、`ok`、縮小後の寸法（`final_size`）、一番薄い三角形の厚み（`thinnest`）、`min_size` より薄くなった数（`too_small`）、丸めで面の向きが5度を超えて変わった数（`turned`）、重なってしまった点の数（`collapsed_points`）、該当箇所（`places`、8件まで）が入ります。もとから潰れている三角形は `degenerate_before` に分けて数えます。
 - `ok` が false でもジョブは止まりません。結果を見て、分割を減らすか寸法を見直してください。
 - `assembly_job` では、`scale` が 1 でない部品（または `min_size` を付けた部品）を同じ方法で測り、`parts[].final_check` に返します。`assembly_estimate` は、前のジョブの記録がある部品の縮小後の寸法を `final_size` に返します。
