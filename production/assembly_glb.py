@@ -429,6 +429,11 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
                 raise ValueError('GLB mesh %s %s' % (name, error))
         meshes.append(mesh)
         infos.append(info)
+    nodes = None
+    if export.get('hierarchy'):
+        import assembly_hierarchy
+        selectors = [part['id'] + (':' + part['piece'] if part.get('piece') else '') for _, part, _, _, _, _ in plan]
+        nodes = assembly_hierarchy.apply(export['hierarchy'], selectors, meshes, infos, joints)
     shapes = None
     if export.get('colliders'):
         from assembly_colliders import local_shapes
@@ -477,6 +482,10 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
               'textures': None if not table.images else export.get('textures', 'embed'),
               'texture_files': sorted(set(i['file'] for i in table.images)),
               'primitives': sum(len(m['primitives']) for m in report)}
+    if nodes is not None:
+        holder = joints[scene['mesh_parent']]['name'] if wrappers else None
+        result['hierarchy'] = {'nodes': assembly_hierarchy.check(nodes, read, joints, holder),
+                               'convention': assembly_hierarchy.CONVENTION}
     if axes_report:
         result['joint_axes_detail'] = axes_report
     if export.get('morph_normals'):

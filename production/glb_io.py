@@ -213,14 +213,38 @@ def _material(material, textures):
     return item
 
 
+def _mesh_places(scene, joints):
+    """{mesh name: (index of its parent node or None, that node's world matrix or None)}; mesh nodes follow the joints."""
+    index = dict((m['name'], len(joints) + i) for i, m in enumerate(scene['meshes']))
+    by_name = dict((m['name'], m) for m in scene['meshes'])
+    joint = dict((j['name'], i) for i, j in enumerate(joints))
+    places = {}
+    for mesh in scene['meshes']:
+        above = mesh.get('parent_mesh')
+        if above is not None:
+            if mesh['skinned'] or above not in index or by_name[above]['skinned']:
+                raise ValueError('mesh %s cannot hang from mesh %s' % (mesh['name'], above))
+            places[mesh['name']] = (index[above], by_name[above].get('world') or IDENTITY)
+        elif mesh.get('parent_joint') is not None:
+            if mesh['skinned'] or mesh['parent_joint'] not in joint:
+                raise ValueError('mesh %s cannot hang from joint %s' % (mesh['name'], mesh['parent_joint']))
+            i = joint[mesh['parent_joint']]
+            places[mesh['name']] = (i, joints[i]['world'])
+        else:
+            holder = scene.get('mesh_parent')
+            places[mesh['name']] = (holder, None if holder is None else joints[holder]['world'])
+    return places
+
+
 def write_glb(scene):
     """GLB bytes of the scene (see the module notes). Joints with skin False (parent nodes above the skeleton) come
     after the skin joints; JOINTS_0 counts skin joints only. A mesh gives 'indices' (one primitive) or 'primitives':
     [{'indices', 'material'}] sharing its vertices; materials index scene['materials'], whose images index
     scene['images'] ([{'name', 'data': PNG bytes}] embedded in the binary chunk, or [{'name', 'uri'}] for a PNG next
-    to the GLB). scene['mesh_parent'], a joint index (a parent node above the skeleton), holds the mesh nodes."""
+    to the GLB). scene['mesh_parent'], a joint index (a parent node above the skeleton), holds the mesh nodes. A static
+    mesh may name its own parent instead: 'parent_mesh' (another static mesh) or 'parent_joint' (a joint name)."""
     b = _Builder()
-    joints, nodes, meshes = scene['joints'], [], []
+    joints, nodes, meshes, children = scene['joints'], [], [], {}
     skin_joints = [i for i, j in enumerate(joints) if j.get('skin', True)]
     if skin_joints != list(range(len(skin_joints))):
         raise ValueError('parent nodes above the skeleton must come after the skin joints')
@@ -255,6 +279,7 @@ def write_glb(scene):
         b.blob.extend(image['data'])
         images.append({'name': image['name'], 'mimeType': 'image/png', 'bufferView': view})
     materials = [_material(m, textures) for m in scene.get('materials', [])]
+    places = _mesh_places(scene, joints)
     for mesh in scene['meshes']:
         count = len(mesh['positions']) // 3
         attributes = {'POSITION': b.add(FLOAT, 'VEC3', mesh['positions'], ARRAY_BUFFER, bounds=True)}
@@ -296,16 +321,18 @@ def write_glb(scene):
             item['extras'] = {'targetNames': [name for name, _ in mesh['targets']]}
         meshes.append(item)
         node = {'name': mesh['name'], 'mesh': len(meshes) - 1}
-        holder = scene.get('mesh_parent')
+        holder, above = places[mesh['name']]
         if mesh['skinned']:
             node['skin'] = 0
         elif mesh.get('world') is not None:
-            node.update(_transform(mesh['world'] if holder is None else multiply(inverse(joints[holder]['world']), mesh['world'])))
+            node.update(_transform(mesh['world'] if above is None else multiply(inverse(above), mesh['world'])))
         if holder is None:
             roots.append(len(nodes))
         else:
-            nodes[holder].setdefault('children', []).append(len(nodes))
+            children.setdefault(holder, []).append(len(nodes))
         nodes.append(node)
+    for holder, kids in children.items():
+        nodes[holder].setdefault('children', []).extend(kids)
     document = {'asset': {'version': '2.0', 'generator': GENERATOR}, 'scene': 0, 'scenes': [{'nodes': roots}], 'nodes': nodes}
     if meshes:
         document['meshes'] = meshes
