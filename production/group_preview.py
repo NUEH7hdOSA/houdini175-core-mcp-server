@@ -7,7 +7,7 @@ import math
 
 EDGE = 1e-5       # m: a point this close to a face of the box may fall on either side in 32-bit floats
 MAX_POINTS = 20000
-SAME_POINTS = ('color', 'normal', 'texture', 'noise_material', 'uvunwrap')
+SAME_POINTS = ('color', 'normal', 'texture', 'noise_material', 'uvunwrap', 'triangulate', 'attribcreate', 'name')
 
 
 class Unknown(Exception):
