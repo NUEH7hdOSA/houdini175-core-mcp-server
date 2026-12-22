@@ -168,11 +168,12 @@ def source_bytes(source, where, runs, import_folder=None):
 
 # ---- lenient reader --------------------------------------------------------------------------------------------
 
-def read_skinned(data):
+def read_skinned(data, triangles=False):
     """{'joints': {name: {'world', 'inverse_bind', 'parent'}}, 'meshes': {name: mesh}} from any triangle GLB.
 
     mesh: {'skinned', 'world', 'P' [xyz...], 'N', 'UV', 'influences' [[(joint name, weight)]], 'targets'
-    {name: [dxyz...]}, 'ids' [(primitive, vertex)]}."""
+    {name: [dxyz...]}, 'ids' [(primitive, vertex)]}; with triangles also 'triangles' [a, b, c, ...] by vertex index.
+    The parsed document and its binary chunk come back too, for readers of other parts (animations)."""
     if len(data) < 20 or struct.unpack_from('<I', data, 0)[0] != MAGIC or struct.unpack_from('<I', data, 4)[0] != 2:
         raise ValueError('not a glTF 2.0 binary')
     length, kind = struct.unpack_from('<II', data, 12)
@@ -232,9 +233,15 @@ def read_skinned(data):
                 continue
             attributes = primitive['attributes']
             key = attributes.get('POSITION')
-            if key in seen:  # primitives that share one vertex array add no vertices
+            fresh = key not in seen
+            if fresh:
+                seen[key] = len(out['P']) // 3
+            if triangles:
+                own = _accessor(document, blob, primitive['indices'], cache)[0] if 'indices' in primitive \
+                    else range(document['accessors'][key]['count'])
+                out.setdefault('triangles', []).extend(seen[key] + i for i in own)
+            if not fresh:  # primitives that share one vertex array add no vertices
                 continue
-            seen[key] = p
             P = _accessor(document, blob, key, cache)[0]
             count = len(P) // 3
             out['P'] += P
@@ -271,7 +278,8 @@ def read_skinned(data):
         if total > MAX_VERTICES:
             raise ValueError('more than %d vertices' % MAX_VERTICES)
         meshes[name] = out
-    return {'joints': joints, 'meshes': meshes, 'parents': parent, 'nodes': nodes, 'worlds': worlds}
+    return {'joints': joints, 'meshes': meshes, 'parents': parent, 'nodes': nodes, 'worlds': worlds,
+            'document': document, 'blob': blob, 'cache': cache}
 
 
 # ---- comparison ------------------------------------------------------------------------------------------------

@@ -197,3 +197,9 @@ job_stages.py
 limits.py
 test_job_stages.py
 test_limits.py
+compare_rebind.py
+motion_check.py
+measurement_report.py
+test_compare_rebind.py
+test_motion_check.py
+test_measurement_report.py
