@@ -1,11 +1,11 @@
 """Trusted local launcher, no caller paths, native job code or persistent state."""
-import json,os,uuid,pathlib,threading
+import json,os,uuid,pathlib,threading,time
 from written_obj import retained_load_return, verify_saved_mesh, replay_returned_mesh, require_returned_replay, retained_rule_lookup, retained_export, retained_load_exception, worker_request_identity
 from native_readback import retained_readbacks, verified_sop_result, required_uv_status, required_normal_status, verified_native_delivery, verified_render, verified_textures
 from windows_worker import CleanupUnconfirmed, installation_job, run_worker, worker_base_path
 from worker_logs import WorkerLogs
-from sim_spec import has_simulation
-from surface_fit import has_fit
+from limits import job_seconds
+import job_stages
 from schema import validate_call, validate_sop_request
 from sop_controls import require_matches
 from file_security import SecurityError, check_path
@@ -96,6 +96,7 @@ def run_admitted_job(name, args, job):
  exception_receipt = None
  exception_status = 'absent'
  completed = None
+ stages = []
  try:
   if CLEANUP_UNCONFIRMED.is_set():
    raise RuntimeError('Previous worker cleanup unconfirmed')
@@ -120,8 +121,10 @@ def run_admitted_job(name, args, job):
   request = json.dumps(args,allow_nan=False)
   logs = WorkerLogs()
   try:
-   completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
-                          env=env, request=request, timeout=240 if has_simulation(args) or has_fit(args) else (240 if 'wedge' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(args.get('render'), dict) and args['render'].get('turntable')) else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args or 'rig' in args or name in ('hip_inspect_job', 'hip_edit_job', 'assembly_job')) else 45, job=job, capture=logs)
+   with job_stages.watching(str(run)):
+    completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
+                           env=env, request=request, timeout=job_seconds(name, args), job=job, capture=logs)
+   finished_at = time.time()
   except CleanupUnconfirmed:
    CLEANUP_UNCONFIRMED.set()
    with (run/'CLEANUP-UNCONFIRMED.json').open('x',encoding='utf-8') as out:
@@ -130,6 +133,9 @@ def run_admitted_job(name, args, job):
   info={'exit':completed.returncode,'process_tree':completed.tree,
         'stderr':completed.stderr.replace(str(worker_base),'[SPIKE_ROOT]').replace(str(BASE),'[SPIKE_ROOT]').replace(str(pathlib.Path.home()),'[USER_HOME]')}
   info['worker_io'] = logs.save(run, completed.tree['root_pid'])
+  stages = job_stages.summary(str(run), finished_at)
+  if stages:
+   info['stages'] = stages
   request_identified = True
   if standard_obj:
    identity = worker_request_identity(str(run), completed.tree['root_pid'], request)
@@ -327,6 +333,7 @@ def run_admitted_job(name, args, job):
     info['hip_inspection_verified'] = True
   if name == 'assembly_job' and not completed.returncode and not completed.timed_out:
    from assembly_spec import finish_assembly
+   job_stages.announce('final_check')
    try:
     report = finish_assembly(run, args)
    except (OSError, SecurityError, ValueError, TypeError, KeyError, RecursionError) as error:
@@ -334,6 +341,9 @@ def run_admitted_job(name, args, job):
     info['verification_error'] = str(error)
    else:
     info['assembly_verified'] = True
+   stages.append({'stage': 'final_check', 'seconds': round(time.time() - finished_at, 3)})
+   if info['assembly_verified']:
+    report['stages'] = stages
   if name == 'hip_inspect_job' and not completed.returncode and not completed.timed_out:
    from hip_library import finish_inspection as finish_hip
    try:
@@ -412,11 +422,17 @@ def run_admitted_job(name, args, job):
    report['obj_rule_lookup'] = rule_lookup
   report['job_id']=run.name;report['artifact_directory']=str(BASE/'runs'/run.name/'artifacts');return report
  except RuntimeError as failure:
+  if name == 'assembly_job' and completed is not None and stages:
+   failure.job_id, failure.failed_stage = run.name, stages[-1]['stage']
   if name == 'sop_graph_job' and completed is not None:
    from vex_approval import worker_vex_error
    vex_error = worker_vex_error(completed.stderr)
    if vex_error:
     failure.job_id, failure.vex_error = run.name, vex_error
+   from make_hda import worker_hda_error
+   hda_error = worker_hda_error(completed.stderr)
+   if hda_error:
+    failure.job_id, failure.hda_error = run.name, hda_error
    from surface_fit import worker_fit_error
    fit_error = worker_fit_error(completed.stderr)
    if fit_error:

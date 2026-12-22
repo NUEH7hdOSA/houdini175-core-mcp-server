@@ -1,0 +1,82 @@
+"""The limits of each tool in one table for server_status, read from the validators so that they cannot drift.
+
+Also the time limit of a job, which job_runner uses. Python 3 (parent), no Houdini imports.
+"""
+from sim_spec import has_simulation
+from surface_fit import has_fit
+
+SHORT_SECONDS, LONG_SECONDS, LONGEST_SECONDS = 45, 105, 240
+LONG_JOBS = ('hip_inspect_job', 'hip_edit_job', 'assembly_job')
+MAX_MESSAGE_BYTES = 32768
+
+
+def job_seconds(name, args):
+    """Seconds the worker of this request may run before it is stopped."""
+    if has_simulation(args) or has_fit(args):
+        return LONGEST_SECONDS
+    if not isinstance(args, dict):
+        return SHORT_SECONDS
+    render = args.get('render')
+    if 'wedge' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(render, dict) and render.get('turntable')):
+        return LONGEST_SECONDS
+    if name in LONG_JOBS or any(key in args for key in ('render', 'textures', 'rig')):
+        return LONG_SECONDS
+    return SHORT_SECONDS
+
+
+def limits():
+    """{tool or area: {limit name: value}}."""
+    import assembly_accessory
+    import assembly_attachments
+    import assembly_chains
+    import assembly_colliders
+    import assembly_controls
+    import assembly_hierarchy
+    import assembly_morphs
+    import assembly_spec
+    import assembly_variants
+    import compare_skinned
+    import cop_spec
+    import file_export
+    import file_io
+    import hip_edit
+    import hip_library
+    import make_hda
+    import material_spec
+    import rig_spec
+    import scene_spec
+    import schema
+    import sim_spec
+    import surface_fit
+    import vex_policy
+    return {
+        'request': {'message_bytes': MAX_MESSAGE_BYTES},
+        'sop_graph_job': {
+            'nodes': schema.MAX_NODES, 'connections': schema.MAX_LINKS,
+            'points_per_node': schema.MAX_NODE_POINTS, 'points_all_nodes': schema.MAX_TOTAL_POINTS,
+            'file_import_points_into_keep_nodes': schema.MAX_IMPORT_POINTS,
+            'simulation_nodes': sim_spec.MAX_SIMS, 'simulation_collider_points': sim_spec.MAX_COLLIDER_POINTS,
+            'surface_fit_guide_points': surface_fit.MAX_GUIDES, 'surface_fit_accessory_points_times_guide_points': surface_fit.MAX_WORK,
+            'vex_nodes': vex_policy.MAX_VEX_NODES, 'texture_nodes': cop_spec.MAX_NODES,
+            'materials': material_spec.MAX_MATERIALS, 'scene_objects': scene_spec.MAX_OBJECTS,
+            'rig_bones': rig_spec.MAX_BONES, 'exports': file_export.MAX_EXPORTS,
+            'make_hda_promoted_parms': make_hda.MAX_PROMOTED,
+            'seconds': {'plain': SHORT_SECONDS, 'render_textures_or_rig': LONG_SECONDS,
+                        'simulation_surface_fit_wedge_or_turntable': LONGEST_SECONDS}},
+        'assembly_job': {
+            'parts': assembly_spec.MAX_PARTS, 'points_per_part': assembly_spec.MAX_PART_POINTS,
+            'points_all_parts': assembly_spec.MAX_SCENE_POINTS, 'skeleton_bones': assembly_spec.MAX_BONES,
+            'added_bones': assembly_chains.MAX_ADDED_BONES, 'added_chains': assembly_chains.MAX_CHAINS,
+            'chain_weight_ranges': assembly_chains.MAX_RANGES, 'morphs_per_part': assembly_morphs.MAX_MORPHS,
+            'variants': assembly_variants.MAX_VARIANTS, 'rules': assembly_variants.MAX_RULES,
+            'attachments': assembly_attachments.MAX_ATTACHMENTS, 'colliders': assembly_colliders.MAX_COLLIDERS,
+            'accessories': assembly_accessory.MAX_ACCESSORIES, 'hierarchy_entries': assembly_hierarchy.MAX_ENTRIES,
+            'seconds': {'without_rig': LONG_SECONDS, 'with_rig': LONGEST_SECONDS}},
+        'assembly_controls_job': {'controls': assembly_controls.MAX_CONTROLS, 'conditions': assembly_controls.MAX_CONDITIONS,
+                                  'seconds_per_condition': LONGEST_SECONDS},
+        'compare_skinned': {'vertices_per_file': compare_skinned.MAX_VERTICES, 'bytes_per_file': compare_skinned.MAX_BYTES},
+        'hip_edit_job': {'edits': hip_edit.MAX_EDITS, 'seconds': LONG_SECONDS},
+        'hip_inspect_job': {'nodes_listed': hip_library.MAX_NODES, 'bytes_per_file': hip_library.MAX_BYTES,
+                            'seconds': LONG_SECONDS},
+        'list_import_files': {'files_listed': file_io.MAX_FILES, 'bytes_per_file': file_io.MAX_BYTES},
+    }

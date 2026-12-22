@@ -197,6 +197,10 @@ test_attachments.py
 test_joint_axes.py
 session_library.py
 test_session_library.py
+job_stages.py
+limits.py
+test_job_stages.py
+test_limits.py
 assembly_hierarchy.py
 test_hierarchy.py
 surface_fit.py

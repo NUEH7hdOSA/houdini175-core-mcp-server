@@ -187,6 +187,7 @@ class StatusBook:
             'code': self.code(),
             'tools': sorted(server.tool_names()) if hasattr(server, 'tool_names') else None,
             'features': _features(),
+            'limits': _limits(),
         }
 
     def code(self):
@@ -216,4 +217,12 @@ def _features():
         from code_revision import features
         return features()
     except Exception as failed:  # a feature list must never break the status call
+        return {'error': type(failed).__name__}
+
+
+def _limits():
+    try:
+        from limits import limits
+        return limits()
+    except Exception as failed:  # nor may the limits table
         return {'error': type(failed).__name__}

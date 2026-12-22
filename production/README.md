@@ -164,6 +164,8 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 動いているコードと使える機能も返します。`code.sha256_at_start` は `FILELIST.txt` に載っているファイルの起動時のハッシュです。`code.git_commit_at_start` は、Git の作業フォルダーから起動したときのコミットです（コマンドは実行せず、`.git` のファイルを読むだけです）。`code.changed_on_disk_since_start` が `true` のときは、起動したあとでファイルが更新されています。このプロセスのツール定義と検査は古いので、MCP サーバーを起動し直してください（クライアントで接続し直します）。`tools` はこのプロセスが出しているツール名です。`features` は、assembly_job の部品・書き出し・chain_weights とシミュレーションのノードが受け付けるキーで、検査に使う定義から作ります。新しい機能を使う前に、ここに目的のキーがあるかを確かめられます。パスやファイル名は含みません。
 
+`limits` には、ツールごとの上限が入ります（`sop_graph_job` のノード数・接続数・点数・シミュレーション数、`assembly_job` の部品数・点数・骨・鎖・モーフ・バリアント数、`compare_skinned` の頂点数、`hip_edit_job` の変更数、要求1行のバイト数など）。`seconds` は、そのジョブを止めるまでの秒数です。どの値も、要求を断る検査と同じ定数から作るので、表の値ちょうどまでは通り、1つ多いと断られます。大きい作業を分けるときは、先にここを見てください。
+
 `libraries` には import・hip・hda・export・labs の各フォルダーについて、`enabled`、`readable`、`state` と、ユーザーが先にすべき対応（`action`）が入ります。`state` は `ready`、`directory_unset`（環境変数が未設定）、`not_absolute`、`not_found`、`not_a_directory`、`not_a_file`、`access_denied`（読み取り権限なし）、`not_writable`（export のみ）、`scan_failed`（一覧を取れない）のどれかです。パスやファイル名は含みません。同じ内容の要約が初期化応答の `instructions` と、`list_import_files`・`list_hip_files`・`hda_library_job` の説明文の末尾にも入ります。
 
 ### このセッションだけフォルダーを切り替える（session_library）
@@ -619,6 +621,8 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 `assembly_job` は、検証済みの部品を最大32個、1つの新しい HIP（`artifacts/assembly.hip`）に並べます。各部品は前のジョブの出力（`{"job": ID, "sha256": ...}`）か、読み込みフォルダーの .bgeo/.bgeo.sc、またはスキン付きの .fbx/.glb（`{"file": 名前, "sha256": ...}`、下の「スキン付きの FBX・GLB を部品と骨格に使う」）で指定し、移動・回転・拡大と `max_points`（1部品300,000点まで、合計300,000点まで。読み込んで並べるだけのジョブの上限で、形を作るジョブの上限とは別です）を付けます。ワーカー起動前に出どころとハッシュを確かめ、コピー時にもう一度照合し、部品ごとに /obj のオブジェクトを作って保存し、開き直して点数・面数・トポロジーと位置のハッシュ・変換値を比べます。`assembly_estimate` は同じ引数で、Houdini を起動せずに各部品の記録済み点数と合計を返します。
 
+**進み具合と、失敗した段階。** `assembly_job` は、入力の検査（`input_check`）、組み立て（`assembly`）、保存した HIP の開き直し（`reopen`）、書き出し（`export`、指定したときだけ）、報告（`report`）、Houdini の外での最終照合（`final_check`）の順に進みます。成功した応答の `stages` に各段階の秒数が入ります。失敗や時間切れのときは、エラー文の最後に `Failed stage: reopen (...)` のように、止まった段階が付きます。クライアントが `tools/call` の `_meta.progressToken` を送ったときは、段階が変わるたびに MCP の `notifications/progress` を送ります。送らないクライアントへの動作は変わりません。
+
 #### 既存の骨とスキンウェイトを引き継ぐ（rig と skin）
 
 骨は `/obj/Rig` の Bone オブジェクトとして作り直します。骨の情報は次のどちらかから取ります。
@@ -982,11 +986,13 @@ GUI で保存したシーンに入る画面レイアウトの行と、自動保�
 - `label`：表示名です。
 - `nodes`：まとめるノードの id を並べます。
 - `output`：HDA の出力にするノードです。
-- `promote`：HDA の外に出すパラメータです。中のノードの数値パラメータ（`sizey`、`strength` など）を、名前と範囲をつけて外に出します。
+- `promote`：HDA の外に出すパラメータです。中のノードの数値パラメータ（`sizey`、`strength` など）を、名前と範囲をつけて外に出します。必須のキーは `node`・`parm`・`name`・`min`・`max` で、`label` は省けます。例：`{"node": "b", "parm": "sizey", "name": "height", "min": 0.1, "max": 10}`
+
+`promote` の1項目に誤りがあると、`make_hda.promote[2].parm` のように項目とキーの位置を返します。足りないキー、知らないキー、そのノードで使えるパラメータの一覧（`allowed`）と、そのジョブで実際に通る項目の例（`example`）も付きます。Houdini は起動しません。
 
 まとめたノードに外のノードからつながっていた線は、HDA の入力（4本まで、グラフの順）になります。外に出したパラメータの初期値はジョブの値です。中のパラメータには `ch("../<名前>")` が入るので、HDA を使う側で値を変えると中のノードが動きます。
 
-ジョブのネットワーク自体は変えません。ノードを別の場所にコピーして HDA を作ります。保存した HIP を開き直したあと、作った HDA をインストールし、同じ入力で調理して、元の出力ノードと点の数・面の数・大きさが同じかを確かめます。作った HDA を `BOUNDED_MCP_HDA_DIR` のフォルダに置けば、`hda_library_job` で調べて `user_hda` として使えます。
+ジョブのネットワーク自体は変えません。ノードを別の場所にコピーして HDA を作ります。保存した HIP を開き直したあと、作った HDA をインストールし、同じ入力で調理して、元の出力ノードと点の数・面の数・大きさが同じかを確かめます。次に、外に出したパラメータを1つずつ範囲内の別の値に変え、元のノードにも同じ値を入れて両方を調理し、点の数・面の数・全点の位置を比べます。違えばジョブは失敗します。結果は `make_hda.changed_value_checks` に、試した値（`value`）、最大の差（`max_difference`）、出力が変わったか（`output_changed`）で入ります。`output_changed` が `false` のパラメータは、出力に効いていません。確認は約10秒までで、残りは `checked: false` と理由を返します。作った HDA を `BOUNDED_MCP_HDA_DIR` のフォルダに置けば、`hda_library_job` で調べて `user_hda` として使えます。
 
 Core 17.5.460 で次の3つを確認しました。
 - 箱1つの高さを外に出す。HDA 側で 5 にすると高さが 5 になります。
