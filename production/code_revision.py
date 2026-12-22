@@ -86,6 +86,7 @@ def features():
     from assembly_fbx import KEYS as EXPORT
     from assembly_chains import RANGE_KEYS
     from sim_spec import PARAMS
+    from surface_fit import PARAMS as FIT
     from rig_spec import SKIN_KEYS
     return {
         'assembly_job': sorted(ASSEMBLY),
@@ -93,5 +94,6 @@ def features():
         'assembly_job.export': sorted(EXPORT),
         'assembly_job.rig.chain_weights': sorted(RANGE_KEYS),
         'sop_graph_job.rig.skin': sorted(SKIN_KEYS),
+        'sop_graph_job.surface_fit': sorted(FIT['surface_fit']),
         'sop_graph_job.simulations': dict((kind, sorted(params)) for kind, params in sorted(PARAMS.items())),
     }

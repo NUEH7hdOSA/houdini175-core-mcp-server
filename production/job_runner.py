@@ -5,6 +5,7 @@ from native_readback import retained_readbacks, verified_sop_result, required_uv
 from windows_worker import CleanupUnconfirmed, installation_job, run_worker, worker_base_path
 from worker_logs import WorkerLogs
 from sim_spec import has_simulation
+from surface_fit import has_fit
 from schema import validate_call, validate_sop_request
 from sop_controls import require_matches
 from file_security import SecurityError, check_path
@@ -120,7 +121,7 @@ def run_admitted_job(name, args, job):
   logs = WorkerLogs()
   try:
    completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
-                          env=env, request=request, timeout=240 if has_simulation(args) else (240 if 'wedge' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(args.get('render'), dict) and args['render'].get('turntable')) else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args or 'rig' in args or name in ('hip_inspect_job', 'hip_edit_job', 'assembly_job')) else 45, job=job, capture=logs)
+                          env=env, request=request, timeout=240 if has_simulation(args) or has_fit(args) else (240 if 'wedge' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(args.get('render'), dict) and args['render'].get('turntable')) else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args or 'rig' in args or name in ('hip_inspect_job', 'hip_edit_job', 'assembly_job')) else 45, job=job, capture=logs)
   except CleanupUnconfirmed:
    CLEANUP_UNCONFIRMED.set()
    with (run/'CLEANUP-UNCONFIRMED.json').open('x',encoding='utf-8') as out:
@@ -253,6 +254,10 @@ def run_admitted_job(name, args, job):
     simulated = verified_simulations(request, report)
     if simulated is not None:
      info['simulations'] = simulated
+    from surface_fit import verified_fits
+    fitted = verified_fits(request, report)
+    if fitted is not None:
+     info['surface_fits'] = fitted
     from rig_build import verified_rig
     rigged = verified_rig(str(run), request, report)
     if rigged is not None:

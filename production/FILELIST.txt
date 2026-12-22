@@ -195,3 +195,5 @@ session_library.py
 test_session_library.py
 assembly_hierarchy.py
 test_hierarchy.py
+surface_fit.py
+test_surface_fit.py

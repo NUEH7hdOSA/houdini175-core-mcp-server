@@ -111,7 +111,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 ### 作例（sop_graph_examples）
 
-`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（体の上に置いた布の後ろ端を留めて、前へ垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
+`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（体の上に置いた布の後ろ端を留めて、前へ垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）、`surface_fit`（輪を手足の周りに沿わせて、全周のすき間を読む）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
 
 ### 見積りのヒントと、グループ指定の拒否
 
@@ -999,6 +999,20 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 - `chops`：`/ch/job_motion` に CHOP のネットワークを作ります（24ノードまで）。`chop_wave`（形は sin・tri・square・ramp・pulse・normal・const、値は amplitude ×（波 + offset））と `chop_noise` が、動かすオブジェクトとチャンネルを名指しして値を作ります。`chop_lag`・`chop_filter`・`chop_spring`・`chop_limit`・`chop_shift`・`chop_math`（倍率と足し算）、`chop_cycle`（前後に繰り返す、mirror で折り返し）、`chop_slope`（速度・加速度）、`chop_area`（積分）、`chop_envelope`（振れ幅の包絡線）、`chop_trigger`（しきい値を超えたらアタック・ディケイ・サステイン・リリースの形を出す）はその値を加工し、`chop_combine`（足す・引く・掛ける・平均・最小・最大、名前は入力0のもの）と `chop_merge`（別々のチャンネルをまとめる）は2つをつなぎます。`exports` に挙げたノードのチャンネルがオブジェクトに流し込まれます。`chop_export`（Export CHOP）は、入力の1チャンネルを名前に関係なく、指定したオブジェクトの tx〜sz の1つへ流し込みます。最後のノードとして `exports` に入れて使います。
 
 1つのチャンネルはキーか CHOP のどちらか一方でしか動かせません。保存したHIPを開き直し、キーの値と補間、CHOPの値・接続・エクスポートの印が要求どおりで、範囲内の数フレームで評価した値が保存前と同じことを確かめ、その値を結果に入れます。Core 17.5.460 で補間6種と CHOP 10種すべてを動かし、`render_frame` を変えるとレンダー画像が変わることを確認しました。例は [example_animation.json](example_animation.json) です。
+
+### 付属品を曲面に沿わせる（surface_fit）
+
+`surface_fit` ノードは、輪・帯・鎖などの付属品（入力0）を、体などの曲面（入力1）に沿わせます。入力2はガイド列で、付属品の断面の中心を通る1本の折れ線か閉じた多角形です（`circle`・`curve`・`resample` など、256点まで）。付属品の各点は、ガイドに沿った位置（断面）ごとにまとめて、断面の形を保ったまま（移動と回転だけで）曲面の上へ移します。変わるのは断面どうしの間隔だけです。
+
+- 取り付け点：`origin`（ワールドの m）と `orient`（単位四元数 `[x, y, z, w]`）。`assembly_job` の `export/attachments.json` の `world.position`・`world.quaternion` をそのまま使えます。`space` が `attachment`（既定）なら、付属品とガイドは取り付け点の座標系で作ったものとして置き、`world` なら置き済みとして扱います。
+- `method`：`around`（既定）は、取り付け点を通る `axis`（既定 y）の軸からガイドの点へ向かう線が最初に当たる面を使います（腕輪・ベルト・首輪。軸は体の中を通す）。`nearest` は一番近い面を使い、取り付け点の Y を付属品の上側とします（面に載せる帯）。
+- `clearance`（m、既定 0.002）：面と、断面の一番低い所とのすき間。`max_distance`（m、既定 1）以内に面が無いガイドの点があれば止めます。`smooth_normals`（0〜20、既定 2）は、粗い面で断面がねじれないよう、面の法線をガイドに沿ってならす回数です。
+- `follow_skin: 1`：曲面の `boneCapture` を、断面ごとに1組のウェイトとして付属品へ写します。あとで `assembly_job` のスキン付き部品にすると、断面が形を保ったまま肌と一緒に動きます。
+- 法線は消すので、あとに `normal` をつなぎます。
+
+結果の `surface_fits` に、すき間の範囲（`gap_min`・`gap_max`・`gap_mean`）、ガイドの点ごとのすき間と曲面の位置（`sections`、`surface_local` は取り付け点の座標系で読んだ断面）、`contact_distance`（既定 0.001 m）以下の接触箇所（`contacts`：ガイドの範囲、一番近い所のすき間・位置・面の番号）、めり込んだ点の数と深さ（`penetrating_samples`・`deepest`）が入ります。すき間は、付属品の点と面の中心から曲面までの距離で測り、めり込みは負の値です。測るのは沿わせた直後の静止した形だけで、骨で動かしたあとのすき間は測りません。
+
+中身は、サーバーが書いた決まった VEX のサブネットです（要求からは検証済みの数値しか入りません）。ワーカーは、当たった点が面の上にあること、Python で計算し直した位置と 1e-4 m 以内で合うこと、断面の中の辺の長さが変わらないこと（`section_max_change`）を確かめます。
 
 ### 布・ソフトボディ・粒・Solver SOP・剛体（sim_cloth・sim_softbody・sim_grains・sim_solver・sim_rigid）
 
