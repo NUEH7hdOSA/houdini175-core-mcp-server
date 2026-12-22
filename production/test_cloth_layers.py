@@ -168,7 +168,7 @@ class ReportTests(unittest.TestCase):
     def test_edges_against_the_rest_shape(self):
         longer = [(x * 1.1, y, z * .8) for x, y, z in self.SQUARE]
         value = cloth_report.edges([[0, 1, 2, 3]], self.SQUARE, longer)
-        self.assertEqual(value, {'count': 4, 'max_stretch': .1, 'max_shrink': .2, 'mean_change': .15})
+        self.assertEqual(value, {'count': 4, 'max_stretch': .1, 'max_shrink': .2, 'mean_change': .15, 'over_5_percent': 1})
 
     def test_motion_tells_whether_it_settled(self):
         up = lambda d: [(x, y + d, z) for x, y, z in self.SQUARE]

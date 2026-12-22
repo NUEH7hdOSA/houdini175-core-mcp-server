@@ -12,7 +12,7 @@ MAX_PARTS_LISTED = 64
 SETTLED_SPEED = .05   # m/s: the fastest point of the last frame at most this fast counts as settled
 FPS = 24.
 PIN_KEYS = ('fixed', 'partial', 'free', 'strength_histogram', 'fixed_max_move', 'partial_max_move', 'partial_mean_move')
-EDGE_KEYS = ('count', 'max_stretch', 'max_shrink', 'mean_change')
+EDGE_KEYS = ('count', 'max_stretch', 'max_shrink', 'mean_change', 'over_5_percent')
 MOTION_KEYS = ('frames', 'max_speed', 'mean_speed', 'settled')
 CONTACT_KEYS = ('collider_points', 'ground_points', 'points_inside', 'crossings', 'min_gap')
 SEAM_KEYS = ('parts', 'pairs', 'max_gap', 'mean_gap', 'opened')
@@ -65,7 +65,8 @@ def edges(faces, rest, end):
         if length > 1e-9:
             changes.append(_far(end[a], end[b]) / length - 1)
     return {'count': len(changes), 'max_stretch': _r(max([0] + changes)), 'max_shrink': _r(max([0] + [-c for c in changes])),
-            'mean_change': _r(sum(abs(c) for c in changes) / len(changes) if changes else 0)}
+            'mean_change': _r(sum(abs(c) for c in changes) / len(changes) if changes else 0),
+            'over_5_percent': _r(sum(1 for c in changes if abs(c) > .05) / float(len(changes)) if changes else 0)}
 
 
 def motion(shapes):
