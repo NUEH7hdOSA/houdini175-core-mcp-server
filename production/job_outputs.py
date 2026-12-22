@@ -74,7 +74,8 @@ def source_record(runs, job, sha256):
     points = result.get('points')
     return {'job': job, 'sha256': sha256, 'path': path, 'bytes': os.path.getsize(path),
             'points': points if type(points) is int else None,
-            'primitives': result.get('primitives') if type(result.get('primitives')) is int else None}
+            'primitives': result.get('primitives') if type(result.get('primitives')) is int else None,
+            'bounds': result.get('bounds')}
 
 
 def check_job_outputs(graph, runs):

@@ -203,3 +203,9 @@ test_job_stages.py
 test_limits.py
 assembly_hierarchy.py
 test_hierarchy.py
+surface_fit.py
+test_surface_fit.py
+final_scale.py
+test_final_scale.py
+assembly_accessory.py
+test_accessory.py

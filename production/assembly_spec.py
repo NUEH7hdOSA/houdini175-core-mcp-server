@@ -18,7 +18,7 @@ IDENT = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
 MAX_PARTS = 32
 MAX_PART_POINTS = 300000
 MAX_SCENE_POINTS = 300000
-PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'groups', 'skin', 'morphs'))
+PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'groups', 'skin', 'morphs', 'min_size'))
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 MAX_NAMES = 64
 MAX_BONES = 256
@@ -44,6 +44,16 @@ def _vector(value, lo, hi, default, where):
                              allowed_min=lo, allowed_max=hi)
         out.append(float(x))
     return out
+
+
+def _final_check(part, scale, here):
+    """What the worker measures at the part's own scale (final_scale.py)."""
+    from final_scale import MIN_SIZE, SIZE_RANGE
+    size = part.get('min_size', MIN_SIZE)
+    if type(size) not in (int, float) or not SIZE_RANGE[0] <= size <= SIZE_RANGE[1]:
+        raise InputError(here + '.min_size', 'needs a number from %g to %g (metres)' % SIZE_RANGE,
+                         allowed_min=SIZE_RANGE[0], allowed_max=SIZE_RANGE[1])
+    return {'scale': scale, 'min_size': float(size)}
 
 
 def _source(value, where):
@@ -76,7 +86,7 @@ def validate_assembly(args):
     for index, part in enumerate(parts):
         here = 'parts[%d]' % index
         if not isinstance(part, dict) or set(part) - PART_KEYS or not set(('id', 'source', 'max_points')) <= set(part):
-            raise InputError(here, 'a part needs id, source and max_points; optional translate, rotate, scale')
+            raise InputError(here, 'a part needs id, source and max_points; optional translate, rotate, scale, min_size')
         if not isinstance(part['id'], TEXT) or not IDENT.match(part['id']):
             raise InputError(here + '.id', 'needs a lowercase id of 1-24 letters, digits or _ starting with a letter')
         if part['id'] in seen:
@@ -108,6 +118,8 @@ def validate_assembly(args):
                     'translate': _vector(part.get('translate'), -1000, 1000, (0., 0., 0.), here + '.translate'),
                     'rotate': _vector(part.get('rotate'), -360, 360, (0., 0., 0.), here + '.rotate'),
                     'scale': float(scale), 'max_points': points,
+                    'final_check': None if scale == 1. and 'min_size' not in part else
+                    _final_check(part, float(scale), here),
                     'morphs': _morphs(part.get('morphs'), here + '.morphs')})
     if total > MAX_SCENE_POINTS:
         raise InputError('parts', 'the parts declare %d points together, at most %d for the scene' % (total, MAX_SCENE_POINTS),
@@ -400,11 +412,13 @@ def resolve_sources(spec, runs, import_folder=None):
             raise InputError('parts[%d].max_points' % index, 'source has %d points, more than max_points %d'
                              % (record['points'], part['max_points']), part=part['id'], projected_points=record['points'])
         records.append(dict(dict((k, v) for k, v in record.items() if k == 'skinned_file'), id=part['id'], path=record['path'],
-                            bytes=record['bytes'], points=record['points'], primitives=record['primitives']))
+                            bytes=record['bytes'], points=record['points'], primitives=record['primitives'],
+                            bounds=record.get('bounds')))
     _check_weight_sources(spec, records, runs, import_folder)
     if 'skeleton' in spec.get('rig', {}):
         bones = skeleton_bones(spec, import_folder or import_dir())
-        if 'export' in spec and spec['export']['joint_axes'] == 'skeleton':
+        # Before the worker converts a .fbx/.glb skeleton its bones are names and parents only; the worker reads their rotations.
+        if 'export' in spec and spec['export']['joint_axes'] == 'skeleton' and all('head' in b for b in bones):
             from assembly_joints import skeleton_frames
             try:
                 skeleton_frames(bones, spec['rig'].get('basis'))
@@ -560,7 +574,9 @@ def estimate(spec, records):
     known = sum(r['points'] for r in records if r['points'] is not None)
     return {'valid': True, 'started_houdini': False,
             'parts': [dict({'id': r['id'], 'points': r['points'], 'primitives': r['primitives'], 'bytes': r['bytes'],
-                            'max_points': p['max_points'], 'part_limit': MAX_PART_POINTS},
+                            'max_points': p['max_points'], 'part_limit': MAX_PART_POINTS,
+                            'final_size': None if not isinstance(r.get('bounds'), list) or p['names'] or p['groups'] else
+                            [v * p['scale'] for v in r['bounds']]},
                            **dict((k, r[k]) for k in ('skinned_file',) if k in r))
                       for r, p in zip(records, spec['parts'])],
             'totals': {'recorded_points': known, 'declared_points': spec['declared_points'],
@@ -570,7 +586,8 @@ def estimate(spec, records):
             'variants': spec.get('variants'),
             'export': spec.get('export'),
             'note': 'points is the count the earlier job recorded (null for import files: their max_points is checked '
-                    'after loading).'}
+                    'after loading). final_size is the recorded size times the part scale, before rotation; the faces of a '
+                    'scaled part are measured at that size by the job (parts[].final_check in its reply).'}
 
 
 def _render_schema():
@@ -693,6 +710,7 @@ def geometry_digest(geo):
 def assembly_schema():
     from assembly_materials import materials_schema
     from assembly_hierarchy import hierarchy_schema
+    from assembly_accessory import accessories_schema
     vec = {'type': 'array', 'items': {'type': 'number'}, 'minItems': 3, 'maxItems': 3}
     sha = {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}
     source = {'oneOf': [
@@ -711,6 +729,10 @@ def assembly_schema():
                                     'items': {'type': 'string', 'pattern': '^[A-Za-z][A-Za-z0-9_]{0,47}$'},
                                     'description': 'keep only primitives in one of these primitive groups of the source; with names, '
                                                    'a primitive is kept when it matches either (empty = all)'}
+    part['properties']['min_size'] = {
+        'type': 'number', 'minimum': 1e-9, 'maximum': 1, 'default': 1e-5,
+        'description': 'metres: a part with scale other than 1 (or with this given) is measured at its scaled size, and faces '
+                       'thinner than this count as lost (reply parts[].final_check: ok, thinnest, too_small, turned, collapsed_points)'}
     part['properties']['morphs'] = {
         'type': 'object', 'additionalProperties': False,
         'description': 'blend shapes from point attributes already in the geometry: a list of attributes or a prefix '
@@ -879,6 +901,7 @@ def assembly_schema():
                                                                                       'Default false: POSITION deltas only'},
                                                      'render': _render_schema(),
                                                      'hierarchy': hierarchy_schema(),
+                                                     'accessories': accessories_schema(),
                                                      'attachments': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
                                                          'type': 'object', 'required': ['name', 'part', 'primitive', 'barycentric', 'bone'],
                                                          'additionalProperties': False,
@@ -960,6 +983,9 @@ def finish_assembly(run, args):
             morphs = item.get('morphs') or []
             if not morphs or any(not m.get('max_error', 1.) <= TOLERANCE for m in morphs):
                 raise ValueError('part %s morphs were not checked' % part['id'])
+        if part['final_check']:
+            from final_scale import check_claim
+            check_claim(item.get('final_check'), part['final_check'])
         if not 0 < item['points'] <= part['max_points']:
             raise ValueError('part %s point count is outside its max_points' % part['id'])
     if report['points'] > MAX_SCENE_POINTS:
