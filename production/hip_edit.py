@@ -278,8 +278,12 @@ def saved_name(name):
 
 
 def _write(out, report):
+    _write_report(out, 'hip_edit.json', report)
+
+
+def _write_report(out, name, report):
     text = json.dumps(report, sort_keys=True)
-    with io.open(os.path.join(out, 'hip_edit.json'), 'w', encoding='utf-8') as handle:
+    with io.open(os.path.join(out, name), 'w', encoding='utf-8') as handle:
         handle.write(text.decode('utf-8') if isinstance(text, bytes) else text)
 
 

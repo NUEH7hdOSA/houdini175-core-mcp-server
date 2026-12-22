@@ -369,6 +369,9 @@ def validate_call(name,args):
  if name=='inspect_assembly':
   from assembly_inspect import validate as validate_inspection
   return validate_inspection(args)
+ if name=='hip_rig_job':
+  from hip_rig import validate as validate_rig_edit
+  return validate_rig_edit(args)
  if name=='hip_edit_job':
   from hip_edit import validate_edit
   return validate_edit(args)
