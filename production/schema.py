@@ -118,7 +118,7 @@ def validate_graph(v):
  for number_,link in enumerate(links):
   here='connections[%d]'%number_
   if type(link) is not dict or set(link)!=set(('src','dst','input')) or not ident(link['src']) or not ident(link['dst']) or link['src'] not in indices or link['dst'] not in indices or indices[link['src']]>=indices[link['dst']] or type(link['input']) is not int:raise InputError(here,'Only forward in-job edges permitted: src and dst must be ids of nodes in this job, src listed before dst, input a whole number')
-  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 2 if kind in THREE_INPUT else 1 if kind in TWO_INPUT+SIM_KINDS else 0
+  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 2 if kind in THREE_INPUT+('sim_solver',) else 1 if kind in TWO_INPUT+SIM_KINDS else 0
   if kind in GENERATORS:raise InputError(here+'.dst','Invalid or duplicate input: %s (%s) takes no inputs'%(link['dst'],kind))
   if not 0<=slot<=limit or slot in incoming[link['dst']]:raise InputError(here+'.input','Invalid or duplicate input: %s (%s) takes inputs 0 to %d, each once'%(link['dst'],kind,limit))
   incoming[link['dst']][slot]=link['src']
@@ -163,11 +163,13 @@ def validate_graph(v):
 
 def check_sim_inputs(here,name,kind,p,ins,projected,where):
  if 0 not in ins:raise InputError(here,'%s (%s) needs the geometry to simulate on input 0; input 1 is an optional static collider'%(name,kind),**where)
- if kind=='sim_solver' and set(ins)!=set((0,)):raise InputError(here,'%s (sim_solver) takes only input 0'%name,**where)
+ if kind=='sim_solver' and 2 in ins:
+  if not p['stretch_iterations']:raise InputError(here,'%s (sim_solver) has a rest shape on input 2 but stretch_iterations 0, so nothing would use it: set stretch_iterations (e.g. 10)'%name,**where)
+  if projected[ins[2]]!=projected[ins[0]]:raise InputError(here,'%s (sim_solver) rest shape on input 2 needs the same points as input 0: it projects %d, input 0 %d'%(name,projected[ins[2]],projected[ins[0]]),**where)
  if kind=='sim_cloth' and p.get('attach_group') and 1 not in ins:raise InputError(here,'%s (sim_cloth) attach_group attaches points to the collider: connect one on input 1'%name,**where)
  if 1 in ins and projected[ins[1]]>MAX_COLLIDER_POINTS:
   raise InputError(here,'Collider point budget exceeded: %s collider projects %d points, at most %d'%(name,projected[ins[1]],MAX_COLLIDER_POINTS),projected_points=projected[ins[1]],limit=MAX_COLLIDER_POINTS,**where)
- try:check_sim(kind,p,projected[ins[0]])
+ try:check_sim(kind,p,projected[ins[0]],1 in ins)
  except ValueError as error:raise at(here,error,**where)
 
 def upstream(name,incoming):

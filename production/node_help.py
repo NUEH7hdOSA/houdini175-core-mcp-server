@@ -36,7 +36,9 @@ INPUTS = {
 }
 for _sim in ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_rigid'):
     INPUTS[_sim] = 'input 0 what is simulated, optional input 1 a static collider (<=5000 points)'
-INPUTS['sim_solver'] = 'input 0 the shape the fixed per-frame steps act on'
+INPUTS['sim_solver'] = ('input 0 the shape the fixed per-frame steps act on, optional input 1 the lower layer it stays '
+                        'outside of (body or inner cloth, <=5000 points, normals outward), optional input 2 its rest shape '
+                        '(same points and faces) for stretch_iterations')
 
 # One line on what a node is for, where the name alone does not say it or where it is easy to misuse.
 SUMMARY = {
@@ -90,7 +92,9 @@ SUMMARY = {
     'sim_softbody': 'Vellum soft body: interior pressure (hollow, bouncy) or struts (filled, like a gummy; needs a '
                     'closed surface with outward normals). Returned at the end frame.',
     'sim_grains': 'Vellum grains (grain_size m), returned at the end frame.',
-    'sim_solver': 'Solver SOP that applies the same small steps every frame up to frame.',
+    'sim_solver': 'Solver SOP that applies the same small steps every frame up to frame, then (with input 1, stretch_iterations '
+                  'or pins) restores edge lengths and pushes points out of the lower layer. Use it after sim_cloth to take out '
+                  'stretch without cutting into the layer below. The reply reports stretch and crossings.',
     'sim_rigid': 'Packed rigid bodies in a Solver SOP (no DOP): each piece falls, bounces and collides as an '
                  'oriented box (or a sphere in sphere_group) on a y=0 ground and the optional input-1 collider '
                  '(its own polygons, any shape, reported as collider). '
@@ -152,9 +156,28 @@ PARAMETERS = {
     ('sim_cloth', 'substeps'): 'solver substeps per frame; more for fast motion or thin colliders',
     ('sim_cloth', 'thickness'): 'collision thickness m (also the thicken unit)',
     ('sim_cloth', 'bend_stiffness'): 'resistance to bending: low drapes softly (silk), high stays stiff (leather)',
-    ('sim_cloth', 'self_collisions'): '1 (default) collides the cloth with itself; must be 0 with pin_group',
+    ('sim_cloth', 'self_collisions'): '1 (default) collides the cloth with itself; must be 0 with pin_group or pin_strength',
     ('sim_cloth', 'pin_group'): 'points held where they start. ' + _GROUP_NONE + ' Needs self_collisions 0. A group '
                                 'that holds no points stops the job.',
+    ('sim_cloth', 'pin_strength'): 'name of a number attribute (0-1) on the input points: 1 never moves, 0 is free, between is '
+                                   'pulled back to its start with that strength. Needs self_collisions 0',
+    ('sim_cloth', 'pin_falloff'): 'm; the hold fades from 1 at pin_group to 0 at this distance (0 = only the group is held)',
+    ('sim_cloth', 'proxy_points'): '0 = solve the input itself (<=4000 points); 50-4000 = solve a light copy of at most that '
+                                   'many points, shared out over the connected parts, and carry every input point (<=20000) '
+                                   'along; points x frame then counts the light points. Not with subdivide, smooth, thicken',
+    ('sim_cloth', 'seam_distance'): 'm; points of two connected parts this close at the start are a seam; the reply gives '
+                                    'its gap at the end (seams)',
+    ('sim_solver', 'pin_group'): 'points held where they start. ' + _GROUP_NONE,
+    ('sim_solver', 'pin_strength'): 'name of a number attribute (0-1) on the input points: 1 never moves, between moves by '
+                                    'that much less',
+    ('sim_solver', 'pin_falloff'): 'm; the hold fades from 1 at pin_group to 0 at this distance',
+    ('sim_solver', 'keep_attributes'): 'up to 8 point attribute names kept in the output, space separated (e.g. boneCapture)',
+    ('sim_solver', 'collide_gap'): 'm kept between the points and the lower layer on input 1',
+    ('sim_solver', 'collide_depth'): 'm; points deeper than this behind the lower layer are left alone (they belong to another '
+                                     'side of it)',
+    ('sim_solver', 'stretch_iterations'): 'rounds of edge-length correction per frame (0 = off, 5-20 is usual); points x frame x '
+                                          'rounds <= 1500000',
+    ('sim_solver', 'stretch_strength'): 'share of the length error corrected in each round',
     ('sim_cloth', 'attach_group'): 'points held to the nearest place on the input-1 collider at their starting '
                                    'gap (needs input 1). '
                                    + _GROUP_NONE + ' A group that holds no points stops the job.',

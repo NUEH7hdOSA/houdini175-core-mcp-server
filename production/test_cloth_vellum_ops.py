@@ -4,6 +4,7 @@ import unittest
 
 from schema import validate_graph
 from sim_spec import inner_nodes, verified_simulations
+from test_sim import cloth_summary
 
 GROUPS = {'top': [0, 0, 4.5], 'left': [-4.5, 0, 0], 'right': [4.5, 0, 0]}
 
@@ -79,12 +80,13 @@ class DrapeAndPostTests(unittest.TestCase):
         self.assertEqual(network({})[1]['solver'][1], 'vellumsolver')
 
     def test_without_post_process_nothing_changes(self):
-        names = network({})[2]
+        names = network({}, collider=False)[2]
         self.assertEqual(names, ['cloth', 'solver', 'at_frame', 'clean', 'output0'])
 
     def test_post_process_on_the_end_frame(self):
         item, nodes, names = network({'subdivide': 'catmull', 'subdivide_depth': 2, 'smooth': 0.1, 'thicken': 1.5})
-        self.assertEqual(names[-5:], ['at_frame', 'post', 'post_normals', 'clean', 'output0'])
+        self.assertEqual(names[-7:], ['at_frame', 'lower', 'end_check', 'post', 'post_normals', 'clean', 'output0'])
+        self.assertEqual(nodes['end_check'][3], [(0, 'at_frame', 0), (1, 'lower', 0)])
         self.assertEqual(nodes['post'][3], [(0, 'at_frame', 0)])
         for control in (('subdivide', 'menu', 'catmull'), ('depth', 'scalar', 2), ('spatialblur', 'scalar', 0.1),
                         ('doextrude', 'scalar', 1), ('extrude_scale', 'scalar', 1.5)):
@@ -113,8 +115,8 @@ class DrapeAndPostTests(unittest.TestCase):
 
     def test_summary_points_may_grow_up_to_the_bound(self):
         request = json.dumps(graph({'subdivide': 'catmull', 'thicken': 1}))
-        info = {'id': 'c', 'type': 'sim_cloth', 'frame': 48, 'points': 4000 * 18,
-                'bounds_min': [-1, 0, -1], 'bounds_max': [1, 1, 1]}
+        info = dict(cloth_summary(), **{'id': 'c', 'type': 'sim_cloth', 'frame': 48, 'points': 4000 * 18,
+                'bounds_min': [-1, 0, -1], 'bounds_max': [1, 1, 1]})
         self.assertEqual(verified_simulations(request, {'simulations': [info]}), [info])
         info['points'] = 4000 * 18 + 1
         with self.assertRaises(ValueError):

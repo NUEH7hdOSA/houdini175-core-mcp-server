@@ -240,3 +240,7 @@ test_sim.py
 test_turntable.py
 test_usage_guide.py
 usage_guide.py
+cloth_report.py
+cloth_vex.py
+group_preview.py
+test_cloth_layers.py
