@@ -3,6 +3,7 @@
 Also the time limit of a job, which job_runner uses. Python 3 (parent), no Houdini imports.
 """
 from sim_spec import has_simulation
+from shape_follow import has_follow
 from surface_fit import has_fit
 
 SHORT_SECONDS, LONG_SECONDS, LONGEST_SECONDS = 45, 105, 240
@@ -12,7 +13,7 @@ MAX_MESSAGE_BYTES = 32768
 
 def job_seconds(name, args):
     """Seconds the worker of this request may run before it is stopped."""
-    if has_simulation(args) or has_fit(args):
+    if has_simulation(args) or has_fit(args) or has_follow(args):
         return LONGEST_SECONDS
     if not isinstance(args, dict):
         return SHORT_SECONDS
@@ -51,6 +52,7 @@ def limits():
     import scene_spec
     import schema
     import sim_spec
+    import shape_follow
     import surface_fit
     import vex_policy
     return {
@@ -61,6 +63,8 @@ def limits():
             'file_import_points_into_keep_nodes': schema.MAX_IMPORT_POINTS,
             'simulation_nodes': sim_spec.MAX_SIMS, 'simulation_collider_points': sim_spec.MAX_COLLIDER_POINTS,
             'surface_fit_guide_points': surface_fit.MAX_GUIDES, 'surface_fit_accessory_points_times_guide_points': surface_fit.MAX_WORK,
+            'shape_follow_surface_points': shape_follow.MAX_SURFACE, 'shape_follow_part_points_times_surface_points': shape_follow.MAX_WORK,
+            'shape_follow_rigid_pieces': shape_follow.MAX_PIECES,
             'vex_nodes': vex_policy.MAX_VEX_NODES, 'texture_nodes': cop_spec.MAX_NODES,
             'materials': material_spec.MAX_MATERIALS, 'scene_objects': scene_spec.MAX_OBJECTS,
             'rig_bones': rig_spec.MAX_BONES, 'exports': file_export.MAX_EXPORTS,

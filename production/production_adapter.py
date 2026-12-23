@@ -535,11 +535,11 @@ def simulation_notes(graph):
   if node['type']=='sim_rigid':
    note['max_pieces']=min(MAX_RIGID_PIECES,MAX_RIGID_WORK//(p['frame']*p['substeps']))
    note['pieces_checked']='when the job cooks the pieces, before any frame is solved'
-  if node['type'] in ('sim_cloth','sim_solver'):
+  if node['type'] in ('sim_cloth','sim_solver','sim_softbody'):
    from group_preview import count
    chosen=[k for k in ('pin_group','attach_group','stitch_group','stitch_target') if p.get(k)]
    if chosen:note['group_points']=dict((k,count(graph,node,p[k])) for k in chosen)
-  if node['type']=='sim_cloth':
+  if node['type'] in ('sim_cloth','sim_softbody'):
    groups=[k for k in ('pin_group','attach_group','stitch_group','stitch_target') if p.get(k)]
    if groups:note['groups_checked']='%s must hold points when the job cooks; an empty one stops the job (it still uses a job): make each group_box a little larger than the edge it should catch'%', '.join(groups)
   notes.append(note)
@@ -563,9 +563,9 @@ def estimate_hints(args, graph):
    first=[n for n in graph['nodes'] if n['id'] in feed and n['type']==kind]
    if first and not has_collider and any(l['dst']==first[0]['id'] and l['input']==1 for l in graph['connections']):
     hints.append({'path':'nodes[%d]'%index,'hint':'%s follows %s, which had a collider on input 1, but has none itself: the settled shape will fall off the body. Connect the same body to input 1 of %s too.'%(node['id'],first[0]['id'],node['id'])})
-  if kind in ('sim_cloth','sim_solver'):
+  if kind in ('sim_cloth','sim_solver','sim_softbody','shape_follow'):
    from group_preview import count
-   for key in ('pin_group','attach_group','stitch_group','stitch_target'):
+   for key in ('pin_group','attach_group','stitch_group','stitch_target','rigid_group'):
     if p.get(key) and count(graph,node,p[key])['points']==0:hints.append({'path':'nodes[%d].params.%s'%(index,key),'hint':'this group holds no points, so the job would stop: move or enlarge its group_box'})
   if kind=='sim_cloth' and p['proxy_points'] and graph['node_points'][next(l['src'] for l in graph['connections'] if l['dst']==node['id'] and l['input']==0)]<=p['proxy_points']:
    hints.append({'path':'nodes[%d].params.proxy_points'%index,'hint':'the input projects no more points than proxy_points, so nothing is lightened: leave proxy_points out or lower it'})

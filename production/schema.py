@@ -49,6 +49,9 @@ PARAMS.update(_SIM_PARAMS)
 # An accessory laid along a surface by a guide (surface_fit.py): inputs accessory, surface, guide.
 from surface_fit import PARAMS as _FIT_PARAMS,KIND as FIT_KIND,check as check_fit
 PARAMS.update(_FIT_PARAMS);THREE_INPUT+=(FIT_KIND,)
+# Parts carried along by a light closed surface (shape_follow.py): inputs parts, surface at rest, surface moved.
+from shape_follow import PARAMS as _FOLLOW_PARAMS,KIND as FOLLOW_KIND,check as check_follow,check_inputs as check_follow_inputs
+PARAMS.update(_FOLLOW_PARAMS);THREE_INPUT+=(FOLLOW_KIND,)
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 from input_errors import InputError, at, shown as _shown
 def number(v,kind,lo,hi):
@@ -113,6 +116,7 @@ def validate_graph(v):
    if kind=='mirror' and sum(c*c for c in normalized['dir'])<1e-6:raise ValueError('Mirror direction must be nonzero')
    if kind in CATALOG:check_params(kind,normalized)
    if kind==FIT_KIND:check_fit(normalized)
+   if kind==FOLLOW_KIND:check_follow(normalized)
   except ValueError as error:raise at(here+'.params',error,**where)
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
  for number_,link in enumerate(links):
@@ -137,7 +141,10 @@ def validate_graph(v):
   if kind in THREE_INPUT and set(ins)!=set((0,1,2)):raise InputError(here,'Exactly three inputs required by %s (%s), on inputs 0, 1 and 2'%(name,kind),**where)
   if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise InputError(here,'Contiguous merge inputs required by %s, from input 0'%name,**where)
   if kind in SIM_KINDS:check_sim_inputs(here,name,kind,p,ins,projected,where)
-  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind==FIT_KIND else sum(projected[src] for src in ins.values())
+  if kind==FOLLOW_KIND:
+   try:check_follow_inputs(*[projected[ins[slot]] for slot in (0,1,2)])
+   except ValueError as error:raise at(here,error,**where)
+  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind in (FIT_KIND,FOLLOW_KIND) else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']

@@ -267,6 +267,10 @@ def run_admitted_job(name, args, job):
     fitted = verified_fits(request, report)
     if fitted is not None:
      info['surface_fits'] = fitted
+    from shape_follow import verified_follows
+    followed = verified_follows(request, report)
+    if followed is not None:
+     info['shape_follows'] = followed
     from final_scale import verified_final
     final = verified_final(request, report)
     if final is not None:
@@ -450,6 +454,10 @@ def run_admitted_job(name, args, job):
    fit_error = worker_fit_error(completed.stderr)
    if fit_error:
     failure.job_id, failure.fit_error = run.name, fit_error
+   from shape_follow import worker_follow_error
+   follow_error = worker_follow_error(completed.stderr)
+   if follow_error:
+    failure.job_id, failure.fit_error = run.name, follow_error
    from sim_spec import worker_sim_error
    sim_error = worker_sim_error(completed.stderr)
    if sim_error:

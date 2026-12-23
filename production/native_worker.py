@@ -136,6 +136,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['simulations'] = sim_info
     if fit_info:
         report['surface_fits'] = fit_info
+    if follow_info:
+        report['shape_follows'] = follow_info
     if final_info is not None:
         report['final_check'] = final_info
     if graph.get('user_hdas'):
@@ -188,6 +190,7 @@ def main():
  root=hou.node('/obj').createNode('geo','job_geometry',run_init_scripts=False);nodes={}
  from sim_spec import SIM_KINDS
  from surface_fit import KIND as FIT_KIND,checked_fit
+ from shape_follow import KIND as FOLLOW_KIND,checked_follow
  colliders,rests=[dict((l['dst'],l['src']) for l in graph['connections'] if l['input']==slot) for slot in (1,2)]
  for item in graph['nodes']:
   kind=houdini_type(item['type'],item['params']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
@@ -196,7 +199,7 @@ def main():
   if item['type']=='attrib_vop':
    from vop_graph import build_vop
    build_vop(n, p['vop'])
-  if item['type'] in SIM_KINDS or item['type']==FIT_KIND:
+  if item['type'] in SIM_KINDS or item['type'] in (FIT_KIND,FOLLOW_KIND):
    from sim_build import build_sim
    build_sim(n, item, colliders.get(item['id']) is not None, item['type']=='sim_solver' and item['id'] in rests)
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
@@ -206,6 +209,7 @@ def main():
    from sim_build import checked_sim
    sim_info.append(checked_sim(item, nodes[item['id']], nodes.get(colliders.get(item['id'])), nodes.get(rests.get(item['id']))))
  fit_info=[checked_fit(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FIT_KIND]
+ follow_info=[checked_follow(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FOLLOW_KIND]
  from vop_graph import check_vop_cook
  for item in graph['nodes']:
   if item['type']=='attrib_vop':check_vop_cook(item['id'], nodes[item['id']])
@@ -274,12 +278,16 @@ def main():
   save_source(cwd, obj_reference, uv_snapshot, source_normals)
  for name in (('geometry.bgeo.sc',) if native_only else ('geometry.bgeo.sc','geometry.obj')):
   path=os.path.join(out,name);assert not os.path.exists(path);geo.saveToFile(path)
+ from sim_build import check_reload, end_positions
+ sim_ends=dict((info['id'], end_positions(nodes[info['id']])) for info in sim_info if 'seconds' in info)
  hip=os.path.join(out,'geometry.hip');assert not os.path.exists(hip);hou.hipFile.save(hip,save_to_recent_files=False)
  # Reload only the job's own newly saved HIP, never an external/user scene.
  hip_before = fingerprint(cwd, 'geometry.hip');reload_began=time.time()
  hou.hipFile.load(hip,suppress_save_prompt=True,ignore_load_warnings=True)
  reopened_graph = observe(hou.node('/obj/job_geometry'), graph)
  require_matches(graph, reopened_graph)
+ for info in sim_info:
+  if info['id'] in sim_ends:check_reload(info, sim_ends[info['id']], hou.node('/obj/job_geometry/'+info['id']))
  loaded=hou.node('/obj/job_geometry/'+graph['output']).geometry();assert len(loaded.points())==points and len(loaded.prims())==prims and list(loaded.boundingBox().sizevec())==bounds
  assert hou.node('/obj/protected_sentinel').parmTuple('t').eval()==(7,8,9)
  verify_native_readback(cwd, 'geometry.hip', loaded, obj_reference, source_uv_layers, source_layers)
@@ -318,7 +326,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info, sim_info, fit_info, final_info)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info, sim_info, fit_info, final_info, follow_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -414,6 +422,8 @@ def main():
   report['simulations'] = sim_info
  if fit_info:
   report['surface_fits'] = fit_info
+ if follow_info:
+  report['shape_follows'] = follow_info
  if final_info is not None:
   report['final_check'] = final_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000

@@ -3,9 +3,10 @@ import time
 
 import hou
 
+import body_report
 import cloth_report
 from cloth_vex import HOLD
-from sim_spec import (REPORT_KINDS, COLLIDER_PART, CONTACT_REACH, GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_RIGID_PIECES, MAX_RIGID_WORK,
+from sim_spec import (MAX_RELOAD_DIFFERENCE, REPORT_KINDS, TIMED_KINDS, COLLIDER_PART, CONTACT_REACH, GRAIN_SHAPE_POINTS, MAX_COLLIDER_POINTS, MAX_GRAINS, MAX_RIGID_PIECES, MAX_RIGID_WORK,
                       MAX_PROXY_INPUT, MAX_SIM_POINTS, RIGID_MOVING_SPEED, SOLVER_DEFAULTS, has_post, inner_nodes, output_points,
                       rigid_contact_pairs, contact_pairs, solver_steps)
 
@@ -222,9 +223,11 @@ def check_sim_cook(item, subnet, collider_node, rest_node=None):
         info['max_penetration'] = round(float(check.floatAttribValue('rb_max_penetration')), 6)
     if item['type'] in REPORT_KINDS:
         info['cloth'] = _cloth_report(item, subnet, source, names)
-        info['seconds'] = {'setup': round(ready - began, 3), 'solve': round(time.time() - ready, 3), 'reload': 0.}
     if item['type'] == 'sim_softbody':
         info.update(_softbody_contacts(item, subnet, collider_node is not None))
+        info['body'] = _body_report(item, subnet, source, names)
+    if item['type'] in TIMED_KINDS:
+        info['seconds'] = {'setup': round(ready - began, 3), 'solve': round(time.time() - ready, 3), 'reload': 0.}
     return info
 
 
@@ -256,36 +259,86 @@ def _check_proxy(item, subnet, source):
                          % (item['id'], len(missing), max(parts) + 1))
 
 
+def _strengths(subnet, names, count):
+    """How strongly each input point is held, 0-1."""
+    if 'hold' in names:
+        return subnet.node('hold').geometry().pointFloatAttribValues(HOLD)
+    if 'pin' in names:
+        return [float(v) for v in subnet.node('pin').geometry().pointIntAttribValues('stopped')]
+    return [0.] * count
+
+
+def _contact_counts(item, subnet, end, thickness, check_name):
+    contacts = dict.fromkeys(cloth_report.CONTACT_KEYS)
+    contacts['ground_points'] = sum(1 for q in end if q[1] <= CONTACT_REACH * thickness) if item['params'].get('ground') else 0
+    if check_name:
+        check = _cooked(item, subnet.node(check_name)).geometry()
+        contacts.update(collider_points=int(check.intAttribValue('ck_touching')), points_inside=int(check.intAttribValue('ck_inside')),
+                        crossings=int(check.intAttribValue('ck_crossing')), min_gap=round(float(check.floatAttribValue('ck_gap')), 6))
+    return contacts
+
+
+def _motion(p, solver, strengths):
+    """Speeds over the last frames of the points that are not fixed."""
+    frames = range(max(1, p['frame'] - 2), p['frame'] + 1)
+    return cloth_report.motion([(f, _points(solver.geometryAtFrame(f))) for f in frames], strengths)
+
+
+def _body_report(item, subnet, source, names):
+    """The end shape of a sim_softbody against its start."""
+    p = item['params']
+    start, end, faces = _points(source), _points(subnet.node('at_frame').geometry()), _faces(source)
+    strengths = _strengths(subnet, names, len(start))
+    parts = cloth_report.part_of_points(len(start), faces)
+    report = {'pins': cloth_report.pins(strengths, start, end), 'edges': cloth_report.edges(faces, start, end),
+              'motion': _motion(p, subnet.node('solver'), strengths),
+              'contacts': _contact_counts(item, subnet, end, p['thickness'], 'body_check' if 'body_check' in names else None),
+              'struts': _constraints(item, subnet, 'struts') - _constraints(item, subnet, 'cloth') if 'struts' in names else None,
+              'volume': body_report.volume(faces, start, end, parts),
+              'faces': body_report.face_changes(faces, start, end, parts),
+              'self_intersections': body_report.self_intersections(faces, start, end)}
+    return dict(report, warnings=body_report.warnings(report))
+
+
+def _constraints(item, subnet, name):
+    return len(_cooked(item, subnet.node(name)).geometry(1).prims())
+
+
+def end_positions(subnet):
+    return _points(subnet.geometry())
+
+
+def check_reload(info, before, subnet):
+    """The saved HIP, opened again and solved a second time, against the shape that was checked."""
+    after = end_positions(subnet)
+    apart = max([cloth_report._far(a, b) for a, b in zip(before, after)] or [0]) if len(before) == len(after) else None
+    if apart is None or not apart <= MAX_RELOAD_DIFFERENCE:
+        raise ValueError('simulation node %s: the saved HIP does not solve to the same shape again (%s)' % (
+            info['id'], 'other point count' if apart is None else 'points up to %.6g m apart' % apart))
+    info['reload_difference'] = round(apart, 9)
+
+
 def _cloth_report(item, subnet, source, names):
     """The end shape against the start and the rest shape, before Post-Process."""
     p = item['params']
     solver = subnet.node('solver')
     end_geo = subnet.node('spread' if 'spread' in names else 'at_frame').geometry()
     start, end, faces = _points(source), _points(end_geo), _faces(source)
-    if 'hold' in names:
-        strengths = subnet.node('hold').geometry().pointFloatAttribValues(HOLD)
-    elif 'pin' in names:
-        strengths = [float(v) for v in subnet.node('pin').geometry().pointIntAttribValues('stopped')]
-    else:
-        strengths = [0.] * len(start)
+    strengths = _strengths(subnet, names, len(start))
     rest = _points(subnet.inputs()[2].geometry()) if len(subnet.inputs()) > 2 and subnet.inputs()[2] is not None else start
-    if 'spread' in names and p.get('pin_group') or 'spread' in names and p.get('pin_strength'):
+    solved_strengths = [] if 'spread' in names else strengths
+    if 'spread' in names and (p.get('pin_group') or p.get('pin_strength')):
         # The input's held points are put back in place whatever the proxy did, so the proxy's own are checked here.
         light, solved = subnet.node('split').geometry(), subnet.node('at_frame').geometry()
-        held = [i for i, v in enumerate(light.pointIntAttribValues('stopped')) if v]
+        solved_strengths = [float(v) for v in light.pointIntAttribValues('stopped')]
+        held = [i for i, v in enumerate(solved_strengths) if v]
         before, after = _points(light), _points(solved)
         if any(s >= 1 for s in strengths) and not held:
             raise ValueError('%s proxy kept none of the fixed points: raise proxy_points' % item['id'])
         if held and max(cloth_report._far(before[i], after[i]) for i in held) > .001:
             raise ValueError('%s fixed proxy points moved while solving' % item['id'])
-    frames = range(max(1, p['frame'] - 2), p['frame'] + 1)
-    contacts = dict.fromkeys(cloth_report.CONTACT_KEYS)
     thickness = p.get('thickness', p.get('collide_gap'))
-    contacts['ground_points'] = sum(1 for q in end if q[1] <= CONTACT_REACH * thickness) if p.get('ground') else 0
-    if 'end_check' in names:
-        check = _cooked(item, subnet.node('end_check')).geometry()
-        contacts.update(collider_points=int(check.intAttribValue('ck_touching')), points_inside=int(check.intAttribValue('ck_inside')),
-                        crossings=int(check.intAttribValue('ck_crossing')), min_gap=round(float(check.floatAttribValue('ck_gap')), 6))
+    contacts = _contact_counts(item, subnet, end, thickness, 'end_check' if 'end_check' in names else None)
     parts = cloth_report.part_of_points(len(start), faces)
     light = None
     if 'spread' in names:
@@ -294,14 +347,14 @@ def _cloth_report(item, subnet, source, names):
         light = cloth_report.proxy(parts, subnet.node('split').geometry().pointIntAttribValues('cloth_id'),
                                    end_geo.pointFloatAttribValues('cloth_offset'))
     report = {'pins': cloth_report.pins(strengths, start, end), 'edges': cloth_report.edges(faces, rest, end),
-              'motion': cloth_report.motion([(f, _points(solver.geometryAtFrame(f))) for f in frames]), 'contacts': contacts,
+              'motion': _motion(p, solver, solved_strengths), 'contacts': contacts,
               'seams': cloth_report.seams(parts, start, end, p.get('seam_distance', .0005), 2 * thickness), 'proxy': light}
     return dict(report, warnings=cloth_report.warnings(report))
 
 
 def _check_added(item, subnet, before, after, problem):
     """The constraint output of node after holds more constraints than that of node before."""
-    counts = [len(_cooked(item, subnet.node(name)).geometry(1).prims()) for name in (before, after)]
+    counts = [_constraints(item, subnet, name) for name in (before, after)]
     if counts[1] <= counts[0]:
         raise ValueError('%s %s' % (item['id'], problem))
 

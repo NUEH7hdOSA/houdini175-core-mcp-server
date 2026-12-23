@@ -13,7 +13,7 @@ SETTLED_SPEED = .05   # m/s: the fastest point of the last frame at most this fa
 FPS = 24.
 PIN_KEYS = ('fixed', 'partial', 'free', 'strength_histogram', 'fixed_max_move', 'partial_max_move', 'partial_mean_move')
 EDGE_KEYS = ('count', 'max_stretch', 'max_shrink', 'mean_change', 'over_5_percent')
-MOTION_KEYS = ('frames', 'max_speed', 'mean_speed', 'settled')
+MOTION_KEYS = ('frames', 'max_speed', 'mean_speed', 'settled', 'free_points')
 CONTACT_KEYS = ('collider_points', 'ground_points', 'points_inside', 'crossings', 'min_gap')
 SEAM_KEYS = ('parts', 'pairs', 'max_gap', 'mean_gap', 'opened')
 PROXY_KEYS = ('points', 'max_offset', 'parts', 'parts_truncated')
@@ -69,15 +69,18 @@ def edges(faces, rest, end):
             'over_5_percent': _r(sum(1 for c in changes if abs(c) > .05) / float(len(changes)) if changes else 0)}
 
 
-def motion(shapes):
-    """shapes: [(frame, positions)] of consecutive frames up to the end frame; speeds in m/s at 24 fps."""
+def motion(shapes, strengths=None):
+    """shapes: [(frame, positions)] of consecutive frames up to the end frame; speeds in m/s at 24 fps of the points that
+    are not fixed (strengths: how strongly each point is held)."""
+    free = [i for i in range(len(shapes[0][1])) if not strengths or strengths[i] < FULL]
     frames, fastest, mean = [], [], []
     for (_, before), (frame, after) in zip(shapes, shapes[1:]):
-        speeds = [_far(a, b) * FPS for a, b in zip(before, after)]
+        speeds = [_far(before[i], after[i]) * FPS for i in free] or [0.]
         frames.append(frame)
         fastest.append(_r(max(speeds)))
         mean.append(_r(sum(speeds) / len(speeds)))
-    return {'frames': frames, 'max_speed': fastest, 'mean_speed': mean, 'settled': fastest[-1] <= SETTLED_SPEED}
+    return {'frames': frames, 'max_speed': fastest, 'mean_speed': mean, 'settled': fastest[-1] <= SETTLED_SPEED,
+            'free_points': len(free)}
 
 
 def part_of_points(count, faces):
@@ -103,8 +106,8 @@ def part_of_points(count, faces):
     return out
 
 
-def seams(parts, rest, end, distance, tolerance):
-    """Each point with its nearest point of another part within distance at rest: the gap between them at the end."""
+def seam_pairs(parts, rest, distance):
+    """Each point with its nearest point of another part within distance at rest."""
     cell = max(distance, 1e-6)
     grid = {}
     key = lambda p: tuple(int(math.floor(v / cell)) for v in p)
@@ -127,7 +130,12 @@ def seams(parts, rest, end, distance, tolerance):
                                 best = (d, j)
         if best:
             pairs.add((min(i, best[1]), max(i, best[1])))
-    gaps = [_far(end[a], end[b]) for a, b in pairs]
+    return pairs
+
+
+def seams(parts, rest, end, distance, tolerance):
+    """The gaps at the end between the points that touched another part at rest."""
+    gaps = [_far(end[a], end[b]) for a, b in seam_pairs(parts, rest, distance)]
     return {'parts': max(parts) + 1 if parts else 0, 'pairs': len(gaps), 'max_gap': _r(max(gaps or [0])),
             'mean_gap': _r(sum(gaps) / len(gaps) if gaps else 0), 'opened': sum(1 for g in gaps if g > tolerance)}
 
@@ -173,11 +181,9 @@ def valid_seconds(value):
     return _keys(value, SECOND_KEYS) and all(_amount(v) for v in value.values())
 
 
-def valid_report(value, frame):
-    """The shape and the sanity of one node's cloth report."""
-    if not _keys(value, REPORT_KEYS):
-        return False
-    pin, edge, move, contact, seam, light = [value[k] for k in REPORT_KEYS[:6]]
+def valid_shared(value, frame):
+    """The pins, edges, motion and contacts that sim_softbody (body_report.py) reports too."""
+    pin, edge, move, contact = [value[k] for k in ('pins', 'edges', 'motion', 'contacts')]
     if not (_keys(pin, PIN_KEYS) and all(_count(pin[k]) for k in ('fixed', 'partial', 'free'))
             and isinstance(pin['strength_histogram'], list) and len(pin['strength_histogram']) == BINS
             and all(_count(v) for v in pin['strength_histogram'])
@@ -186,7 +192,8 @@ def valid_report(value, frame):
         return False
     if not (_keys(edge, EDGE_KEYS) and _count(edge['count']) and all(_amount(edge[k]) for k in EDGE_KEYS[1:])):
         return False
-    if not (_keys(move, MOTION_KEYS) and type(move['settled']) is bool
+    if not (_keys(move, MOTION_KEYS) and type(move['settled']) is bool and _count(move['free_points'])
+            and move['free_points'] <= pin['partial'] + pin['free']
             and all(isinstance(move[k], list) for k in MOTION_KEYS[:3])
             and 1 <= len(move['frames']) == len(move['max_speed']) == len(move['mean_speed'])
             and all(type(f) is int for f in move['frames']) and move['frames'][-1] == frame
@@ -200,6 +207,14 @@ def valid_report(value, frame):
             return False
     elif not (all(_count(v) for v in against) and _amount(contact['min_gap'], -1e6)):
         return False
+    return True
+
+
+def valid_report(value, frame):
+    """The shape and the sanity of one node's cloth report."""
+    if not _keys(value, REPORT_KEYS) or not valid_shared(value, frame):
+        return False
+    seam, light = value['seams'], value['proxy']
     if not (_keys(seam, SEAM_KEYS) and all(_count(seam[k]) for k in ('parts', 'pairs', 'opened'))
             and seam['opened'] <= seam['pairs'] and _amount(seam['max_gap']) and _amount(seam['mean_gap'])):
         return False

@@ -29,7 +29,22 @@ def cloth_summary(frame=48):
     report = {'pins': pins([0.] * 3, points, points), 'edges': edges([[0, 1, 2]], points, points),
               'motion': motion([(frame - 1, points), (frame, points)]), 'contacts': contacts,
               'seams': seams([0] * 3, points, points, .001, .01), 'proxy': None, 'warnings': []}
-    return dict(summary(frame), cloth=report, seconds={'setup': .1, 'solve': 1.5, 'reload': 2.})
+    return dict(summary(frame), cloth=report, seconds={'setup': .1, 'solve': 1.5, 'reload': 2.}, reload_difference=0.)
+
+
+def body_summary(frame=48, struts=None):
+    """A sim_softbody summary of a small cube that did not move, without its contact keys."""
+    import body_report
+    from cloth_report import CONTACT_KEYS, edges, motion, pins
+    from test_softbody_pins import CUBE, CUBE_FACES
+    body = {'pins': pins([0.] * 8, CUBE, CUBE), 'edges': edges(CUBE_FACES, CUBE, CUBE),
+            'motion': motion([(frame - 1, CUBE), (frame, CUBE)]), 'contacts': dict(dict.fromkeys(CONTACT_KEYS), ground_points=0),
+            'struts': struts, 'volume': body_report.volume(CUBE_FACES, CUBE, CUBE, [0] * 8),
+            'faces': body_report.face_changes(CUBE_FACES, CUBE, CUBE, [0] * 8),
+            'self_intersections': body_report.self_intersections(CUBE_FACES, CUBE, CUBE)}
+    body['warnings'] = body_report.warnings(body)
+    return dict(summary(frame), type='sim_softbody', body=body, seconds={'setup': .1, 'solve': 1.5, 'reload': 2.},
+                reload_difference=0.)
 
 
 def chain(count):
@@ -108,7 +123,8 @@ class SoftbodyAndGrainTests(unittest.TestCase):
                                                               'struts_per_point': 3}))[0]['nodes'][1]
         nodes = dict((n[0], n) for n in inner_nodes(item, True))
         self.assertEqual([n[0] for n in inner_nodes(item, True)], ['cloth', 'struts', 'solver', 'at_frame', 'contact',
-                                                                   'collider_tris', 'end_check', 'clean', 'output0'])
+                                                                   'collider_tris', 'end_check', 'lower', 'body_check', 'clean',
+                                                                   'output0'])
         self.assertEqual(nodes['contact'][3], [(0, 'solver', 0), (1, 'IN', 1)])
         self.assertEqual(nodes['end_check'][3], [(0, 'at_frame', 0), (1, 'collider_tris', 0)])
         self.assertEqual(nodes['clean'][3], [(0, 'at_frame', 0)])
@@ -133,7 +149,7 @@ class SoftbodyAndGrainTests(unittest.TestCase):
 
     def test_refusals(self):
         for value in (kind_job('sim_grains', {'grain_size': .01}), kind_job('sim_grains', {'thickness': .1}),
-                      kind_job('sim_softbody', {'pressure': 4}), kind_job('sim_softbody', {'self_collisions': 0}),
+                      kind_job('sim_softbody', {'pressure': 4}), kind_job('sim_softbody', {'self_collisions': 2}),
                       kind_job('sim_softbody', {'interior': 'jelly'}),
                       kind_job('sim_softbody', {'interior': 'struts', 'pressure': 1.5}),
                       kind_job('sim_softbody', {'strut_stiffness': 100}),
@@ -318,7 +334,7 @@ class VerifiedSimulationTests(unittest.TestCase):
         contacts = contact_pairs('sim', {'step': 7, 'ground': 26, 'ball': 22})
         self.assertEqual(contacts['contacts'], [['ball', 'sim'], ['ground', 'sim'], ['sim', 'step']])
         self.assertEqual(contacts['first_contact_frames'], [22, 26, 7])
-        good = dict(summary(), type='sim_softbody', end_intersections=0, **contacts)
+        good = dict(body_summary(), end_intersections=0, **contacts)
         self.assertTrue(verified_simulations(request, {'simulations': [good]}))
         many = contact_pairs('sim', dict(('p%03d' % i, 1) for i in range(501)))
         self.assertEqual((many['contact_count'], len(many['contacts']), many['contacts_truncated']), (501, 500, True))
