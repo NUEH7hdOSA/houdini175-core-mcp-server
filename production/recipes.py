@@ -191,6 +191,49 @@ CLOTH_LAYER = {
     },
 }
 
+BODY_HANG = {
+    'goal': 'Hang a filled closed shape (cushion, bag) by its top, and let a detailed strap with a hard buckle follow it, GLB.',
+    'steps': [
+        'group_box catches the top of the closed shape; sim_softbody interior struts fills it, pin_group holds the top '
+        '(self_collisions 0), ground 0 lets it hang.',
+        'Read body in the reply: pins.fixed and fixed_max_move (0), struts, volume.ratio, faces.folded_edges, self_intersections, '
+        'motion.settled. Raise strut_stiffness or struts_per_point when it loses volume or folds.',
+        'shape_follow carries the strap (input 0) from the shape before (input 1) to the shape after (input 2). rigid_group is '
+        'the buckle, which only turns and moves; pin_group holds the upper end; the falloffs blend the strap into both.',
+        'Read shape_follows: rigid.max_distance_change (0), joints (gap between strap and buckle before and after), '
+        'edges.max_stretch.',
+    ],
+    'adapt': 'Use a light closed copy of your model (<=4000 points, faces outward) for the simulation and your detailed parts on '
+             'input 0. Parts of an earlier job come in with job_output. Separate hard pieces: rigid_pieces connected or name.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'bag', 'type': 'sphere', 'params': {'radius': 0.4, 'center': [0, 2, 0], 'rows': 20, 'cols': 24}},
+            {'id': 'top', 'type': 'group_box', 'params': {'element': 'point', 'center': [0, 2.4, 0], 'size': [1, 0.16, 1]}},
+            {'id': 'hang', 'type': 'sim_softbody', 'params': {'frame': 48, 'ground': 0, 'self_collisions': 0, 'thickness': 0.005,
+                                                              'interior': 'struts', 'strut_stiffness': 300,
+                                                              'pin_group': 'top'}},
+            {'id': 'strap', 'type': 'box', 'params': {'size': [0.08, 0.7, 0.01], 'center': [0, 2, 0.42]}},
+            {'id': 'fine', 'type': 'remesh', 'params': {'target_edge': 0.03, 'max_points': 2000}},
+            {'id': 'buckle', 'type': 'box', 'params': {'size': [0.12, 0.08, 0.03], 'center': [0, 1.9, 0.42]}},
+            {'id': 'parts', 'type': 'merge', 'params': {}},
+            {'id': 'hard', 'type': 'group_box', 'params': {'element': 'point', 'center': [0, 1.9, 0.42], 'size': [0.14, 0.1, 0.1]}},
+            {'id': 'upper', 'type': 'group_box', 'params': {'element': 'point', 'center': [0, 2.35, 0.42],
+                                                            'size': [0.14, 0.04, 0.1]}},
+            {'id': 'follow', 'type': 'shape_follow', 'params': {'rigid_group': 'hard', 'rigid_pieces': 'whole',
+                                                                'rigid_falloff': 0.08, 'pin_group': 'upper',
+                                                                'pin_falloff': 0.05}},
+            {'id': 'all', 'type': 'merge', 'params': {}},
+            {'id': 'shade', 'type': 'normal', 'params': {}},
+        ],
+        'connections': _chain('bag', 'top', 'hang') + _chain('strap', 'fine')
+                       + [_link('fine', 'parts', 0), _link('buckle', 'parts', 1)] + _chain('parts', 'hard', 'upper', 'follow')
+                       + [_link('bag', 'follow', 1), _link('hang', 'follow', 2), _link('hang', 'all', 0), _link('follow', 'all', 1),
+                          _link('all', 'shade')],
+        'output': 'shade',
+    },
+}
+
 RIGID_DROP = {
     'goal': 'Drop boxes and balls onto the ground so they collide and come to rest, with a contact report.',
     'steps': [
@@ -331,7 +374,7 @@ PBR_TEXTURES = {
 }
 
 EXAMPLES = {'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
-            'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'rigid_drop': RIGID_DROP, 'lod': LOD,
+            'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG, 'rigid_drop': RIGID_DROP, 'lod': LOD,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}
 
 
