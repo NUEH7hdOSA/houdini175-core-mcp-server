@@ -31,7 +31,7 @@ STEPS = (
         'usage_guide, status and job_result calls do not count), the tools and feature keys this process '
         'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
-        'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, rigid_drop, lod, '
+        'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, body_hang, rigid_drop, lod, '
         'group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
         'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
         'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
@@ -88,6 +88,17 @@ TOPICS = {
         'edges.over_5_percent, a 0-1 share, next to max_stretch; finish with sim_solver or raise proxy_points); and seams '
         'counts only points within seam_distance at the start, so the gap left by stitch_group between panels that began '
         'apart is not reported: seams.pairs 0 does not mean closed, measure it in the saved HIP or BGEO.'),
+    'softbody': ('filled or inflated closed shapes, partly held, and parts carried along',
+        'Closed soft shape (cushion, bag, gummy) that hangs or is pressed: closed mesh with outward faces -> group_box on the '
+        'points to hold -> sim_softbody (<=4000 points) with interior struts (filled) or pressure (inflated), pin_group, '
+        'self_collisions 0, ground 0 when it hangs, input 1 an optional collider. pin_falloff or pin_strength hold softly. The '
+        'reply gives simulations[].body: read warnings first, then pins (fixed, fixed_max_move), struts, volume.ratio, '
+        'faces.folded_edges, self_intersections (start, end), motion of the points that are not fixed, contacts; and '
+        'reload_difference. Compare strut_stiffness values by volume.ratio and folds, not by speed alone. Detailed parts on or in '
+        'that shape: simulate a light closed copy, then shape_follow with the parts on input 0, the light shape before on input '
+        '1 and after on input 2 (same points), rigid_group for hard pieces and pin_group for fixed ends; the reply '
+        '(shape_follows) has rigid.max_distance_change, joints (gaps between parts before and after) and edges -> normal. '
+        'The example body_hang does both in one job.'),
     'rigid': ('falling and colliding pieces with a contact report',
         'Rigid bodies (falling, stacking, colliding boxes, balls, fracture pieces): name each piece (name '
         'node, or box -> scatter -> voronoifracture, whose pieces report as piece<n>) -> merge -> sim_rigid '
@@ -171,7 +182,7 @@ SUMMARIES = {
         'deliver); every node must feed the output. The nodes[].type schema lists every type with its '
         'inputs, params and defaults: modelling, UV, groups, VDB, heightfields, fracture, simulation '
         '(sim_cloth, sim_softbody, sim_grains, sim_solver, sim_rigid), surface_fit (lay a ring or belt on a '
-        'body), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
+        'body), shape_follow (parts follow a simulated light shape), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
         'job by job_id and sha256), user_hda0-2, labs_*, vex_wrangle (user approval).\nOptional blocks: '
         'delivery (hip_bgeo_glb adds a GLB), final_check (do faces survive when the piece is scaled down '
         'later), textures (COP2 maps as PNG, incl. cop_height_to_normal and cop_channel_pack for ORM), '

@@ -31,6 +31,8 @@ INPUTS = {
     'detangle_collider': 'input 0 the shape with prevpos (from attribcopy), input 1 a static collider',
     'surface_fit': 'input 0 the accessory, input 1 the surface (body) it lies on, input 2 the guide: one polyline or '
                    'closed polygon along the middle of the accessory (circle, curve, resample; at most 256 points)',
+    'shape_follow': 'input 0 the parts to carry (polygons), input 1 the light closed surface at rest (<=5000 points), input 2 '
+                    'the same surface, same points and faces, after it was simulated or moved',
     'intersection_stitch': 'inputs 0 and 1 are cut along their intersection and stitched',
     'labs_uv_transfer': 'input 0 receives uv, input 1 the source with uv',
 }
@@ -74,6 +76,10 @@ SUMMARY = {
                    'surface, so it keeps its shape. The reply (surface_fits) has the gap around the whole guide '
                    '(gap_min, gap_max, one entry per guide point), the contact places and any penetration. Drops N: put a '
                    'normal node after it.',
+    'shape_follow': 'Carries detailed parts along with a light closed surface that a simulation (sim_softbody, sim_cloth) or any '
+                    'node moved. One smooth motion for all parts, so touching parts stay together; rigid_group keeps hard '
+                    'pieces undistorted; pin_group holds ends still. The reply (shape_follows) has the inner distance change '
+                    'of each rigid piece, the gaps between parts and the stretch. Drops N: put a normal node after it.',
     'pack': 'Packs each connected piece (or each name value) into a packed primitive; only unpack or sim_rigid read it.',
     'attribcopy': 'Copies one attribute from input 1 by element number; attribute P with new_name prevpos or rest '
                   'stores input-1 positions under that name (detangle needs prevpos).',
@@ -90,7 +96,9 @@ SUMMARY = {
     'sim_cloth': 'Vellum cloth (<=4000 points) solved to the end frame and returned at it. Pins, attach, stitch, '
                  'drape and Post-Process are params; see each param.',
     'sim_softbody': 'Vellum soft body: interior pressure (hollow, bouncy) or struts (filled, like a gummy; needs a '
-                    'closed surface with outward normals). Returned at the end frame.',
+                    'closed surface with outward normals). pin_group holds part of the skin while the rest hangs or is '
+                    'pressed. Returned at the end frame; the reply (body) has pins, struts, volume ratio, folded faces and '
+                    'self intersections.',
     'sim_grains': 'Vellum grains (grain_size m), returned at the end frame.',
     'sim_solver': 'Solver SOP that applies the same small steps every frame up to frame, then (with input 1, stretch_iterations '
                   'or pins) restores edge lengths and pushes points out of the lower layer. Use it after sim_cloth to take out '
@@ -193,6 +201,25 @@ PARAMETERS = {
     ('sim_softbody', 'frame'): 'end frame at 24 fps; input points x frame <= 150000',
     ('sim_softbody', 'interior'): 'pressure (hollow, bouncy) or struts (filled, gummy)',
     ('sim_softbody', 'pressure'): 'interior pressure only: 1 keeps the volume, >1 inflates, <1 sags',
+    ('sim_softbody', 'strut_stiffness'): 'interior struts only: 1-10 stays squashed, 30 like a gummy, 1000 barely deforms. Compare '
+                                         'body.volume and body.faces of a few values',
+    ('sim_softbody', 'struts_per_point'): 'interior struts only: more hold the inside better and take longer',
+    ('sim_softbody', 'self_collisions'): '1 (default) collides the skin with itself; must be 0 with pin_group or pin_strength',
+    ('sim_softbody', 'pin_group'): 'points of the skin held where they start, with struts or pressure. ' + _GROUP_NONE
+                                   + ' Needs self_collisions 0. A group without points stops the job.',
+    ('sim_softbody', 'pin_strength'): 'name of a number attribute (0-1) on the input points: 1 never moves, 0 is free, between is '
+                                      'held softly',
+    ('sim_softbody', 'pin_falloff'): 'm; the hold fades from 1 at pin_group to 0 at this distance (0 = only the group is held)',
+    ('sim_softbody', 'keep_attributes'): 'up to 8 point attribute names carried through the solve, space separated',
+    ('shape_follow', 'rigid_group'): 'hard pieces (buckles, bolts): each takes one rotation and shift only. ' + _GROUP_NONE,
+    ('shape_follow', 'rigid_pieces'): 'connected: each connected part of rigid_group is a piece; whole: the group is one piece; '
+                                      'name: one piece per primitive name value',
+    ('shape_follow', 'rigid_falloff'): 'm; soft points this near a rigid piece blend into its motion, so the border does not tear',
+    ('shape_follow', 'pin_group'): 'ends that stay where they are; a rigid piece with a pinned point stays as a whole. ' + _GROUP_NONE,
+    ('shape_follow', 'pin_falloff'): 'm; the hold fades from 1 at pin_group to 0 at this distance',
+    ('shape_follow', 'locality'): 'how much the nearest surface points count: 1 smooth and wide, 4 follows the surface closely',
+    ('shape_follow', 'joint_distance'): 'm; points of two parts this close at the start are a joint, whose gap before and after is '
+                                        'reported',
     ('sim_rigid', 'frame'): 'end frame at 24 fps; pieces x frame x substeps <= 120000',
     ('sim_rigid', 'substeps'): 'collision substeps per frame (more = fewer pieces sinking into each other)',
     ('sim_rigid', 'pieces'): 'connected: each connected part is a piece (named piece0, piece1...); name: one piece per '

@@ -245,3 +245,8 @@ cloth_report.py
 cloth_vex.py
 group_preview.py
 test_cloth_layers.py
+body_report.py
+rigid_fit.py
+shape_follow.py
+test_shape_follow.py
+test_softbody_pins.py
