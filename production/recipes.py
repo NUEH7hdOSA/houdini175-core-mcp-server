@@ -222,7 +222,7 @@ BODY_HANG = {
                                                             'size': [0.14, 0.04, 0.1]}},
             {'id': 'follow', 'type': 'shape_follow', 'params': {'rigid_group': 'hard', 'rigid_pieces': 'whole',
                                                                 'rigid_falloff': 0.08, 'pin_group': 'upper',
-                                                                'pin_falloff': 0.05}},
+                                                                'pin_falloff': 0.05, 'joint_distance': 0.04}},
             {'id': 'all', 'type': 'merge', 'params': {}},
             {'id': 'shade', 'type': 'normal', 'params': {}},
         ],

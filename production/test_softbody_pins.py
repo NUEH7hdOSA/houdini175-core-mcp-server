@@ -1,6 +1,8 @@
 """Pins on sim_softbody and its body report: volume, folded faces, crossings, struts (no Houdini)."""
 import copy
+import io
 import json
+import os
 import unittest
 
 import body_report
@@ -59,6 +61,15 @@ class PinTests(unittest.TestCase):
         value = sop_estimate(graph({'pin_group': 'top'}))['simulations'][0]
         self.assertIn('pin_group', value['group_points'])
         self.assertIn('pin_group', value['groups_checked'])
+
+
+class GuideTests(unittest.TestCase):
+    def test_the_guide_shows_the_example_request_as_it_is(self):
+        from recipes import EXAMPLES
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'CLOSED_BODY.md')
+        with io.open(path, encoding='utf-8') as stream:
+            shown = stream.read().split('```json')[1].split('```')[0]
+        self.assertEqual(json.loads(shown), EXAMPLES['body_hang']['request'])
 
 
 class BodyTests(unittest.TestCase):

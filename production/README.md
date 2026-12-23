@@ -120,11 +120,11 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 ### 目的別の手順を読む（usage_guide）
 
-`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`cloth`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
+`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`cloth`・`softbody`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
 
 ### 作例（sop_graph_examples）
 
-`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（体の上に置いた布の後ろ端を留めて、前へ垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）、`surface_fit`（輪を手足の周りに沿わせて、全周のすき間を読む）、`pbr_textures`（端がつながる albedo・normal・ORM の3枚の PNG）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
+`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（体の上に置いた布の後ろ端を留めて、前へ垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`cloth_layer`（軽い布で解いてから伸びを戻す）、`body_hang`（上を留めて吊ったかたまりに、金具付きのベルトを追従させる）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）、`surface_fit`（輪を手足の周りに沿わせて、全周のすき間を読む）、`pbr_textures`（端がつながる albedo・normal・ORM の3枚の PNG）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
 
 ### 見積りのヒントと、グループ指定の拒否
 
@@ -1111,6 +1111,12 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 中身は、サーバーが書いた決まった VEX のサブネットです（要求からは検証済みの数値しか入りません）。ワーカーは、当たった点が面の上にあること、Python で計算し直した位置と 1e-4 m 以内で合うこと、断面の中の辺の長さが変わらないこと（`section_max_change`）を確かめます。
 
+### 軽い閉じた形に部品を追従させる（shape_follow）
+
+`shape_follow` ノードは、細かい部品（入力0）を、軽い閉じた形の動きに付いて行かせます。入力1が動く前、入力2が動いた後の形で、点と面が同じ順の同じ形にします（5000点まで。`sim_softbody` の入力と出力など）。部品の各点には、軽い形の全部の点から、近い点ほど重く見た最小二乗の回転と移動を1つ決めて与えます。`rigid_group` の部品は、部品ごとに1つの回転と移動だけで動くので形が変わりません。`pin_group` の点は動きません。どちらも `rigid_falloff`・`pin_falloff` で周りになじませられます。
+
+結果の `shape_follows` に、硬い部品の中の距離の変化（`rigid`）、固定した端（`pins`）、部品どうしのすき間の始めと終わり（`joints`）、辺の伸び（`edges`）が入ります。ワーカーは、点と面が変わらないこと、滑らかな動きを一部の点について Python で計算し直した値と合うこと、硬い部品の中の距離と固定点が変わらないことを確かめます。使い方は [CLOSED_BODY.md](CLOSED_BODY.md) にあります。
+
 ### 布・ソフトボディ・粒・Solver SOP・剛体（sim_cloth・sim_softbody・sim_grains・sim_solver・sim_rigid）
 
 `sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並び（下の項目を使うと、その分のノードが決まった位置に入ります）で、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
@@ -1158,6 +1164,8 @@ Core 17.5.460 で、閉じた円柱（体）の外側に開いた筒の布（640
 - `sim_softbody`：入力0の閉じた形を、布の皮（`bend_stiffness` 既定1、`thickness`）と中身で、弾むかたまりとして落とします。中身は `interior` で選びます。
   - `pressure`（既定）：中の圧力（`pressure` 0.5〜3、1で元の体積、1より大きいと膨らむ）で支える、空気の入ったボールのような中空の体です。
   - `struts`：Vellum のストラット（各点から体の内側へ張る支柱）で中身を支える、グミのように詰まった体です。`strut_stiffness`（1〜10000、既定30）、`struts_per_point`（1点あたりの本数 1〜4、既定1）、`strut_damping`（揺れの減衰 0〜1、既定0.1）を決められ、`pressure` は使いません。ストラットは法線の向きで内側へ張るので、外向きの法線を持つ閉じた形が要ります。1本もできないときは止めます。Core 17.5.460 で、642点の球を既定値で落とすと着地で約11%潰れ、120フレームで元の高さの約96%まで戻って落ち着きました（硬さ1000ではほとんど変形せず、1〜10では潰れたまま戻りません）。
+  - 一部を留める：`pin_group`・`pin_strength`・`pin_falloff`・`keep_attributes` を `sim_cloth` と同じ書き方で使えます（`pressure` でも `struts` でも）。留めるときは `self_collisions: 0`（既定は1）が要ります。グループが空なら止まります。
+  - 結果の `body` に、固定点の数と移動（`pins`）、支柱の本数（`struts`）、体積比（`volume`）、面の反転と折れ（`faces`）、自己交差（`self_intersections`）、固定点を除いた速度（`motion`）、接触（`contacts`）、辺の伸び（`edges`）、`warnings` が入ります。手順と読み方は [閉じた柔らかい形の一部を固定し、部品を追従させる](CLOSED_BODY.md) にあります。
   - 上限は布と同じです。
   - 結果の `simulations` には当たり判定も入ります。`contacts` は、このノードの id と、触れた相手（`ground` か、衝突物の面の `name` の値、`name` が無ければ `collider`）の組を並べ替えたもの、`first_contact_frames` はそれぞれ最初に触れたフレーム、`contact_count` は組の数です（500組まで、超えると `contacts_truncated`）。衝突物は、体の点が一番近い面から厚みの2倍以内にあれば触れたとみなし（Ray SOP の最小距離）、地面は Vellum が当たりを報告し、かつ y が厚みの2倍以下の点があれば触れたとみなします。`end_intersections` は、最後のフレームで体が衝突物にめり込んでいる箇所の数です（Intersection Analysis SOP、三角形にした衝突物と比べます）。
 - `sim_grains`：入力0の閉じた形の中を `grain_size`（0.02〜0.5 m、既定0.1）の粒で埋めて、砂のように崩します。粒は2000個まで（細かすぎると解く前に断ります）で、ポリゴンを返すために粒1つを正八面体1つ（6点）にして出します。

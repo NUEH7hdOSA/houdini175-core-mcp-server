@@ -193,9 +193,10 @@ def check_sim(kind, params, points, collider=False):
         if params['interior'] == 'pressure' and any(params[k] != defaults[k][3] for k in STRUT_KEYS):
             raise ValueError("strut_stiffness, struts_per_point and strut_damping need sim_softbody interior 'struts'")
     if kind in ('sim_cloth', 'sim_softbody') and (params.get('pin_group') or params.get('pin_strength')) and params['self_collisions']:
-        # Core 17.5.460: pinned cloth with self collisions did not cook to the same shape again from the saved HIP.
-        raise ValueError('%s with pin_group or pin_strength needs self_collisions 0 (pinned cloth with self collisions does not '
-                         'cook the same again from the saved HIP)' % kind)
+        # Core 17.5.460: pinned cloth with self collisions did not cook to the same shape again from the saved HIP, and a
+        # pinned soft body that folded onto itself came back up to 7.9 mm apart.
+        raise ValueError('%s with pin_group or pin_strength needs self_collisions 0 (pinned shapes with self collisions do not '
+                         'solve the same again from the saved HIP)' % kind)
     if kind == 'sim_cloth':
         _check_cloth(params)
         if params['proxy_points']:
