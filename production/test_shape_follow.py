@@ -1,6 +1,8 @@
 """shape_follow: request, fixed subnet and the measurement in plain Python (no Houdini)."""
+import ast
 import copy
 import json
+import os
 import re
 import unittest
 
@@ -53,6 +55,24 @@ class RequestTests(unittest.TestCase):
         for counts in ((10, 5001, 5001), (20000, 2001, 2001)):
             with self.subTest(counts=counts), self.assertRaises(ValueError):
                 follow.check_inputs(*counts)
+
+
+class WorkerTests(unittest.TestCase):
+    def test_calls_inside_the_worker_fit_their_functions(self):
+        # The worker needs Houdini to run, so a call with too many arguments would only show up there.
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'native_worker.py'), encoding='utf-8') as stream:
+            tree = ast.parse(stream.read())
+        takes = dict((n.name, [a.arg for a in n.args.args]) for n in tree.body if isinstance(n, ast.FunctionDef))
+        checked = 0
+        for call in ast.walk(tree):
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in takes:
+                names = takes[call.func.id]
+                self.assertLessEqual(len(call.args) + len(call.keywords), len(names), call.func.id)
+                for given, name in zip(call.args, names):
+                    if isinstance(given, ast.Name) and given.id.endswith('_info'):
+                        self.assertEqual(given.id, name)
+                checked += 1
+        self.assertGreater(checked, 3)
 
 
 class MotionTests(unittest.TestCase):
