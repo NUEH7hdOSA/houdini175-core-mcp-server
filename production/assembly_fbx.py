@@ -117,8 +117,8 @@ def validate_export(value, part_ids=(), rig=None, skinned=(), morphed=()):
         if isinstance(given, dict):
             from assembly_morph_normals import validate_settings
             given = validate_settings(given)
-        elif not isinstance(given, bool):
-            raise InputError('export.morph_normals', 'needs true, false or the Normal SOP settings '
+        elif given != 'turn' and not isinstance(given, bool):
+            raise InputError('export.morph_normals', 'needs true, false, "turn" or the Normal SOP settings '
                              '{"add_normals_to": "vertices" or "points", "cusp_angle": 0-180, "weighting": "angle", "uniform" or "area"}')
         if given and 'glb' not in formats:
             raise InputError('export.morph_normals', 'only changes the GLB: add "glb" to the formats')
