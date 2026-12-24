@@ -119,7 +119,7 @@ TOPICS = {
         'shape_save. See the change: shape_compare (before, after) colours it, with render or a GLB; mode in_out shows the side. '
         'Point colours are saved and applied along, but a GLB shape key only has positions and normals. For a game: '
         'assembly_job part with morphs {"prefix": "morph_"}, or on a rigged part morphs {"from": {"job", "sha256"}} to take them '
-        'from the sculpted job, and export glb. Read shape_keys (warnings, safe_share) and parts[].morph_faces (bad: '
+        'from the sculpted job, and export {"format": "glb", "morph_normals": "turn"}. Read shape_keys (warnings, safe_share) and parts[].morph_faces (bad: '
         'combinations that turn faces over). The example shape_keys does save, apply and wedge in one job.'),
     'bake': ('auto uv, and normal, AO and wear maps from a detailed mesh',
         'Bake a detailed shape onto a light mesh: the shape -> sculpt_detail (wrinkles, pores, weave, noise, image; up to 4 in a '

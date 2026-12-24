@@ -477,7 +477,7 @@ def _meshes(hou, plan, regions, joint_index, cook, export, table):
             from assembly_morph_normals import add_morph_normals
             try:
                 normal_settings[name] = add_morph_normals(hou, geo, source, obj, name, pairs, mesh, info, cook,
-                                                export['morph_normals'] if isinstance(export.get('morph_normals'), dict) else None)
+                                                export['morph_normals'] if export['morph_normals'] is not True else None)
             except ValueError as error:
                 raise ValueError('GLB mesh %s %s' % (name, error))
         meshes.append(mesh)

@@ -232,6 +232,40 @@ class AssemblyMorphsTests(unittest.TestCase):
         self.assertIn('parts[0].morphs.from', str(caught.exception.path if hasattr(caught.exception, 'path') else caught.exception))
 
 
+class TurnedNormalsTests(unittest.TestCase):
+    def turned(self, polygons, base, moved, points, normals):
+        from assembly_morph_normals import turned_normals
+        flat = turned_normals(polygons, base, moved, points, [c for n in normals for c in n])
+        return [flat[i:i + 3] for i in range(0, len(flat), 3)]
+
+    def test_option(self):
+        from assembly_fbx import validate_export
+        self.assertEqual(validate_export({'format': 'glb', 'morph_normals': 'turn'})['morph_normals'], 'turn')
+        with self.assertRaises(InputError):
+            validate_export({'format': 'fbx', 'morph_normals': 'turn'})
+
+    def test_custom_normals_turn_with_the_face(self):
+        square = [(0., 0., 0.), (1., 0., 0.), (1., 0., 1.), (0., 0., 1.)]
+        up = [(-y, x, z) for x, y, z in square]  # a quarter turn about Z
+        leaning = (.6, .8, 0.)
+        for n in self.turned([[0, 1, 2, 3]], square, up, [0, 1, 2, 3], [leaning] * 4):
+            for a, b in zip(n, (-.8, .6, 0.)):
+                self.assertAlmostEqual(a, b)
+        self.assertEqual(self.turned([[0, 1, 2, 3]], square, square, [0], [leaning]), [list(leaning)])
+
+    def test_split_points_turn_alike_but_layers_do_not_mix(self):
+        # two squares that share an edge as separate points, and a third one below that faces the other way
+        base = [(0., 0., 0.), (1., 0., 0.), (1., 0., 1.), (0., 0., 1.), (1., 0., 0.), (2., 0., 0.), (2., 0., 1.), (1., 0., 1.),
+                (1., 0., 1.), (2., 0., 1.), (2., 0., 0.), (1., 0., 0.)]
+        moved = [(x, x - 1. if i in (5, 6) else y, z) for i, (x, y, z) in enumerate(base)]
+        faces = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11]]
+        left, right, below = self.turned(faces, base, moved, [1, 4, 11], [(0., 1., 0.), (0., 1., 0.), (0., -1., 0.)])
+        for a, b in zip(left, right):
+            self.assertAlmostEqual(a, b)
+        self.assertLess(left[0], -.1)
+        self.assertEqual(below, [0., -1., 0.])
+
+
 class ReportTests(unittest.TestCase):
     def test_parent_checks_the_summary(self):
         sent = request({'face_wide': 0})
