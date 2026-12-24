@@ -236,7 +236,7 @@ def height_code(k, p):
     if p['coords'] == 'uv':
         return flat + head + '    return sd_flat%d(uv.x, uv.y);\n}\n' % k
     # Seen along the three axes and blended by the direction the surface faces.
-    return flat + head + ('    vector w = pow(abs(n), 6);\n    w /= max(w.x + w.y + w.z, 1e-9);\n'
+    return flat + head + ('    vector w = pow(abs(n), 10);\n    w /= max(w.x + w.y + w.z, 1e-9);\n'
                           '    return w.x * sd_flat{0}(p.z, p.y) + w.y * sd_flat{0}(p.x, p.z) + w.z * sd_flat{0}(p.x, p.y);\n}}\n').format(k)
 
 

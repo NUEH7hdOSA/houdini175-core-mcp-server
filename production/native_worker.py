@@ -215,8 +215,8 @@ def main():
    sim_info.append(checked_sim(item, nodes[item['id']], nodes.get(colliders.get(item['id'])), nodes.get(rests.get(item['id']))))
  fit_info=[checked_fit(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FIT_KIND]
  follow_info=[checked_follow(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FOLLOW_KIND]
- from sculpt_build import checked_sculpt
- sculpt_info=[checked_sculpt(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type'] in SCULPT_KINDS]
+ from sculpt_build import baked_nodes, checked_sculpt
+ sculpt_info=[checked_sculpt(hou, item, nodes[item['id']], item['id'] in baked_nodes(graph)) for item in graph['nodes'] if item['type'] in SCULPT_KINDS]
  from vop_graph import check_vop_cook
  for item in graph['nodes']:
   if item['type']=='attrib_vop':check_vop_cook(item['id'], nodes[item['id']])

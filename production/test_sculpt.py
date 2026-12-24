@@ -130,6 +130,11 @@ class RequestTests(unittest.TestCase):
         graph, _ = validate_sop_request(request)
         values = dict((c[0], c[2]) for c in material_controls(graph['materials'][0]))
         self.assertEqual((values['basecolor_texture'], values['baseNormal_texture']), ('$HIP/bake/color.png', '$HIP/bake/normal.png'))
+        self.assertEqual((values['basecolor_textureColorSpace'], values['baseNormal_colorspace']), ('auto', 'linear'))
+        request['bake']['maps'].append('metallic')
+        request['materials'][0]['metallic_texture'] = 'bake_metallic'
+        values = dict((c[0], c[2]) for c in material_controls(validate_sop_request(request)[0]['materials'][0]))
+        self.assertEqual(values['metallic_textureColorSpace'], 'linear')
         request['materials'][0]['roughness_texture'] = 'bake_roughness'
         with self.assertRaises(ValueError):
             validate_sop_request(request)
@@ -180,6 +185,14 @@ class MeasureTests(unittest.TestCase):
         info = self.summary(node(one('sculpt', strokes({}))))
         info['strokes'].append(dict(info['strokes'][0], touched=0))
         self.assertEqual(build.warnings(item, info), ['strokes[0]_finer_than_the_mesh', 'strokes[1]_touched_nothing'])
+
+    def test_a_baked_detail_may_be_finer_than_the_mesh(self):
+        graph, _ = validate_sop_request(bake_job({'high': 'relief'}))
+        self.assertEqual(build.baked_nodes(graph), ['relief'])
+        item = [n for n in graph['nodes'] if n['id'] == 'relief'][0]
+        info = {'folded_faces': 0, 'max_move': .01, 'edge_length': 1.}
+        self.assertEqual(build.warnings(item, info), ['finer_than_the_mesh'])
+        self.assertEqual(build.warnings(item, info, True), [])
 
     def test_refusals_reach_the_reply(self):
         for text in ('sculpting node x: made no surface', 'bake: the uv of x has no area'):

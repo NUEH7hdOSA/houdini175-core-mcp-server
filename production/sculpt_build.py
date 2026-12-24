@@ -86,7 +86,18 @@ def uv_report(rings):
             'faces_without_uv_area': sum(1 for a in areas if abs(a) < 1e-12)}
 
 
-def warnings(node, info):
+def baked_nodes(graph):
+    """The sculpt_detail nodes the bake block draws per texel: the mesh under them may be as coarse as it likes."""
+    nodes = dict((n['id'], n) for n in graph['nodes'])
+    source = dict((l['dst'], l['src']) for l in graph['connections'] if l['input'] == 0)
+    found, at = [], graph['bake']['high'] if 'bake' in graph else None
+    while at is not None and nodes[at]['type'] == 'sculpt_detail':
+        found.append(at)
+        at = source[at]
+    return found
+
+
+def warnings(node, info, baked=False):
     kind, p, out = node['type'], node['params'], []
     if kind == 'sculpt':
         for i, (stroke, said) in enumerate(zip(p['strokes'], info['strokes'])):
@@ -104,7 +115,7 @@ def warnings(node, info):
             out.append('nothing_moved')
     if kind == 'sculpt_mirror' and info['max_miss'] > 2 * info['edge_length']:
         out.append('shape_before_is_not_symmetric')
-    if kind == 'sculpt_detail' and p['size'] < 3 * info['edge_length']:
+    if kind == 'sculpt_detail' and not baked and p['size'] < 3 * info['edge_length']:
         out.append('finer_than_the_mesh')
     if kind in VOXEL_KINDS:
         if not info['closed']:
@@ -169,7 +180,7 @@ def _check_voxels(p, feeds):
     return _r(size / p['voxel_size'])
 
 
-def check_sculpt_cook(hou, item, subnet):
+def check_sculpt_cook(hou, item, subnet, baked=False):
     """Check the inputs, cook the subnet, compare topology and measure."""
     kind, p = item['type'], item['params']
     feeds = [n.geometry() for n in subnet.inputs()]
@@ -218,14 +229,14 @@ def check_sculpt_cook(hou, item, subnet):
         info.update(strokes=_strokes(item, subnet, faces, shapes[0][1]), mask=_mask(out))
     if kind == 'sculpt_mirror':
         info['max_miss'] = _r(max(subnet.node('copy').geometry().pointFloatAttribValues('sc_miss')))
-    info['warnings'] = warnings(item, info)
+    info['warnings'] = warnings(item, info, baked)
     return info
 
 
-def checked_sculpt(hou, item, subnet):
+def checked_sculpt(hou, item, subnet, baked=False):
     """check_sculpt_cook, with every refusal in the one-line form worker_sculpt_error() hands to the reply."""
     try:
-        return check_sculpt_cook(hou, item, subnet)
+        return check_sculpt_cook(hou, item, subnet, baked)
     except ValueError as refused:
         raise ValueError('sculpting node %s: %s' % (item['id'], ' '.join(str(refused).split())))
 
@@ -239,7 +250,7 @@ def worker_sculpt_error(stderr):
     return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900] if match else None
 
 
-def _valid(node, info):
+def _valid(node, info, baked):
     kind = node['type']
     if not isinstance(info, dict) or set(info) != set(COMMON + KEYS[kind]) or info['id'] != node['id'] or info['type'] != kind:
         return False
@@ -253,7 +264,7 @@ def _valid(node, info):
         return False
     if kind in VOXEL_KINDS and info['points'] > node['params']['max_points']:
         return False
-    return info['warnings'] == warnings(node, info)
+    return info['warnings'] == warnings(node, info, baked)
 
 
 def verified_sculpts(request, report):
@@ -261,7 +272,8 @@ def verified_sculpts(request, report):
     from schema import validate_sop_request
     wanted, claimed = [], report.get('sculpts')
     if any(isinstance(n, dict) and n.get('type') in KINDS for n in json.loads(request).get('nodes', [])):
-        wanted = [n for n in validate_sop_request(json.loads(request))[0]['nodes'] if n['type'] in KINDS]
+        graph = validate_sop_request(json.loads(request))[0]
+        wanted, baked = [n for n in graph['nodes'] if n['type'] in KINDS], baked_nodes(graph)
     if not wanted:
         if claimed is not None:
             raise ValueError('Sculpting summary without a sculpting node')
@@ -269,6 +281,6 @@ def verified_sculpts(request, report):
     if not isinstance(claimed, list) or len(claimed) != len(wanted):
         raise ValueError('Missing sculpting summary')
     for node, info in zip(wanted, claimed):
-        if not _valid(node, info):
+        if not _valid(node, info, node['id'] in baked):
             raise ValueError('Sculpting summary differs from the request: ' + node['id'])
     return claimed

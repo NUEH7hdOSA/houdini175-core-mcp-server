@@ -1,7 +1,6 @@
 """Fixed VEX of the bake block: every texel of the light mesh looks up the detailed one (no Houdini imports).
 
 flat     the light mesh laid out by its uv, carrying position, normal and tangent
-high_n   smooth normals of the detailed mesh
 hit      where each texel lies on the detailed mesh
 maps     the values of the maps, as point attributes of one point per texel
 """
@@ -58,8 +57,6 @@ setdetailattrib(0, "fl_space", space);
 setdetailattrib(0, "fl_area", area);
 '''
 
-HIGH_N = NORMAL + 'v@bk_n = st_normal(0, @ptnum);\n'
-
 HIT = r'''// fixed texel lookup: point wrangle; input 0 the texels, input 1 the uv layout, input 2 the detailed mesh
 int col = @ptnum % $RES, row = @ptnum / $RES, pr;
 vector uv, at = set((col + 0.5) / $RES, (row + 0.5) / $RES, 0);
@@ -88,29 +85,34 @@ if (i@bk_in) {
     }
     i@bk_prim = found; v@bk_uv = where;
     v@bk_hp = primuv(2, "P", found, where);
-    vector hn = $HAS_N ? vector(primuv(2, "N", found, where)) : vector(primuv(2, "bk_n", found, where));
+    vector hn = primuv(2, "N", found, where);
     v@bk_hn = i@bk_miss ? n : normalize(hn);
 }
 '''
 
 MAPS = r'''
 // fixed map values: point wrangle; input 0 the texels with their hits, input 1 the detailed mesh
-function float bk_open(vector p; vector n; vector a; vector b; float reach; float bias; int rays; int id) {
-    // The share of rays over the half sphere around n that meet nothing within reach, far hits counting less.
-    float shut = 0;
+function float bk_open(vector p; vector n; vector a; vector b; vector face; float reach; float bias; int rays; int id) {
+    // The share of rays over the half sphere around n that meet nothing within reach, far hits counting less.  Rays that
+    // a smooth normal sends below the face itself are left out.  Golden-angle turns spread the rays evenly.
+    float shut = 0; int sent = 0;
+    vector r = random(set(id, 7, 11));
     for (int i = 0; i < rays; i++) {
-        vector r = random(set(id, i, 11)), hit, uv;
-        float turn = 6.2831853 * r.x, out = sqrt((i + r.y) / rays);
+        vector hit, uv;
+        float turn = 6.2831853 * frac(r.x + i * 0.61803399), out = sqrt((i + r.y) / rays);
         vector dir = a * cos(turn) * out + b * sin(turn) * out + n * sqrt(max(1 - out * out, 0));
-        int h = intersect(1, p + n * bias, dir * reach, hit, uv);
+        if (dot(dir, face) <= 0) continue;
+        sent++;
+        int h = intersect(1, p + face * bias, dir * reach, hit, uv);
         if (h >= 0) shut += 1 - distance(hit, p) / reach;
     }
-    return 1 - clamp(shut / rays, 0, 1);
+    return 1 - clamp(shut / max(sent, 1), 0, 1);
 }
 v@bk_normal = {0, 0, 1}; f@bk_height = 0; f@bk_ao = 1; f@bk_curve = 0; v@bk_color = 0; f@bk_rough = 0; f@bk_metal = 0;
 if (i@bk_in) {
     vector n = v@bk_hn, p = v@bk_hp;
-    vector a = normalize(cross(n, abs(n.y) < 0.9 ? {0, 1, 0} : {1, 0, 0})), b = cross(n, a);
+    vector a = normalize(cross(n, abs(n.y) < 0.9 ? {0, 1, 0} : {1, 0, 0})), b = cross(n, a), face = prim_normal(1, i@bk_prim, v@bk_uv);
+    if (dot(face, n) < 0) face = -face;
     vector uv = 0, ua = 0, ub = 0;
     if ($UV) {
         // uv, and how it changes along a and b, from the face that was hit
@@ -134,10 +136,10 @@ $DETAILS
     v@bk_normal = set(dot(fine, lt), dot(fine, cross(ln, lt)) * f@bk_ls, dot(fine, ln));
     f@bk_height = i@bk_miss ? 0 : dot(p + n * h - v@bk_lp, ln);
     float pit = clamp(-low, 0, 1);
-    if ($AO) f@bk_ao = bk_open(p, n, a, b, $AO_REACH, $BIAS, $RAYS, @ptnum) * (1 - 0.5 * pit);
+    if ($AO) f@bk_ao = bk_open(p, n, a, b, face, $AO_REACH, $BIAS, $RAYS, @ptnum) * (1 - 0.5 * pit);
     if ($CURVE) {
-        float convex = 2 * (1 - bk_open(p, -n, a, b, $EDGE, $BIAS, $RAYS, @ptnum));
-        float concave = 2 * (1 - bk_open(p, n, a, b, $EDGE, $BIAS, $RAYS, @ptnum));
+        float convex = 2 * (1 - bk_open(p, -n, a, b, -face, $EDGE, $BIAS, $RAYS, @ptnum));
+        float concave = 2 * (1 - bk_open(p, n, a, b, face, $EDGE, $BIAS, $RAYS, @ptnum));
         f@bk_curve = clamp(convex - concave - 0.5 * pit, -1, 1);
         if ($WEAR) {
             float k = 0, amp = 0.6;
@@ -162,10 +164,10 @@ ONE_DETAIL = r'''        {
 '''
 
 
-def hit_code(bake, sizes, has_n):
+def hit_code(bake, sizes):
     """sizes: reach and touch in metres, from the size of the light mesh."""
     return fill(HIT, RES=bake['resolution'], PADDING=float(bake['padding'] + .5) / bake['resolution'], TOUCH=float(sizes['touch']),
-                REACH=float(sizes['reach']), HAS_N=int(has_n))
+                REACH=float(sizes['reach']))
 
 
 def maps_code(bake, details, sizes):

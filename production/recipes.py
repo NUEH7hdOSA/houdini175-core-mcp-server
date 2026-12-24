@@ -239,7 +239,8 @@ SCULPT_FORM = {
     'steps': [
         'voxel_build melts two rough shapes together (blend) into one even mesh; voxel_remesh can do it again after big changes.',
         'sculpt runs its strokes in order: dig the eye sockets, raise a brow, cut a groove for the mouth, mask the top and inflate '
-        'the rest a little, smooth. symmetry x repeats each stroke on the other side.',
+        'the rest a little, smooth. symmetry x repeats each stroke on the other side; a path that starts a little across the '
+        'mirror plane (the mouth) leaves no gap in the middle.',
         'Read sculpts: warnings first, then for each stroke touched (points) and max_move (m).',
         'turntable gives contact_sheet.png with the shape from several sides: look at it, change the strokes, send it again.',
     ],
@@ -248,14 +249,14 @@ SCULPT_FORM = {
     'request': {
         'nodes': [
             {'id': 'skull', 'type': 'sphere', 'params': {'radius': 0.5, 'center': [0, 0.2, 0], 'rows': 24, 'cols': 32}},
-            {'id': 'jaw', 'type': 'sphere', 'params': {'radius': 0.32, 'center': [0, -0.2, 0.2], 'rows': 20, 'cols': 28}},
-            {'id': 'head', 'type': 'voxel_build', 'params': {'operation': 'add', 'blend': 0.12, 'voxel_size': 0.02}},
+            {'id': 'jaw', 'type': 'sphere', 'params': {'radius': 0.32, 'center': [0, -0.2, 0.2], 'rows': 24, 'cols': 32}},
+            {'id': 'head', 'type': 'voxel_build', 'params': {'operation': 'add', 'blend': 0.12, 'voxel_size': 0.02, 'smooth': 4}},
             {'id': 'form', 'type': 'sculpt', 'params': {'symmetry': 'x', 'strokes': [
                 {'brush': 'dig', 'path': [[0.18, 0.18, 0.48]], 'radius': 0.14, 'strength': 0.08},
                 {'brush': 'raise', 'path': [[0.05, 0.3, 0.5], [0.2, 0.36, 0.45], [0.33, 0.28, 0.36]], 'radius': 0.08,
                  'strength': 0.05, 'taper': 0.5},
                 {'brush': 'raise', 'path': [[0, 0.2, 0.52], [0, 0.02, 0.56]], 'radius': 0.1, 'strength': 0.09, 'taper': 0.3},
-                {'brush': 'groove', 'path': [[0, -0.2, 0.55], [0.12, -0.19, 0.5], [0.2, -0.15, 0.42]], 'radius': 0.07,
+                {'brush': 'groove', 'path': [[-0.1, -0.19, 0.52], [0, -0.2, 0.55], [0.12, -0.19, 0.5], [0.2, -0.15, 0.42]], 'radius': 0.07,
                  'strength': 0.04, 'falloff': 'sharp', 'taper': 0.4},
                 {'brush': 'mask', 'path': [[0, 0.75, 0]], 'radius': 0.6, 'strength': 1},
                 {'brush': 'inflate', 'path': [[0.3, -0.05, 0.35]], 'radius': 0.16, 'strength': 0.04, 'mask': 'outside'},
@@ -265,7 +266,8 @@ SCULPT_FORM = {
         ],
         'connections': [_link('skull', 'head', 0), _link('jaw', 'head', 1)] + _chain('head', 'form', 'shade'),
         'output': 'shade',
-        'render': {'camera': {'position': [0.7, 0.35, 2.2], 'look_at': [0, 0.05, 0]}, 'resolution': [320, 320], 'turntable': 4},
+        'render': {'camera': {'position': [0.35, 0.3, 2.4], 'look_at': [0, 0.05, 0]}, 'light': {'position': [1, 3, 5]},
+                   'resolution': [320, 320], 'turntable': 4},
     },
 }
 
