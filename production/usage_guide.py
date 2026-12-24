@@ -32,6 +32,7 @@ STEPS = (
         'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
         'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, body_hang, rigid_drop, lod, '
+        'sculpt_form, bake_detail, '
         'group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
         'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
         'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
@@ -46,7 +47,7 @@ STEPS = (
 
 RULES = (
         'sop_graph_job rules that are easy to miss: connections run forward only (src must come before dst '
-        'in the nodes list); every node must feed the output (no side branches); grid lies in the XZ plane '
+        'in the nodes list); every node must feed the output (no side branches, except the one bake.high names); grid lies in the XZ plane '
         'at the origin (turn it with an xform); at most 2 simulation nodes per job.')
 
 APPROVAL = (
@@ -99,6 +100,26 @@ TOPICS = {
         '1 and after on input 2 (same points), rigid_group for hard pieces and pin_group for fixed ends; the reply '
         '(shape_follows) has rigid.max_distance_change, joints (gaps between parts before and after) and edges -> normal. '
         'The example body_hang does both in one job.'),
+    'sculpt': ('shape a mesh with brushes, masks, symmetry and voxels',
+        'Sculpt: rough shapes (sphere, tube, sweep, box) -> voxel_build (add, subtract, intersect; blend melts them together) or '
+        'merge -> voxel_remesh (one even mesh) -> sculpt with strokes [{brush, path, radius, strength}] -> normal. Paths only need '
+        'to be near the surface (snap 1); one point is a dab. Radius: at least 3 edges of the mesh, strength a tenth to a half of '
+        'it, in metres (smooth, pinch and mask: a share 0-1). Work from large to small, a smooth stroke over rough places, and '
+        'voxel_remesh again before sculpting on a stretched place. symmetry x repeats every stroke on the other side; '
+        'sculpt_mirror copies a one-sided change (input 0 after, input 1 before). Only a part: brush mask (or mask_group) first, '
+        'then strokes with mask inside or outside. Read sculpts in the reply: warnings, then strokes (touched, max_move). To judge '
+        'the look add render with turntable 4-6, change the strokes and send the job again. Finer than the mesh can carry: '
+        'topic bake. The example sculpt_form does it in one job.'),
+    'bake': ('auto uv, and normal, AO and wear maps from a detailed mesh',
+        'Bake a detailed shape onto a light mesh: the shape -> sculpt_detail (wrinkles, pores, weave, noise, image; up to 4 in a '
+        'row) is the high branch, which need not feed the output; the same shape -> polyreduce -> uv_auto -> normal is the light '
+        'mesh and the output. bake {high, resolution, maps} writes artifacts/bake/<map>.png: normal (green +V, flip_green 1 for '
+        'DirectX), ao, height (0.5 is the light surface), curvature (0.5 flat, bright edges, dark hollows) and, from the shape '
+        'itself, color, roughness and metallic with worn edges and dirty hollows (bake.wear). sculpt_detail is computed per texel, '
+        'so size may be a few texels wide without a dense mesh. Use the maps in a materials entry as bake_normal, bake_color, '
+        'bake_roughness, bake_metallic (normal_texture, base_color_texture ...). Read bake in the reply: warnings, texel_size '
+        '(keep details at least 4 texels wide), missed (raise max_distance), covered, uv_overlap. The example bake_detail does it '
+        'in one job.'),
     'rigid': ('falling and colliding pieces with a contact report',
         'Rigid bodies (falling, stacking, colliding boxes, balls, fracture pieces): name each piece (name '
         'node, or box -> scatter -> voronoifracture, whose pieces report as piece<n>) -> merge -> sim_rigid '
@@ -182,11 +203,11 @@ SUMMARIES = {
         'deliver); every node must feed the output. The nodes[].type schema lists every type with its '
         'inputs, params and defaults: modelling, UV, groups, VDB, heightfields, fracture, simulation '
         '(sim_cloth, sim_softbody, sim_grains, sim_solver, sim_rigid), surface_fit (lay a ring or belt on a '
-        'body), shape_follow (parts follow a simulated light shape), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
+        'body), shape_follow (parts follow a simulated light shape), sculpt / sculpt_mirror / voxel_build / voxel_remesh / sculpt_detail (brushes, masks, voxels, fine relief), uv_auto, file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
         'job by job_id and sha256), user_hda0-2, labs_*, vex_wrangle (user approval).\nOptional blocks: '
         'delivery (hip_bgeo_glb adds a GLB), final_check (do faces survive when the piece is scaled down '
         'later), textures (COP2 maps as PNG, incl. cop_height_to_normal and cop_channel_pack for ORM), '
-        'materials + output_material, render (Mantra PNG), scene (objects and parents), animation, exports '
+        'bake (normal, AO, height, curvature and wear maps of a light mesh from a detailed one), materials + output_material, render (Mantra PNG), scene (objects and parents), animation, exports '
         '(bgeo.sc/obj/ply/stl/abc/fbx), wedge (vary one number), make_hda, node_ops (channel links, HScript, '
         'keys), rig (new bones for one mesh, skinned FBX).\nReply: job_id, files with sha256 (pass them to '
         'later jobs) and a report per block. Ready requests: sop_graph_examples. Call order per goal and the '

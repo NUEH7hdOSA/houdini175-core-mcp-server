@@ -1117,6 +1117,12 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 結果の `shape_follows` に、硬い部品の中の距離の変化（`rigid`）、固定した端（`pins`）、部品どうしのすき間の始めと終わり（`joints`）、辺の伸び（`edges`）が入ります。ワーカーは、点と面が変わらないこと、滑らかな動きを一部の点について Python で計算し直した値と合うこと、硬い部品の中の距離と固定点が変わらないことを確かめます。使い方は [CLOSED_BODY.md](CLOSED_BODY.md) にあります。
 
+### 形を彫り、細部を画像に焼き込む（sculpt・voxel_build・voxel_remesh・sculpt_detail・uv_auto・bake）
+
+`sculpt` は、位置・半径・強さ・通り道で書いた筆（盛る・へこませる・ならす・つまむ・膨らませる・溝・マスク）を最大40筆、順に行います。`sculpt_mirror` は片側の変形を反対側に写し、`voxel_build` と `voxel_remesh` は形をボリュームとして足し引きし、均一なメッシュに作り直します。`sculpt_detail` はしわ・毛穴・布目・ノイズ・画像の細かい起伏、`uv_auto` は切れ目探し・展開・配置をまとめて行います。結果の `sculpts` に、筆ごとの動いた点数と距離、体積、UVの島の数と、警告が入ります。
+
+`bake` ブロックは、軽いメッシュ（`low`、既定は出力）に、細かい形（`high`）のノーマル・AO・高さ・曲率と、角の擦れ・くぼみの汚れから作った色・粗さ・金属感を焼き、`artifacts/bake/` にPNGで書きます。解像度は128〜1024、解像度の2乗×`samples` は1024×1024×32までです。親プロセスはPNGをもう一度読み、記録と合うことを確かめます。使い方は [SCULPTING.md](SCULPTING.md) にあります。
+
 ### 布・ソフトボディ・粒・Solver SOP・剛体（sim_cloth・sim_softbody・sim_grains・sim_solver・sim_rigid）
 
 `sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並び（下の項目を使うと、その分のノードが決まった位置に入ります）で、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
