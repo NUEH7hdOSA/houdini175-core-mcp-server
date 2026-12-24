@@ -75,6 +75,8 @@ class RequestTests(unittest.TestCase):
                 self.assertEqual(nodes[-1][0], 'output0')
 
     def check_code(self, code):
+        self.assertNotIn('setcomp', code)  # changes its argument in place and gives back a number
+        self.assertIsNone(re.search(r'\n +(vector|int|float) \w+\[\](,|;)', code.replace('        vector q[], w[];', '')), code)
         self.assertIsNone(re.search(r'\$(?!HIP/)', code), code)
         self.assertNotIn("u'", code)
         for a, b in ('{}', '()', '[]'):

@@ -41,10 +41,10 @@ $POINTS
 float far = 0;
 int count = 0;
 for (int s = 0; s < $SIDES; s++) {
-    vector line[];
+    vector line[] = {}, curve[] = {}, out[] = {};   // VEX keeps an array of the round before unless it is emptied
     foreach (vector w; want) {
         vector q = w;
-        if (s) q = setcomp(q, 2 * $ORIGIN - getcomp(q, $AXIS), $AXIS);
+        if (s) q[$AXIS] = 2 * $ORIGIN - w[$AXIS];
         if ($SNAP) {
             int pr; vector uv;
             float d = xyzdist(0, q, pr, uv);
@@ -54,7 +54,6 @@ for (int s = 0; s < $SIDES; s++) {
         push(ends, q);
     }
     int last = len(line) - 1, each = max($SAMPLES / max(last, 1), 1);
-    vector curve[];
     push(curve, line[0]);
     for (int i = 0; i < last; i++) {
         vector b = line[i], c = line[i + 1], a = i > 0 ? line[i - 1] : 2 * b - c, d = i + 1 < last ? line[i + 2] : 2 * c - b;
@@ -64,7 +63,6 @@ for (int s = 0; s < $SIDES; s++) {
             push(curve, 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t));
         }
     }
-    vector out[];
     foreach (vector q; curve) {
         vector dir = 0, face = 0, place = q;
         int pr; vector uv;
@@ -152,15 +150,21 @@ foreach (int i; some) setpointattrib(0, "P", i, p[i]);
 
 MIRROR = r'''// fixed side copy: point wrangle; input 0 the changed shape, input 1 the same points before
 vector rest = point(1, "P", @ptnum);
-float side = (getcomp(rest, $AXIS) - $ORIGIN) * $SIGN, tol = $TOLERANCE;
+float side = (rest[$AXIS] - $ORIGIN) * $SIGN, tol = $TOLERANCE;
 f@sc_miss = 0;
 if (side < -tol) {
-    vector across = setcomp(rest, 2 * $ORIGIN - getcomp(rest, $AXIS), $AXIS);
+    vector across = rest;
+    across[$AXIS] = 2 * $ORIGIN - rest[$AXIS];
     int pr; vector uv;
     f@sc_miss = xyzdist(1, across, pr, uv);
     vector was = primuv(1, "P", pr, uv), now = primuv(0, "P", pr, uv), step = now - was;
-    @P = rest + setcomp(step, -getcomp(step, $AXIS), $AXIS);
-} else if (side <= tol) @P = setcomp(@P, getcomp(rest, $AXIS), $AXIS);
+    step[$AXIS] = -step[$AXIS];
+    @P = rest + step;
+} else if (side <= tol) {
+    vector on = @P;
+    on[$AXIS] = rest[$AXIS];
+    @P = on;
+}
 '''
 
 # Rounded union, intersection or difference of two distance fields: k metres wide, so at most k / 4 is added or taken.
