@@ -109,7 +109,7 @@ def _filter(inputs, params, body, description, data=False, min_inputs=None, uses
 
 ENTRIES = {
     'cop_tile_noise': _gen(
-        {'style': ENUM(('smooth', 'ridged', 'billow', 'bands'), 'smooth'), 'cells': CELLS([6, 6]), 'octaves': INT(1, 8, 5),
+        {'style': ENUM(('smooth', 'ridged', 'billow', 'bands', 'veins'), 'smooth'), 'cells': CELLS([6, 6]), 'octaves': INT(1, 8, 5),
          'roughness': FLOAT(0, 1, .5), 'warp': FLOAT(0, 1, 0.), 'bands': FLOAT(1, 40, 6.), 'contrast': FLOAT(.1, 8, 1.3), 'seed': SEED},
         ('fbm',), '''int nx = p_cells_x;
 int ny = p_cells_y;
@@ -119,12 +119,13 @@ if (p_warp > 0.0) {
     u += 0.25 * p_warp * du;
     v += 0.25 * p_warp * dv;
 }
-float n = tx_fbm(u, v, nx, ny, p_octaves, p_roughness, p_seed, p_style == 3 ? 0 : p_style);
+float n = tx_fbm(u, v, nx, ny, p_octaves, p_roughness, p_seed, p_style == 3 ? 0 : (p_style == 4 ? 1 : p_style));
 if (p_style == 3) n = sin(6.2831853 * p_bands * n);
-float tone = clamp(0.5 + 0.5 * p_contrast * n, 0.0, 1.0);''',
+float tone = clamp(0.5 + 0.5 * p_contrast * n, 0.0, 1.0);
+if (p_style == 4) tone = pow(clamp(0.5 + 0.5 * n, 0.0, 1.0), 9.0 / p_contrast);''',
         'Tileable fractal noise, 0-1 around 0.5. cells [across, up] are whole counts of the largest features (very different '
         'counts give streaks: wood grain, brushed metal). ridged makes veins and cracks, billow lumps, bands wood rings or marble '
-        '(bands lines). warp bends it.'),
+        '(bands lines), veins thin bright lines on black. warp bends it.'),
     'cop_cells': _gen(
         {'output': ENUM(('distance', 'border', 'random', 'stones'), 'distance'), 'cells': CELLS([8, 8]), 'jitter': FLOAT(0, 1, 1.), 'seed': SEED},
         ('wrap', 'hash'), '''float gx = u * float(p_cells_x);

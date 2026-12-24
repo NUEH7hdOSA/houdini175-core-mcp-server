@@ -52,7 +52,7 @@
 | `pattern` | 模様をマスクにする（傷 `scratches`、目地 `bricks` など） |
 | `image` | 読み込んだ画像をマスクにする |
 
-`amount` は広さ、`softness` は境目のぼかし、`breakup` はノイズで崩す量です。
+`amount` は広さ、`softness` は境目のぼかし、`breakup` はノイズで崩す量です。角やくぼみに何も出ないときは、`gain` を上げます（ベイクを使うときの既定は5）。角の丸みが大きいモデルでは、`bake.edge_width` を丸みの半径くらいにします。
 
 ## モデルの形に合わせた擦れと汚れ
 
@@ -67,7 +67,7 @@
 
 | ノード | 働き |
 |---|---|
-| `cop_tile_noise` | 継ぎ目のないノイズ。`style` は smooth・ridged（ひび、葉脈）・billow・bands（木目、大理石） |
+| `cop_tile_noise` | 継ぎ目のないノイズ。`style` は smooth・ridged（ひび、葉脈）・billow・bands（木目）・veins（大理石の筋） |
 | `cop_cells` | 細胞模様（`stones` で丸い石、`border` でひびやうろこ） |
 | `cop_bricks` | レンガ、タイル、板 |
 | `cop_weave` | 平織り、綾織り、かご編み |

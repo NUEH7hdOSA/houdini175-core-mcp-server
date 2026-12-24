@@ -26,9 +26,11 @@ LAYER = {'color': RGB, 'color2': RGB, 'roughness': ('v2', 0, 1, None), 'metallic
          'thickness': ('float', -1, 1, 0.), 'level': ('int', 0, 1, 0), 'opacity': ('float', 0, 1, 1.), 'scale': ('float', .1, 16, 1.),
          'seed': ('int', 0, 9999, None)}
 MASK = {'amount': SHARE, 'softness': ('float', .001, 1, None), 'breakup': ('float', 0, 1, .6), 'cells': ('i2', 1, 256, [6, 6]),
-        'width': ('float', .001, .1, .006), 'invert': ('int', 0, 1, 0), 'seed': ('int', 0, 9999, None)}
+        'width': ('float', .001, .1, .006), 'invert': ('int', 0, 1, 0), 'seed': ('int', 0, 9999, None),
+        'gain': ('float', 0, 20, None)}
 TOP = {'height_scale': ('float', 0, 1, .02), 'ao_strength': ('float', 0, 4, 1.), 'flip_green': ('int', 0, 1, 0), 'seed': ('int', 0, 9999, 1),
        'apply': ('int', 0, 1, 0)}
+BAKED_GAIN = 5.          # soft edges give a baked curvature of only 0.5 + 0.1; sharp ones simply reach white
 BAKED = ('curvature', 'ao', 'normal')
 MATERIAL = 'surface'      # the id of the material that apply makes
 APPLIED = ('base_color', 'roughness', 'metallic', 'normal')
@@ -229,10 +231,12 @@ def _build_mask(graph, prefix, mask, below, baked, span):
         params.update(source='alpha', gain=min(20., stretch))
     elif 'curvature' in baked:
         source, occlusion = baked['curvature'], baked.get('ao') if place == 'hollows' else None
-        params['gain'] = 2.
+        params['gain'] = BAKED_GAIN
     else:
         source = graph.add(prefix + 'mask_curve', 'cop_height_curvature', {'source': 'alpha', 'radius': mask['width'], 'gain': min(50., 4. * stretch)},
                            (below,))
+    if mask['gain'] is not None:
+        params['gain'] = mask['gain']
     return graph.add(name, 'cop_wear_mask', params, (source, graph.add(prefix + 'mask_noise', 'cop_tile_noise', noise), occlusion))
 
 
@@ -286,6 +290,8 @@ def surface_schema():
              'level': '1 = the layer hides the relief below it (mud, snow); 0 = it follows it (paint, dust)',
              'scale': 'multiplies the cells of the pattern: 2 = finer', 'seed': 'other random places'}
     mask_notes = {'amount': 'how much is covered', 'softness': 'width of the edge of the mask', 'breakup': 'how much noise breaks up edges, hollows, high and low',
+                  'gain': 'for edges, hollows, high and low: strengthens the map they come from (left out: chosen for you, 5 for a bake); raise it '
+                          'when a soft shape shows no wear',
                   'cells': 'size of that noise (whole counts across, up)', 'width': 'edges and hollows without a bake: how wide, part of the image',
                   'invert': '1 swaps black and white (noise, pattern, image)'}
     image = {'type': 'object', 'additionalProperties': False, 'required': ['file'], 'description': 'as the params of cop_image',

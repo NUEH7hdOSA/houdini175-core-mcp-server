@@ -481,33 +481,37 @@ LAYERED_SURFACE = {
 }
 
 WORN_PROP = {
-    'goal': 'A painted metal box whose paint is worn off at its real edges, from the baked curvature of the model.',
+    'goal': 'A painted metal prop: bare metal on its real edges and dirt in its real corners, from baked maps of the model.',
     'steps': [
-        'uv_auto and normal make the light mesh ready; bake reads curvature, ao and normal from the detailed one (here the same box '
-        'with rounded edges).',
+        'Two boxes are joined by voxel_build with a soft blend: rounded outer edges and a hollow where they meet. polyreduce, uv_auto and '
+        'normal make the light mesh; bake reads curvature, ao and normal from the detailed one.',
         'surface.bake 1 takes those maps: where edges is then the edges of the model and where hollows its hollows, and the normal and ao '
         'maps join the baked ones with the relief of the layers.',
         'surface.resolution must equal bake.resolution.',
+        'If no wear shows, the edges are very soft: raise mask.gain, or bake.edge_width to about the radius of the edges.',
     ],
-    'adapt': 'Put your model in place of the box. A bake is slow, so for trying layers send it once and then use surface.bake {"job", '
+    'adapt': 'Put your model in place of the boxes. A bake is slow, so for trying layers send it once and then use surface.bake {"job", '
              '"curvature": sha256, "ao": sha256, "normal": sha256} from bake.files of its reply, with the same light mesh as job_output.',
     'request': {
         'delivery': 'hip_bgeo',
         'nodes': [
-            {'id': 'box', 'type': 'box', 'params': {'size': [0.8, 0.5, 0.5]}},
-            {'id': 'round', 'type': 'polybevel', 'params': {'offset': 0.03, 'divisions': 3}},
+            {'id': 'base', 'type': 'box', 'params': {'size': [0.9, 0.4, 0.6]}},
+            {'id': 'lid', 'type': 'box', 'params': {'size': [0.5, 0.4, 0.35], 'center': [0, 0.3, 0]}},
+            {'id': 'body', 'type': 'voxel_build', 'params': {'voxel_size': 0.02, 'blend': 0.04}},
+            {'id': 'light', 'type': 'polyreduce', 'params': {'percentage': 25}},
             {'id': 'mapped', 'type': 'uv_auto', 'params': {}},
-            {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 60}},
+            {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 180}},
         ],
-        'connections': [_link('box', 'round'), _link('round', 'mapped'), _link('mapped', 'shade')],
+        'connections': [_link('base', 'body'), _link('lid', 'body', 1), _link('body', 'light'), _link('light', 'mapped'),
+                        _link('mapped', 'shade')],
         'output': 'shade',
-        'bake': {'high': 'round', 'resolution': 512, 'maps': ['normal', 'ao', 'curvature']},
+        'bake': {'high': 'body', 'resolution': 512, 'maps': ['normal', 'ao', 'curvature'], 'edge_width': 0.04},
         'surface': {
             'resolution': 512, 'apply': 1, 'bake': 1,
             'layers': [
                 {'material': 'paint', 'color': [0.04, 0.16, 0.2]},
                 {'material': 'steel', 'thickness': -0.05, 'mask': {'where': 'edges', 'amount': 0.7, 'cells': [10, 10]}},
-                {'material': 'dirt', 'opacity': 0.8, 'mask': {'where': 'hollows', 'amount': 0.6}},
+                {'material': 'rust', 'opacity': 0.9, 'mask': {'where': 'hollows', 'amount': 0.7}},
             ],
         },
     },
