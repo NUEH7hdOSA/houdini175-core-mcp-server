@@ -895,7 +895,7 @@ def assembly_schema():
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
                                                      'morph_normals': {'default': False, 'oneOf': [
-                                                         {'type': 'boolean'},
+                                                         {'type': 'boolean'}, {'type': 'string', 'enum': ['turn']},
                                                          {'type': 'object', 'additionalProperties': False, 'properties': {
                                                              'add_normals_to': {'type': 'string', 'enum': ['vertices', 'points'], 'default': 'vertices'},
                                                              'cusp_angle': {'type': 'number', 'minimum': 0, 'maximum': 180, 'default': 60},
@@ -905,7 +905,9 @@ def assembly_schema():
                                                                                       'recomputed with the Normal SOP settings of the base normals; one '
                                                                                       'delta per output vertex). true recovers those settings from the '
                                                                                       'base normals and refuses when they cannot be told apart; an object '
-                                                                                      'gives them explicitly (checked against the base normals). '
+                                                                                      'gives them explicitly (checked against the base normals). turn '
+                                                                                      'turns the base normals with the surface instead: for a mesh of '
+                                                                                      'another tool (a .glb or .fbx part) or custom normals. '
                                                                                       'Default false: POSITION deltas only'},
                                                      'render': _render_schema(),
                                                      'hierarchy': hierarchy_schema(),

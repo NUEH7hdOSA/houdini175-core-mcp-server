@@ -14,6 +14,11 @@ base normals and the export is refused instead of guessing. A mesh without base 
 Output vertices are split by the same (point, uv, uv2, normal) key as the base mesh, and each takes the morphed normal
 of the base corner that created it, so vertex normals can differ between the copies of one point. The settings kept
 and the agreement are reported.
+
+"turn" needs no Normal SOP, so it also fits normals of other tools, custom ones included: each base normal is turned by
+the smallest rotation that takes the area weighted direction of the faces around its point, on the base shape, to the
+one on the morphed shape. Points in one place that face the same way (the vertices a GLB splits at uv seams) count
+together, so no seam appears.
 """
 import math
 
@@ -41,6 +46,70 @@ def validate_settings(value):
     if weighting not in WEIGHTING:
         raise InputError(where + '.weighting', 'needs "angle", "uniform" or "area"')
     return {'add_normals_to': str(kind), 'cusp_angle': float(cusp), 'weighting': str(weighting)}
+
+
+TURN = 'turn'
+SAME_PLACE = 6  # decimals (m)
+
+
+def turned_normals(polygons, base, moved, points, normals):
+    """Unit normals (flat, one per output vertex of points) turned with the surface from base to moved."""
+    from rigid_fit import cross, dot, length, rotate, sub
+
+    def facings(places):
+        out = [(0., 0., 0.)] * len(places)
+        for f in polygons:
+            total = (0., 0., 0.)
+            for k in range(1, len(f) - 1):
+                c = cross(sub(places[f[k]], places[f[0]]), sub(places[f[k + 1]], places[f[0]]))
+                total = tuple(a + b for a, b in zip(total, c))
+            for p in f:
+                out[p] = tuple(a + b for a, b in zip(out[p], total))
+        return out
+
+    before, after = facings(base), facings(moved)
+    places = {}
+    for p in set(points):
+        places.setdefault(tuple(round(v, SAME_PLACE) + 0. for v in base[p]), []).append(p)
+    turns = {}
+    for together in places.values():
+        for p in together:
+            alike = [q for q in together if q == p or dot(before[p], before[q]) > 0]
+            old, new = [tuple(sum(side[q][k] for q in alike) for k in range(3)) for side in (before, after)]
+            a, b = length(old), length(new)
+            if old == new or not a or not b:
+                continue
+            old, new = tuple(v / a for v in old), tuple(v / b for v in new)
+            real = 1 + dot(old, new)
+            if real < 1e-9:  # straight over: no axis is the smallest turn
+                continue
+            q = tuple(cross(old, new)) + (real,)
+            size = math.sqrt(sum(v * v for v in q))
+            turns[p] = tuple(v / size for v in q)
+    out = []
+    for i, p in enumerate(points):
+        n = tuple(normals[3 * i:3 * i + 3])
+        out.extend(rotate(turns[p], n) if p in turns else n)
+    return out
+
+
+def _turned(hou, obj, name, pairs, mesh, info, cook, geo, base_topology):
+    from assembly_spec import node_name
+    from cloth_report import triples
+    base, deltas = triples(geo.pointFloatAttribValues('P')), []
+    for morph, _ in pairs:
+        shape = obj.node(node_name(morph))
+        if shape is None:
+            raise ValueError('morph_normals: shape node of morph %s is missing' % morph)
+        shaped = cook(shape, 'morph %s of %s' % (morph, name))
+        if _topology(shaped) != base_topology:
+            raise ValueError('morph_normals: morph %s changes the topology' % morph)
+        moved = triples(shaped.pointFloatAttribValues('P'))
+        normals = turned_normals(base_topology[1], base, moved, info['points'], mesh['normals'])
+        deltas.append([m - b for m, b in zip(normals, mesh['normals'])])
+    mesh['target_normals'] = deltas
+    info['normal_offsets'] = list(zip([m for m, _ in pairs], deltas))
+    return {'settings_from': TURN, 'morphs': [m for m, _ in pairs]}
 
 
 def _explicit(settings):
@@ -123,10 +192,12 @@ def _normals_with(hou, obj, upstream, settings, reps, cook, label):
 def add_morph_normals(hou, geo, source, obj, name, pairs, mesh, info, cook, explicit=None):
     """Add mesh['target_normals'] and info['normal_offsets']; returns the normal settings used or kept.
 
-    explicit: validated settings given in export.morph_normals, or None to recover them from the base normals."""
+    explicit: validated settings given in export.morph_normals, 'turn', or None to recover them from the base normals."""
     if mesh.get('normals') is None:
         raise ValueError('morph_normals needs base normals (N) on the mesh')
     base_topology = _topology(geo)
+    if explicit == TURN:
+        return _turned(hou, obj, name, pairs, mesh, info, cook, geo, base_topology)
     reps = output_corners(info)
     if isinstance(explicit, dict):
         settings = _explicit(explicit)
@@ -154,8 +225,8 @@ def _matching(hou, obj, source, reps, mesh, cook, name):
         if error <= NORMAL_MATCH:
             kept.append((settings, error))
     if not kept:
-        raise ValueError('morph_normals: no Normal SOP settings reproduce the base normals; give them in '
-                         'export.morph_normals if the base normals were not made by a Normal SOP')
+        raise ValueError('morph_normals: no Normal SOP settings reproduce the base normals; use '
+                         '"morph_normals": "turn" when they were not made by a Normal SOP')
     return kept
 
 
