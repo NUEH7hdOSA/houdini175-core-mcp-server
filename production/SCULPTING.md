@@ -47,7 +47,7 @@
 | `curvature` | 0.5が平ら、明るいのが角、暗いのがくぼみ |
 | `color`・`roughness`・`metallic` | 角の擦れとくぼみの汚れを形から作った画像（`wear` で調整）。`color` だけsRGB |
 
-`materials` では `bake_<種類>` の名前で使います（例：`"normal_texture": "bake_normal"`）。`sculpt_detail` は画素ごとに計算するので、2万点の上限より細かい模様も画像に出ます。模様の幅は `texel_size` の4倍以上にしてください。
+`materials` では `bake_<種類>` の名前で使います（例：`"normal_texture": "bake_normal"`）。`base_color`・`roughness`・`metallic` の数値は画像に掛かりますが、ベイク画像を使うときに省略すると1になり、画像の値がそのまま出ます。`sculpt_detail` は画素ごとに計算するので、2万点の上限より細かい模様も画像に出ます。模様の幅は `texel_size` の4倍以上にしてください。
 
 ## 結果の読み方
 
