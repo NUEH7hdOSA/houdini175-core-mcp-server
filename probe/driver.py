@@ -19,7 +19,7 @@ def head(rig=None, export=None, **part):
                             'export': dict({'format': 'glb'}, **(export or {}))}
 
 def save(): return 'sop_graph_job', copy.deepcopy(EXAMPLES['shape_keys']['request'])
-def rigged(): return head(morphs={'from': first()}, export={'morph_normals': True})
+def rigged(): return head(morphs={'from': first()}, export={'morph_normals': 'turn'})
 def static():
     # the sculpted mesh itself as an unrigged part
     s = first()
