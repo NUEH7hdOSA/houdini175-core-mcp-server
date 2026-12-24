@@ -280,7 +280,7 @@ BAKE_DETAIL = {
         'The light branch from the same shape: polyreduce, uv_auto, normal. It is the output and bake.low.',
         'bake writes artifacts/bake/<map>.png. color, roughness and metallic follow the shape: bare metal where edges are worn, '
         'dirt in the hollows (bake.wear).',
-        'Read bake in the reply: warnings, texel_size (details want 4 texels or more), missed (0), uv_overlap (0).',
+        'Read bake in the reply: warnings, texel_size (details want 4 texels or more), missed (0), uv_overlap (0; lower merge_threshold of uv_auto otherwise).',
         'The material uses the maps as bake_<map>, so the picture and the HIP show them.',
     ],
     'adapt': 'Put your sculpted or remeshed shape in place of block and cut. For a DirectX normal map set flip_green 1. Final maps: '

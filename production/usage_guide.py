@@ -118,7 +118,7 @@ TOPICS = {
         'itself, color, roughness and metallic with worn edges and dirty hollows (bake.wear). sculpt_detail is computed per texel, '
         'so size may be a few texels wide without a dense mesh. Use the maps in a materials entry as bake_normal, bake_color, '
         'bake_roughness, bake_metallic (normal_texture, base_color_texture ...). Read bake in the reply: warnings, texel_size '
-        '(keep details at least 4 texels wide), missed (raise max_distance), covered, uv_overlap. The example bake_detail does it '
+        '(keep details at least 4 texels wide), missed (raise max_distance), covered, uv_overlap (lower merge_threshold of uv_auto). The example bake_detail does it '
         'in one job.'),
     'rigid': ('falling and colliding pieces with a contact report',
         'Rigid bodies (falling, stacking, colliding boxes, balls, fracture pieces): name each piece (name '
