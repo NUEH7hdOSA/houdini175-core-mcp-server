@@ -181,6 +181,14 @@ class MeasureTests(unittest.TestCase):
         info['strokes'].append(dict(info['strokes'][0], touched=0))
         self.assertEqual(build.warnings(item, info), ['strokes[0]_finer_than_the_mesh', 'strokes[1]_touched_nothing'])
 
+    def test_a_baked_detail_may_be_finer_than_the_mesh(self):
+        graph, _ = validate_sop_request(bake_job({'high': 'relief'}))
+        self.assertEqual(build.baked_nodes(graph), ['relief'])
+        item = [n for n in graph['nodes'] if n['id'] == 'relief'][0]
+        info = {'folded_faces': 0, 'max_move': .01, 'edge_length': 1.}
+        self.assertEqual(build.warnings(item, info), ['finer_than_the_mesh'])
+        self.assertEqual(build.warnings(item, info, True), [])
+
     def test_refusals_reach_the_reply(self):
         for text in ('sculpting node x: made no surface', 'bake: the uv of x has no area'):
             self.assertEqual(build.worker_sculpt_error('Traceback\nValueError: %s\n' % text), text)

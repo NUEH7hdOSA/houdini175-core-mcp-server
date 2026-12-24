@@ -218,8 +218,8 @@ def _wrangle(name, over, code, links):
     return (name, 'attribwrangle', [('class', 'menu', over), ('snippet', 'text', code)], links)
 
 
-def _delete(name, link, point='', vertex='', detail=''):
-    return (name, 'attribdelete', [('ptdel', 'text', point), ('vtxdel', 'text', vertex), ('primdel', 'text', ''),
+def _delete(name, link, point='', vertex='', detail='', prim=''):
+    return (name, 'attribdelete', [('ptdel', 'text', point), ('vtxdel', 'text', vertex), ('primdel', 'text', prim),
                                    ('dtldel', 'text', detail)], [(0, link, 0)])
 
 
@@ -285,6 +285,9 @@ def _voxel(kind, p):
     return nodes + [_delete('clean', 'mesh', 'N', 'N', '*')]
 
 
+UV_LEFTOVERS = 'curvature coverage numnonpacked'   # attributes uvautoseam and uvlayout leave behind; a GLB would carry them
+
+
 def _uv(p):
     return [('seams', 'uvautoseam', [('group', 'text', ''), ('basesplit', 'menu', 'curvature'),
                                      ('mergethreshold', 'scalar', float(p['merge_threshold'])), ('seamsgroupname', 'text', 'uv_seams'),
@@ -293,8 +296,9 @@ def _uv(p):
                                         ('seamgroup', 'text', 'uv_seams')], [(0, 'seams', 0)]),
             ('packed', 'uvlayout::3.0', [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('padding', 'scalar', p['padding']),
                                          ('rotstep', 'menu', 'PI2')], [(0, 'flat', 0)]),
+            _delete('plain', 'packed', UV_LEFTOVERS, UV_LEFTOVERS, UV_LEFTOVERS, UV_LEFTOVERS),
             ('clean', 'groupdelete', [('enable1', 'scalar', 1), ('grouptype1', 'menu', 'any'), ('group1', 'text', 'uv_seams'),
-                                      ('removegrp', 'scalar', 0)], [(0, 'packed', 0)])]
+                                      ('removegrp', 'scalar', 0)], [(0, 'plain', 0)])]
 
 
 def inner_nodes(item):
