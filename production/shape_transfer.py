@@ -61,7 +61,8 @@ float pulls = 0;
 %(landmarks)s
 if (pulls > 0) place += pull / pulls;
 vector own = facing(0, @ptnum);
-int near[], found = nearpoints(1, place, 1e6, %(candidates)d);
+int near[];
+int found[] = nearpoints(1, place, 1e6, %(candidates)d);
 float far[];
 foreach (int pt; found) {
     if (len(near) >= %(neighbours)d) break;
@@ -71,7 +72,8 @@ foreach (int pt; found) {
     push(far, distance(place, at));
 }
 int count = len(near);
-float effect = %(effect)s, total = 0, weight[];
+float weight[];
+float effect = %(effect)s, total = 0;
 if (count > 0) {
     float reach = far[count - 1] * %(edge)s + 1e-9;
     for (int i = 0; i < count; i++) {
