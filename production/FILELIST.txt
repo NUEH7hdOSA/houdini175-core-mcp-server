@@ -105,6 +105,11 @@ cop_catalog_parms_175.json
 cop_spec.py
 test_cop.py
 cop_vex.py
+cop_patterns.py
+cop_image.py
+surface_presets.py
+surface_spec.py
+test_surface.py
 test_cop_vex.py
 test_texture_statistics.py
 example_pbr_textures.json

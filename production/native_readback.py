@@ -145,15 +145,14 @@ def verified_native_delivery(job, worker_pid, request):
             listed = listed - {'turntable', 'contact_sheet.png'}
         if (json.loads(request)['render'] or {}).get('aovs'):
             listed = listed - {'aov'}
-    if 'textures' in json.loads(request):
+    if set(('textures', 'surface')) & set(json.loads(request)):
         listed = listed - {'cop'}
     if 'bake' in json.loads(request):
         listed = listed - {'bake'}
     if 'make_hda' in json.loads(request):
         listed = listed - {'hda'}
-    if any(n.get('type') in ('file_import', 'alembic_import', 'job_output') for n in json.loads(request).get('nodes', [])) \
-            or any((n.get('params') or {}).get('image') for n in json.loads(request).get('nodes', [])) \
-            or __import__('render_spec').map_import(json.loads(request).get('render')):
+    from schema import validate_sop_request
+    if validate_sop_request(json.loads(request))[0].get('imports'):
         listed = listed - {'imports'}
     if 'exports' in json.loads(request):
         listed = listed - {'exports'}

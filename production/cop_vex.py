@@ -1,8 +1,10 @@
-"""The two textures nodes that Houdini 17.5 has no single standard COP2 for: height to normal, and channel packing.
+"""The textures nodes that Houdini 17.5 has no single standard COP2 for: height to normal, channel packing, and the
+patterns, masks and blends of cop_patterns.
 
-Each becomes one VOP COP2 Filter holding exactly a global, an output and a snippet VOP.  The snippet is the fixed
+Each becomes one VOP COP2 (Filter, or Generator for a pattern) holding exactly a global, an output and a snippet VOP.  The snippet is the fixed
 VEX below with validated literals filled in, never client text.  Python 2.7 and 3; build and check need hython.
 """
+import cop_patterns
 from sop_catalog import ENUM, FLOAT, TOGGLE
 from vop_graph import vop_links
 
@@ -41,12 +43,24 @@ ENTRIES = {
 }
 
 
+for _entry in ENTRIES.values():
+    _entry['data'] = True
+ENTRIES.update(cop_patterns.ENTRIES)
+
+
 def is_vex(kind):
     return kind in ENTRIES
 
 
+def is_data(kind):
+    """Holds values rather than colours, so its PNG is written linear unless asked otherwise."""
+    return kind in ENTRIES and ENTRIES[kind]['data']
+
+
 def check_inputs(node, connected):
-    """cop_channel_pack: inputs contiguous from 0, and exactly those the channels read."""
+    """cop_channel_pack: inputs contiguous from 0, and exactly those the channels read.  Others: cop_patterns.check_node."""
+    if node['type'] != 'cop_channel_pack':
+        return cop_patterns.check_node(node, connected)
     used = set(int(node['params'][c][0]) for c in PACK_CHANNELS if '.' in node['params'][c])
     if set(connected) != used or used != set(range(len(used))) or not used:
         raise ValueError('cop_channel_pack %s: its channels read inputs %s but inputs %s are connected; connect 1-4 inputs '
@@ -65,7 +79,10 @@ def _read(index, source, u, v):
     return plane('C', SOURCES.index(source) - 1)
 
 
-def snippet(node):
+def snippet(node, connected=()):
+    """The VEX of one node; connected lists its connected inputs."""
+    if node['type'] in cop_patterns.ENTRIES:
+        return cop_patterns.snippet(node, connected)
     params = node['params']
     if node['type'] == 'cop_channel_pack':
         lines = []
@@ -95,23 +112,23 @@ def snippet(node):
         'n = normalize(n);', 'R = 0.5 + 0.5 * n.x;', 'G = 0.5 + 0.5 * n.y;', 'B = 0.5 + 0.5 * n.z;', 'A = 1.0;'])
 
 
-def build(cop, node):
+def build(cop, node, connected=()):
     made = dict((k, cop.createNode(k, k + '_vop', run_init_scripts=False)) for k in ('global', 'output', 'snippet'))
     names = list(made['global'].outputNames())
     for slot, name in enumerate(GLOBALS):
         made['snippet'].setInput(slot, made['global'], names.index(name))
-    made['snippet'].parm('code').set(snippet(node))
+    made['snippet'].parm('code').set(snippet(node, connected))
     targets, sources = list(made['output'].inputNames()), list(made['snippet'].outputNames())
     for name in WRITTEN:
         made['output'].setInput(targets.index(name), made['snippet'], sources.index('out' + name))
 
 
-def check(cop, node):
+def check(cop, node, connected=()):
     """After reopening: the same three VOPs, code and wiring."""
     if dict((c.name(), c.type().name()) for c in cop.children()) != dict((k + '_vop', k) for k in ('global', 'output', 'snippet')):
         raise ValueError('Saved texture VOPs changed: ' + node['id'])
     code = cop.node('snippet_vop').parm('code')
-    if code.keyframes() or code.unexpandedString() != snippet(node):
+    if code.keyframes() or code.unexpandedString() != snippet(node, connected):
         raise ValueError('Saved texture VEX changed: ' + node['id'])
     wanted = set(('global_vop', n, 'snippet_vop', n) for n in GLOBALS)
     wanted.update(('snippet_vop', 'out' + n, 'output_vop', n) for n in WRITTEN)

@@ -23,6 +23,8 @@ def _srgb_lut():
 def _node_controls(node, resolution):
     extra = [('overridesize', 'scalar', 1), ('size', 'tuple', [resolution, resolution])] \
         if CATALOG[node['type']]['inputs'] == 0 else []
+    if node['type'] == 'cop_image':  # a File COP: overridesize is a menu
+        extra[0] = ('overridesize', 'menu', 'size')
     return extra + controls(node['type'], node['params'])
 
 
@@ -49,6 +51,10 @@ def _pixels(node, resolution, color_space='srgb', opaque=False):
     return rgba
 
 
+def _connected(textures, node):
+    return sorted(l['input'] for l in textures['connections'] if l['dst'] == node['id'])
+
+
 def build_textures(hou, textures):
     network = hou.node('/img').createNode('img', 'job_textures', run_init_scripts=False)
     made = {}
@@ -58,7 +64,7 @@ def build_textures(hou, textures):
             raise ValueError('Unexpected COP2 type: ' + cop.type().name())
         _apply(cop, _node_controls(node, textures['resolution']))
         if cop_vex.is_vex(node['type']):
-            cop_vex.build(cop, node)
+            cop_vex.build(cop, node, _connected(textures, node))
         made[node['id']] = cop
     for link in textures['connections']:
         made[link['dst']].setInput(link['input'], made[link['src']])
@@ -75,7 +81,7 @@ def write_textures(hou, textures, out):
     check_path(os.path.dirname(out), folder)
     report = {}
     for node in textures['nodes']:
-        if cop_vex.is_vex(node['type']):
+        if cop_vex.is_vex(node['type']) or node['type'] == 'cop_image':
             cop = hou.node(NETWORK + '/' + node['id'])
             cop.cook(force=True)
             cop_vex.require_cooked(cop, node['id'])
@@ -103,7 +109,7 @@ def verify_textures(hou, textures, written):
             raise ValueError('Saved texture node type changed: ' + node['id'])
         _check(cop, _node_controls(node, textures['resolution']), node['id'])
         if cop_vex.is_vex(node['type']):
-            cop_vex.check(cop, node)
+            cop_vex.check(cop, node, _connected(textures, node))
         wired = dict((i, n.name()) for i, n in enumerate(cop.inputs()) if n is not None)
         expected = dict((l['input'], l['src']) for l in textures['connections'] if l['dst'] == node['id'])
         if wired != expected:

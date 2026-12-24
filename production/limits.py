@@ -21,7 +21,7 @@ def job_seconds(name, args):
     render = args.get('render')
     if 'wedge' in args or 'bake' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(render, dict) and render.get('turntable')):
         return LONGEST_SECONDS
-    if name in LONG_JOBS or any(key in args for key in ('render', 'textures', 'rig')):
+    if name in LONG_JOBS or any(key in args for key in ('render', 'textures', 'surface', 'rig')):
         return LONG_SECONDS
     return SHORT_SECONDS
 
