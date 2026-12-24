@@ -248,9 +248,9 @@ SCULPT_FORM = {
              'more than 40 strokes chain another sculpt node.',
     'request': {
         'nodes': [
-            {'id': 'skull', 'type': 'sphere', 'params': {'radius': 0.5, 'center': [0, 0.2, 0], 'rows': 48, 'cols': 64}},
-            {'id': 'jaw', 'type': 'sphere', 'params': {'radius': 0.32, 'center': [0, -0.2, 0.2], 'rows': 40, 'cols': 56}},
-            {'id': 'head', 'type': 'voxel_build', 'params': {'operation': 'add', 'blend': 0.12, 'voxel_size': 0.02}},
+            {'id': 'skull', 'type': 'sphere', 'params': {'radius': 0.5, 'center': [0, 0.2, 0], 'rows': 24, 'cols': 32}},
+            {'id': 'jaw', 'type': 'sphere', 'params': {'radius': 0.32, 'center': [0, -0.2, 0.2], 'rows': 24, 'cols': 32}},
+            {'id': 'head', 'type': 'voxel_build', 'params': {'operation': 'add', 'blend': 0.12, 'voxel_size': 0.02, 'smooth': 4}},
             {'id': 'form', 'type': 'sculpt', 'params': {'symmetry': 'x', 'strokes': [
                 {'brush': 'dig', 'path': [[0.18, 0.18, 0.48]], 'radius': 0.14, 'strength': 0.08},
                 {'brush': 'raise', 'path': [[0.05, 0.3, 0.5], [0.2, 0.36, 0.45], [0.33, 0.28, 0.36]], 'radius': 0.08,
