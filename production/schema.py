@@ -342,7 +342,11 @@ def validate_sop_request(arguments):
         texture_ids += bake_ids(result['bake'])
     if materials is not None:
         from material_spec import validate_materials
-        result['materials'] = validate_materials(materials, texture_ids)
+        linear = []
+        if bake is not None:
+            from bake_spec import PREFIX, is_color
+            linear += [PREFIX + m for m in result['bake']['maps'] if not is_color(m)]
+        result['materials'] = validate_materials(materials, texture_ids, linear)
         ids = tuple(m['id'] for m in result['materials'])
     if output_material != '':
         from material_spec import material_ref
