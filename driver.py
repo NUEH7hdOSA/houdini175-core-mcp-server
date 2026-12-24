@@ -5,8 +5,8 @@ sys.path.insert(0, code)
 from production_adapter import ProductionServer, sop_estimate
 from recipes import EXAMPLES
 import copy
-def view(*eye): return {'camera': {'position': list(eye), 'look_at': [0, 0, 0]}, 'resolution': [640, 480], 'engine': 'pbrraytrace', 'samples': 3, 'environment': 1, 'environment_map': 'skylit_garage',
-                         'light': {'type': 'distant', 'position': [-3, 3, 1], 'intensity': 1.5}}
+def view(*eye): return {'camera': {'position': list(eye), 'look_at': [0, 0, 0]}, 'resolution': [640, 480], 'engine': 'pbrraytrace', 'samples': 3, 'environment': .45, 'environment_map': 'skylit_garage',
+                         'light': {'type': 'distant', 'position': [-3, 3, 1], 'intensity': .7}}
 def example(name, **more):
     return dict(copy.deepcopy(EXAMPLES[name]['request']), **more)
 def layered(): return example('layered_surface', render=view(0, 1.6, .9))
