@@ -1,0 +1,2 @@
+HIP job did not complete: assembly worker refused: GLB mesh part_head morph_normals: no Normal SOP settings reproduce the base normals; give them in export.morph_normals if the base normals were not made by a Normal SOP. Job ID: 72eb117d51fb45c48b0d2f3bd954d0a3. Failed stage: export (writing the export files and reading them back).
+Request SHA-256: b644229b3cde9a30d8dedc77c0dad56a8fa46208965fcfbbac31be478d4cec4d (server_instance c652d33f72b34b2e8a182f199988e6d1). Look it up with job_result before sending this job again.
