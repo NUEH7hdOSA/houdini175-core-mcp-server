@@ -15,7 +15,7 @@ C = {}
 def add(name, kind, inputs=(), **p):
     C[name] = validate_textures({'resolution': 256, 'nodes': [T(i, k, **q) for i, k, q in inputs] + [T('x', kind, **p)],
                                  'connections': [L(i[0], 'x', s) for s, i in enumerate(inputs)], 'outputs': ['x']})
-for s in ('smooth', 'ridged', 'billow', 'bands'): add('noise_' + s, 'cop_tile_noise', style=s, warp=.3 if s == 'bands' else 0.)
+for s in ('smooth', 'ridged', 'billow', 'bands', 'veins'): add('noise_' + s, 'cop_tile_noise', style=s, warp=.3 if s == 'bands' else 0.)
 for s in ('distance', 'border', 'random'): add('cells_' + s, 'cop_cells', output=s)
 for s in ('height', 'mask', 'random'): add('bricks_' + s, 'cop_bricks', output=s)
 for s in ('plain', 'twill', 'basket'): add('weave_' + s, 'cop_weave', pattern=s, cells=[12, 12])
