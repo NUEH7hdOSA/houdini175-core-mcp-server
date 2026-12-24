@@ -255,7 +255,7 @@ SCULPT_FORM = {
                 {'brush': 'dig', 'path': [[0.18, 0.18, 0.48]], 'radius': 0.14, 'strength': 0.08},
                 {'brush': 'raise', 'path': [[0.05, 0.3, 0.5], [0.2, 0.36, 0.45], [0.33, 0.28, 0.36]], 'radius': 0.08,
                  'strength': 0.05, 'taper': 0.5},
-                {'brush': 'raise', 'path': [[0, 0.2, 0.52], [0, 0.02, 0.56]], 'radius': 0.1, 'strength': 0.09, 'taper': 0.3},
+                {'brush': 'raise', 'path': [[0, 0.26, 0.52], [0, 0.0, 0.56]], 'radius': 0.12, 'strength': 0.07, 'taper': 0.8},
                 {'brush': 'groove', 'path': [[-0.1, -0.19, 0.52], [0, -0.2, 0.55], [0.12, -0.19, 0.5], [0.2, -0.15, 0.42]], 'radius': 0.07,
                  'strength': 0.04, 'falloff': 'sharp', 'taper': 0.4},
                 {'brush': 'mask', 'path': [[0, 0.75, 0]], 'radius': 0.6, 'strength': 1},

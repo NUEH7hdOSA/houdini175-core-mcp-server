@@ -65,6 +65,13 @@ float off = xyzdist(1, at, pr, uv, $PADDING);
 i@bk_in = pr < 0 || off > $PADDING ? 0 : off < 1e-5 ? 2 : 1;
 i@bk_prim = -1; i@bk_miss = 0; v@bk_uv = 0; v@bk_lp = 0; v@bk_ln = 0; v@bk_lt = 0; f@bk_ls = 1; v@bk_hp = 0; v@bk_hn = 0;
 if (i@bk_in) {
+    // Padding repeats the texel just inside the border, and no texel is taken right on an edge, where the detailed mesh
+    // has two faces to choose from.
+    if (i@bk_in == 1) {
+        vector border = primuv(1, "P", pr, uv);
+        xyzdist(1, border + normalize(border - at) * (0.75 / $RES), pr, uv);
+    }
+    uv = lerp(uv, {0.3333333, 0.3333333, 0}, 0.002);
     vector p = primuv(1, "fl_p", pr, uv), n = primuv(1, "fl_n", pr, uv), t = primuv(1, "fl_t", pr, uv);
     n = normalize(n);
     v@bk_lp = p; v@bk_ln = n; v@bk_lt = normalize(t - n * dot(t, n));
@@ -145,8 +152,8 @@ $DETAILS
             float k = 0, amp = 0.6;
             vector q = p / $NOISE + $SEED;
             for (int o = 0; o < 4; o++) { k += amp * sd_noise(q); q = q * 2.03 + 7.1; amp *= 0.5; }
-            float edge = clamp($EDGE_AMOUNT * 2.5 * max(f@bk_curve, 0) * clamp(1 + 1.3 * k, 0, 2), 0, 1);
-            float dirt = clamp($DIRT_AMOUNT * (1.5 * max(-f@bk_curve, 0) + 0.8 * (1 - f@bk_ao)) * clamp(1 - 0.8 * k, 0, 2), 0, 1);
+            float edge = clamp($EDGE_AMOUNT * 4 * max(f@bk_curve, 0) * clamp(1 + 1.3 * k, 0, 2), 0, 1);
+            float dirt = clamp($DIRT_AMOUNT * (3 * max(-f@bk_curve, 0) + 1.6 * (1 - f@bk_ao)) * clamp(1 - 0.8 * k, 0, 2), 0, 1);
             v@bk_color = lerp(lerp($BASE_COLOR, $EDGE_COLOR, edge), $DIRT_COLOR, dirt);
             f@bk_rough = lerp(lerp($BASE_ROUGHNESS, $EDGE_ROUGHNESS, edge), $DIRT_ROUGHNESS, dirt);
             f@bk_metal = lerp(lerp($BASE_METALLIC, $EDGE_METALLIC, edge), $DIRT_METALLIC, dirt);
