@@ -28,11 +28,41 @@ def _node_controls(node, resolution):
     return extra + controls(node['type'], node['params'])
 
 
+def _plane(numpy, node, plane, count):
+    # Values are 32-bit floats whatever the depth of the plane; anything else is read the slow way.
+    data = node.allPixelsAsString(plane)
+    values = numpy.frombuffer(data, numpy.float32) if len(data) == 4 * count else numpy.array(node.allPixels(plane), numpy.float32)
+    if values.size != count:
+        raise ValueError('Unexpected texture plane size: ' + node.name())
+    return numpy.clip(numpy.where(numpy.isnan(values), 0, values).astype(numpy.float64), 0, 1)
+
+
+def _fast_pixels(node, resolution, color_space, opaque):
+    """The same bytes as the loop in _pixels, by the numpy that ships with hython; None without it."""
+    try:
+        import numpy
+    except ImportError:
+        return None
+    count = resolution * resolution
+    out = numpy.full((count, 4), 255, numpy.uint8)
+    color = _plane(numpy, node, 'C', 3 * count).reshape(count, 3)
+    if color_space == 'linear':
+        out[:, :3] = numpy.floor(255 * color + .5)
+    else:
+        out[:, :3] = numpy.array(_srgb_lut(), numpy.uint8)[(color * LUT_SIZE).astype(numpy.int64)]
+    if not opaque and 'A' in node.planes():
+        out[:, 3] = numpy.floor(255 * _plane(numpy, node, 'A', count) + .5)
+    return bytearray(out.tobytes())
+
+
 def _pixels(node, resolution, color_space='srgb', opaque=False):
     """8-bit RGBA, COP row order (bottom-up), sRGB-encoded color (or linear when asked) and linear alpha."""
     node.cook(force=True)
     if node.xRes() != resolution or node.yRes() != resolution:
         raise ValueError('Texture node changed resolution: ' + node.name())
+    rgba = _fast_pixels(node, resolution, color_space, opaque)
+    if rgba is not None:
+        return rgba
     color = node.allPixels('C')
     alpha = node.allPixels('A') if 'A' in node.planes() else None
     lut = _srgb_lut()

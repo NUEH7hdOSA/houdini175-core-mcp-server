@@ -105,6 +105,46 @@ class NodeTests(unittest.TestCase):
         self.assertEqual(sorted(offered), sorted(set(CATALOG) - set(cop_patterns.INTERNAL)))
 
 
+class PixelTests(unittest.TestCase):
+    def test_numpy_and_the_loop_write_the_same_bytes(self):
+        import random
+        import struct
+        from cop_build import _fast_pixels, _pixels
+        from material_pack import png_scanlines
+        try:
+            import numpy  # noqa: F401
+        except ImportError:
+            self.skipTest('numpy is optional')
+        values = [random.uniform(-.2, 1.2) for _ in range(61)] + [0., 1., float('nan')]
+
+        class Cop(object):
+            data = {'C': values * 3, 'A': values}
+
+            def cook(self, force):
+                pass
+
+            def xRes(self):
+                return 8
+            yRes = xRes
+
+            def planes(self):
+                return ('C', 'A')
+
+            def allPixels(self, plane):
+                return struct.unpack('%df' % len(self.data[plane]), self.allPixelsAsString(plane))
+
+            def allPixelsAsString(self, plane):
+                return struct.pack('%df' % len(self.data[plane]), *self.data[plane])
+        from unittest import mock
+        for space in ('srgb', 'linear'):
+            for opaque in (False, True):
+                fast = _fast_pixels(Cop(), 8, space, opaque)
+                with mock.patch('cop_build._fast_pixels', return_value=None):
+                    slow = _pixels(Cop(), 8, space, opaque)
+                self.assertEqual(list(fast), slow)
+                self.assertEqual(png_scanlines(fast, 8), png_scanlines(slow, 8))
+
+
 class ImageTests(unittest.TestCase):
     def image(self, **params):
         return validate_textures(one('cop_image', **params))['nodes'][0]['params']

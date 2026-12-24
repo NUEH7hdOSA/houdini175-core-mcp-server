@@ -469,10 +469,10 @@ LAYERED_SURFACE = {
             'resolution': 512, 'apply': 1, 'outputs': ['base_color', 'normal', 'orm'],
             'layers': [
                 {'material': 'steel'},
-                {'material': 'rust', 'mask': {'where': 'noise', 'amount': 0.35}},
+                {'material': 'rust', 'mask': {'where': 'noise', 'amount': 0.55}},
                 {'material': 'paint', 'color': [0.5, 0.05, 0.03], 'thickness': 0.1,
                  'mask': {'where': 'noise', 'amount': 0.72, 'softness': 0.03, 'cells': [4, 4]}},
-                {'material': 'dust', 'opacity': 0.8, 'mask': {'where': 'hollows'}},
+                {'material': 'dust', 'opacity': 0.8, 'mask': {'where': 'hollows', 'amount': 0.7, 'width': 0.02}},
             ],
         },
     },

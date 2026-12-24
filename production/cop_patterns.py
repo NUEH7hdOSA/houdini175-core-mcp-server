@@ -126,7 +126,7 @@ float tone = clamp(0.5 + 0.5 * p_contrast * n, 0.0, 1.0);''',
         'counts give streaks: wood grain, brushed metal). ridged makes veins and cracks, billow lumps, bands wood rings or marble '
         '(bands lines). warp bends it.'),
     'cop_cells': _gen(
-        {'output': ENUM(('distance', 'border', 'random'), 'distance'), 'cells': CELLS([8, 8]), 'jitter': FLOAT(0, 1, 1.), 'seed': SEED},
+        {'output': ENUM(('distance', 'border', 'random', 'stones'), 'distance'), 'cells': CELLS([8, 8]), 'jitter': FLOAT(0, 1, 1.), 'seed': SEED},
         ('wrap', 'hash'), '''float gx = u * float(p_cells_x);
 float gy = v * float(p_cells_y);
 int cx = int(floor(gx));
@@ -154,7 +154,7 @@ for (int j = -1; j <= 1; j++) {
 }
 float tone = clamp(sqrt(best), 0.0, 1.0);
 if (p_output == 2) tone = tx_hash(tx_wrap(bx, p_cells_x), tx_wrap(by, p_cells_y), p_seed + 191);
-if (p_output == 1) {
+if (p_output == 1 || p_output == 3) {
     float edge = 100.0;
     for (int j = -2; j <= 2; j++) {
         for (int i = -2; i <= 2; i++) {
@@ -171,9 +171,13 @@ if (p_output == 1) {
         }
     }
     tone = clamp(2.0 * edge, 0.0, 1.0);
+    if (p_output == 3) {
+        float rise = 1.0 - min(1.8 * max(tone - 0.08, 0.0), 1.0);
+        tone = sqrt(max(1.0 - rise * rise, 0.0)) * (1.0 - 0.3 * tx_hash(tx_wrap(bx, p_cells_x), tx_wrap(by, p_cells_y), p_seed + 191));
+    }
 }''',
         'Tileable cells (Voronoi), 0-1. distance: 0 at each cell point, brighter outwards. border: 0 on the lines between cells, '
-        'brighter inwards (cracked mud, stone, scales, leather; cop_scan turns it into sharp lines). random: one grey per cell.'),
+        'brighter inwards (cracked mud, stone, scales, leather; cop_scan turns it into sharp lines). random: one grey per cell. stones: rounded stones of varied height over black gaps.'),
     'cop_bricks': _gen(
         {'output': ENUM(('height', 'mask', 'random'), 'height'), 'cells': CELLS([4, 8]), 'shift': FLOAT(0, 1, .5), 'gap': FLOAT(0, .5, .08),
          'bevel': FLOAT(0, .5, .06), 'round': FLOAT(0, .5, .04), 'variation': FLOAT(0, 1, .25), 'seed': SEED},
@@ -234,25 +238,25 @@ tone = clamp(tone, 0.0, 1.0);''',
         'Tileable woven cloth as a height, 0-1: threads crossing over and under. cells are threads across and up, a multiple of 2 for '
         'plain and of 4 for twill (denim) and basket. width is the thread width, fuzz breaks it up.'),
     'cop_scratches': _gen(
-        {'cells': CELLS([6, 6]), 'layers': INT(1, 8, 4), 'density': FLOAT(0, 1, .7), 'length': FLOAT(.05, 1, .8), 'width': FLOAT(.001, .2, .012),
+        {'cells': CELLS([3, 3]), 'layers': INT(1, 8, 6), 'density': FLOAT(0, 1, .6), 'length': FLOAT(.05, 1, 1.), 'width': FLOAT(.001, .2, .01),
          'angle': FLOAT(-360, 360, 0.), 'spread': FLOAT(0, 1, 1.), 'seed': SEED},
-        ('wrap', 'hash', 'step'), '''float gx = u * float(p_cells_x);
-float gy = v * float(p_cells_y);
-int cx = int(floor(gx));
-int cy = int(floor(gy));
-float tone = 0.0;
+        ('wrap', 'hash', 'step'), '''float tone = 0.0;
 for (int k = 0; k < p_layers; k++) {
     int s = p_seed + 211 * k;
+    float gx = u * float(p_cells_x) + (k > 0 ? tx_hash(k, 11, p_seed) : 0.0);
+    float gy = v * float(p_cells_y) + (k > 0 ? tx_hash(k, 12, p_seed) : 0.0);
+    int cx = int(floor(gx));
+    int cy = int(floor(gy));
     for (int j = -1; j <= 1; j++) {
         for (int i = -1; i <= 1; i++) {
             int qx = tx_wrap(cx + i, p_cells_x);
             int qy = tx_wrap(cy + j, p_cells_y);
             if (tx_hash(qx, qy, s) < p_density) {
-                float ox = gx - float(cx + i) - 0.5 - 0.5 * (tx_hash(qx, qy, s + 1) - 0.5);
-                float oy = gy - float(cy + j) - 0.5 - 0.5 * (tx_hash(qx, qy, s + 2) - 0.5);
+                float ox = gx - float(cx + i) - tx_hash(qx, qy, s + 1);
+                float oy = gy - float(cy + j) - tx_hash(qx, qy, s + 2);
                 float turn = radians(p_angle) + 3.1415927 * p_spread * (tx_hash(qx, qy, s + 3) - 0.5);
                 float along = ox * cos(turn) + oy * sin(turn);
-                float reach = 0.75 * p_length * (0.4 + 0.6 * tx_hash(qx, qy, s + 4));
+                float reach = p_length * (0.2 + 0.8 * tx_hash(qx, qy, s + 4));
                 float across = oy * cos(turn) - ox * sin(turn) + 0.15 * (tx_hash(qx, qy, s + 5) - 0.5) * along * along;
                 float thick = p_width * (0.4 + 0.6 * tx_hash(qx, qy, s + 6)) * (1.0 - tx_step(0.3 * reach, reach, abs(along)));
                 if (thick > 0.0 && abs(along) < reach) {
@@ -267,15 +271,15 @@ for (int k = 0; k < p_layers; k++) {
         'cell. angle (degrees) is their direction and spread how far they stray from it (1 = any direction).'),
     'cop_scatter': _gen(
         {'shape': ENUM(('disc', 'dome', 'square', 'hexagon', 'drop'), 'dome'), 'cells': CELLS([8, 8]), 'layers': INT(1, 6, 1), 'density': FLOAT(0, 1, 1.),
-         'size': FLOAT(.02, 1, .4), 'size_variation': FLOAT(0, 1, .3), 'offset': FLOAT(0, 1, .5), 'rotate': FLOAT(-360, 360, 0.),
+         'size': FLOAT(.02, 1, .4), 'size_variation': FLOAT(0, 1, .3), 'offset': FLOAT(0, 1, 1.), 'rotate': FLOAT(-360, 360, 0.),
          'rotate_variation': FLOAT(0, 1, 1.), 'stretch': FLOAT(.1, 1, 1.), 'softness': FLOAT(.001, 1, .1), 'value_variation': FLOAT(0, 1, .3), 'seed': SEED},
-        ('wrap', 'hash', 'step'), '''float gx = u * float(p_cells_x);
-float gy = v * float(p_cells_y);
-int cx = int(floor(gx));
-int cy = int(floor(gy));
-float tone = 0.0;
+        ('wrap', 'hash', 'step'), '''float tone = 0.0;
 for (int k = 0; k < p_layers; k++) {
     int s = p_seed + 211 * k;
+    float gx = u * float(p_cells_x) + (k > 0 ? tx_hash(k, 11, p_seed) : 0.0);
+    float gy = v * float(p_cells_y) + (k > 0 ? tx_hash(k, 12, p_seed) : 0.0);
+    int cx = int(floor(gx));
+    int cy = int(floor(gy));
     for (int j = -1; j <= 1; j++) {
         for (int i = -1; i <= 1; i++) {
             int qx = tx_wrap(cx + i, p_cells_x);
@@ -299,7 +303,7 @@ for (int k = 0; k < p_layers; k++) {
     }
 }''',
         'Tileable scattered shapes, white on black (rivets, pebbles, pores, spots, leaves): one per cell and layer. size is the radius '
-        'in cells; offset, size, rotate and value variation make them irregular; stretch below 1 makes them narrow.'),
+        'in cells; offset 0 puts them on a regular grid, 1 anywhere in their cell; size, rotate and value variation make them irregular; stretch below 1 makes them narrow.'),
 
     'cop_gradient_map': _filter(1, {'source': ENUM(CHANNELS, 'lum'), 'stops': STOPS}, None,
         'Colours a grey image: stops is 2-%d entries [position, r, g, b] (linear colours, positions 0-1 rising).' % MAX_STOPS, color=True),

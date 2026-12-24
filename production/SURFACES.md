@@ -9,7 +9,7 @@
 ```json
 {"surface": {"resolution": 512, "apply": 1, "layers": [
   {"material": "steel"},
-  {"material": "rust", "mask": {"where": "noise", "amount": 0.35}},
+  {"material": "rust", "mask": {"where": "noise", "amount": 0.55}},
   {"material": "paint", "color": [0.5, 0.05, 0.03], "thickness": 0.1, "mask": {"where": "noise", "amount": 0.72, "softness": 0.03}},
   {"material": "dust", "mask": {"where": "hollows"}}]}}
 ```
@@ -68,7 +68,7 @@
 | ノード | 働き |
 |---|---|
 | `cop_tile_noise` | 継ぎ目のないノイズ。`style` は smooth・ridged（ひび、葉脈）・billow・bands（木目、大理石） |
-| `cop_cells` | 細胞模様（石、ひび、うろこ、革） |
+| `cop_cells` | 細胞模様（`stones` で丸い石、`border` でひびやうろこ） |
 | `cop_bricks` | レンガ、タイル、板 |
 | `cop_weave` | 平織り、綾織り、かご編み |
 | `cop_scratches` | 細い傷 |

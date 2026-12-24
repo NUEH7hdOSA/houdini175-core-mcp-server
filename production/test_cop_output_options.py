@@ -32,6 +32,10 @@ class FakeCop(object):
     def allPixels(self, plane):
         return self.color if plane == 'C' else self.alpha
 
+    def allPixelsAsString(self, plane):
+        values = self.allPixels(plane)
+        return struct.pack('%df' % len(values), *values)
+
     def planes(self):
         return ['C', 'A'] if self.alpha is not None else ['C']
 
