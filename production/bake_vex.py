@@ -14,7 +14,7 @@ int count = nprimitives(0), corners = count * 3;
 vector uv[], n[], tu[], tv[]; int pt[];
 float space = 0, area = 0, folded = 0;
 for (int i = 0; i < count; i++) {
-    vector q[], p[];
+    vector q[] = {}, p[] = {};
     for (int k = 0; k < 3; k++) {
         int v = vertexindex(0, i, k), at = vertexpoint(0, v);
         vector u = fl_uv(v), place = point(0, "P", at), m;
@@ -31,7 +31,7 @@ for (int i = 0; i < count; i++) {
     for (int k = 0; k < 3; k++) { push(tu, du); push(tv, dv); }
 }
 for (int i = 0; i < count; i++) {
-    int made[];
+    int made[] = {};
     for (int k = 0; k < 3; k++) {
         int c = 3 * i + k;
         vector sum = 0, across = 0;

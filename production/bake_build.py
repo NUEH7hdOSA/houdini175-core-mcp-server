@@ -129,7 +129,7 @@ def build_bake(hou, graph, out):
             area, space = flat.floatAttribValue('fl_area'), flat.floatAttribValue('fl_space')
             _need(area > 1e-9 and space > 0, 'the uv of %s has no area' % bake['low'])
             box = flat.boundingBox()
-            _need(min(box.minvec()[:2]) > -1e-3 and max(box.maxvec()[:2]) < 1.001, 'the uv of %s leaves the 0-1 square' % bake['low'])
+            _need(min(tuple(box.minvec())[:2]) > -1e-3 and max(tuple(box.maxvec())[:2]) < 1.001, 'the uv of %s leaves the 0-1 square' % bake['low'])
             sizes['texel'] = math.sqrt(space / area) / bake['resolution']
             specs = network(bake, base, details, sizes, has(high, 'N'))
     # the texel size is known only now
