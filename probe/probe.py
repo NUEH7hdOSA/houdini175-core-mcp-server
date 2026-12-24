@@ -49,7 +49,7 @@ C['transfer_remesh'] = carry([node('m', 'voxel_remesh', voxel_size=.03)])
 C['transfer_scaled'] = carry([node('m', 'voxel_remesh', voxel_size=.04), node('g', 'xform', scale=[1.5, 2, 1.5], translate=[3, 1, 0])], align='bounds', landmarks=[{'from': [0, -.4, .3], 'to': [3, .15, .5]}])
 C['transfer_fades'] = carry([node('m', 'voxel_remesh', voxel_size=.04, grow=.06)], max_distance=.1, neighbours=24)
 C['transfer_group'] = carry([node('m', 'voxel_remesh', voxel_size=.04), node('g', 'group_box', element='point', center=[.5, 0, 0], size=[.6, 2, 2])], group='g')
-C['transfer_large'] = carry([node('m', 'voxel_remesh', voxel_size=.015)])
+C['transfer_large'] = carry([node('m', 'voxel_remesh', voxel_size=.0165)])
 C['conform_other_topology'] = job([node('b', 'sphere', radius=.5, rows=24, cols=32), node('q', 'sphere', radius=.45, center=[0, 0, 0], rows=20, cols=26, scale=[1.3, 1.1, 1]), node('goal', 'voxel_remesh', voxel_size=.03),
     node('r', 'ray', method='minimum'), node('s', 'shape_save', name='person'), node('x', 'shape_apply', weights={'person': .5})],
     [link('q', 'goal'), link('b', 'r'), link('goal', 'r', 1), link('b', 's'), link('r', 's', 1), link('s', 'x')], 'x')
@@ -88,6 +88,13 @@ def run(name, request):
     said = {'shapes': [checked_shape(hou, i, nodes[i['id']]) for i in graph['nodes'] if i['type'] in KINDS]}
     o = nodes[graph['output']]; o.setDisplayFlag(True); o.setRenderFlag(True)
     said['attributes'] = sorted(a.name() for a in o.geometry().pointAttribs())
+    g = o.geometry()
+    if g.findVertexAttrib('N') is not None:
+        # the turned corner normals against the ones Houdini makes from the final shape (cusp 180: smooth)
+        v = hou.sopNodeTypeCategory().nodeVerb('normal'); v.setParms({'type': 1, 'cuspangle': 180}); fresh = hou.Geometry(); v.execute(fresh, [g])
+        a, b = [x.vertexFloatAttribValues('N') for x in (g, fresh)]
+        dots = [sum(a[i + k] * b[i + k] for k in range(3)) for i in range(0, len(a), 3)]
+        said['normals'] = {'worst_dot': min(dots), 'mean_dot': sum(dots) / len(dots), 'length': [f(sum(a[i + k] ** 2 for k in range(3)) ** .5 for i in range(0, len(a), 3)) for f in (min, max)]}
     said['seconds'] = round(time.time() - began, 2)
     before = o.geometry().pointFloatAttribValues('P')
     hip = os.path.join(out, name + '.hip').replace('\\', '/')

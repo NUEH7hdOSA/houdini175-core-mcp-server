@@ -16,14 +16,14 @@ def head(rig=None, export=None, **part):
     source = {'file': 'head.glb', 'sha256': hashlib.sha256(data).hexdigest()}
     return 'assembly_job', {'delivery': 'hip_bgeo', 'parts': [dict({'id': 'head', 'source': source, 'max_points': 5000, 'skin': True}, **part)],
                             'rig': dict({'skeleton': source, 'test_pose': {'bone': 'upper', 'rotate': [0, 0, 30]}}, **(rig or {})),
-                            'export': dict({'glb': True}, **(export or {}))}
+                            'export': dict({'format': 'glb'}, **(export or {}))}
 
 def save(): return 'sop_graph_job', copy.deepcopy(EXAMPLES['shape_keys']['request'])
 def rigged(): return head(morphs={'from': first()}, export={'morph_normals': True})
 def static():
     # the sculpted mesh itself as an unrigged part
     s = first()
-    return 'assembly_job', {'delivery': 'hip_bgeo', 'parts': [{'id': 'ball', 'source': s, 'max_points': 5000, 'morphs': {'prefix': 'morph_'}}], 'export': {'glb': True}}
+    return 'assembly_job', {'delivery': 'hip_bgeo', 'parts': [{'id': 'ball', 'source': s, 'max_points': 5000, 'morphs': {'prefix': 'morph_'}}], 'export': {'format': 'glb'}}
 def look():
     r = copy.deepcopy(EXAMPLES['shape_keys']['request'])
     keep = ('head', 'wide')
