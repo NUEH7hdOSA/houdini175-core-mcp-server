@@ -271,6 +271,14 @@ def run_admitted_job(name, args, job):
     followed = verified_follows(request, report)
     if followed is not None:
      info['shape_follows'] = followed
+    from sculpt_build import verified_sculpts
+    sculpted = verified_sculpts(request, report)
+    if sculpted is not None:
+     info['sculpts'] = sculpted
+    from bake_build import verified_bake
+    baked = verified_bake(str(run), request, report)
+    if baked is not None:
+     info['bake'] = report['bake'] = baked
     from final_scale import verified_final
     final = verified_final(request, report)
     if final is not None:
@@ -458,6 +466,10 @@ def run_admitted_job(name, args, job):
    follow_error = worker_follow_error(completed.stderr)
    if follow_error:
     failure.job_id, failure.fit_error = run.name, follow_error
+   from sculpt_build import worker_sculpt_error
+   sculpt_error = worker_sculpt_error(completed.stderr)
+   if sculpt_error:
+    failure.job_id, failure.fit_error = run.name, sculpt_error
    from sim_spec import worker_sim_error
    sim_error = worker_sim_error(completed.stderr)
    if sim_error:

@@ -1,0 +1,274 @@
+"""Worker check of the cooked sculpting nodes, the report the client reads, and the parent's check of that report.
+
+The measuring functions take plain lists of points and faces.  Python 2.7 and 3; hou is only touched through objects
+passed in.
+"""
+import json
+import math
+import re
+
+import cloth_report
+from body_report import is_closed
+from rigid_fit import cross, dot, length, sub
+from sculpt_spec import KINDS, PARAMS, VOXEL_KINDS, stroke_names
+from sculpt_vex import MASK
+from sop_catalog import VOXEL_LIMIT
+
+FEW = 6             # points a stroke must at least touch to have a shape
+COMMON = ('id', 'type', 'points', 'faces', 'bounds_min', 'bounds_max', 'warnings')
+CHANGE = ('edge_length', 'max_move', 'moved_points', 'folded_faces')
+KEYS = {'sculpt': CHANGE + ('strokes', 'mask'), 'sculpt_mirror': CHANGE + ('max_miss',), 'sculpt_detail': CHANGE,
+        'voxel_build': ('closed', 'parts', 'volume', 'inputs_closed', 'voxels_across'),
+        'voxel_remesh': ('closed', 'parts', 'volume', 'inputs_closed', 'voxels_across'),
+        'uv_auto': ('islands', 'uv_min', 'uv_max', 'uv_area', 'faces_without_uv_area')}
+STROKE_KEYS = ('brush', 'touched', 'max_move', 'snap_distance', 'edge_length')
+
+
+def _r(value):
+    return round(float(value), 6)
+
+
+def normals(faces, points):
+    out = []
+    for f in faces:
+        n = (0., 0., 0.)
+        for k in range(1, len(f) - 1):
+            c = cross(sub(points[f[k + 1]], points[f[0]]), sub(points[f[k]], points[f[0]]))
+            n = (n[0] + c[0], n[1] + c[1], n[2] + c[2])
+        out.append(n)
+    return out
+
+
+def folded(faces, before, after):
+    """Faces that now look the other way than their neighbours do: they turned over by more than 120 degrees."""
+    count = 0
+    for a, b in zip(normals(faces, before), normals(faces, after)):
+        size = length(a) * length(b)
+        count += size > 1e-24 and dot(a, b) < -.5 * size
+    return count
+
+
+def point_edges(count, faces, points):
+    """Mean length of the edges at each point."""
+    total, number = [0.] * count, [0] * count
+    for a, b in cloth_report.edge_pairs(faces):
+        far = length(sub(points[a], points[b]))
+        for i in (a, b):
+            total[i] += far
+            number[i] += 1
+    return [t / n if n else 0. for t, n in zip(total, number)]
+
+
+def mean(values):
+    return sum(values) / len(values) if values else 0.
+
+
+def change(faces, before, after):
+    moves = [length(sub(a, b)) for a, b in zip(before, after)]
+    return {'edge_length': _r(mean([e for e in point_edges(len(before), faces, before) if e])), 'max_move': _r(max(moves)),
+            'moved_points': sum(1 for m in moves if m > 1e-7), 'folded_faces': folded(faces, before, after)}
+
+
+def volume(faces, points):
+    return sum(dot(points[f[0]], cross(points[f[k + 1]], points[f[k]])) for f in faces for k in range(1, len(f) - 1)) / 6.
+
+
+def uv_report(rings):
+    """rings: the uv corners of every face."""
+    flat = [c for ring in rings for c in ring]
+    areas = [sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(r, r[1:] + r[:1])) / 2. for r in rings]
+    keys, welded = {}, []
+    for ring in rings:
+        welded.append([keys.setdefault((round(c[0], 5), round(c[1], 5)), len(keys)) for c in ring])
+    parts = cloth_report.part_of_points(len(keys), welded)
+    return {'islands': len(set(parts)), 'uv_min': [_r(min(c[k] for c in flat)) for k in (0, 1)],
+            'uv_max': [_r(max(c[k] for c in flat)) for k in (0, 1)], 'uv_area': _r(sum(abs(a) for a in areas)),
+            'faces_without_uv_area': sum(1 for a in areas if abs(a) < 1e-12)}
+
+
+def warnings(node, info):
+    kind, p, out = node['type'], node['params'], []
+    if kind == 'sculpt':
+        for i, (stroke, said) in enumerate(zip(p['strokes'], info['strokes'])):
+            name = 'strokes[%d]_' % i
+            if said['touched'] == 0:
+                out.append(name + 'touched_nothing')
+            elif said['touched'] < FEW or stroke['radius'] < 1.5 * said['edge_length']:
+                out.append(name + 'finer_than_the_mesh')
+            if stroke['snap'] and said['snap_distance'] > max(stroke['radius'], 4 * said['edge_length']):
+                out.append(name + 'path_far_from_surface')
+    if kind in ('sculpt', 'sculpt_mirror', 'sculpt_detail'):
+        if info['folded_faces']:
+            out.append('folded_faces')
+        if info['max_move'] == 0 and (kind != 'sculpt' or any(s['brush'] not in ('mask', 'unmask') for s in p['strokes'])):
+            out.append('nothing_moved')
+    if kind == 'sculpt_mirror' and info['max_miss'] > 2 * info['edge_length']:
+        out.append('shape_before_is_not_symmetric')
+    if kind == 'sculpt_detail' and p['size'] < 3 * info['edge_length']:
+        out.append('finer_than_the_mesh')
+    if kind in VOXEL_KINDS:
+        if not info['closed']:
+            out.append('not_closed')
+        if not all(info['inputs_closed']):
+            out.append('input_not_closed')
+        if info['parts'] > 1:
+            out.append('several_parts')
+    if kind == 'uv_auto':
+        if info['faces_without_uv_area']:
+            out.append('faces_without_uv_area')
+        if min(info['uv_min']) < -1e-4 or max(info['uv_max']) > 1.0001:
+            out.append('uv_outside_0_1')
+    return out
+
+
+# ---- worker -------------------------------------------------------------------------------------------------------
+
+def _faces(hou, geo, label):
+    faces = []
+    for prim in geo.prims():
+        if prim.type() != hou.primType.Polygon or not prim.isClosed():
+            raise ValueError('%s must hold closed polygons only' % label)
+        faces.append([v.point().number() for v in prim.vertices()])
+    if not faces:
+        raise ValueError('%s holds no faces' % label)
+    return faces
+
+
+def _positions(geo):
+    return cloth_report.triples(geo.pointFloatAttribValues('P'))
+
+
+def _strokes(item, subnet, faces, start):
+    out, before = [], start
+    edges = point_edges(len(start), faces, start)
+    for i, stroke in enumerate(item['params']['strokes']):
+        path, name, even = stroke_names(i)
+        geo = subnet.node(name).geometry()
+        after = _positions(subnet.node(even).geometry() if stroke['brush'] == 'smooth' else geo)
+        touched = [k for k, w in enumerate(geo.pointFloatAttribValues('sc_weight')) if w > .001]
+        near = touched or range(len(edges))
+        out.append({'brush': stroke['brush'], 'touched': len(touched), 'edge_length': _r(mean([edges[k] for k in near])),
+                    'max_move': _r(max(length(sub(a, b)) for a, b in zip(before, after))),
+                    'snap_distance': _r(subnet.node(path).geometry().floatAttribValue('sc_snap'))})
+        before = after
+    return out
+
+
+def _mask(geo):
+    if geo.findPointAttrib(MASK) is None:
+        return None
+    values = geo.pointFloatAttribValues(MASK)
+    return {'painted_points': sum(1 for v in values if v > .001), 'max': _r(max(values)), 'mean': _r(mean(values))}
+
+
+def _check_voxels(p, feeds):
+    size = max(max(g.boundingBox().sizevec()) for g in feeds) + 2 * abs(p['grow'])
+    if size / p['voxel_size'] > VOXEL_LIMIT:
+        raise ValueError('is %.1f voxels across, at most %d: raise voxel_size to at least %.4g'
+                         % (size / p['voxel_size'], VOXEL_LIMIT, size / VOXEL_LIMIT))
+    return _r(size / p['voxel_size'])
+
+
+def check_sculpt_cook(hou, item, subnet):
+    """Check the inputs, cook the subnet, compare topology and measure."""
+    kind, p = item['type'], item['params']
+    feeds = [n.geometry() for n in subnet.inputs()]
+    if any(g is None for g in feeds):
+        raise ValueError('an input did not cook')
+    shapes = [(_faces(hou, g, 'input %d' % i), _positions(g)) for i, g in enumerate(feeds)]
+    across = _check_voxels(p, feeds) if kind in VOXEL_KINDS else None
+    if kind == 'sculpt_mirror' and (shapes[0][0] != shapes[1][0] or len(shapes[0][1]) != len(shapes[1][1])):
+        raise ValueError('inputs 0 and 1 need the same points and faces: the shape after and before the change')
+    if kind == 'sculpt_detail' and p['coords'] == 'uv' and feeds[0].findVertexAttrib('uv') is None and feeds[0].findPointAttrib('uv') is None:
+        raise ValueError('coords uv needs a uv on input 0 (uv_auto makes one)')
+    if kind == 'sculpt_detail' and p['mask'] != 'off' and feeds[0].findPointAttrib(MASK) is None:
+        raise ValueError('mask %s needs a painted mask: a sculpt node with brush mask or mask_group before it' % p['mask'])
+    try:
+        subnet.cook(force=True)
+    except hou.Error:
+        pass  # the failing inner node is named below
+    for node in subnet.children():
+        if node.errors():
+            raise ValueError('%s failed: %s' % (node.name(), ' | '.join(' '.join(e.split()) for e in node.errors())[:500]))
+    out = subnet.geometry()
+    if not out.prims():
+        raise ValueError('made no surface: the shape is thinner than a voxel, open, or taken away completely')
+    faces, after = _faces(hou, out, 'result'), _positions(out)
+    if any(math.isnan(v) or math.isinf(v) for q in after for v in q):
+        raise ValueError('gave points without a place')
+    box = out.boundingBox()
+    info = {'id': item['id'], 'type': kind, 'points': len(after), 'faces': len(faces),
+            'bounds_min': [_r(v) for v in box.minvec()], 'bounds_max': [_r(v) for v in box.maxvec()]}
+    if kind in VOXEL_KINDS:
+        if len(after) > p['max_points']:
+            raise ValueError('made %d points (declared max_points %d): raise voxel_size' % (len(after), p['max_points']))
+        info.update(closed=is_closed(faces), parts=len(set(cloth_report.part_of_points(len(after), faces))),
+                    volume=_r(volume(faces, after)), inputs_closed=[is_closed(f) for f, _ in shapes], voxels_across=across)
+    else:
+        if faces != shapes[0][0] or len(after) != len(shapes[0][1]):
+            raise ValueError('changed the points or faces')
+    if kind == 'uv_auto':
+        attrib = out.findVertexAttrib('uv')
+        if attrib is None or after != shapes[0][1]:
+            raise ValueError('gave no vertex uv or moved points')
+        info.update(uv_report([[tuple(v.attribValue(attrib)[:2]) for v in prim.vertices()] for prim in out.prims()]))
+    elif kind not in VOXEL_KINDS:
+        info.update(change(faces, shapes[1 if kind == 'sculpt_mirror' else 0][1], after))
+    if kind == 'sculpt':
+        info.update(strokes=_strokes(item, subnet, faces, shapes[0][1]), mask=_mask(out))
+    if kind == 'sculpt_mirror':
+        info['max_miss'] = _r(max(subnet.node('copy').geometry().pointFloatAttribValues('sc_miss')))
+    info['warnings'] = warnings(item, info)
+    return info
+
+
+def checked_sculpt(hou, item, subnet):
+    """check_sculpt_cook, with every refusal in the one-line form worker_sculpt_error() hands to the reply."""
+    try:
+        return check_sculpt_cook(hou, item, subnet)
+    except ValueError as refused:
+        raise ValueError('sculpting node %s: %s' % (item['id'], ' '.join(str(refused).split())))
+
+
+# ---- parent -------------------------------------------------------------------------------------------------------
+
+def worker_sculpt_error(stderr):
+    """The worker's own refusal of a sculpting node or a bake (its last line), for the AI to correct the request; else None."""
+    lines = [line.strip() for line in (stderr or '').splitlines() if line.strip()]
+    match = re.match(r'^ValueError: ((?:sculpting node [a-z][a-z0-9_]{0,23}|bake): .*)$', lines[-1]) if lines else None
+    return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900] if match else None
+
+
+def _valid(node, info):
+    kind = node['type']
+    if not isinstance(info, dict) or set(info) != set(COMMON + KEYS[kind]) or info['id'] != node['id'] or info['type'] != kind:
+        return False
+    if any(type(info[k]) is not int or info[k] < 1 for k in ('points', 'faces')):
+        return False
+    if any(type(info[k]) not in (int, float) or not 0 <= info[k] <= 1e6 for k in CHANGE if k in KEYS[kind]):
+        return False
+    if kind == 'sculpt' and (len(info['strokes']) != len(node['params']['strokes'])
+                             or any(set(s) != set(STROKE_KEYS) for s in info['strokes'])
+                             or [s['brush'] for s in info['strokes']] != [s['brush'] for s in node['params']['strokes']]):
+        return False
+    if kind in VOXEL_KINDS and info['points'] > node['params']['max_points']:
+        return False
+    return info['warnings'] == warnings(node, info)
+
+
+def verified_sculpts(request, report):
+    """The worker's summaries name exactly the requested sculpting nodes and are consistent."""
+    from schema import validate_sop_request
+    wanted, claimed = [], report.get('sculpts')
+    if any(isinstance(n, dict) and n.get('type') in KINDS for n in json.loads(request).get('nodes', [])):
+        wanted = [n for n in validate_sop_request(json.loads(request))[0]['nodes'] if n['type'] in KINDS]
+    if not wanted:
+        if claimed is not None:
+            raise ValueError('Sculpting summary without a sculpting node')
+        return None
+    if not isinstance(claimed, list) or len(claimed) != len(wanted):
+        raise ValueError('Missing sculpting summary')
+    for node, info in zip(wanted, claimed):
+        if not _valid(node, info):
+            raise ValueError('Sculpting summary differs from the request: ' + node['id'])
+    return claimed

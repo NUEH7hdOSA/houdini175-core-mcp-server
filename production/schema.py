@@ -52,6 +52,9 @@ PARAMS.update(_FIT_PARAMS);THREE_INPUT+=(FIT_KIND,)
 # Parts carried along by a light closed surface (shape_follow.py): inputs parts, surface at rest, surface moved.
 from shape_follow import PARAMS as _FOLLOW_PARAMS,KIND as FOLLOW_KIND,check as check_follow,check_inputs as check_follow_inputs
 PARAMS.update(_FOLLOW_PARAMS);THREE_INPUT+=(FOLLOW_KIND,)
+# Sculpting: brush strokes, side copy, voxel shapes, fine relief and automatic uv (sculpt_spec.py).
+from sculpt_spec import PARAMS as _SCULPT_PARAMS,KINDS as SCULPT_KINDS,INPUTS as _SCULPT_INPUTS,check as check_sculpt,output_points as sculpt_points
+PARAMS.update(_SCULPT_PARAMS);ONE_INPUT+=tuple(k for k in SCULPT_KINDS if _SCULPT_INPUTS[k]==1);TWO_INPUT+=tuple(k for k in SCULPT_KINDS if _SCULPT_INPUTS[k]==2)
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 from input_errors import InputError, at, shown as _shown
 def number(v,kind,lo,hi):
@@ -66,6 +69,9 @@ def _param(kind,key,typ,lo,hi,value,params):
  if typ=='text':
   if not isinstance(value,STRING) or not re.match(hi,value):raise ValueError('Text must be 1-32 plain characters matching %s, got %s'%(hi,_shown(value)))
   return str(value)
+ if typ=='strokes':
+  from sculpt_spec import check_strokes
+  return check_strokes(value)
  if typ=='curvepoints':
   from sop_catalog import curve_points
   return curve_points(value,params.get('unit','m'))
@@ -90,7 +96,8 @@ def _param(kind,key,typ,lo,hi,value,params):
   return out
  try:return number(value,typ,lo,hi)
  except ValueError as error:raise InputError('',str(error),allowed_min=lo,allowed_max=hi)
-def validate_graph(v):
+def validate_graph(v,also_used=()):
+ """also_used: ids of nodes another block of the request reads, so they need not feed the output."""
  if type(v) is not dict or set(v)!=set(('nodes','connections','output')):raise ValueError('Exact graph fields required')
  nodes=v['nodes'];links=v['connections']
  if type(nodes) is not list or not 1<=len(nodes)<=MAX_NODES:raise InputError('nodes','needs a list of 1 to %d nodes'%MAX_NODES,limit=MAX_NODES)
@@ -117,6 +124,7 @@ def validate_graph(v):
    if kind in CATALOG:check_params(kind,normalized)
    if kind==FIT_KIND:check_fit(normalized)
    if kind==FOLLOW_KIND:check_follow(normalized)
+   if kind in SCULPT_KINDS:check_sculpt(kind,normalized)
   except ValueError as error:raise at(here+'.params',error,**where)
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
  for number_,link in enumerate(links):
@@ -144,7 +152,10 @@ def validate_graph(v):
   if kind==FOLLOW_KIND:
    try:check_follow_inputs(*[projected[ins[slot]] for slot in (0,1,2)])
    except ValueError as error:raise at(here,error,**where)
-  cost=project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind in (FIT_KIND,FOLLOW_KIND) else sum(projected[src] for src in ins.values())
+  if kind in SCULPT_KINDS:
+   try:sculpted=sculpt_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items()))
+   except ValueError as error:raise at(here,error,**where)
+  cost=sculpted if kind in SCULPT_KINDS else project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind in (FIT_KIND,FOLLOW_KIND) else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']
@@ -159,7 +170,7 @@ def validate_graph(v):
  sims=[n['id'] for n in result if n['type'] in SIM_KINDS]
  if len(sims)>MAX_SIMS:raise InputError('nodes','At most %d simulation nodes per job; %s asks for %d'%(MAX_SIMS,', '.join(sims),len(sims)),limit=MAX_SIMS)
  if sum(projected.values())>MAX_TOTAL_POINTS:raise InputError('nodes','Total graph point budget exceeded: all nodes together project %d points, at most %d'%(sum(projected.values()),MAX_TOTAL_POINTS),projected_points=sum(projected.values()),limit=MAX_TOTAL_POINTS)
- seen=set();todo=[v['output']]
+ seen=set();todo=[v['output']]+[n for n in also_used if n in indices]
  while todo:
   name=todo.pop()
   if name in seen:continue
@@ -303,7 +314,9 @@ def validate_sop_request(arguments):
     wedge = graph.pop('wedge', None)
     rig = graph.pop('rig', None)
     final_check = graph.pop('final_check', None)
-    result = validate_graph(graph)
+    bake = graph.pop('bake', None)
+    from bake_spec import node_ids, validate_bake
+    result = validate_graph(graph, node_ids(bake))
     incoming = dict((n['id'], {}) for n in result['nodes'])
     for link in result['connections']:
         incoming[link['dst']][link['input']] = link['src']
@@ -321,6 +334,12 @@ def validate_sop_request(arguments):
         from cop_spec import validate_textures
         result['textures'] = validate_textures(textures)
         texture_ids = tuple(result['textures']['outputs'])
+    if bake is not None:
+        from bake_spec import PREFIX, texture_ids as bake_ids
+        result['bake'] = validate_bake(bake, result, geometry_class)
+        if any(t.startswith(PREFIX) for t in texture_ids):
+            raise ValueError('textures outputs may not be named %s* in a job with bake' % PREFIX)
+        texture_ids += bake_ids(result['bake'])
     if materials is not None:
         from material_spec import validate_materials
         result['materials'] = validate_materials(materials, texture_ids)

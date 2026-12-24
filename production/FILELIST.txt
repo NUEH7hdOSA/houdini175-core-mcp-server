@@ -250,3 +250,10 @@ rigid_fit.py
 shape_follow.py
 test_shape_follow.py
 test_softbody_pins.py
+sculpt_vex.py
+sculpt_spec.py
+sculpt_build.py
+bake_vex.py
+bake_spec.py
+bake_build.py
+test_sculpt.py

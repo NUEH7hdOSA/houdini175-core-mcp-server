@@ -44,7 +44,7 @@ def _failure_text(failure):
         return f'Material delivery verification failed. Job ID: {failure.job_id}. See the local PROCESS.json.'
     diagnostic = JOB_FAILURE
     if isinstance(failure, WorkerTimedOut):
-        diagnostic += (f' Job ID: {failure.job_id}. Worker job timed out at its time limit (45 s, 105 s with render, textures, HIP or assembly work, 240 s with a simulation, surface_fit, shape_follow, wedge, turntable or assembly rig). '
+        diagnostic += (f' Job ID: {failure.job_id}. Worker job timed out at its time limit (45 s, 105 s with render, textures, HIP or assembly work, 240 s with a simulation, surface_fit, shape_follow, sculpting nodes, bake, wedge, turntable or assembly rig). '
                        'No worker processes remain; both output streams reached EOF.')
     elif getattr(failure, 'native_delivery_failed', False):
         label = 'HIP/BGEO/GLB' if getattr(failure, 'glb_requested', False) else 'HIP/BGEO'
@@ -198,6 +198,9 @@ def input_schema():
     properties[key]={'type':'string','enum':list(lo)};describe(properties[key],kind,key,typ,default);continue
    if typ=='text':
     properties[key]={'type':'string','pattern':hi,'maxLength':lo};describe(properties[key],kind,key,typ,default);continue
+   if typ=='strokes':
+    from sculpt_spec import strokes_schema
+    properties[key]=strokes_schema();continue
    if typ=='curvepoints':
     from sop_catalog import CURVE_DECIMALS, CURVE_LIMIT_M, CURVE_MAX_POINTS, CURVE_MIN_POINTS
     note=('%d-%d points as "x,y,z x,y,z ..." text or a list of [x, y, z] numbers, in the node unit (m, cm or mm; '
@@ -230,7 +233,8 @@ def input_schema():
  from top_wedge import wedge_schema
  from rig_spec import rig_schema
  from final_scale import final_schema
- return {'type':'object','properties':{'delivery':{'type':'string','enum':['hip_bgeo_obj','hip_bgeo','hip_bgeo_glb'],'default':'hip_bgeo_obj'},'nodes':{'type':'array','items':{'oneOf':alternatives},'minItems':1,'maxItems':MAX_NODES},'connections':{'type':'array','maxItems':MAX_LINKS,'items':{'type':'object','properties':{'src':{'type':'string'},'dst':{'type':'string'},'input':{'type':'integer','minimum':0,'maximum':7}},'required':['src','dst','input'],'additionalProperties':False}},'output':{'type':'string'},'render':render_schema(),'scene':scene_schema(),'materials':material_schema(),'textures':textures_schema(),'animation':animation_schema(),'node_ops':node_ops_schema(),'make_hda':make_hda_schema(),'exports':exports_schema(),'wedge':wedge_schema(),'rig':rig_schema(),'final_check':final_schema(),'output_material':{'type':'string','pattern':'^[a-z][a-z0-9_]{0,23}$','description':'id of a job material for the job_geometry object'}},'required':['nodes','connections','output'],'additionalProperties':False}
+ from bake_spec import bake_schema
+ return {'type':'object','properties':{'delivery':{'type':'string','enum':['hip_bgeo_obj','hip_bgeo','hip_bgeo_glb'],'default':'hip_bgeo_obj'},'nodes':{'type':'array','items':{'oneOf':alternatives},'minItems':1,'maxItems':MAX_NODES},'connections':{'type':'array','maxItems':MAX_LINKS,'items':{'type':'object','properties':{'src':{'type':'string'},'dst':{'type':'string'},'input':{'type':'integer','minimum':0,'maximum':7}},'required':['src','dst','input'],'additionalProperties':False}},'output':{'type':'string'},'render':render_schema(),'scene':scene_schema(),'materials':material_schema(),'textures':textures_schema(),'animation':animation_schema(),'node_ops':node_ops_schema(),'make_hda':make_hda_schema(),'exports':exports_schema(),'wedge':wedge_schema(),'rig':rig_schema(),'final_check':final_schema(),'bake':bake_schema(),'output_material':{'type':'string','pattern':'^[a-z][a-z0-9_]{0,23}$','description':'id of a job material for the job_geometry object'}},'required':['nodes','connections','output'],'additionalProperties':False}
 def controls_input_schema():
  from assembly_spec import assembly_schema
  num={'type':'number'};vec={'type':'array','items':num,'minItems':3,'maxItems':3}
@@ -547,12 +551,15 @@ def simulation_notes(graph):
 
 def estimate_hints(args, graph):
  """Requests that pass validation but probably do not do what was meant."""
+ from sculpt_spec import KINDS as SCULPT_KINDS,hints as sculpt_hints
  hints=[];raw=dict((n.get('id'),n.get('params') or {}) for n in args.get('nodes',[]) if isinstance(n,dict))
  for index,node in enumerate(graph['nodes']):
   p=node['params'];given=raw.get(node['id'],{});kind=node['type']
   if kind=='polyreduce':
    if p['target'].endswith('_percent') and 'count' in given:hints.append({'path':'nodes[%d].params.count'%index,'hint':'count is ignored with target %s; use target poly_count or pt_count, or leave count out'%p['target']})
    if p['target'].endswith('_count') and 'percentage' in given:hints.append({'path':'nodes[%d].params.percentage'%index,'hint':'percentage is ignored with target %s'%p['target']})
+  if kind in SCULPT_KINDS:
+   above=_upstream(node['id'],graph['connections']);hints+=sculpt_hints(index,node,[n for n in graph['nodes'] if n['id'] in above])
   if kind=='sim_rigid' and p['pieces']=='name':
    above=_upstream(node['id'],graph['connections'])
    if not any(n['id'] in above and n['type'] in NAME_SOURCES for n in graph['nodes']):

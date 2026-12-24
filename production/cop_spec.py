@@ -136,6 +136,9 @@ def output_format(textures, output):
 
 
 def texture_file(output_id):
+    from bake_spec import MAPS, PREFIX, map_file
+    if output_id.startswith(PREFIX) and output_id[len(PREFIX):] in MAPS:
+        return map_file(output_id[len(PREFIX):])
     return FOLDER + '/' + output_id + '.png'
 
 

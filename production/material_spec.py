@@ -32,6 +32,7 @@ FIELDS = (
 # request key: (texture parm prefix) -- each names a textures output id; the PNG multiplies the value above.
 TEXTURES = (('base_color_texture', 'basecolor'), ('roughness_texture', 'rough'), ('metallic_texture', 'metallic'),
             ('emission_texture', 'emitcolor'))
+NORMAL = 'normal_texture'   # a tangent-space normal map (bake_normal, or a textures output of cop_height_to_normal)
 
 
 def _number(value, lo, hi):
@@ -56,7 +57,7 @@ def _value(kind, value, lo, hi):
 def validate_materials(materials, texture_ids=()):
     if type(materials) is not list or not 1 <= len(materials) <= MAX_MATERIALS:
         raise ValueError('materials needs 1-%d entries' % MAX_MATERIALS)
-    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id', 'vop', 'kind', 'params'}
+    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id', 'vop', 'kind', 'params', NORMAL}
     seen, result = set(), []
     for item in materials:
         if not isinstance(item, dict) or set(item) - keys or 'id' not in item:
@@ -73,11 +74,12 @@ def validate_materials(materials, texture_ids=()):
         entry = {'id': str(item['id'])}
         for key, _, kind, lo, hi, default in FIELDS:
             entry[key] = _value(kind, item[key], lo, hi) if key in item else (list(default) if kind == 'color' else default)
-        for key, _ in TEXTURES:
+        for key in [t[0] for t in TEXTURES] + [NORMAL]:
             value = item.get(key, '')
             if value != '' and (not isinstance(value, STRING) or value not in texture_ids):
                 raise ValueError('Material textures must name an output of the job textures block')
-            entry[key] = str(value)
+            if key != NORMAL or value:
+                entry[key] = str(value)
         if 'vop' in item:
             from vop_graph import check_vop
             entry['vop'] = check_vop(item['vop'], 'shader', texture_ids)
@@ -106,6 +108,10 @@ def material_controls(material):
                      (prefix + '_texture', 'text', '$HIP/' + texture_file(material[key]) if used else '')]
         if used:
             controls += [(prefix + '_textureColorSpace', 'text', 'auto'), (prefix + '_textureWrap', 'text', 'repeat')]
+    if material.get(NORMAL):
+        controls += [('baseBumpAndNormal_enable', 'scalar', 1), ('baseBumpAndNormal_type', 'text', 'normal'),
+                     ('baseNormal_useTexture', 'scalar', 1), ('baseNormal_texture', 'text', '$HIP/' + texture_file(material[NORMAL])),
+                     ('baseNormal_colorspace', 'text', 'linear'), ('baseNormal_wrap', 'text', 'repeat')]
     return controls
 
 
@@ -119,8 +125,10 @@ def material_schema():
             props[key] = {'type': 'integer', 'enum': [0, 1], 'default': default}
         else:
             props[key] = {'type': 'number', 'minimum': lo, 'maximum': hi, 'default': default}
-    for key, _ in TEXTURES:
-        props[key] = {'type': 'string', 'pattern': '^$|^[a-z][a-z0-9_]{0,23}$', 'description': 'id of a textures output'}
+    for key in [t[0] for t in TEXTURES] + [NORMAL]:
+        props[key] = {'type': 'string', 'pattern': '^$|^[a-z][a-z0-9_]{0,23}$',
+                      'description': 'id of a textures output, or bake_<map> of the bake block'}
+    props[NORMAL]['description'] += ': a tangent-space normal map with green = +V'
     from vop_graph import vop_schema
     from mat_standard import standard_schema_properties
     props['vop'] = vop_schema('shader')
