@@ -237,6 +237,7 @@ def _build_mask(graph, prefix, mask, below, baked, span):
                            (below,))
     if mask['gain'] is not None:
         params['gain'] = mask['gain']
+    noise['contrast'] = 3.      # the mask of a sharp edge is an even band: only a strong noise breaks it up
     return graph.add(name, 'cop_wear_mask', params, (source, graph.add(prefix + 'mask_noise', 'cop_tile_noise', noise), occlusion))
 
 

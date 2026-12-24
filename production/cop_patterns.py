@@ -40,6 +40,7 @@ function float tx_grad(float x; float y; int nx; int ny; int s) {
     float high = lerp(tx_corner(cx, cy + 1, nx, ny, s, fx, fy - 1.0), tx_corner(cx + 1, cy + 1, nx, ny, s, fx - 1.0, fy - 1.0), wx);
     return 1.4142136 * lerp(low, high, wy);
 }''',
+    # Every octave has its own shift: gradient noise is 0 on its grid, which would show as straight lines.
     'fbm': '''function float tx_fbm(float u; float v; int nx; int ny; int octaves; float rough; int s; int kind) {
     float total = 0.0;
     float most = 0.0;
@@ -47,7 +48,7 @@ function float tx_grad(float x; float y; int nx; int ny; int s) {
     int mx = nx;
     int my = ny;
     for (int i = 0; i < octaves; i++) {
-        float n = tx_grad(u * float(mx), v * float(my), mx, my, s + 31 * i);
+        float n = tx_grad(u * float(mx) + tx_hash(i, 5, s), v * float(my) + tx_hash(i, 6, s), mx, my, s + 31 * i);
         if (kind == 1) n = 1.0 - 2.0 * abs(n);
         if (kind == 2) n = 2.0 * abs(n) - 1.0;
         total += amp * n;
@@ -499,7 +500,7 @@ def _wear(p, connected):
     else:
         lines.append('value = clamp(0.5 %s p_gain * (value - 0.5), 0.0, 1.0);' % ('+' if p['where'] == 'high' else '-'))
     if 2 in connected and p['where'] == 'hollows':
-        lines.append('value = max(value, 1.0 - tx_px2(3, x, y, w, h));')
+        lines.append('value = max(value, clamp(max(1.0, 0.4 * p_gain) * (1.0 - tx_px2(3, x, y, w, h)), 0.0, 1.0));')
     ends = '1.0 - p_amount, 1.0 - p_amount + p_softness' if p['where'] in ('edges', 'hollows') else \
         'lerp(1.0, -p_softness, p_amount), lerp(1.0, -p_softness, p_amount) + p_softness'
     if 1 in connected:

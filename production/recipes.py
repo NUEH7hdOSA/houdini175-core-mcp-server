@@ -510,8 +510,8 @@ WORN_PROP = {
             'resolution': 512, 'apply': 1, 'bake': 1,
             'layers': [
                 {'material': 'paint', 'color': [0.04, 0.16, 0.2]},
-                {'material': 'steel', 'thickness': -0.05, 'mask': {'where': 'edges', 'amount': 0.7, 'cells': [10, 10]}},
-                {'material': 'rust', 'opacity': 0.9, 'mask': {'where': 'hollows', 'amount': 0.7}},
+                {'material': 'steel', 'thickness': -0.05, 'mask': {'where': 'edges', 'amount': 0.65, 'breakup': 0.8, 'cells': [12, 12]}},
+                {'material': 'rust', 'opacity': 0.9, 'mask': {'where': 'hollows', 'amount': 0.8}},
             ],
         },
     },
