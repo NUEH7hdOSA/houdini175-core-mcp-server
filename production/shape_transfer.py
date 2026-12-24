@@ -2,7 +2,8 @@
 
 Input 0 the mesh that should get the shapes, input 1 the mesh that has them (morph_<name>, from shape_save or a file). The
 source is read as a cloud of points: each point of input 0 takes a weighted mean of the differences of its nearest source
-points (modified Shepard weights: exact where two points coincide, smooth between). Only points that face the same way
+points (modified Shepard weights: exact where two points coincide, smooth between), corrected by the slope of the
+differences along the surface, so that a coarse source leaves no ripples. Only points that face the same way
 count (same_side), so the upper lip does not take the motion of the lower one.
 
 Saved point colours (tint_<name>) come along in the same way.
@@ -17,13 +18,14 @@ The worker computes a sample again in Python. Python 2.7 and 3; hou is only touc
 import math
 
 import cloth_report
-from rigid_fit import dot, length, sub
+from rigid_fit import cross, dot, length, sub
 from shape_keys import PREFIX, MAX_SHAPES, TRANSFER, blend, face_check, sound
 
 MAX_LANDMARKS = 32
 SPREAD = 4        # candidates looked at per wanted neighbour, so that enough remain on the same side
 SAMPLES = 48
 EDGE = 1.001      # the farthest neighbour keeps almost no weight, so the choice among equals does not matter
+RIDGE = .01       # keeps the slope calm where the nearest points lie on a line
 AGREE = .02       # share of the largest difference by which a sampled point may differ from the check
 KEYS = ('id', 'type', 'points', 'source_points', 'missed_points', 'mean_distance', 'max_distance', 'shapes', 'warnings')
 SHAPE = ('name', 'max_offset', 'source_max_offset', 'moved_points', 'faces')
@@ -81,6 +83,27 @@ if (count > 0) {
         push(weight, w);
         total += w;
     }
+    // the slope along the surface (weighted linear fit) as a change of the weights, whose sum stays the same
+    vector middle = 0;
+    for (int i = 0; i < count; i++) {
+        vector at = point(1, "P", near[i]);
+        weight[i] /= total;
+        middle += weight[i] * (at - place) / reach;
+    }
+    matrix3 spread = 0, one = ident();
+    for (int i = 0; i < count; i++) {
+        vector at = point(1, "P", near[i]);
+        vector away = (at - place) / reach - middle;
+        spread += weight[i] * outerproduct(away, away);
+    }
+    float size = getcomp(spread, 0, 0) + getcomp(spread, 1, 1) + getcomp(spread, 2, 2);
+    spread += one * (%(ridge)s * size + 1e-6);
+    vector lean = 0;
+    if (length(own) > 0) lean = (dot(middle, own) * own - middle) * invert(spread);
+    for (int i = 0; i < count; i++) {
+        vector at = point(1, "P", near[i]);
+        weight[i] *= 1 + dot(lean, (at - place) / reach - middle);
+    }
     if (%(max_distance)s > 0) effect *= 1 - smooth(0.5 * %(max_distance)s, %(max_distance)s, far[0]);
 }
 f@sk_distance = count > 0 ? far[0] : -1;
@@ -91,7 +114,7 @@ foreach (string name; names) {
     vector sum = 0;
     for (int i = 0; i < count; i++) {
         vector shape = point(1, name, near[i]);
-        sum += weight[i] / total * shape;
+        sum += weight[i] * shape;
     }
     if (moves) sum *= ratio;
     setpointattrib(0, name, @ptnum, effect * sum);
@@ -147,7 +170,7 @@ def _code(p):
     pulls += w;
 }''' % (t, f, p['align'] == 'bounds'))
     return MOVE % {'bounds': p['align'] == 'bounds', 'landmarks': '\n'.join(lines), 'candidates': p['neighbours'] * SPREAD,
-                   'neighbours': p['neighbours'], 'same_side': p['same_side'], 'edge': repr(EDGE),
+                   'neighbours': p['neighbours'], 'same_side': p['same_side'], 'ridge': RIDGE, 'edge': repr(EDGE),
                    'max_distance': repr(float(p['max_distance'])),
                    'effect': 'inpointgroup(0, "%s", @ptnum)' % p['group'] if p['group'] else '1'}
 
@@ -206,16 +229,36 @@ def neighbours(at, own, points, turned, p):
     return kept, tie or any(abs(dot(own, turned[i])) < 1e-3 for _, i in looked)
 
 
-def carried(kept, offsets, ratio, limit):
-    if not kept:
-        return (0., 0., 0.)
+def fitted(kept, points, at, own):
+    """The weight of each kept point; their sum is 1."""
     reach = kept[-1][0] * EDGE + 1e-9
     weights = [((reach - d) / (d + 1e-6 * reach)) ** 2 for d, _ in kept]
+    total = sum(weights)
+    weights = [w / total for w in weights]
+    away = [tuple(c / reach for c in sub(points[i], at)) for _, i in kept]
+    middle = tuple(sum(w * a[k] for w, a in zip(weights, away)) for k in range(3))
+    if not length(own):
+        return weights
+    away = [sub(a, middle) for a in away]
+    spread = [[sum(w * a[r] * a[c] for w, a in zip(weights, away)) for c in range(3)] for r in range(3)]
+    calm = RIDGE * sum(spread[k][k] for k in range(3)) + 1e-6
+    x, y, z = [tuple(v + (calm if r == c else 0.) for c, v in enumerate(row)) for r, row in enumerate(spread)]
+    along = dot(middle, own)
+    to = tuple(along * n - m for m, n in zip(middle, own))
+    yz, zx, xy = cross(y, z), cross(z, x), cross(x, y)
+    step = tuple(v / dot(x, yz) for v in (dot(to, yz), dot(to, zx), dot(to, xy)))
+    return [w * (1 + dot(step, a)) for w, a in zip(weights, away)]
+
+
+def carried(kept, points, at, own, offsets, ratio, limit):
+    if not kept:
+        return (0., 0., 0.)
     effect = 1.
     if limit > 0:
         t = min(1., max(0., (kept[0][0] - .5 * limit) / (.5 * limit)))
         effect = 1 - t * t * (3 - 2 * t)
-    return tuple(effect * ratio[k] * sum(w * offsets[i][k] for w, (_, i) in zip(weights, kept)) / sum(weights) for k in range(3))
+    weights = fitted(kept, points, at, own)
+    return tuple(effect * ratio[k] * sum(w * offsets[i][k] for w, (_, i) in zip(weights, kept)) for k in range(3))
 
 
 # ---- worker ---------------------------------------------------------------------------------------------------------
@@ -267,7 +310,7 @@ def check_transfer_cook(hou, item, subnet):
         if unsure:
             continue
         for name in names:
-            want = carried(kept, given[name], ratio, p['max_distance']) if member is None or i in member else (0., 0., 0.)
+            want = carried(kept, cloud, at, own[i], given[name], ratio, p['max_distance']) if member is None or i in member else (0., 0., 0.)
             most = max(length(o) for o in given[name]) * max(ratio)
             if length(sub(want, got[name][i])) > AGREE * most + 1e-6:
                 raise ValueError('shape %s of point %d differs by %.6g m from the check' % (name, i, length(sub(want, got[name][i]))))
