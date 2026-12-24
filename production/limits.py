@@ -5,6 +5,7 @@ Also the time limit of a job, which job_runner uses. Python 3 (parent), no Houdi
 from sim_spec import has_simulation
 from sculpt_spec import has_sculpt
 from shape_follow import has_follow
+from shape_keys import has_shapes
 from surface_fit import has_fit
 
 SHORT_SECONDS, LONG_SECONDS, LONGEST_SECONDS = 45, 105, 240
@@ -14,7 +15,7 @@ MAX_MESSAGE_BYTES = 32768
 
 def job_seconds(name, args):
     """Seconds the worker of this request may run before it is stopped."""
-    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args):
+    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args) or has_shapes(args):
         return LONGEST_SECONDS
     if not isinstance(args, dict):
         return SHORT_SECONDS
@@ -36,6 +37,7 @@ def limits():
     import assembly_inspect
     import assembly_hierarchy
     import assembly_morphs
+    import assembly_morph_source
     import assembly_spec
     import assembly_variants
     import compare_skinned
@@ -56,6 +58,7 @@ def limits():
     import sculpt_spec
     import bake_spec
     import shape_follow
+    import shape_keys
     import surface_fit
     import vex_policy
     return {
@@ -68,6 +71,7 @@ def limits():
             'surface_fit_guide_points': surface_fit.MAX_GUIDES, 'surface_fit_accessory_points_times_guide_points': surface_fit.MAX_WORK,
             'shape_follow_surface_points': shape_follow.MAX_SURFACE, 'shape_follow_part_points_times_surface_points': shape_follow.MAX_WORK,
             'shape_follow_rigid_pieces': shape_follow.MAX_PIECES,
+            'shape_apply_weights': shape_keys.MAX_SHAPES,
             'sculpt_strokes_per_node': sculpt_spec.MAX_STROKES, 'sculpt_path_points_per_stroke': sculpt_spec.MAX_PATH,
             'voxels_across': sculpt_spec.VOXEL_LIMIT, 'bake_resolution': max(bake_spec.RESOLUTIONS),
             'bake_texels_times_samples': bake_spec.MAX_WORK,
@@ -81,7 +85,7 @@ def limits():
             'parts': assembly_spec.MAX_PARTS, 'points_per_part': assembly_spec.MAX_PART_POINTS,
             'points_all_parts': assembly_spec.MAX_SCENE_POINTS, 'skeleton_bones': assembly_spec.MAX_BONES,
             'added_bones': assembly_chains.MAX_ADDED_BONES, 'added_chains': assembly_chains.MAX_CHAINS,
-            'chain_weight_ranges': assembly_chains.MAX_RANGES, 'morphs_per_part': assembly_morphs.MAX_MORPHS,
+            'chain_weight_ranges': assembly_chains.MAX_RANGES, 'morphs_per_part': assembly_morphs.MAX_MORPHS, 'morphs_from_part_points': assembly_morph_source.MAX_POINTS,
             'variants': assembly_variants.MAX_VARIANTS, 'rules': assembly_variants.MAX_RULES,
             'attachments': assembly_attachments.MAX_ATTACHMENTS, 'colliders': assembly_colliders.MAX_COLLIDERS,
             'accessories': assembly_accessory.MAX_ACCESSORIES, 'hierarchy_entries': assembly_hierarchy.MAX_ENTRIES,

@@ -55,6 +55,9 @@ PARAMS.update(_FOLLOW_PARAMS);THREE_INPUT+=(FOLLOW_KIND,)
 # Sculpting: brush strokes, side copy, voxel shapes, fine relief and automatic uv (sculpt_spec.py).
 from sculpt_spec import PARAMS as _SCULPT_PARAMS,KINDS as SCULPT_KINDS,INPUTS as _SCULPT_INPUTS,check as check_sculpt,output_points as sculpt_points
 PARAMS.update(_SCULPT_PARAMS);ONE_INPUT+=tuple(k for k in SCULPT_KINDS if _SCULPT_INPUTS[k]==1);TWO_INPUT+=tuple(k for k in SCULPT_KINDS if _SCULPT_INPUTS[k]==2)
+# A deformation kept as a difference and put on again at any strength (shape_keys.py).
+from shape_keys import PARAMS as _SHAPE_PARAMS,KINDS as SHAPE_KINDS,APPLY as SHAPE_APPLY,check as check_shape
+PARAMS.update(_SHAPE_PARAMS);TWO_INPUT+=('shape_save','shape_transfer','shape_compare')
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 from input_errors import InputError, at, shown as _shown
 def number(v,kind,lo,hi):
@@ -72,6 +75,12 @@ def _param(kind,key,typ,lo,hi,value,params):
  if typ=='strokes':
   from sculpt_spec import check_strokes
   return check_strokes(value)
+ if typ=='shapeweights':
+  from shape_keys import check_weights
+  return check_weights(value)
+ if typ=='landmarks':
+  from shape_transfer import check_landmarks
+  return check_landmarks(value)
  if typ=='curvepoints':
   from sop_catalog import curve_points
   return curve_points(value,params.get('unit','m'))
@@ -125,12 +134,13 @@ def validate_graph(v,also_used=()):
    if kind==FIT_KIND:check_fit(normalized)
    if kind==FOLLOW_KIND:check_follow(normalized)
    if kind in SCULPT_KINDS:check_sculpt(kind,normalized)
+   if kind in SHAPE_KINDS:check_shape(kind,normalized)
   except ValueError as error:raise at(here+'.params',error,**where)
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
  for number_,link in enumerate(links):
   here='connections[%d]'%number_
   if type(link) is not dict or set(link)!=set(('src','dst','input')) or not ident(link['src']) or not ident(link['dst']) or link['src'] not in indices or link['dst'] not in indices or indices[link['src']]>=indices[link['dst']] or type(link['input']) is not int:raise InputError(here,'Only forward in-job edges permitted: src and dst must be ids of nodes in this job, src listed before dst, input a whole number')
-  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 2 if kind in THREE_INPUT+('sim_solver',) else 1 if kind in TWO_INPUT+SIM_KINDS else 0
+  kind=result[indices[link['dst']]]['type'];slot=link['input'];limit=7 if kind=='merge' else 2 if kind in THREE_INPUT+('sim_solver',) else 1 if kind in TWO_INPUT+SIM_KINDS+(SHAPE_APPLY,) else 0
   if kind in GENERATORS:raise InputError(here+'.dst','Invalid or duplicate input: %s (%s) takes no inputs'%(link['dst'],kind))
   if not 0<=slot<=limit or slot in incoming[link['dst']]:raise InputError(here+'.input','Invalid or duplicate input: %s (%s) takes inputs 0 to %d, each once'%(link['dst'],kind,limit))
   incoming[link['dst']][slot]=link['src']
@@ -148,6 +158,7 @@ def validate_graph(v,also_used=()):
   if kind in TWO_INPUT and set(ins)!=set((0,1)):raise InputError(here,'Exactly two inputs required by %s (%s), on inputs 0 and 1'%(name,kind),**where)
   if kind in THREE_INPUT and set(ins)!=set((0,1,2)):raise InputError(here,'Exactly three inputs required by %s (%s), on inputs 0, 1 and 2'%(name,kind),**where)
   if kind=='merge' and (not ins or set(ins)!=set(range(len(ins)))):raise InputError(here,'Contiguous merge inputs required by %s, from input 0'%name,**where)
+  if kind==SHAPE_APPLY and 0 not in ins:raise InputError(here,'%s (%s) needs the mesh to move on input 0; input 1 is an optional mesh with the saved shapes'%(name,kind),**where)
   if kind in SIM_KINDS:check_sim_inputs(here,name,kind,p,ins,projected,where)
   if kind==FOLLOW_KIND:
    try:check_follow_inputs(*[projected[ins[slot]] for slot in (0,1,2)])
@@ -155,7 +166,7 @@ def validate_graph(v,also_used=()):
   if kind in SCULPT_KINDS:
    try:sculpted=sculpt_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items()))
    except ValueError as error:raise at(here,error,**where)
-  cost=sculpted if kind in SCULPT_KINDS else project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind in (FIT_KIND,FOLLOW_KIND) else sum(projected[src] for src in ins.values())
+  cost=sculpted if kind in SCULPT_KINDS else project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind in (FIT_KIND,FOLLOW_KIND)+SHAPE_KINDS else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']

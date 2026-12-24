@@ -257,3 +257,9 @@ bake_vex.py
 bake_spec.py
 bake_build.py
 test_sculpt.py
+shape_keys.py
+shape_transfer.py
+shape_compare.py
+SHAPE_KEYS.md
+test_shape_keys.py
+assembly_morph_source.py

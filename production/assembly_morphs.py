@@ -14,17 +14,27 @@ TOLERANCE = 1e-5
 ATTRIB = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,31}\Z')
 PREFIX = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,23}\Z')
 KINDS = ('delta', 'position')
-KEYS = set(('attributes', 'prefix', 'kind'))
+KEYS = set(('attributes', 'prefix', 'kind', 'from'))
 RESERVED = set(('load', 'keep_names', 'skin', 'morphs', 'capture_unpack', 'default_regions', 'renew_capture',
                 'capture_pack'))
 TEXT = (str, type(u''))
 
 
 def validate_morphs(value, where):
-    """{"attributes": [...]} or {"prefix": "..."}, optional kind; InputError says where."""
+    """{"attributes": [...]} or {"prefix": "..."}, optional kind and from; InputError says where."""
     from input_errors import InputError
+    if isinstance(value, dict) and 'from' in value:
+        from assembly_morph_source import validate_from
+        source = validate_from(value['from'], where + '.from')
+        rest = dict((k, v) for k, v in value.items() if k != 'from')
+        if not set(rest) & set(('attributes', 'prefix')):
+            rest['prefix'] = 'morph_'
+        checked = validate_morphs(rest, where)
+        if checked['kind'] != 'delta':
+            raise InputError(where + '.kind', 'morphs taken from another geometry are differences: leave kind out')
+        return dict(checked, **{'from': source})
     if not isinstance(value, dict) or set(value) - KEYS or len([k for k in ('attributes', 'prefix') if k in value]) != 1:
-        raise InputError(where, 'takes attributes (a list) or prefix, and optional kind (delta or position)')
+        raise InputError(where, 'takes attributes (a list) or prefix, and optional kind (delta or position) and from')
     kind = value.get('kind', 'delta')
     if kind not in KINDS:
         raise InputError(where + '.kind', 'needs delta (offset from P) or position (target position)')

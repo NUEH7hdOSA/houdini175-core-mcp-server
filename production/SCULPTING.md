@@ -11,6 +11,8 @@
 5. **軽いメッシュを作ります。** 同じ形から `polyreduce` → `uv_auto` → `normal` とつなぎ、これを出力にします。
 6. **`bake` で焼き込みます。** `high` に `sculpt_detail` の枝の最後を書きます。この枝だけは出力につながっていなくてかまいません。
 
+彫った変化を保存して強さを変えたり、シェイプキーにしたり、どこが変わったかを色で見たりする方法は [SHAPE_KEYS.md](SHAPE_KEYS.md) にあります。
+
 そのまま使える要求は、`sop_graph_examples` の `sculpt_form`（形を彫る）と `bake_detail`（焼き込みと材質）です。
 
 ## ブラシ（`sculpt` の `strokes`）

@@ -39,6 +39,10 @@ INPUTS = {
     'voxel_remesh': 'input 0 any polygons: overlapping parts are welded, holes are closed',
     'sculpt_detail': 'input 0 the detailed mesh (polygons); usually the end of the bake.high branch',
     'uv_auto': 'input 0 the light mesh (polygons)',
+    'shape_save': 'input 0 the shape before (or the shape_save before this one), input 1 the same points and faces after the change',
+    'shape_apply': 'input 0 the mesh to move; optional input 1 another mesh with the same points that has the saved shapes',
+    'shape_transfer': 'input 0 the mesh that gets the shapes, input 1 the mesh that has them; their polygons may differ',
+    'shape_compare': 'input 0 the shape before, input 1 the same points and faces after; the result is the shape after, coloured',
     'intersection_stitch': 'inputs 0 and 1 are cut along their intersection and stitched',
     'labs_uv_transfer': 'input 0 receives uv, input 1 the source with uv',
 }
@@ -101,6 +105,18 @@ SUMMARY = {
                      'most a third of size.',
     'uv_auto': 'Finds seams, unfolds and packs uv in one step. Put it after the last node that changes the shape and before '
                'normal; the reply (sculpts) has islands, uv_area and overlap.',
+    'shape_save': 'Keeps the difference between two states of a mesh as the named shape (point attribute morph_<name>; the '
+                  'difference of point colours too, as tint_<name>) and returns input 0 unmoved. Chain one node per shape. '
+                  'assembly_job turns the shapes into GLB and FBX shape keys with morphs {"prefix": "morph_"}.',
+    'shape_apply': 'Adds saved shapes, each times its weight; with every weight 0 the mesh is exactly the one that came in. The '
+                   'reply (shape_keys) counts faces that turn over and says up to which share of the weights none does '
+                   '(safe_share). Normals turn with the surface.',
+    'shape_transfer': 'Carries every saved shape to a mesh with other polygons by nearest points, exact where points coincide. The '
+                      'two should lie on each other: align bounds and landmarks help. To follow a target of other polygons '
+                      'instead: ray (method minimum) onto it, then shape_save.',
+    'shape_compare': 'Shows where and how much a shape changed as colours (Cd) for a render or GLB: grey nothing, yellow to red more; '
+                     'in_out adds light blue to blue for inwards. The reply (shape_keys) has the largest change and its place. '
+                     'Replaces the colours, so use it to look, not in a delivery.',
     'pack': 'Packs each connected piece (or each name value) into a packed primitive; only unpack or sim_rigid read it.',
     'attribcopy': 'Copies one attribute from input 1 by element number; attribute P with new_name prevpos or rest '
                   'stores input-1 positions under that name (detangle needs prevpos).',
@@ -264,6 +280,15 @@ PARAMETERS = {
     ('sculpt_detail', 'coords'): 'position: no seams, no uv needed; uv: weave and image follow the uv of this mesh',
     ('sculpt_detail', 'image'): 'pattern image: a file of the import folder, as list_import_files names it; white is high',
     ('sculpt_detail', 'mask'): 'inside or outside of the mask painted by an upstream sculpt node',
+    ('shape_save', 'name'): 'name of the shape and later of the shape key, for example face_wide',
+    ('shape_apply', 'keep_shapes'): '1 leaves the saved shapes on the result, for a later job or shape keys',
+    ('shape_transfer', 'align'): 'bounds: fit the box around input 1 to the box around input 0 first, and scale the differences alike',
+    ('shape_transfer', 'neighbours'): 'nearest points that are mixed; more is smoother',
+    ('shape_transfer', 'max_distance'): 'm; the effect fades out towards this distance from the source (0: no limit)',
+    ('shape_transfer', 'same_side'): '1 only uses points that face the same way, so close layers such as lips stay apart',
+    ('shape_transfer', 'group'): 'only these points of input 0 get the shapes. ' + _GROUP_NONE,
+    ('shape_compare', 'mode'): 'amount: distance moved; in_out: along the normal, with its side; color: change of the point colour',
+    ('shape_compare', 'range'): 'change with the full colour (m; 0-1 for color); 0 the largest one. Same value to compare shapes',
     ('uv_auto', 'merge_threshold'): '0 many small islands, 1 few large ones with more stretch',
     ('uv_auto', 'method'): 'scp or abf: two ways to unfold; try the other when the reply names stretched or empty islands',
     ('uv_auto', 'padding'): 'texels between islands (of a 1024 image)',

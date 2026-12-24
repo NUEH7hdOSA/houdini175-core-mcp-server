@@ -32,7 +32,7 @@ STEPS = (
         'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
         'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, body_hang, rigid_drop, lod, '
-        'sculpt_form, bake_detail, '
+        'sculpt_form, shape_keys, bake_detail, '
         'group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
         'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
         'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
@@ -110,6 +110,17 @@ TOPICS = {
         'then strokes with mask inside or outside. Read sculpts in the reply: warnings, then strokes (touched, max_move). To judge '
         'the look add render with turntable 4-6, change the strokes and send the job again. Finer than the mesh can carry: '
         'topic bake. The example sculpt_form does it in one job.'),
+    'shape_keys': ('keep a deformation, apply it at any strength, GLB shape keys, see what changed',
+        'Shape keys: from one base mesh make a branch per change (sculpt, or any node that keeps points and faces), then a chain '
+        'of shape_save nodes (input 0 the previous one, input 1 the end of the branch, name). shape_apply weights {name: 0-1} '
+        'puts them on; each weight is a slider w_<name> for wedge (0, 0.5, 1 in one job). Remesh before the branches part. Per '
+        'person: keep the shapes on the output (keep_shapes 1), read it with job_output and change only the weights. Other '
+        'polygons: shape_transfer (nearest points, align bounds, landmarks); to follow a target mesh: ray (minimum) onto it, then '
+        'shape_save. See the change: shape_compare (before, after) colours it, with render or a GLB; mode in_out shows the side. '
+        'Point colours are saved and applied along, but a GLB shape key only has positions and normals. For a game: '
+        'assembly_job part with morphs {"prefix": "morph_"}, or on a rigged part morphs {"from": {"job", "sha256"}} to take them '
+        'from the sculpted job, and export glb. Read shape_keys (warnings, safe_share) and parts[].morph_faces (bad: '
+        'combinations that turn faces over). The example shape_keys does save, apply and wedge in one job.'),
     'bake': ('auto uv, and normal, AO and wear maps from a detailed mesh',
         'Bake a detailed shape onto a light mesh: the shape -> sculpt_detail (wrinkles, pores, weave, noise, image; up to 4 in a '
         'row) is the high branch, which need not feed the output; the same shape -> polyreduce -> uv_auto -> normal is the light '
@@ -203,7 +214,7 @@ SUMMARIES = {
         'deliver); every node must feed the output. The nodes[].type schema lists every type with its '
         'inputs, params and defaults: modelling, UV, groups, VDB, heightfields, fracture, simulation '
         '(sim_cloth, sim_softbody, sim_grains, sim_solver, sim_rigid), surface_fit (lay a ring or belt on a '
-        'body), shape_follow (parts follow a simulated light shape), sculpt / sculpt_mirror / voxel_build / voxel_remesh / sculpt_detail (brushes, masks, voxels, fine relief), uv_auto, file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
+        'body), shape_follow (parts follow a simulated light shape), sculpt / sculpt_mirror / voxel_build / voxel_remesh / sculpt_detail (brushes, masks, voxels, fine relief), uv_auto, shape_save / shape_apply / shape_transfer / shape_compare (shape keys), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
         'job by job_id and sha256), user_hda0-2, labs_*, vex_wrangle (user approval).\nOptional blocks: '
         'delivery (hip_bgeo_glb adds a GLB), final_check (do faces survive when the piece is scaled down '
         'later), textures (COP2 maps as PNG, incl. cop_height_to_normal and cop_channel_pack for ORM), '
