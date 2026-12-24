@@ -3,6 +3,7 @@ LAYERED_CLOTH.md
 LICENSE
 LICENSE-NOTICE.md
 README.md
+SURFACES.md
 SECURITY.md
 UV-BOX-REQUEST.json
 attribute_evidence.py
