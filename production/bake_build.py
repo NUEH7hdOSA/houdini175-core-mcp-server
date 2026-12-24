@@ -26,9 +26,10 @@ def network(bake, base, details, sizes, has_n):
             ('triangles', 'divide', [('group', 'text', ''), ('convex', 'scalar', 1), ('usemaxsides', 'scalar', 1), ('numsides', 'scalar', 3)],
              [(0, 'low', 0)]),
             wrangle('flat', 'detail', bake_vex.FLAT, ['triangles']),
-            fetch('high', base), wrangle('high_n', 'point', bake_vex.HIGH_N, ['high']),
+            fetch('high', base), # without normals of its own: smooth, with hard edges from 60 degrees on
+            ('high_n', 'normal', [('type', 'menu', 'typevertex'), ('docompute', 'scalar', int(not has_n)), ('cuspangle', 'scalar', 60.)], [(0, 'high', 0)]),
             ('texels', 'pointgenerate', [('keep', 'scalar', 0), ('ptsperpt', 'scalar', 0), ('npts', 'scalar', bake['resolution'] ** 2)], []),
-            wrangle('hit', 'point', bake_vex.hit_code(bake, sizes, has_n), ['texels', 'flat', 'high_n']),
+            wrangle('hit', 'point', bake_vex.hit_code(bake, sizes), ['texels', 'flat', 'high_n']),
             wrangle('maps', 'point', bake_vex.maps_code(bake, details, sizes), ['hit', 'high_n'])]
 
 

@@ -54,7 +54,8 @@ def _value(kind, value, lo, hi):
     return _number(value, lo, hi)
 
 
-def validate_materials(materials, texture_ids=()):
+def validate_materials(materials, texture_ids=(), linear_ids=()):
+    """linear_ids: the textures whose PNG is stored linear, which the shader must not take for sRGB."""
     if type(materials) is not list or not 1 <= len(materials) <= MAX_MATERIALS:
         raise ValueError('materials needs 1-%d entries' % MAX_MATERIALS)
     keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id', 'vop', 'kind', 'params', NORMAL}
@@ -80,6 +81,9 @@ def validate_materials(materials, texture_ids=()):
                 raise ValueError('Material textures must name an output of the job textures block')
             if key != NORMAL or value:
                 entry[key] = str(value)
+        linear = [key for key, _ in TEXTURES if entry[key] in linear_ids and entry[key]]
+        if linear:
+            entry['linear_textures'] = linear
         if 'vop' in item:
             from vop_graph import check_vop
             entry['vop'] = check_vop(item['vop'], 'shader', texture_ids)
@@ -107,7 +111,7 @@ def material_controls(material):
         controls += [(prefix + '_useTexture', 'scalar', int(used)),
                      (prefix + '_texture', 'text', '$HIP/' + texture_file(material[key]) if used else '')]
         if used:
-            controls += [(prefix + '_textureColorSpace', 'text', 'auto'), (prefix + '_textureWrap', 'text', 'repeat')]
+            controls += [(prefix + '_textureColorSpace', 'text', 'linear' if key in material.get('linear_textures', ()) else 'auto'), (prefix + '_textureWrap', 'text', 'repeat')]
     if material.get(NORMAL):
         controls += [('baseBumpAndNormal_enable', 'scalar', 1), ('baseBumpAndNormal_type', 'text', 'normal'),
                      ('baseNormal_useTexture', 'scalar', 1), ('baseNormal_texture', 'text', '$HIP/' + texture_file(material[NORMAL])),

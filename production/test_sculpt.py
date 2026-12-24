@@ -130,6 +130,11 @@ class RequestTests(unittest.TestCase):
         graph, _ = validate_sop_request(request)
         values = dict((c[0], c[2]) for c in material_controls(graph['materials'][0]))
         self.assertEqual((values['basecolor_texture'], values['baseNormal_texture']), ('$HIP/bake/color.png', '$HIP/bake/normal.png'))
+        self.assertEqual((values['basecolor_textureColorSpace'], values['baseNormal_colorspace']), ('auto', 'linear'))
+        request['bake']['maps'].append('metallic')
+        request['materials'][0]['metallic_texture'] = 'bake_metallic'
+        values = dict((c[0], c[2]) for c in material_controls(validate_sop_request(request)[0]['materials'][0]))
+        self.assertEqual(values['metallic_textureColorSpace'], 'linear')
         request['materials'][0]['roughness_texture'] = 'bake_roughness'
         with self.assertRaises(ValueError):
             validate_sop_request(request)
