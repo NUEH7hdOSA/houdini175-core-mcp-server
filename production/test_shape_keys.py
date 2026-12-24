@@ -139,7 +139,7 @@ class TransferTests(unittest.TestCase):
         offsets = [(float(i), 0., 0.) for i in range(8)]
         for i, p in enumerate(CUBE):
             kept, _ = transfer.neighbours(p, (0., 0., 0.), CUBE, [(0., 0., 0.)] * 8, self.params)
-            self.assertAlmostEqual(transfer.carried(kept, offsets, [1.] * 3, 0.)[0], i, places=5)
+            self.assertAlmostEqual(transfer.carried(kept, CUBE, p, (0., 0., 0.), offsets, [1.] * 3, 0.)[0], i, places=5)
 
     def test_bounds_scale_place_and_difference(self):
         double = [tuple(2 * c + 5 for c in p) for p in CUBE]
@@ -160,9 +160,18 @@ class TransferTests(unittest.TestCase):
         kept, _ = transfer.neighbours((0., .002, 0.), (0., 1., 0.), points, turned, dict(self.params, same_side=1))
         self.assertEqual([i for _, i in kept], [1])
 
+    def test_a_slope_along_the_surface_is_kept(self):
+        cloud = [(x / 4., 0., z / 4.) for x in range(5) for z in range(5)]
+        offsets = [(0., q[0] + 2 * q[2], 0.) for q in cloud]
+        up, p = (0., 1., 0.), dict(self.params, neighbours=8)
+        for at in ((.4, 0., .55), (.31, 0., .47), (.4, .1, .55)):  # the last one lies above the source
+            kept, _ = transfer.neighbours(at, up, cloud, [up] * 25, p)
+            self.assertAlmostEqual(transfer.carried(kept, cloud, at, up, offsets, [1.] * 3, 0.)[1], at[0] + 2 * at[2], delta=.01)
+            self.assertAlmostEqual(sum(transfer.fitted(kept, cloud, at, up)), 1.)
+
     def test_max_distance_fades(self):
-        self.assertEqual(transfer.carried([(2., 0)], [(1., 0., 0.)], [1.] * 3, 1.), (0., 0., 0.))
-        self.assertAlmostEqual(transfer.carried([(.2, 0)], [(1., 0., 0.)], [1.] * 3, 1.)[0], 1.)
+        self.assertEqual(transfer.carried([(2., 0)], [(2., 0., 0.)], (0., 0., 0.), (0., 1., 0.), [(1., 0., 0.)], [1.] * 3, 1.), (0., 0., 0.))
+        self.assertAlmostEqual(transfer.carried([(.2, 0)], [(.2, 0., 0.)], (0., 0., 0.), (0., 1., 0.), [(1., 0., 0.)], [1.] * 3, 1.)[0], 1.)
 
     def test_landmarks_checked(self):
         for bad in ([{'from': [0, 0, 0]}], [{'from': [0, 0], 'to': [0, 0, 0]}], [{'from': [0, 0, 'x'], 'to': [0, 0, 0]}], {}):
