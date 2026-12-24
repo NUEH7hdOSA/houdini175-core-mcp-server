@@ -132,6 +132,7 @@ def build_bake(hou, graph, out):
             box = flat.boundingBox()
             _need(min(tuple(box.minvec())[:2]) > -1e-3 and max(tuple(box.maxvec())[:2]) < 1.001, 'the uv of %s leaves the 0-1 square' % bake['low'])
             sizes['texel'] = math.sqrt(space / area) / bake['resolution']
+            sizes['edge'] = max(sizes['edge'], 2.5 * sizes['texel'])  # a narrower edge would come out as a dotted line
             specs = network(bake, base, details, sizes, has(high, 'N'))
     # the texel size is known only now
     for name, kind, controls, links in specs:

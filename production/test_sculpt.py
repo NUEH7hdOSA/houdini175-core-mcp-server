@@ -135,6 +135,7 @@ class RequestTests(unittest.TestCase):
         request['materials'][0]['metallic_texture'] = 'bake_metallic'
         values = dict((c[0], c[2]) for c in material_controls(validate_sop_request(request)[0]['materials'][0]))
         self.assertEqual(values['metallic_textureColorSpace'], 'linear')
+        self.assertEqual((values['metallic'], values['basecolor'], values['rough']), (1., [1., 1., 1.], .3))  # shader: number x map
         request['materials'][0]['roughness_texture'] = 'bake_roughness'
         with self.assertRaises(ValueError):
             validate_sop_request(request)

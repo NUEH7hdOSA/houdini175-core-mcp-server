@@ -301,7 +301,7 @@ BAKE_DETAIL = {
                        + _chain('cut', 'light', 'uv', 'shade'),
         'output': 'shade',
         'bake': {'high': 'pores', 'resolution': 512, 'maps': ['normal', 'ao', 'curvature', 'color', 'roughness', 'metallic'],
-                 'edge_width': 0.03, 'wear': {'base_color': [0.05, 0.12, 0.16], 'edge_color': [0.7, 0.68, 0.65], 'edge_metallic': 1}},
+                 'edge_width': 0.05, 'wear': {'base_color': [0.05, 0.12, 0.16], 'edge_color': [0.7, 0.68, 0.65], 'edge_metallic': 1}},
         'materials': [{'id': 'painted', 'base_color_texture': 'bake_color', 'roughness_texture': 'bake_roughness',
                        'metallic_texture': 'bake_metallic', 'normal_texture': 'bake_normal'}],
         'output_material': 'painted',
