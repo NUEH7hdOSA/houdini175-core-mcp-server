@@ -127,7 +127,7 @@ def bake_schema():
              'flip_green': '1 for DirectX normal maps (default +V: OpenGL, glTF)',
              'max_distance': 'm between the two surfaces that is still looked through; 0 = 2 % of the size',
              'ao_distance': 'm the shading looks around; 0 = 20 % of the size',
-             'edge_width': 'm: how wide a worn edge or a hollow is; 0 = 2 % of the size',
+             'edge_width': 'm: how wide a worn edge or a hollow is, at least 2.5 texels; 0 = 2 % of the size',
              'height_range': 'm shown as white (minus: black, 0.5 is the light surface); 0 = the largest found, see the reply'}
     wear_notes = {'noise_size': 'm of the patches that break up the wear; 0 = 10 % of the size',
                   'edge_amount': 'how much of the edges is worn', 'dirt_amount': 'how much dirt lies in the hollows'}

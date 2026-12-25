@@ -74,6 +74,9 @@ def validate_materials(materials, texture_ids=(), linear_ids=()):
             raise ValueError('params is for non-principled kinds; principled uses the named fields')
         entry = {'id': str(item['id'])}
         for key, _, kind, lo, hi, default in FIELDS:
+            # The shader multiplies the number by the texture.  A baked map holds the finished value, so it counts in full.
+            if str(item.get(key + '_texture', '')).startswith('bake_'):
+                default = [1., 1., 1.] if kind == 'color' else 1.
             entry[key] = _value(kind, item[key], lo, hi) if key in item else (list(default) if kind == 'color' else default)
         for key in [t[0] for t in TEXTURES] + [NORMAL]:
             value = item.get(key, '')
