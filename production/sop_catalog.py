@@ -50,7 +50,7 @@ def ENUM(tokens, default):
 # Named groups: only group_* nodes create them.  A group is named group_name when the request gives one,
 # else its maker's validated node id.  A consumer's 'group' parameter is '' (whole input) or the id of an
 # upstream group_* node; validation then swaps that id for the group's Houdini name.
-GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every', 'group_expression', 'group_rename', 'ray')
+GROUP_MAKERS = ('group_box', 'group_normal', 'group_combine', 'group_every', 'group_expression', 'group_rename', 'ray', 'part_group')
 GROUP_NAME_PATTERN = r'^$|^[A-Za-z_][A-Za-z0-9_]{0,47}$'
 GROUP_NAME = ('text', 48, GROUP_NAME_PATTERN, '')
 

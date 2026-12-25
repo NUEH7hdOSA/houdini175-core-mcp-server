@@ -8,6 +8,7 @@ from shape_follow import has_follow
 from quad_reduce import has_reduce
 from shape_keys import has_shapes
 from surface_fit import has_fit
+from part_labels import has_labels
 
 SHORT_SECONDS, LONG_SECONDS, LONGEST_SECONDS = 45, 105, 240
 LONG_JOBS = ('hip_inspect_job', 'hip_edit_job', 'hip_rig_job', 'assembly_job', 'inspect_assembly')
@@ -16,7 +17,7 @@ MAX_MESSAGE_BYTES = 32768
 
 def job_seconds(name, args):
     """Seconds the worker of this request may run before it is stopped."""
-    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args) or has_shapes(args) or has_reduce(args):
+    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args) or has_shapes(args) or has_reduce(args) or has_labels(args):
         return LONGEST_SECONDS
     if not isinstance(args, dict):
         return SHORT_SECONDS
@@ -65,6 +66,8 @@ def limits():
     import surface_fit
     import uv_view
     import vex_policy
+    import review_mesh
+    import review_store
     return {
         'request': {'message_bytes': MAX_MESSAGE_BYTES},
         'sop_graph_job': {
@@ -106,6 +109,9 @@ def limits():
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},
+        'review_open': {'faces': review_mesh.MAX_FACES, 'points': review_mesh.MAX_POINTS, 'model_bytes': review_store.MAX_MODEL,
+                         'parts': review_store.MAX_PARTS, 'notes': review_store.MAX_NOTES, 'note_characters': review_store.MAX_TEXT,
+                         'operations_per_call': review_store.MAX_OPS, 'reviews': review_store.MAX_REVIEWS},
         'uv_view': {'triangles': uv_view.MAX_FACES, 'meshes': uv_view.MAX_PARTS},
         'hip_edit_job': {'edits': hip_edit.MAX_EDITS, 'seconds': LONG_SECONDS},
         'hip_rig_job': {'chains': assembly_chains.MAX_CHAINS, 'bones': assembly_chains.MAX_ADDED_BONES,

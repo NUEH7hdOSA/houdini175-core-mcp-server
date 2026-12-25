@@ -4,7 +4,7 @@
 
 ## 設計上の制限
 
-- **通信はローカル stdio だけです。** TCP などの待受はありません。MCP クライアントが `production_adapter.py` を子プロセスとして起動します。
+- **MCP の通信はローカル stdio だけです。** 待ち受けるのはレビュー画面（`review_open`）だけで、レビューを開いたときに `127.0.0.1` の空いているポートを使います。256ビットの乱数の鍵を含むアドレスにだけ答え、Host と Origin を確かめ、外部の内容は読み込みません。できるのはそのレビューの読み書きだけです。`BOUNDED_MCP_LOCAL_PAGES=0` で止められます。MCP クライアントが `production_adapter.py` を子プロセスとして起動します。
 - **ツールは固定の一覧だけです**（一覧はリポジトリの README にあります）。任意の Python・ファイルパスは受け付けません。AI が書いたコードとして動くのは `vex_wrangle` の VEX と `node_ops` の HScript 式だけで、どちらも下記の承認が必要です。
 - **読み書きするフォルダは、使用者がサーバー起動時に決めたものだけです。** `BOUNDED_MCP_IMPORT_DIR`（読み込み）、`BOUNDED_MCP_EXPORT_DIR`（書き出しのコピー先）、`BOUNDED_MCP_HDA_DIR`（自分の HDA）、`BOUNDED_MCP_HIP_DIR`（自分の HIP）。AI はその中のファイル名だけを選べます。
   `session_library` で切り替えられるのは、使用者が起動時に `*_DIR_CHOICES` に並べたフォルダーだけです。AI は名前を選ぶだけで、使用者が承認画面でパスを見て許可します（または起動時に `BOUNDED_MCP_LIBRARY_AUTO_APPROVE=1`）。切り替えはそのサーバープロセスが終わると消えます。

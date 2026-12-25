@@ -1135,6 +1135,10 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 `bake` ブロックは、軽いメッシュ（`low`、既定は出力）に、細かい形（`high`）のノーマル・AO・高さ・曲率と、角の擦れ・くぼみの汚れから作った色・粗さ・金属感を焼き、`artifacts/bake/` にPNGで書きます。解像度は128〜1024、解像度の2乗×`samples` は1024×1024×32までです。親プロセスはPNGをもう一度読み、記録と合うことを確かめます。使い方は [SCULPTING.md](SCULPTING.md) にあります。
 
+### 注釈とパーツ名（review_*・part_group・part_names）
+
+人がブラウザーの画面でモデルに書いた注釈とパーツ名を、AI が読んで直しに使います。`part_group` は1つのパーツを面のグループに、`part_names` は全部のパーツを `name` 属性にします。手順、画面、JSON でのやり取りは [MODEL_REVIEW.md](MODEL_REVIEW.md) にあります。
+
 ### 変形の差分を保存し、強さを変えて使う（shape_save・shape_apply・shape_transfer・shape_compare）
 
 `shape_save` は、変える前（入力0）と変えた後（入力1）の差を、名前を付けて点属性に保存します。`shape_apply` は、`weights` に書いた強さ（-1〜2、16個まで）で差分を足します。強さは `w_<名前>` のスライダーになり、`wedge` や `node_ops` で動かせます。`shape_transfer` は面の構成が違う形へ差分を移し、`shape_compare` は変化の量を色で見せます。点の色（`Cd`）の差も保存・適用します。

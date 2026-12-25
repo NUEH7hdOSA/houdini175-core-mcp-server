@@ -8,6 +8,7 @@ from shape_follow import KIND as FOLLOW_KIND
 from sculpt_spec import KINDS as SCULPT_KINDS
 from quad_reduce import KIND as REDUCE_KIND
 from shape_keys import KINDS as SHAPE_KINDS, controls as shape_controls
+from part_labels import KINDS as LABEL_KINDS
 
 try:
     string_types = (basestring,)
@@ -18,7 +19,7 @@ except NameError:
 # Request vocabulary -> versioned Houdini 17.5 operator name, where they differ.
 HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material', 'file_import': 'file', 'job_output': 'file',
                  'alembic_import': 'alembic', 'attrib_vop': 'attribvop'}
-HOUDINI_TYPES.update((kind, 'subnet') for kind in SIM_KINDS + (FIT_KIND, FOLLOW_KIND, REDUCE_KIND) + SCULPT_KINDS + SHAPE_KINDS)
+HOUDINI_TYPES.update((kind, 'subnet') for kind in SIM_KINDS + (FIT_KIND, FOLLOW_KIND, REDUCE_KIND) + SCULPT_KINDS + SHAPE_KINDS + LABEL_KINDS)
 VOP_COMPILER = 'vcc -q $VOP_INCLUDEPATH -o $VOP_OBJECTFILE -e $VOP_ERRORFILE $VOP_SOURCEFILE'
 
 
@@ -91,7 +92,7 @@ def settings(item):
                 ('method', 'menu', p['weighting']), ('reverse', 'scalar', p['reverse'])]
     if kind in SHAPE_KINDS:
         return shape_controls(item)
-    if kind == 'merge' or kind in SIM_KINDS or kind in (FIT_KIND, FOLLOW_KIND, REDUCE_KIND) + SCULPT_KINDS:
+    if kind == 'merge' or kind in SIM_KINDS or kind in (FIT_KIND, FOLLOW_KIND, REDUCE_KIND) + SCULPT_KINDS + LABEL_KINDS:
         # A simulation's controls live on its fixed inner network (sim_build.observe_sim).
         return []
     if kind == 'attrib_vop':
@@ -127,7 +128,7 @@ def observe(root, graph):
         if specs[name]['type'] == 'attrib_vop':
             from vop_graph import observe_vop
             observe_vop(node, specs[name]['params']['vop'])
-        if specs[name]['type'] in SIM_KINDS or specs[name]['type'] in (FIT_KIND, FOLLOW_KIND, REDUCE_KIND) + SCULPT_KINDS + SHAPE_KINDS:
+        if specs[name]['type'] in SIM_KINDS or specs[name]['type'] in (FIT_KIND, FOLLOW_KIND, REDUCE_KIND) + SCULPT_KINDS + SHAPE_KINDS + LABEL_KINDS:
             from sim_build import observe_sim
             inputs = node.inputs()
             observe_sim(node, specs[name], len(inputs) > 1 and inputs[1] is not None,

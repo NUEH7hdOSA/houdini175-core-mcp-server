@@ -20,7 +20,7 @@ START = (
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
         'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body, and the fix: clothes_check\n- show a uv layout to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
-        'list_import_files; user HDAs: hda_library_job; another folder: session_library\nUnits: metres, Y up, '
+        'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- notes from the user on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
         'first.\n')
 
@@ -126,6 +126,17 @@ TOPICS = {
         'assembly_job part with morphs {"prefix": "morph_"}, or on a rigged part morphs {"from": {"job", "sha256"}} to take them '
         'from the sculpted job, and export {"format": "glb", "morph_normals": "turn"}. Read shape_keys (warnings, safe_share) and parts[].morph_faces (bad: '
         'combinations that turn faces over). The example shape_keys does save, apply and wedge in one job.'),
+    'review': ('let the person mark places on a model, name its parts, and work through the notes',
+        'Notes and named parts on a model: a finished job (delivery hip_bgeo_obj or hip_bgeo_glb) or an .obj/.glb of the import folder -> '
+        'review_open {model} -> give page.url to the user, who marks and writes in the browser -> when they say so, review_read (open notes; '
+        '{note: n} for one with its picture) -> change the model: at and radius for a sculpt dab, path as a sculpt stroke, part_group for a '
+        'named part -> review_carry to the new job output -> review_edit note_edit {status fixed, reply what changed}. Set closed only when the '
+        'person says so. Parts for segmentation: review_edit part_add with where (piece_at, smooth_at, box, mesh), or one seed per '
+        'part and spread; the person can correct them on the page. In sop_graph_job, part_group {review, sha256 = parts.sha256, part} is a '
+        'group node that later nodes name by its id (sculpt mask_group, group_expression ...), and part_names writes all parts into name for '
+        'keep_names, assembly parts and rigid pieces. Both work after the points moved, and on a remeshed shape by the nearest surface. '
+        'Your own findings go in as notes too (note_add at [x, y, z]). Another program or AI without this server: review_export, let it edit the '
+        'JSON, review_import merges it with what changed meanwhile.'),
     'bake': ('auto uv, and normal, AO and wear maps from a detailed mesh',
         'Bake a detailed shape onto a light mesh: the shape -> sculpt_detail (wrinkles, pores, weave, noise, image; up to 4 in a '
         'row) is the high branch, which need not feed the output; the same shape -> polyreduce -> uv_auto -> normal is the light '
@@ -262,7 +273,7 @@ SUMMARIES = {
         'deliver); every node must feed the output. The nodes[].type schema lists every type with its '
         'inputs, params and defaults: modelling, UV, groups, VDB, heightfields, fracture, simulation '
         '(sim_cloth, sim_softbody, sim_grains, sim_solver, sim_rigid), surface_fit (lay a ring or belt on a '
-        'body), shape_follow (parts follow a simulated light shape), sculpt / sculpt_mirror / voxel_build / voxel_remesh / sculpt_detail (brushes, masks, voxels, fine relief), uv_auto, quad_reduce (fewer quads, same look), shape_save / shape_apply / shape_transfer / shape_compare (shape keys), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
+        'body), shape_follow (parts follow a simulated light shape), sculpt / sculpt_mirror / voxel_build / voxel_remesh / sculpt_detail (brushes, masks, voxels, fine relief), uv_auto, part_group / part_names (named parts of a review), quad_reduce (fewer quads, same look), shape_save / shape_apply / shape_transfer / shape_compare (shape keys), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
         'job by job_id and sha256), user_hda0-2, labs_*, vex_wrangle (user approval).\nOptional blocks: '
         'delivery (hip_bgeo_glb adds a GLB), final_check (do faces survive when the piece is scaled down '
         'later), surface (stack of ready materials with masks -> PBR maps), textures (own COP2 graph -> PNG: patterns, masks, normal, ORM), '
