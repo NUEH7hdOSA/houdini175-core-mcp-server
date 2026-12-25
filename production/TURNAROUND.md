@@ -71,7 +71,7 @@
 - `view_left_out`：ほかの絵と合わない絵を、形を直す計算から外しました。`views` の `used` が false の絵です。`looks_like` に名前があれば、その向きの絵です（左右の取り違えなど）。
 - `has_handles`：絵の中で触れている部分がつながりました。
 
-`normal_miss` は、できたメッシュと絵の法線の差（度）です。`paint.warnings` の `picture_does_not_fit_the_mesh` は、ポーズか向きが違うことを示します。`outline_match` は1に近いほど合っています。合わない斜め・上面の絵は `left_out` に並びます。
+`normal_miss` は、できたメッシュと絵の法線の差（度）です。`paint.warnings` の `picture_does_not_fit_the_mesh` は、ポーズか向きが違うことを示します。`outline_match` は1に近いほど合っています。輪郭か色がほかの絵と合わない斜め・上面の絵は、使わずに `left_out` に並べます。前と後ろの色がほとんど同じ体では、前後の取り違えは見分けられません。
 
 ## できないこと
 

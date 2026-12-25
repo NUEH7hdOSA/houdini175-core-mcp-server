@@ -239,6 +239,10 @@ class PictureTests(unittest.TestCase):
         wrong = dict(self.color, top=self.slanted['color'])
         _, _, facts = self.paint(1., wrong, {'top': (0, 90)})
         self.assertEqual(facts['left_out'], ['top'])
+        # the right outline with other colours: the picture shows another side of the body
+        painted = np.where(solve.cut_out(self.slanted['color'])[:, :, None], np.array(CLOTH), 1.)
+        _, _, facts = self.paint(1., dict(self.color, turn35=painted), {'turn35': (35, 0)})
+        self.assertEqual(facts['left_out'], ['turn35'])
 
     def test_pictures_that_cannot_be_used(self):
         rows = np.concatenate([self.sheet, self.sheet], 0)

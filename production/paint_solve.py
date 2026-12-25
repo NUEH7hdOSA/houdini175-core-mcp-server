@@ -17,6 +17,7 @@ from view_fit import POOR_OVERLAP, SAMPLES, Shot, axes
 
 BUFFER_ROWS = 480     # height of the depth pictures that tell what is hidden
 CLUSTERS = 8
+OTHER_HUE, MOST_OTHER = .08, .35    # a slanted picture is left out when this share of what the first views show too has another hue
 SEEN = .02            # weight from which on a picture counts fully
 NEAR_RIM = .004       # share of the height: this close to where one part crosses in front of another a picture is not
 CLEAR_RIM = .014      # trusted, since drawing and mesh never agree to the pixel; it counts fully from here on
@@ -269,6 +270,20 @@ def corners_of(quads):
     return np.array(points), np.array(corners)
 
 
+def other_hue(look, looks, places, normals):
+    """Share of the places a picture and the first pictures both see squarely where their hues differ.  The outline alone
+    cannot tell a picture of the front from one of the back."""
+    hue = lambda rgb: rgb / np.maximum(rgb.sum(axis=1), 1e-4)[:, None]
+    colors, facing = look.read(places, normals)
+    differs, both = 0, 0
+    for other in looks:
+        shown, squarely = other.read(places, normals)
+        used = (facing > .5) & (squarely > .5)
+        differs += int((np.abs(hue(colors[used]) - hue(shown[used])).max(axis=1) > OTHER_HUE).sum()) if used.any() else 0
+        both += int(used.sum())
+    return differs / float(both) if both > 200 else 0.
+
+
 def flank_axes(turn, view):
     """A side picture whose body looks to the right (turn) or left, laid on the flank at view * x; on the flank it does not
     show it is seen through the body, which makes these axes left-handed."""
@@ -322,14 +337,17 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
             flank = turn if by_turn and len(turns) == 2 else name
             views = (-1, 1) if len(turns) == 1 else (-1,) if flank == 'right' else (1,)
             looks += [Look(shown[name], flank_axes(turn, view), height, everything) for view in views]
+    first = list(looks)
     for name in sorted(slanted or {}):
         turn, up = slanted[name]
         shot = Shot(name, largest(pictures[name][1]), turn, up, tilted=True).fit(everything[::max(1, len(everything) // SAMPLES)])
         matches[name] = shot.overlap
-        if shot.overlap < POOR_OVERLAP and not keep_misfits:
+        look = Look(shown[name], shot.axes, height, everything, shot)
+        step = max(1, len(places) // 40000)
+        if not keep_misfits and (shot.overlap < POOR_OVERLAP or other_hue(look, first, places[::step], slants[::step]) > MOST_OTHER):
             left_out.append(name)
         else:
-            looks.append(Look(shown[name], shot.axes, height, everything, shot))
+            looks.append(look)
     edges = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
     edges = np.concatenate([edges, edges[:, ::-1]])
     count = len(points)
