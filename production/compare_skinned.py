@@ -168,8 +168,8 @@ def source_bytes(source, where, runs, import_folder=None):
 
 
 def written_record(run):
-    """The record of a .glb this server wrote without Houdini (clothes_check, character_rig), or None."""
-    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json')) if os.path.isfile(path)), None)
+    """The record of a .glb this server wrote without Houdini (clothes_check, character_rig, hair_locks), or None."""
+    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'HAIR.json')) if os.path.isfile(path)), None)
 
 
 def _checked_bytes(path, label, sha256, where):

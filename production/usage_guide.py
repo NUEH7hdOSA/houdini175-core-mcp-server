@@ -18,7 +18,7 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body, and the fix: clothes_check\n- match reference pictures: picture_compare, picture_trace; bones and weights for a new character: character_rig\n- show a uv layout to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body, and the fix: clothes_check\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; a whole character from pictures: usage_guide topic character\n- show a uv layout to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- notes from the user on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -32,7 +32,7 @@ STEPS = (
         'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
         'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, body_hang, rigid_drop, lod, '
-        'sculpt_form, shape_keys, bake_detail, uv_layouts, quad_light, '
+        'head_split, clothes_from_body, sculpt_form, shape_keys, bake_detail, uv_layouts, quad_light, '
         'layered_surface, worn_prop, group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
         'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
         'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
@@ -249,6 +249,20 @@ TOPICS = {
         'where a limb folds sharply some touching stays. Long skirts and capes: weights carry them through walking, but for deep '
         'squats add swinging bones (assembly_job rig.add_chains, colliders) and check a motion recorded in the game. The ready '
         'motions are tests, no animations to deliver.'),
+    'character': ('a whole character from drawn pictures: body, hair, clothes, textures, bones',
+        'A character from pictures. The pictures come from the user or an image AI; everything in 3D is done here. Tell the user which pictures are missing and wait for them. '
+        '(1) Pictures, PNG, one plain background, no shadow, text or perspective, always the same pose (arms held away from the body) and size: the finished character from '
+        'front, left, back, right, better every 30 degrees; the bare body (in underwear, without hair) as normal maps from front, side, back; hair alone and head alone from four sides; each '
+        'large garment alone. (2) Body: node turnaround_body when nodes[].type has it (guide TURNAROUND.md), or else voxel_build and sculpt, or a body file of the user. picture_compare until the outlines '
+        'fit, about 0.95. (3) Joints early: character_rig with the body and write false; correct the pictures or joints now, not at the end. (4) Hair: picture_compare close_up '
+        'on the head, picture_trace for the 6 to 20 largest locks (with also, a second view), hair_locks with fill, head and cap, picture_compare with the hair picture; send again with '
+        'other numbers. (5) Clothes from the inside out: fitted ones as in the example clothes_from_body, loose ones as cloth_attach, hard ornaments from boxes, tubes, curves and '
+        'polybevel; compare each with its picture before the next. (6) uv and textures: uv_auto, then node block paint when there is one, or bake and surface; head and body with '
+        'textures of their own: example head_split. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
+        'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. (9) clothes_check per garment with walk, jump and squat, fix '
+        '{} where it breaks. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
+        'more Houdini jobs than 6: before step 2 ask the user to start the server with BOUNDED_MCP_JOB_BUDGET, such as 60. Report the numbers of picture_compare and the '
+        'open warnings; do not call it finished because a tool ran.'),
     'pictures': ('make a model match reference pictures, trace lines from them, give a new character bones and weights',
         'Work from pictures: put PNGs with a plain background into the import folder (one picture per view, or a sheet) -> list_import_files -> '
         'picture_compare {model, pictures} -> read views[].outline (where, how thick, on which side: only_in picture = the model is too thin there) and the image -> '
