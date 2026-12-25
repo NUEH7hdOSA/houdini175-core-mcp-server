@@ -642,7 +642,7 @@ HEAD_SPLIT = {
 CLOTHES_FROM_BODY = {
     'goal': 'Make a fitted garment (top, trousers, gloves, boots) out of the faces of the body it is worn on, with thickness and folds.',
     'steps': [
-        'group_box marks the faces the garment covers and blast keep_selected 1 keeps them; several boxes join with group_combine. The garment has the edge flow of the body and '
+        'group_box marks the faces the garment covers and keep_groups keeps them; several boxes join with group_combine. max_points of keep_groups states how many points the garment has: the later nodes are estimated from it and not from the whole body (up to about 1600 with two clips and polyextrude; reduce a denser body first). The garment has the edge flow of the body and '
         'later takes its weights well.',
         'The box is a little larger than the garment and two clip nodes cut the hems straight; without them the hems follow the faces of the body in zigzags.',
         'peak lifts it off the skin (3 to 8 mm for tight cloth, more for loose). sculpt adds folds and looser places along paths, such as those '
@@ -657,7 +657,7 @@ CLOTHES_FROM_BODY = {
         'nodes': [
             {'id': 'body', 'type': 'tube', 'params': {'radius': [0.16, 0.14], 'height': 0.8, 'rows': 32, 'cols': 48, 'caps': 0, 'center': [0, 1.2, 0]}},
             {'id': 'covered', 'type': 'group_box', 'params': {'element': 'primitive', 'center': [0, 1.2, 0], 'size': [1, 0.6, 1]}},
-            {'id': 'cloth', 'type': 'blast', 'params': {'group': 'covered', 'keep_selected': 1}},
+            {'id': 'cloth', 'type': 'keep_groups', 'params': {'names': 'covered', 'max_points': 1600}},
             {'id': 'lower_hem', 'type': 'clip', 'params': {'keep': 'above', 'origin': [0, 0.95, 0], 'dir': [0, 1, 0]}},
             {'id': 'upper_hem', 'type': 'clip', 'params': {'keep': 'below', 'origin': [0, 1.45, 0], 'dir': [0, 1, 0]}},
             {'id': 'lifted', 'type': 'peak', 'params': {'distance': 0.006}},
