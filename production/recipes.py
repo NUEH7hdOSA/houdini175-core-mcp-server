@@ -405,6 +405,32 @@ LOD = {
     },
 }
 
+QUAD_LIGHT = {
+    'goal': 'Take polygons away without changing the look: still quads, same outline, uv, materials and shading.',
+    'steps': [
+        'Model or load the shape first; uv_auto and normal before quad_reduce, because it carries uv and normals over.',
+        'quad_reduce goal look finds the smallest number of faces within max_deviation (percent of the longest side) by itself; '
+        'goal count with count asks for a number instead.',
+        'Read quad_reduces in the reply: warnings, faces before and after, after.quad_share, deviation.max_percent and uv_shift.',
+    ],
+    'adapt': 'Replace the first nodes with file_import or job_output of your model (at most 20000 points; a triangulated GLB or FBX is put '
+             'back into quads). Lower max_deviation for close-ups, raise it for models seen from afar, and name a group of points as '
+             'detail_group to keep more faces there.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'rough', 'type': 'box', 'params': {'size': [1.0, 1.4, 0.8]}},
+            {'id': 'round', 'type': 'subdivide', 'params': {'iterations': 3}},
+            {'id': 'finer', 'type': 'subdivide', 'params': {'iterations': 1}},
+            {'id': 'uv', 'type': 'uv_auto', 'params': {}},
+            {'id': 'shade', 'type': 'normal', 'params': {}},
+            {'id': 'light', 'type': 'quad_reduce', 'params': {'max_deviation': 0.5}},
+        ],
+        'connections': _chain('rough', 'round', 'finer', 'uv', 'shade', 'light'),
+        'output': 'light',
+    },
+}
+
 SURFACE_FIT = {
     'goal': 'Fit a ring (bracelet, belt, collar) modelled at the origin around a limb, keeping its cross section, and read '
             'the gap all around, GLB.',
@@ -552,7 +578,7 @@ WORN_PROP = {
 
 EXAMPLES = {'layered_surface': LAYERED_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
             'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG,
-            'sculpt_form': SCULPT_FORM, 'shape_keys': SHAPE_KEYS, 'bake_detail': BAKE_DETAIL, 'rigid_drop': RIGID_DROP, 'lod': LOD,
+            'sculpt_form': SCULPT_FORM, 'shape_keys': SHAPE_KEYS, 'bake_detail': BAKE_DETAIL, 'rigid_drop': RIGID_DROP, 'lod': LOD, 'quad_light': QUAD_LIGHT,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}
 
 

@@ -269,3 +269,7 @@ shape_compare.py
 SHAPE_KEYS.md
 test_shape_keys.py
 assembly_morph_source.py
+quad_measure.py
+quad_reduce.py
+QUAD_REDUCE.md
+test_quad_reduce.py

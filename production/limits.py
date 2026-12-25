@@ -5,6 +5,7 @@ Also the time limit of a job, which job_runner uses. Python 3 (parent), no Houdi
 from sim_spec import has_simulation
 from sculpt_spec import has_sculpt
 from shape_follow import has_follow
+from quad_reduce import has_reduce
 from shape_keys import has_shapes
 from surface_fit import has_fit
 
@@ -15,7 +16,7 @@ MAX_MESSAGE_BYTES = 32768
 
 def job_seconds(name, args):
     """Seconds the worker of this request may run before it is stopped."""
-    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args) or has_shapes(args):
+    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args) or has_shapes(args) or has_reduce(args):
         return LONGEST_SECONDS
     if not isinstance(args, dict):
         return SHORT_SECONDS

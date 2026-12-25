@@ -113,6 +113,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 - 布や袋を体に掛ける：布 → `remesh` → 留める点の `group_box` → 体を入力1にした `sim_cloth`（`drape`、`pin_group`・`attach_group`・`stitch_group`）→ 同じ体を入力1にした2つ目の `sim_cloth` で落ち着かせ、Post-Process はこちらに → `fuse`・`clean` → `delivery: hip_bgeo_glb`。
 - 剛体：ピースごとに `name` → `merge` → `sim_rigid`。
+- 見た目を保ってポリゴンを減らす：モデル（UV・法線付き）→ `quad_reduce`。
 - LOD：`polyreduce` をつなぎ、途中の段は `exports` で書き出す。
 - グループ：作ったノードの id で指し、`group_transfer` で別の形へ移す。
 
@@ -655,7 +656,7 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 ### 前のジョブの出力を使う（job_output）
 
-`job_output` ノードは、このサーバーで先に成功したジョブの `geometry.bgeo.sc` を、ジョブID（32桁の16進）と、そのジョブの応答の `files` にある SHA-256（64桁の16進）だけで指定して読み込みます。パスは受け取りません。ワーカーを起動する前に、そのジョブの PROCESS.json の `sop_readback_verified` が true、RESULT.json の `own_bgeo_reloaded` が true で同じ SHA-256 を記録していること、ファイルがいまも同じ SHA-256 であること、記録された点数が `max_points` 以下であることを確かめます。どれかが違えば理由を返して止めます。ワーカーはファイルを `artifacts/imports/job_<ジョブID>.bgeo.sc` にコピーし（ここでも SHA-256 を照合）、File SOP がそのコピーを読みます。読み込みフォルダーの設定は要りません。
+`job_output` ノードは、このサーバーで先に成功したジョブの `geometry.bgeo.sc` を、ジョブID（32桁の16進）と、そのジョブの応答の `files` にある SHA-256（64桁の16進）だけで指定して読み込みます。パスは受け取りません。ワーカーを起動する前に、そのジョブの PROCESS.json の `sop_readback_verified` が true、RESULT.json の `own_bgeo_reloaded` が true で同じ SHA-256 を記録していること、ファイルがいまも同じ SHA-256 であること、記録された点数が `max_points` 以下であることを確かめます。どれかが違えば理由を返して止めます。ワーカーはファイルを `artifacts/imports/job_<ジョブID>.bgeo.sc` にコピーし（ここでも SHA-256 を照合）、File SOP がそのコピーを読みます。読み込みフォルダーの設定は要りません。 `part` に部品の id を書くと、前の `assembly_job` の部品（`parts/<id>.bgeo.sc`）を、`parts[].copy.converted.sha256`（.bgeo の部品なら `parts[].copy.sha256`）で読みます。骨付きの GLB・FBX を、ウェイトごと `sop_graph_job` で加工するときに使います。
 
 ```json
 {"id": "part_a", "type": "job_output", "params": {"job": "<ジョブID>", "sha256": "<geometry.bgeo.sc の SHA-256>", "max_points": 4000}}
@@ -1133,6 +1134,10 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 `shape_save` は、変える前（入力0）と変えた後（入力1）の差を、名前を付けて点属性に保存します。`shape_apply` は、`weights` に書いた強さ（-1〜2、16個まで）で差分を足します。強さは `w_<名前>` のスライダーになり、`wedge` や `node_ops` で動かせます。`shape_transfer` は面の構成が違う形へ差分を移し、`shape_compare` は変化の量を色で見せます。点の色（`Cd`）の差も保存・適用します。
 
 結果の `shape_keys` に、動いた距離、裏返った面・折れた辺・つぶれた面の数、面が裏返らない強さの割合（`safe_share`）と、警告が入ります。ワーカーは、適用した位置と色を Python で計算し直した値と比べ、強さがすべて 0 のときに元と完全に同じであることを確かめます。使い方は [SHAPE_KEYS.md](SHAPE_KEYS.md) にあります。
+
+### 見た目を保って、四角形のままポリゴンを減らす（quad_reduce）
+
+`quad_reduce` は、元の形からのずれが `max_deviation`（一番長い辺に対する%、既定0.3）に収まる最小の面数を自動で探すか、`count` のおよその面数まで減らします。四角形、UV、材質の境目、折れ目、陰影、ウェイトを保ち、三角形だけのモデルは先に四角形へ組み直します。応答の `quad_reduces` に、前後の面数、四角形の割合、両方向で測ったずれ、UVのずれと警告が入ります。使い方は [QUAD_REDUCE.md](QUAD_REDUCE.md) にあります。
 
 ### 素材を重ねて質感を作る（surface と、模様・マスク・合成の COP2 ノード）
 
