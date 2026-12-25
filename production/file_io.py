@@ -148,7 +148,9 @@ def validate_imports(result):
 
 
 def _folder_names(graph):
+    from cop_image import copy_name, images
     jobs = set(display_name(n) for n in graph.get('nodes', ()) if n['type'] == 'job_output')
+    jobs.update(copy_name(p) for p in images(graph) if p['job'])
     return [name for name in graph.get('imports') or [] if name not in jobs]
 
 
@@ -157,6 +159,9 @@ def check_imports_exist(graph, runs=None):
     if runs is not None and any(n['type'] == 'job_output' for n in graph.get('nodes', ())):
         from job_outputs import check_job_outputs
         check_job_outputs(graph, runs)
+    if runs is not None:
+        from cop_image import check_job_images
+        check_job_images(graph, runs)
     names = _folder_names(graph)
     if not names:
         return
@@ -208,6 +213,8 @@ def copy_imports(hou, graph, out):
         if record['sha256'] != p['sha256']:
             raise ValueError('job_output %s: the copied BGEO does not have the requested SHA-256' % item['id'])
         copied.append(record)
+    from cop_image import copy_job_images
+    copied += copy_job_images(graph, out, folder, _copy)
     copied.sort(key=lambda record: names.index(record['file']))
     # The HIP is saved into artifacts later; until then $HIP must already point there.
     hou.hscript('set -g HIP = "%s"' % out.replace('\\', '/'))

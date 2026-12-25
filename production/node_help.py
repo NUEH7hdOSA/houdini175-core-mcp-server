@@ -289,7 +289,7 @@ PARAMETERS = {
     ('shape_transfer', 'group'): 'only these points of input 0 get the shapes. ' + _GROUP_NONE,
     ('shape_compare', 'mode'): 'amount: distance moved; in_out: along the normal, with its side; color: change of the point colour',
     ('shape_compare', 'range'): 'change with the full colour (m; 0-1 for color); 0 the largest one. Same value to compare shapes',
-    ('uv_auto', 'merge_threshold'): '0 many small islands, 1 few large ones with more stretch',
+    ('uv_auto', 'merge_threshold'): '0 many small islands, 1 few large ones with more stretch, which may fold over themselves: lower it when bake warns of uv_overlap',
     ('uv_auto', 'method'): 'scp or abf: two ways to unfold; try the other when the reply names stretched or empty islands',
     ('uv_auto', 'padding'): 'texels between islands (of a 1024 image)',
     ('sim_rigid', 'frame'): 'end frame at 24 fps; pieces x frame x substeps <= 120000',

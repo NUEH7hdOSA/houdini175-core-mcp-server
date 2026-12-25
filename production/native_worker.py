@@ -259,14 +259,18 @@ def main():
  if native_only and source_uv_layers is None:
   source_uv_layers = native_uv_layers(geo)
  render=graph.get('render');render_info=None;scene_info=None;material_info=None;texture_info=None;animation_info=None
- if graph.get('textures'):
-  from cop_build import build_textures, write_textures, verify_textures
-  build_textures(hou, graph['textures'])
-  texture_info = write_textures(hou, graph['textures'], out)
  bake_info=None
  if graph.get('bake'):
   from bake_build import build_bake, verify_bake
   bake_info=build_bake(hou, graph, out)
+ if graph.get('textures'):
+  from cop_build import build_textures, write_textures, verify_textures
+  # after the bake: a cop_image may read its maps through $HIP, which the later save keeps
+  hou.hscript('set -g HIP = "%s"' % out.replace('\\', '/'))
+  if (graph.get('surface') or {}).get('apply'):
+   if geo.findVertexAttrib('uv') is None and geo.findPointAttrib('uv') is None:raise ValueError('surface: apply needs a uv on the output: put uv_auto, uvunwrap or texture before it')
+  build_textures(hou, graph['textures'])
+  texture_info = write_textures(hou, graph['textures'], out)
  if graph.get('scene'):
   from scene_build import build_scene, verify_scene
   build_scene(hou, graph['scene'])

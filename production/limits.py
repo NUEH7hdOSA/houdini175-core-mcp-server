@@ -22,7 +22,7 @@ def job_seconds(name, args):
     render = args.get('render')
     if 'wedge' in args or 'bake' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(render, dict) and render.get('turntable')):
         return LONGEST_SECONDS
-    if name in LONG_JOBS or any(key in args for key in ('render', 'textures', 'rig')):
+    if name in LONG_JOBS or any(key in args for key in ('render', 'textures', 'surface', 'rig')):
         return LONG_SECONDS
     return SHORT_SECONDS
 
@@ -57,6 +57,7 @@ def limits():
     import sim_spec
     import sculpt_spec
     import bake_spec
+    import surface_spec
     import shape_follow
     import shape_keys
     import surface_fit
@@ -75,11 +76,11 @@ def limits():
             'sculpt_strokes_per_node': sculpt_spec.MAX_STROKES, 'sculpt_path_points_per_stroke': sculpt_spec.MAX_PATH,
             'voxels_across': sculpt_spec.VOXEL_LIMIT, 'bake_resolution': max(bake_spec.RESOLUTIONS),
             'bake_texels_times_samples': bake_spec.MAX_WORK,
-            'vex_nodes': vex_policy.MAX_VEX_NODES, 'texture_nodes': cop_spec.MAX_NODES,
+            'vex_nodes': vex_policy.MAX_VEX_NODES, 'texture_nodes': cop_spec.MAX_NODES, 'surface_layers': surface_spec.MAX_LAYERS, 'texture_resolution': max(cop_spec.RESOLUTIONS),
             'materials': material_spec.MAX_MATERIALS, 'scene_objects': scene_spec.MAX_OBJECTS,
             'rig_bones': rig_spec.MAX_BONES, 'exports': file_export.MAX_EXPORTS,
             'make_hda_promoted_parms': make_hda.MAX_PROMOTED,
-            'seconds': {'plain': SHORT_SECONDS, 'render_textures_or_rig': LONG_SECONDS,
+            'seconds': {'plain': SHORT_SECONDS, 'render_textures_surface_or_rig': LONG_SECONDS,
                         'simulation_surface_fit_sculpting_bake_wedge_or_turntable': LONGEST_SECONDS}},
         'assembly_job': {
             'parts': assembly_spec.MAX_PARTS, 'points_per_part': assembly_spec.MAX_PART_POINTS,

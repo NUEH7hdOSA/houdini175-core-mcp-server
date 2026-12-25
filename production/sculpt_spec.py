@@ -49,7 +49,7 @@ PARAMS = {
                       'size': ('float', .0001, 50, .05), 'depth': ('float', -1, 1, .005), 'seed': ('int', 0, 999, 0),
                       'direction': ('v3', -1, 1, [1., 0., 0.]), 'coords': ('enum', ('position', 'uv'), None, 'position'),
                       'image': ('text', 96, IMAGE, ''), 'mask': ('enum', ('off', 'inside', 'outside'), None, 'off')},
-    'uv_auto': {'merge_threshold': ('float', 0, 1, .5), 'method': ('enum', ('scp', 'abf'), None, 'scp'),
+    'uv_auto': {'merge_threshold': ('float', 0, 1, .3), 'method': ('enum', ('scp', 'abf'), None, 'scp'),
                 'padding': ('int', 0, 64, 4)}}
 KINDS = tuple(sorted(PARAMS))
 INPUTS = {'sculpt': 1, 'sculpt_mirror': 2, 'voxel_build': 2, 'voxel_remesh': 1, 'sculpt_detail': 1, 'uv_auto': 1}

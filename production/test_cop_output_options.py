@@ -16,6 +16,11 @@ def graph(**extra):
                  'connections': [], 'outputs': ['base', 'data']}, **extra)
 
 
+def as_stored(values):
+    """The 32-bit floats a COP plane holds."""
+    return list(struct.unpack('%df' % len(values), struct.pack('%df' % len(values), *values)))
+
+
 class FakeCop(object):
     def __init__(self, size, color, alpha=None):
         self.size, self.color, self.alpha = size, color, alpha
@@ -31,6 +36,10 @@ class FakeCop(object):
 
     def allPixels(self, plane):
         return self.color if plane == 'C' else self.alpha
+
+    def allPixelsAsString(self, plane):
+        values = self.allPixels(plane)
+        return struct.pack('%df' % len(values), *values)
 
     def planes(self):
         return ['C', 'A'] if self.alpha is not None else ['C']
@@ -54,8 +63,8 @@ def png_chunks(path):
     return names, b''.join(reversed(rows))  # back to COP bottom-up order
 
 
-COLOR = [.5, .25, .9, .02, 1.2, -.3, .5, .25, .9, .02, 1.2, -.3]
-ALPHA = [.5, .6, .7, .8]
+COLOR = as_stored([.5, .25, .9, .02, 1.2, -.3, .5, .25, .9, .02, 1.2, -.3])
+ALPHA = as_stored([.5, .6, .7, .8])
 
 
 def srgb8(c):
@@ -103,8 +112,8 @@ class OutputPixelTests(unittest.TestCase):
         shutil.rmtree(self.folder)
 
     def test_default_is_srgb_with_chunk(self):
-        rgba = cop_build._pixels(self.node, 2)
-        self.assertEqual(rgba, cop_build._pixels(self.node, 2, 'srgb', False))
+        rgba = list(cop_build._pixels(self.node, 2))
+        self.assertEqual(rgba, list(cop_build._pixels(self.node, 2, 'srgb', False)))
         want = []
         for i in range(4):
             want.extend(srgb8(c) for c in COLOR[3 * i:3 * i + 3])
@@ -112,27 +121,27 @@ class OutputPixelTests(unittest.TestCase):
         self.assertEqual(rgba, want)
 
     def test_linear_is_not_encoded(self):
-        rgba = cop_build._pixels(self.node, 2, 'linear', False)
+        rgba = list(cop_build._pixels(self.node, 2, 'linear', False))
         want = []
         for i in range(4):
             want.extend(int(round(255 * min(max(c, 0.), 1.))) for c in COLOR[3 * i:3 * i + 3])
             want.append(int(round(255 * ALPHA[i])))
         self.assertEqual(rgba, want)
-        self.assertEqual(rgba[:3], [128, 64, 230])
+        self.assertEqual(rgba[:3], [128, 64, 229])
         self.assertEqual(rgba[4:7], [5, 255, 0])
 
     def test_opaque_sets_alpha_255(self):
         for space in ('srgb', 'linear'):
-            rgba = cop_build._pixels(self.node, 2, space, True)
+            rgba = list(cop_build._pixels(self.node, 2, space, True))
             self.assertEqual(rgba[3::4], [255] * 4)
             plain = cop_build._pixels(self.node, 2, space, False)
-            self.assertEqual(rgba[0::4], plain[0::4])
-        self.assertEqual(cop_build._pixels(FakeCop(2, COLOR), 2, 'srgb', True)[3::4], [255] * 4)
+            self.assertEqual(rgba[0::4], list(plain[0::4]))
+        self.assertEqual(list(cop_build._pixels(FakeCop(2, COLOR), 2, 'srgb', True))[3::4], [255] * 4)
 
     def test_written_png_chunks_and_pixels(self):
         from material_pack import write_png
         for name, space, opaque, chunk in (('a', 'srgb', False, True), ('b', 'linear', False, False), ('c', 'linear', True, False)):
-            rgba = cop_build._pixels(self.node, 2, space, opaque)
+            rgba = list(cop_build._pixels(self.node, 2, space, opaque))
             path = os.path.join(self.folder, name + '.png')
             write_png(path, rgba, 2, space != 'linear')
             names, pixels = png_chunks(path)

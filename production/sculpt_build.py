@@ -246,7 +246,7 @@ def checked_sculpt(hou, item, subnet, baked=False):
 def worker_sculpt_error(stderr):
     """The worker's own refusal of a sculpting node or a bake (its last line), for the AI to correct the request; else None."""
     lines = [line.strip() for line in (stderr or '').splitlines() if line.strip()]
-    match = re.match(r'^ValueError: ((?:sculpting node [a-z][a-z0-9_]{0,23}|bake): .*)$', lines[-1]) if lines else None
+    match = re.match(r'^ValueError: ((?:sculpting node [a-z][a-z0-9_]{0,23}|bake|surface|cop_image|Texture node [a-z][a-z0-9_]{0,23} failed to compile or cook): .*)$', lines[-1]) if lines else None
     return ''.join(c for c in match.group(1) if ' ' <= c <= '~')[:900] if match else None
 
 

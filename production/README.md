@@ -1134,6 +1134,12 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 結果の `shape_keys` に、動いた距離、裏返った面・折れた辺・つぶれた面の数、面が裏返らない強さの割合（`safe_share`）と、警告が入ります。ワーカーは、適用した位置と色を Python で計算し直した値と比べ、強さがすべて 0 のときに元と完全に同じであることを確かめます。使い方は [SHAPE_KEYS.md](SHAPE_KEYS.md) にあります。
 
+### 素材を重ねて質感を作る（surface と、模様・マスク・合成の COP2 ノード）
+
+`surface` ブロックは、28種の素材から選んだ層を1〜6枚積み、`base_color`・`normal`・`roughness`・`metallic`・`ao`・`height`・`orm` の PNG を `artifacts/cop/` に書きます。2枚目からの層には、斑点・角・くぼみ・高い所・低い所・模様・画像のマスクを付けます。`bake` の曲率・AO・ノーマルを、同じジョブからも、検証済みの前のジョブからも（ジョブ番号と sha256 で）使えます。中身は `textures` と同じ COP2 ネットワークに展開されるので、保存・再読み込み・画素の照合も同じように行います。`apply: 1` で材質を作って出力に割り当てます。
+
+`textures` には、継ぎ目のない模様（`cop_tile_noise`・`cop_cells`・`cop_bricks`・`cop_weave`・`cop_scratches`・`cop_scatter`）、マスクと合成（`cop_gradient_map`・`cop_scan`・`cop_warp`・`cop_mask_mix`・`cop_height_mix`・`cop_normal_mix`・`cop_height_ao`・`cop_height_curvature`・`cop_wear_mask`・`cop_make_tile`）、画像の読み込み（`cop_image`）があります。計算式は固定で、値だけを受け取ります。使い方は [SURFACES.md](SURFACES.md) にあります。
+
 ### 布・ソフトボディ・粒・Solver SOP・剛体（sim_cloth・sim_softbody・sim_grains・sim_solver・sim_rigid）
 
 `sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並び（下の項目を使うと、その分のノードが決まった位置に入ります）で、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
