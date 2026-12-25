@@ -100,6 +100,8 @@ class PatternTests(unittest.TestCase):
         patterns = build.uv_patterns(FACES, CUBE, [4, 5, 6], layouts)
         self.assertEqual([q['same_as'] for q in patterns], [None, None, 5])
         self.assertEqual(build.best_pattern(patterns), 1)
+        turned = tiles(.1)[3:] + tiles(.1)[:3]  # other faces in the same six places
+        self.assertEqual([q['same_as'] for q in build.uv_patterns(FACES, CUBE, [0, 1], [tiles(.1), turned])], [None, 0])
         self.assertEqual(set(patterns[0]), set(build.PATTERN_KEYS))
 
 

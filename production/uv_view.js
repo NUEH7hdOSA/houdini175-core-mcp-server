@@ -7,7 +7,7 @@
     again: '再試行', take: 'この案を使う', byIsland: 'アイランドの色', byStretch: '伸び', checker: 'チェッカー', show: '表示',
     hint2: 'クリックで選択、ドラッグで移動、ホイールで拡大', hint3: 'クリックで選択、ドラッグで回転、右ドラッグで移動、ホイールで拡大',
     pick: 'アイランドか面をクリックすると、両方の画面で同じ場所が光ります。', island: 'アイランド ', faces: '面', ofUse: 'テクスチャの', stretch: '最大の伸び ', times: '倍', face: '選んだ面 ',
-    best: '自動の選択', pattern: '案 ', close: '閉じる', copy: 'コピー', copied: 'コピーしました', part: '対象',
+    best: '自動の選択', why: '自動の選択は、使用率の高さ、伸びと重なりの少なさ、シームの短さを合わせた点数で決めています。', pattern: '案 ', close: '閉じる', copy: 'コピー', copied: 'コピーしました', part: '対象',
     moreTitle: 'ほかの案を作る', moreText: '用意された案はすべて表示しました。次の文をAIに渡すと、別の案を作ります。',
     takeTitle: 'この案を使う', takeText: '次の文をAIに渡すと、このレイアウトで仕上げます。',
     ask: function (n, s) { return 'uv_auto ノード「' + n + '」を ' + JSON.stringify(s) + ' にして、ジョブを作り直してください。'; },
@@ -17,7 +17,7 @@
     again: 'Reroll', take: 'Use this layout', byIsland: 'Island colours', byStretch: 'Stretch', checker: 'Checker', show: 'Show',
     hint2: 'Click to select, drag to move, wheel to zoom', hint3: 'Click to select, drag to turn, right-drag to move, wheel to zoom',
     pick: 'Click an island or a face: the same place lights up in both views.', island: 'Island ', faces: ' faces', ofUse: 'of the texture: ', stretch: 'largest stretch ', times: 'x', face: 'selected face ',
-    best: 'picked', pattern: 'Layout ', close: 'Close', copy: 'Copy', copied: 'Copied', part: 'Part',
+    best: 'picked', why: 'The picked layout has the best score: high texture use, little stretch and overlap, short seams.', pattern: 'Layout ', close: 'Close', copy: 'Copy', copied: 'Copied', part: 'Part',
     moreTitle: 'Make other layouts', moreText: 'You have seen every layout made so far. Give this text to the AI for new ones.',
     takeTitle: 'Use this layout', takeText: 'Give this text to the AI to finish with this layout.',
     ask: function (n, s) { return 'Set the uv_auto node "' + n + '" to ' + JSON.stringify(s) + ' and run the job again.'; },
@@ -249,6 +249,7 @@
       b.addEventListener('click', function () { select(i); });
       strip.appendChild(b);
     });
+    $('why').hidden = part.patterns.length < 2;
     $('again').hidden = $('take').hidden = !part.node;
     if (view3d) view3d.setMesh({positions: part.positions});
     else if (view3d === null) {

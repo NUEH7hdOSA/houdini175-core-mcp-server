@@ -75,22 +75,44 @@ def volume(faces, points):
     return sum(dot(points[f[0]], cross(points[f[k + 1]], points[f[k]])) for f in faces for k in range(1, len(f) - 1)) / 6.
 
 
+ALIKE = .01         # of the square: islands whose boxes differ less than this lie in the same place
+
+
+def _boxes(faces, rings):
+    out = {}
+    for isle, ring in zip(uv_measure.islands(faces, rings), rings):
+        low, high = [min(c[k] for c in ring) for k in (0, 1)], [max(c[k] for c in ring) for k in (0, 1)]
+        old = out.get(isle)
+        out[isle] = low + high if old is None else [min(old[0], low[0]), min(old[1], low[1]), max(old[2], high[0]), max(old[3], high[1])]
+    return list(out.values())
+
+
+def _alike(one, two):
+    """The same boxes in the same places, whichever island lies in which: a user sees no other layout."""
+    left = list(two)
+    for box in one:
+        match = next((k for k, other in enumerate(left) if all(abs(a - b) <= ALIKE for a, b in zip(box, other))), None)
+        if match is None:
+            return False
+        del left[match]
+    return not left
+
+
 def uv_patterns(faces, points, seeds, layouts):
-    """[numbers of every layout] of one mesh; one that repeats an earlier layout names its seed in same_as."""
-    out, known = [], {}
+    """[numbers of every layout] of one mesh; one that looks like an earlier layout names its seed in same_as."""
+    out, known = [], []
     for seed, rings in zip(seeds, layouts):
-        key = tuple(round(v, 5) for ring in rings for c in ring for v in c)
-        if key in known:
-            out.append(dict(out[known[key]], seed=seed, same_as=out[known[key]]['seed']))
-        else:
-            known[key] = len(out)
-            out.append(dict(uv_measure.measure(faces, rings, points), seed=seed, same_as=None))
+        boxes = _boxes(faces, rings)
+        same = next((other for other, theirs in known if len(theirs) == len(boxes) and _alike(boxes, theirs)), None)
+        if same is None:
+            known.append((seed, boxes))
+        out.append(dict(uv_measure.measure(faces, rings, points), seed=seed, same_as=same))
     return out
 
 
 def best_pattern(patterns):
-    """Index of the highest score; the earlier one of equals."""
-    return max(range(len(patterns)), key=lambda i: (patterns[i]['score'], -i))
+    """Index of the highest score among the layouts that differ; the earlier one of equals."""
+    return max((i for i, q in enumerate(patterns) if q['same_as'] is None), key=lambda i: (patterns[i]['score'], -i))
 
 
 def uv_report(patterns, pick, rings):
@@ -306,7 +328,7 @@ def _valid(node, info, baked):
         return False
     if kind == 'uv_auto':
         said = info['patterns']
-        if (not isinstance(said, list) or any(not isinstance(q, dict) or set(q) != set(PATTERN_KEYS) for q in said)
+        if (not isinstance(said, list) or not said or said[0].get('same_as') is not None or any(not isinstance(q, dict) or set(q) != set(PATTERN_KEYS) for q in said)
                 or [q['seed'] for q in said] != list(uv_seeds(node['params']))
                 or any(type(q[k]) not in (int, float) or not 0 <= q[k] <= 1 for q in said for k in ('usage', 'overlap', 'stretched'))
                 or any(said[best_pattern(said)][k] != info[k] for k in ('seed', 'usage', 'islands', 'overlap', 'stretched', 'seam_length'))):

@@ -24,6 +24,9 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; ga
 .pane canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
 .pane p { position: absolute; left: 12px; bottom: 8px; margin: 0; color: var(--soft); font-size: 12px; pointer-events: none; }
 .chosen { min-height: 34px; padding: 6px 16px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.why { margin: 0; padding: 8px 16px 0; border-top: 1px solid var(--line); color: var(--soft); font-size: 12px; }
+.why[hidden] { display: none; }
+.why + .patterns { border-top: 0; }
 .patterns { display: flex; gap: 8px; overflow-x: auto; padding: 10px 16px; border-top: 1px solid var(--line); }
 .patterns:empty { display: none; }
 .patterns button { flex: none; width: 112px; padding: 6px; text-align: left; font-size: 12px; line-height: 1.35; }
