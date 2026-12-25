@@ -25,6 +25,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `compare_rebind` | 骨の位置だけを変えて付け直した GLB を元の GLB と比べ、元の位置、変わった関節の行列、非ゼロの影響と重み、古いままの逆バインドをまとめて返します。Houdini は起動しません |
 | `motion_check` | スキン付き GLB を動きの各時点の姿勢にして、接地の高さ、裏返った面・折れた辺・面積のない面、関節の回転行列式を返します。Houdini は起動しません |
 | `measurement_report` | 外部で測った値を対象ファイルの SHA-256 と結び付け、期待値と比べます。PNG の組は画素の差とシルエットの重なりも数えます。Houdini は起動しません |
+| `review_open`・`review_read`・`review_edit`・`review_carry`・`review_export`・`review_import` | 3Dモデルの決まった場所に、注釈（指示・指摘）とパーツ名を付けます。使用者はブラウザーの画面でモデルをクリックして書き、AI はツールで読んで直し、状態と返信を付けます。形を変えた後も同じ場所に付いていき、JSON でほかの AI とやり取りできます。パーツは `part_group`・`part_names` で Houdini のグループと名前になります。Houdini は起動しません。[使い方](production/MODEL_REVIEW.md) |
 | `session_library` | 起動時に使用者が並べておいたフォルダーの中から、このサーバープロセスの間だけ import・hip・hda・export のフォルダーを切り替えます。AI は名前だけを選び、使用者が承認画面でパスを確かめて許可します。サーバーが終わると元に戻ります。Houdini は起動しません |
 | `job_result` | 要求ハッシュ（`request_sha256`）で、このサーバーで終わったジョブの結果をもう一度受け取ります。Houdini は起動しません |
 | `assembly_job` | 前のジョブの出力や読み込みフォルダの bgeo・スキン付き FBX・GLB を部品として1つの HIP にまとめます。既存の骨を保ったまま揺れ用の骨の列を足し、範囲を限ってウェイトを付けられます。既存の骨とスキンウェイト（どの骨格 JSON でも、骨格なしでも可）、形状に入っているモーフ、表示の組み合わせとルールを引き継ぎ、ゲーム用の FBX・GLB（骨・スキン・モーフ・マテリアル付き。GLB の骨の静止時の向きは骨格ファイルの回転や既存の GLB に合わせられます）を書き出して読み直しで確かめます |
@@ -105,6 +106,7 @@ AI のツール呼び出しからは変えられません。MCP クライアン�
 |---|---|
 | `BOUNDED_MCP_IMPORT_DIR` | ジオメトリを読み込むフォルダ |
 | `BOUNDED_MCP_EXPORT_DIR` | 書き出したファイルをコピーするフォルダ |
+| `BOUNDED_MCP_LOCAL_PAGES` | `0` にすると、レビュー画面（`127.0.0.1` だけで開くページ）を使いません |
 | `BOUNDED_MCP_HDA_DIR` | 自分の HDA（.hda・.otl）のフォルダ |
 | `BOUNDED_MCP_HIP_DIR` | 自分の HIP のフォルダ（元のファイルは変更しません） |
 | `BOUNDED_MCP_IMPORT_DIR_CHOICES` など | `session_library` で切り替えてよいフォルダーを `名前=絶対パス` で `\|` 区切りに並べます（`_HIP_DIR_CHOICES`・`_HDA_DIR_CHOICES`・`_EXPORT_DIR_CHOICES` も同じ）。例：`shots=D:\work\shots\|props=D:\work\props` |

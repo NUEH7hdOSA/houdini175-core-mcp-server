@@ -267,6 +267,7 @@ shape_keys.py
 shape_transfer.py
 shape_compare.py
 SHAPE_KEYS.md
+MODEL_REVIEW.md
 test_shape_keys.py
 assembly_morph_source.py
 review_mesh.py
@@ -275,5 +276,12 @@ local_page.py
 test_review_mesh.py
 test_local_page.py
 part_labels.py
+model_review.py
+review_page.html
+review_page.js
+view3d.js
+view_page.py
+uv_measure.py
+test_model_review.py
 test_part_labels.py
 test_review_store.py

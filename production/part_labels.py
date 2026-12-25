@@ -130,7 +130,7 @@ def inner_nodes(item):
             wrangle('sides', 'primitive', SIDES, [(0, 'marked', 0)]),
             wrangle('same', 'detail', SAME, [(0, 'IN', 0), (1, 'sides', 0)]),
             wrangle('pick', 'primitive', PICK % {'reach': p['reach'], 'lost': review_mesh.LOST} + end, [(0, 'same', 0), (1, 'sides', 0)]),
-            ('clean', 'attribdelete', [('ptdel', 'text', ''), ('vtxdel', 'text', ''), ('primdel', 'text', 'pl_far pl_part'), ('dtldel', 'text', 'pl_same')],
+            ('clean', 'attribdelete', [('ptdel', 'text', ''), ('vtxdel', 'text', ''), ('primdel', 'text', 'pl_far' + (' pl_part' if item['type'] == NAMES else '')), ('dtldel', 'text', 'pl_same')],
              [(0, 'pick', 0)]),
             ('output0', 'output', [], [(0, 'clean', 0)])]
 
