@@ -59,6 +59,7 @@ def limits():
     import sim_spec
     import sculpt_spec
     import bake_spec
+    import clothes_check
     import surface_spec
     import shape_follow
     import shape_keys
@@ -103,6 +104,8 @@ def limits():
         'compare_skinned': {'vertices_per_file': compare_skinned.MAX_VERTICES, 'bytes_per_file': compare_skinned.MAX_BYTES},
         'motion_check': {'times': motion_check.MAX_FRAMES, 'sets': motion_check.MAX_SETS,
                          'vertices_and_faces_x_times': motion_check.MAX_WORK, 'motion_file_bytes': motion_check.MAX_MOTION_BYTES},
+        'clothes_check': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
+                          'vertices_x_times': clothes_check.MAX_WORK},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},

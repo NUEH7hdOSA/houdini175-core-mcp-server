@@ -297,3 +297,9 @@ quad_measure.py
 quad_reduce.py
 QUAD_REDUCE.md
 test_quad_reduce.py
+clothes_check.py
+clothes_fix.py
+motion_presets.py
+surface_query.py
+test_clothes_check.py
+CLOTHES_IN_MOTION.md
