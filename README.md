@@ -35,7 +35,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `assembly_controls_job` | 体の比率を変える操作を宣言し、条件ごとに組み直し・キャプチャのやり直し・書き出しを 1 回の呼び出しで行います。既定の値に戻した回が最初の回と頂点・モーフまで一致することも確かめます |
 | `assembly_estimate` | `assembly_job` と同じ引数で、部品ごとの記録済み点数・合計と上限、表示の組み合わせの結果を返します。スキン付き FBX・GLB は骨の木・ウェイトのある骨・最大影響数・モーフも先に読みます。Houdini は起動しません |
 
-`sop_graph_job` には次の追加機能があります：輪やベルトを体に沿わせる `surface_fit`、軽い閉じた形の動きに部品を追従させる `shape_follow`、ブラシ・マスク・左右対称・ボクセルでの造形（`sculpt`・`voxel_build` など）、自動UVとノーマル・AO・擦れや汚れの焼き込み（`uv_auto`・`bake`）、変形の差分の保存・強さを変えた適用・色分け表示（`shape_save`・`shape_apply`・`shape_compare` など）、素材の層を重ねて擦れ・さび・汚れのある PBR 画像一式を作る `surface`、最終的な大きさで面が残るかの検査（`final_check`）、オブジェクト配置と親子付け、マテリアル（Principled ほか、VOP の Material Builder）、Mantra の 1 枚レンダー、COP2 テクスチャ（模様、マスク、合成、法線マップ、ORM マップなど 61 種のノード）、キーフレームと CHOP のアニメーション、右クリック相当の操作（スペアパラメータ、チャンネル参照、HScript 式）、Wedge（最小限の TOP）、ファイル書き出し（bgeo・obj・ply・stl・abc・fbx）、HDA 化、骨とスキンの FBX 書き出し、AI が書いた VEX（承認制）。各機能の引数と例は [production/README.md](production/README.md) にあります。
+`sop_graph_job` には次の追加機能があります：輪やベルトを体に沿わせる `surface_fit`、軽い閉じた形の動きに部品を追従させる `shape_follow`、ブラシ・マスク・左右対称・ボクセルでの造形（`sculpt`・`voxel_build` など）、自動UVとノーマル・AO・擦れや汚れの焼き込み（`uv_auto`・`bake`）、法線付きの三面図からの四角形の素体作りと、色付きの三面図・四面図からのテクスチャ作り（`turnaround_body`・`paint`）、変形の差分の保存・強さを変えた適用・色分け表示（`shape_save`・`shape_apply`・`shape_compare` など）、素材の層を重ねて擦れ・さび・汚れのある PBR 画像一式を作る `surface`、最終的な大きさで面が残るかの検査（`final_check`）、オブジェクト配置と親子付け、マテリアル（Principled ほか、VOP の Material Builder）、Mantra の 1 枚レンダー、COP2 テクスチャ（模様、マスク、合成、法線マップ、ORM マップなど 61 種のノード）、キーフレームと CHOP のアニメーション、右クリック相当の操作（スペアパラメータ、チャンネル参照、HScript 式）、Wedge（最小限の TOP）、ファイル書き出し（bgeo・obj・ply・stl・abc・fbx）、HDA 化、骨とスキンの FBX 書き出し、AI が書いた VEX（承認制）。各機能の引数と例は [production/README.md](production/README.md) にあります。
 
 `assembly_job` の書き出しでは、動かす部品ごとの原点と親（`hierarchy`）、揺れる付属品を独自の骨格の GLB に分けること（`accessories`）、面の上の取り付け点（`attachments`）、当たり判定（`colliders`）もできます。
 
@@ -129,7 +129,7 @@ Houdini を起動するジョブは、1つのサーバープロセスにつき6�
 
 Houdini Core 17.5.460 / 同梱 Python 2.7.15 / Python 3.12 で確認しています。
 
-- 単体・回帰試験 956 件（Windows の Python 3.12 ですべて合格。うち 27 件は Windows 専用で、Linux では実行できません）
+- 単体・回帰試験 987 件（Windows の Python 3.12 ですべて合格。うち 27 件は Windows 専用で、Linux では実行できません）
 - 各機能は、追加のたびに実機の Core 17.5.460 でジョブを走らせ、保存したファイルを開き直して確かめています。`assembly_job` の骨・ウェイト・モーフ・表示の組み合わせ・FBX・GLB は、汎用の試験データ（Mixamo 風の骨名と cm 単位、骨のロール、既定外の捕捉領域を含む）と、手元の実際のキャラクターデータ（リポジトリには含めません）で確かめました。結果は [production/README.md](production/README.md) の各節に書いています。
 
 ## 注意

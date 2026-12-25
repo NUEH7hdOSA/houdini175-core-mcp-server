@@ -8,6 +8,7 @@ from shape_follow import has_follow
 from quad_reduce import has_reduce
 from shape_keys import has_shapes
 from surface_fit import has_fit
+from turnaround_spec import has_turnaround
 from part_labels import has_labels
 
 SHORT_SECONDS, LONG_SECONDS, LONGEST_SECONDS = 45, 105, 240
@@ -17,7 +18,7 @@ MAX_MESSAGE_BYTES = 32768
 
 def job_seconds(name, args):
     """Seconds the worker of this request may run before it is stopped."""
-    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args) or has_shapes(args) or has_reduce(args) or has_labels(args):
+    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args) or has_shapes(args) or has_reduce(args) or has_labels(args) or has_turnaround(args):
         return LONGEST_SECONDS
     if not isinstance(args, dict):
         return SHORT_SECONDS
@@ -64,6 +65,7 @@ def limits():
     import shape_follow
     import shape_keys
     import surface_fit
+    import turnaround_spec
     import uv_view
     import vex_policy
     import review_mesh
@@ -82,6 +84,7 @@ def limits():
             'sculpt_strokes_per_node': sculpt_spec.MAX_STROKES, 'sculpt_path_points_per_stroke': sculpt_spec.MAX_PATH,
             'voxels_across': sculpt_spec.VOXEL_LIMIT, 'uv_auto_tries': sculpt_spec.PARAMS['uv_auto']['tries'][2], 'bake_resolution': max(bake_spec.RESOLUTIONS),
             'bake_texels_times_samples': bake_spec.MAX_WORK,
+            'turnaround_quads': turnaround_spec.MAX_QUADS, 'paint_resolution': max(turnaround_spec.RESOLUTIONS),
             'vex_nodes': vex_policy.MAX_VEX_NODES, 'texture_nodes': cop_spec.MAX_NODES, 'surface_layers': surface_spec.MAX_LAYERS, 'texture_resolution': max(cop_spec.RESOLUTIONS),
             'materials': material_spec.MAX_MATERIALS, 'scene_objects': scene_spec.MAX_OBJECTS,
             'rig_bones': rig_spec.MAX_BONES, 'exports': file_export.MAX_EXPORTS,

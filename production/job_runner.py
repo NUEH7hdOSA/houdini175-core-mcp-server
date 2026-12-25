@@ -295,6 +295,13 @@ def run_admitted_job(name, args, job):
     baked = verified_bake(str(run), request, report)
     if baked is not None:
      info['bake'] = report['bake'] = baked
+    from turnaround_build import verified_paint, verified_turnarounds
+    turned = verified_turnarounds(request, report)
+    if turned is not None:
+     info['turnarounds'] = turned
+    painted = verified_paint(str(run), request, report)
+    if painted is not None:
+     info['paint'] = report['paint'] = painted
     from final_scale import verified_final
     final = verified_final(request, report)
     if final is not None:
@@ -486,6 +493,10 @@ def run_admitted_job(name, args, job):
    sculpt_error = worker_sculpt_error(completed.stderr)
    if sculpt_error:
     failure.job_id, failure.fit_error = run.name, sculpt_error
+   from turnaround_build import worker_turnaround_error
+   turnaround_error = worker_turnaround_error(completed.stderr)
+   if turnaround_error:
+    failure.job_id, failure.fit_error = run.name, turnaround_error
    from quad_reduce import worker_reduce_error
    reduce_error = worker_reduce_error(completed.stderr)
    if reduce_error:
