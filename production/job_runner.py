@@ -275,6 +275,10 @@ def run_admitted_job(name, args, job):
     sculpted = verified_sculpts(request, report)
     if sculpted is not None:
      info['sculpts'] = sculpted
+    from quad_reduce import verified_reduces
+    reduced = verified_reduces(request, report)
+    if reduced is not None:
+     info['quad_reduces'] = reduced
     from shape_keys import verified_shapes
     shaped = verified_shapes(request, report)
     if shaped is not None:
@@ -474,6 +478,10 @@ def run_admitted_job(name, args, job):
    sculpt_error = worker_sculpt_error(completed.stderr)
    if sculpt_error:
     failure.job_id, failure.fit_error = run.name, sculpt_error
+   from quad_reduce import worker_reduce_error
+   reduce_error = worker_reduce_error(completed.stderr)
+   if reduce_error:
+    failure.job_id, failure.fit_error = run.name, reduce_error
    from shape_keys import worker_shape_error
    shape_error = worker_shape_error(completed.stderr)
    if shape_error:

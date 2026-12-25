@@ -44,7 +44,7 @@ def _failure_text(failure):
         return f'Material delivery verification failed. Job ID: {failure.job_id}. See the local PROCESS.json.'
     diagnostic = JOB_FAILURE
     if isinstance(failure, WorkerTimedOut):
-        diagnostic += (f' Job ID: {failure.job_id}. Worker job timed out at its time limit (45 s, 105 s with render, textures, HIP or assembly work, 240 s with a simulation, surface_fit, shape_follow, sculpting nodes, shape_save, shape_apply, shape_transfer, shape_compare, bake, wedge, turntable or assembly rig). '
+        diagnostic += (f' Job ID: {failure.job_id}. Worker job timed out at its time limit (45 s, 105 s with render, textures, HIP or assembly work, 240 s with a simulation, surface_fit, shape_follow, sculpting nodes, shape_save, shape_apply, shape_transfer, shape_compare, quad_reduce, bake, wedge, turntable or assembly rig). '
                        'No worker processes remain; both output streams reached EOF.')
     elif getattr(failure, 'native_delivery_failed', False):
         label = 'HIP/BGEO/GLB' if getattr(failure, 'glb_requested', False) else 'HIP/BGEO'
@@ -569,6 +569,9 @@ def estimate_hints(args, graph):
    if p['target'].endswith('_count') and 'percentage' in given:hints.append({'path':'nodes[%d].params.percentage'%index,'hint':'percentage is ignored with target %s'%p['target']})
   if kind==APPLY:
    above=_upstream(node['id'],graph['connections']);hints+=shape_hints(index,node,[n for n in graph['nodes'] if n['id'] in above])
+  if kind=='quad_reduce':
+   from quad_reduce import hints as reduce_hints
+   hints+=reduce_hints(index,node,given)
   if kind in SCULPT_KINDS:
    above=_upstream(node['id'],graph['connections']);hints+=sculpt_hints(index,node,[n for n in graph['nodes'] if n['id'] in above])
   if kind=='sim_rigid' and p['pieces']=='name':

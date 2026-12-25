@@ -58,6 +58,9 @@ PARAMS.update(_SCULPT_PARAMS);ONE_INPUT+=tuple(k for k in SCULPT_KINDS if _SCULP
 # A deformation kept as a difference and put on again at any strength (shape_keys.py).
 from shape_keys import PARAMS as _SHAPE_PARAMS,KINDS as SHAPE_KINDS,APPLY as SHAPE_APPLY,check as check_shape
 PARAMS.update(_SHAPE_PARAMS);TWO_INPUT+=('shape_save','shape_transfer','shape_compare')
+# Fewer polygons, still quads, with the same look (quad_reduce.py).
+from quad_reduce import PARAMS as _REDUCE_PARAMS,KIND as REDUCE_KIND,check as check_reduce
+PARAMS.update(_REDUCE_PARAMS);ONE_INPUT+=(REDUCE_KIND,)
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 from input_errors import InputError, at, shown as _shown
 def number(v,kind,lo,hi):
@@ -135,6 +138,7 @@ def validate_graph(v,also_used=()):
    if kind==FOLLOW_KIND:check_follow(normalized)
    if kind in SCULPT_KINDS:check_sculpt(kind,normalized)
    if kind in SHAPE_KINDS:check_shape(kind,normalized)
+   if kind==REDUCE_KIND:check_reduce(normalized)
   except ValueError as error:raise at(here+'.params',error,**where)
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
  for number_,link in enumerate(links):
