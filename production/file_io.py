@@ -103,7 +103,7 @@ def display_name(item):
     """The file a node reads, as named inside artifacts/imports."""
     if item['type'] == 'job_output':
         from job_outputs import copy_name
-        return copy_name(item['params']['job'])
+        return copy_name(item['params']['job'], item['params'].get('part'))
     if item['type'] == 'turnaround_body':
         from turnaround_spec import mesh_file
         return mesh_file(item['id'])
@@ -151,7 +151,10 @@ def validate_imports(result):
     for name in images(result['nodes']) + files(result):
         if name not in names:
             names.append(name)
-    return names
+    from part_labels import COPY, files as part_files
+    if any(COPY.match(name) for name in names):
+        raise ValueError('Import file names review_<sha256>.obj are kept for the parts of model reviews')
+    return names + part_files(result['nodes'])
 
 
 def _folder_names(graph):
@@ -160,6 +163,8 @@ def _folder_names(graph):
     jobs = set(made_files(graph))
     jobs.update(display_name(n) for n in graph.get('nodes', ()) if n['type'] == 'job_output')
     jobs.update(copy_name(p) for p in images(graph) if p['job'])
+    from part_labels import files as part_files
+    jobs.update(part_files(graph.get('nodes', ())))
     return [name for name in graph.get('imports') or [] if name not in jobs]
 
 
@@ -171,6 +176,8 @@ def check_imports_exist(graph, runs=None):
     if runs is not None:
         from cop_image import check_job_images
         check_job_images(graph, runs)
+        from part_labels import check_sources
+        check_sources(graph, os.path.dirname(runs))
     names = _folder_names(graph)
     if not names:
         return
@@ -218,10 +225,18 @@ def copy_imports(hou, graph, out):
         if item['type'] != 'job_output' or os.path.exists(os.path.join(folder, display_name(item))):
             continue
         p = item['params']
-        record = _copy(worker_source(out, p['job'], p['sha256']), os.path.join(folder, display_name(item)))
+        record = _copy(worker_source(out, p['job'], p['sha256'], p.get('part')), os.path.join(folder, display_name(item)))
         if record['sha256'] != p['sha256']:
             raise ValueError('job_output %s: the copied BGEO does not have the requested SHA-256' % item['id'])
         copied.append(record)
+    from part_labels import KINDS as LABEL_KINDS, copy_name as parts_copy, source_path
+    base = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(out))))
+    for item in graph['nodes']:
+        if item['type'] in LABEL_KINDS and not os.path.exists(os.path.join(folder, parts_copy(item['params']))):
+            record = _copy(source_path(base, item['params']), os.path.join(folder, parts_copy(item['params'])))
+            if record['sha256'] != item['params']['sha256']:
+                raise ValueError('%s: the parts file of the review changed' % item['id'])
+            copied.append(record)
     from cop_image import copy_job_images
     copied += copy_job_images(graph, out, folder, _copy)
     from turnaround_build import build_turnarounds

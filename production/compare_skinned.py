@@ -52,7 +52,7 @@ def _source(value, where):
             and JOB.match(value['job']) and isinstance(value['sha256'], str) and HEX.match(value['sha256']):
         return {'job': value['job'], 'sha256': value['sha256']}
     raise CompareRefused(where, 'needs {"file": a .glb name from list_import_files, "sha256"} or {"job": the 32-hex '
-                                'ID of an assembly_job, "sha256": the SHA-256 of a .glb its reply listed under export.files}')
+                                'ID of an assembly_job or of a file clothes_check wrote, "sha256": the SHA-256 of a .glb its reply listed}')
 
 
 def _number(value, low, high, default, where):
@@ -102,7 +102,7 @@ def validate(args):
 def tool_schema():
     source = {'type': 'object', 'additionalProperties': False,
               'description': '{"file", "sha256"} of a .glb in the import folder, or {"job", "sha256"} of a .glb an '
-                             'earlier assembly_job listed under export.files',
+                             'earlier assembly_job listed under export.files or clothes_check wrote (fix.job, fix.sha256)',
               'properties': {'file': {'type': 'string', 'maxLength': 96}, 'job': {'type': 'string', 'pattern': JOB.pattern},
                              'sha256': {'type': 'string', 'pattern': HEX.pattern}}}
     name = {'type': 'string', 'maxLength': 128}
@@ -143,6 +143,12 @@ def source_bytes(source, where, runs, import_folder=None):
         label = source['file']
     else:
         run = os.path.join(runs, source['job'])
+        if os.path.isfile(os.path.join(run, 'CLOTHES.json')):  # a file clothes_check wrote
+            record = _read_json(os.path.join(run, 'CLOTHES.json'))
+            if record.get('sha256') != source['sha256'] or not FILE_RE.match(str(record.get('file'))):
+                raise CompareRefused(where + '.sha256', 'job %s lists no .glb with that SHA-256' % source['job'])
+            return _checked_bytes(os.path.join(run, 'artifacts', 'export', record['file']),
+                                  'job %s %s' % (source['job'], record['file']), source['sha256'], where)
         try:
             process = _read_json(os.path.join(run, 'PROCESS.json'))
             result = _read_json(os.path.join(run, 'artifacts', 'ASSEMBLY.json'))
@@ -157,11 +163,15 @@ def source_bytes(source, where, runs, import_folder=None):
             raise CompareRefused(where + '.sha256', 'job %s lists no .glb export with that SHA-256' % source['job'])
         path = os.path.join(run, 'artifacts', 'export', names[0])
         label = 'job %s %s' % (source['job'], names[0])
+    return _checked_bytes(path, label, source['sha256'], where)
+
+
+def _checked_bytes(path, label, sha256, where):
     if os.path.getsize(path) > MAX_BYTES:
         raise CompareRefused(where, '%s is larger than %d bytes' % (label, MAX_BYTES))
     with open(path, 'rb') as handle:
         data = handle.read()
-    if hashlib.sha256(data).hexdigest() != source['sha256']:
+    if hashlib.sha256(data).hexdigest() != sha256:
         raise CompareRefused(where + '.sha256', '%s does not have that SHA-256 (it changed or the hash is wrong)' % label)
     return data, label
 

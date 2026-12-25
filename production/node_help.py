@@ -39,6 +39,7 @@ INPUTS = {
     'voxel_remesh': 'input 0 any polygons: overlapping parts are welded, holes are closed',
     'sculpt_detail': 'input 0 the detailed mesh (polygons); usually the end of the bake.high branch',
     'uv_auto': 'input 0 the light mesh (polygons)',
+    'quad_reduce': 'input 0 the finished model (polygons, at most 20000 points): quads, or triangles from a GLB or FBX',
     'shape_save': 'input 0 the shape before (or the shape_save before this one), input 1 the same points and faces after the change',
     'shape_apply': 'input 0 the mesh to move; optional input 1 another mesh with the same points that has the saved shapes',
     'shape_transfer': 'input 0 the mesh that gets the shapes, input 1 the mesh that has them; their polygons may differ',
@@ -65,6 +66,11 @@ SUMMARY = {
             'pack by_name and assembly names.',
     'polyreduce': 'PolyReduce 2.0 (LOD): keeps a percentage or a count of polygons or points. Projected points are '
                   'an upper bound (the input count); the reply reports the real counts.',
+    'quad_reduce': 'Fewer polygons, still quads, and the same look: outline, uv seams, material borders, sharp edges, normals and point '
+                   'attributes (weights, saved shapes) stay. goal look finds the smallest number of faces within max_deviation by itself; '
+                   'goal count gives about count faces. Triangulated models are first put back into quads. The reply (quad_reduces) has '
+                   'the faces before and after, the share of quads, the largest distance from the input in both directions, the uv shift '
+                   'and warnings. Relief that is lost can go into a normal map: topic bake.',
     'remesh': 'Even triangles of about target_edge m; declare max_points (points it may make).',
     'fuse': 'Merges points closer than distance m (closes seams after cloth or mirror).',
     'clean': 'Removes degenerate primitives and, by default, unused points.',
@@ -90,7 +96,7 @@ SUMMARY = {
                     'node moved. One smooth motion for all parts, so touching parts stay together; rigid_group keeps hard '
                     'pieces undistorted; pin_group holds ends still. The reply (shape_follows) has the inner distance change '
                     'of each rigid piece, the gaps between parts and the stretch. Drops N: put a normal node after it.',
-    'sculpt': 'Brush strokes on a mesh: raise, dig, smooth, pinch, inflate, groove and mask, each with a path near the surface, '
+    'sculpt': 'Brush strokes on a mesh: raise, clay, clay_buildup, move, dig, smooth, pinch, inflate, groove and mask, each with a path near the surface, '
               'a radius and a strength; symmetry does both sides. Points move, none are added: use an even mesh whose edges are '
               'at most a third of the radius (voxel_remesh or subdivide first). The reply (sculpts) says per stroke what it '
               'touched and how far it moved, with warnings. Drops N: put a normal node after it.',
@@ -104,7 +110,9 @@ SUMMARY = {
                      'per texel, so size may be far smaller than the edges of the mesh; on the mesh itself it needs edges of at '
                      'most a third of size.',
     'uv_auto': 'Finds seams, unfolds and packs uv in one step. Put it after the last node that changes the shape and before '
-               'normal; the reply (sculpts) has islands, uv_area and overlap.',
+               'normal. tries makes several patterns and keeps the best (texture use, less stretch, overlap and seams); the reply (sculpts) '
+               'has usage (share of the texture in use), islands, overlap, stretched and all patterns, and uv_layouts names a page '
+               'where the user compares them (tool uv_view).',
     'shape_save': 'Keeps the difference between two states of a mesh as the named shape (point attribute morph_<name>; the '
                   'difference of point colours too, as tint_<name>) and returns input 0 unmoved. Chain one node per shape. '
                   'assembly_job turns the shapes into GLB and FBX shape keys with morphs {"prefix": "morph_"}.',
@@ -149,17 +157,24 @@ SUMMARY = {
                        'it); writes an integer primitive name per piece (sim_rigid reports piece<n>).',
     'rbd_fracture': 'Fractures a closed mesh into about pieces pieces with a primitive name per piece.',
     'file_import': 'Reads a file the list_import_files tool lists; declare max_points.',
-    'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply).',
+    'part_group': 'Makes the primitive group of one named part of a model review ({review, sha256} from parts in a review_* reply, part its key). '
+                  'Later nodes refer to it by this node id. Works on the marked model after its points moved, and on another mesh by the nearest surface. '
+                  'The reply (part_labels) says how many faces it holds and how they were matched.',
+    'part_names': 'Writes the part of every face of a model review into the primitive attribute name (keep_names, pack, sim_rigid, assembly names, '
+                  'GLB meshes); rest names the faces without a part, empty leaves theirs as it is.',
     'turnaround_body': 'Makes a closed all-quad base body from pictures of its front, side and back that show it with its normal '
                        'map drawn on (each view coloured as its viewer sees it: red right, green up, blue towards the viewer), on a '
                        'plain or transparent background. Edges run around the limbs and are closer together where the shape bends more. '
                        'Feet at y 0, facing +z. The reply (turnarounds) says how well the views fit together.',
+    'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply). '
+                  'With part it reads one part of an earlier assembly_job, bone weights included: so a skinned .glb or .fbx gets here.',
     'test_rubbertoy': 'Built-in rubber toy test model (about 13000 points).',
 }
 
 # Parameter notes, by (node type, parameter).  A parameter not listed here keeps its schema range and default.
+_REACH = 'm; how far a face may be from the marked model on another mesh. 0 (default): 5 % of its size'
 _GROUP_NONE = ('id of an upstream group node (group_box, group_normal, group_every, group_expression, '
-               'group_combine, group_rename, or ray with hit_group 1). Empty (default) = none.')
+               'group_combine, group_rename, part_group, or ray with hit_group 1). Empty (default) = none.')
 PARAMETERS = {
     ('turnaround_body', 'sheet'): 'one picture with all views next to each other or in rows: a file of the import folder, as list_import_files names it',
     ('turnaround_body', 'front'): 'front view as a picture of its own, instead of sheet',
@@ -179,11 +194,33 @@ PARAMETERS = {
     ('grid', 'rows'): 'points along one side (rows x cols points in all)',
     ('box', 'size'): '[x, y, z] m',
     ('xform', 'rotate'): 'degrees about X, Y, Z',
+    ('part_group', 'review'): 'the 32-hex id of the review',
+    ('part_group', 'sha256'): 'parts.sha256 of a review_open, review_read, review_edit or review_carry reply',
+    ('part_group', 'part'): 'the key of the part, for example left_sleeve',
+    ('part_group', 'group_name'): 'optional Houdini group name; later nodes still use the node id',
+    ('part_group', 'reach'): _REACH,
+    ('part_names', 'review'): 'the 32-hex id of the review',
+    ('part_names', 'sha256'): 'parts.sha256 of a review_open, review_read, review_edit or review_carry reply',
+    ('part_names', 'rest'): 'name of the faces without a part; empty (default) leaves their name as it is',
+    ('part_names', 'reach'): _REACH,
     ('group_box', 'element'): 'point or primitive; a primitive group used as pins gives the points of its primitives',
     ('group_box', 'center'): 'box centre, m, in the space of this node\'s input',
     ('group_box', 'size'): 'box size [x, y, z] m; make it a little larger than the elements you want',
     ('group_box', 'partial'): 'primitive groups: 1 takes primitives partly inside, 0 only fully inside',
     ('group_box', 'group_name'): 'optional Houdini group name (shown in the output); later nodes still use the node id',
+    ('quad_reduce', 'goal'): 'look: as few faces as max_deviation and max_uv_shift allow; count: about count faces, whatever the deviation '
+                             '(it is reported)',
+    ('quad_reduce', 'max_deviation'): 'percent of the longest side of the model: the farthest the surface may move, both ways. .1 close-ups, '
+                                      '.3 hardly visible, .5 to 1 for models seen from afar',
+    ('quad_reduce', 'max_uv_shift'): 'percent of the texture: how far the picture may slide on the surface (goal look)',
+    ('quad_reduce', 'count'): 'faces to keep, only with goal count; a few more when the exact number would need triangles',
+    ('quad_reduce', 'weld'): '1 joins points that lie in one place on open edges first (uv seams of a GLB), so no crack opens there; 0 when '
+                             'loose pieces that touch must stay apart',
+    ('quad_reduce', 'join_triangles'): '1 pairs triangles into quads first, never across a uv seam, a material border or a sharp edge',
+    ('quad_reduce', 'crease_angle'): 'degrees; edges sharper than this hold on to their place (180: none)',
+    ('quad_reduce', 'detail_group'): 'points that keep more faces (face, hands, joints that bend). ' + _GROUP_NONE,
+    ('quad_reduce', 'detail_weight'): 'how much more detail_group holds on to its faces; with goal count stay at 1 to 2, more distorts the rest',
+    ('quad_reduce', 'keep_normals'): '1 shades like the input (its normals are carried over); 0 drops N: put a normal node after it',
     ('polyreduce', 'target'): 'poly_percent / pt_percent use percentage; poly_count / pt_count use count',
     ('polyreduce', 'percentage'): 'percent to keep, 1-100 (25 = a quarter); only with a *_percent target',
     ('polyreduce', 'count'): 'polygons or points to keep; only with a *_count target',
@@ -209,6 +246,8 @@ PARAMETERS = {
                                     'moves each section as a whole with the skin under it',
     ('fuse', 'distance'): 'm',
     ('remesh', 'target_edge'): 'edge length m',
+    ('job_output', 'part'): 'id of a part of an earlier assembly_job, in its own place before translate, rotate and scale; sha256 is then '
+                            'parts[].copy.converted.sha256 of that reply (parts[].copy.sha256 for a .bgeo). Empty: the output of a sop_graph_job',
     ('remesh', 'max_points'): 'declared upper bound of the points remesh makes (about 1.2 x surface area / '
                               'target_edge^2, plus some margin); later limits use it, and a job whose remesh makes '
                               'more stops',
@@ -310,6 +349,8 @@ PARAMETERS = {
     ('uv_auto', 'merge_threshold'): '0 many small islands, 1 few large ones with more stretch, which may fold over themselves: lower it when bake warns of uv_overlap',
     ('uv_auto', 'method'): 'scp or abf: two ways to unfold; try the other when the reply names stretched or empty islands',
     ('uv_auto', 'padding'): 'texels between islands (of a 1024 image)',
+    ('uv_auto', 'seed'): '0 the settings as given; every other number another pattern around them, always the same one (a reroll)',
+    ('uv_auto', 'tries'): 'how many patterns, seed, seed + 1, ...; the best is kept, the others stay in the page. 6 when the user may choose; 1 repeats one seed',
     ('sim_rigid', 'frame'): 'end frame at 24 fps; pieces x frame x substeps <= 120000',
     ('sim_rigid', 'substeps'): 'collision substeps per frame (more = fewer pieces sinking into each other)',
     ('sim_rigid', 'pieces'): 'connected: each connected part is a piece (named piece0, piece1...); name: one piece per '

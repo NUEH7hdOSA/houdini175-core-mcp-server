@@ -113,6 +113,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 - 布や袋を体に掛ける：布 → `remesh` → 留める点の `group_box` → 体を入力1にした `sim_cloth`（`drape`、`pin_group`・`attach_group`・`stitch_group`）→ 同じ体を入力1にした2つ目の `sim_cloth` で落ち着かせ、Post-Process はこちらに → `fuse`・`clean` → `delivery: hip_bgeo_glb`。
 - 剛体：ピースごとに `name` → `merge` → `sim_rigid`。
+- 見た目を保ってポリゴンを減らす：モデル（UV・法線付き）→ `quad_reduce`。
 - LOD：`polyreduce` をつなぎ、途中の段は `exports` で書き出す。
 - グループ：作ったノードの id で指し、`group_transfer` で別の形へ移す。
 
@@ -178,6 +179,10 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 - `determinant`：関節の回転行列式の最小と最大。回転なら 1、反転していれば負です
 
 頂点の集まりは、`mesh` と、`joints`（その骨の割合の合計が `min_weight` 以上）、`vertices`（番号の範囲）、`box`（静止時の位置の箱）で選びます。`findings` に見つかったことの名前、`summary` に最悪の時点と、その頂点・面・関節が入ります。1 回に 240 時点、（頂点数＋面数）×時点数で 200 万までです。モーフは反映しません。
+
+### 動きの中で服が体を突き抜けないか調べて直す（clothes_check）
+
+`clothes_check` は、スキン付き GLB の体と服を、歩く・跳ぶ・しゃがむなどの姿勢にして、服や装飾が体を突き抜ける場所を返します。`fix` を付けると、突き抜けた頂点に下の体のウェイトを移し、服が覆っている体の面を必要な分だけ取り除いた新しい GLB を `runs/<ジョブ>/artifacts/export/` に書き、読み直して再検査します。書き出しフォルダがあれば、そこにもコピーします。Houdini を起動せず、ジョブ枠も使いません。使い方と限界は [CLOTHES_IN_MOTION.md](CLOTHES_IN_MOTION.md) にあります。
 
 ### 外部で測った値と画像の差をまとめる（measurement_report）
 
@@ -655,7 +660,7 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 ### 前のジョブの出力を使う（job_output）
 
-`job_output` ノードは、このサーバーで先に成功したジョブの `geometry.bgeo.sc` を、ジョブID（32桁の16進）と、そのジョブの応答の `files` にある SHA-256（64桁の16進）だけで指定して読み込みます。パスは受け取りません。ワーカーを起動する前に、そのジョブの PROCESS.json の `sop_readback_verified` が true、RESULT.json の `own_bgeo_reloaded` が true で同じ SHA-256 を記録していること、ファイルがいまも同じ SHA-256 であること、記録された点数が `max_points` 以下であることを確かめます。どれかが違えば理由を返して止めます。ワーカーはファイルを `artifacts/imports/job_<ジョブID>.bgeo.sc` にコピーし（ここでも SHA-256 を照合）、File SOP がそのコピーを読みます。読み込みフォルダーの設定は要りません。
+`job_output` ノードは、このサーバーで先に成功したジョブの `geometry.bgeo.sc` を、ジョブID（32桁の16進）と、そのジョブの応答の `files` にある SHA-256（64桁の16進）だけで指定して読み込みます。パスは受け取りません。ワーカーを起動する前に、そのジョブの PROCESS.json の `sop_readback_verified` が true、RESULT.json の `own_bgeo_reloaded` が true で同じ SHA-256 を記録していること、ファイルがいまも同じ SHA-256 であること、記録された点数が `max_points` 以下であることを確かめます。どれかが違えば理由を返して止めます。ワーカーはファイルを `artifacts/imports/job_<ジョブID>.bgeo.sc` にコピーし（ここでも SHA-256 を照合）、File SOP がそのコピーを読みます。読み込みフォルダーの設定は要りません。 `part` に部品の id を書くと、前の `assembly_job` の部品（`parts/<id>.bgeo.sc`）を、`parts[].copy.converted.sha256`（.bgeo の部品なら `parts[].copy.sha256`）で読みます。骨付きの GLB・FBX を、ウェイトごと `sop_graph_job` で加工するときに使います。
 
 ```json
 {"id": "part_a", "type": "job_output", "params": {"job": "<ジョブID>", "sha256": "<geometry.bgeo.sc の SHA-256>", "max_points": 4000}}
@@ -1124,7 +1129,9 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 ### 形を彫り、細部を画像に焼き込む（sculpt・voxel_build・voxel_remesh・sculpt_detail・uv_auto・bake）
 
-`sculpt` は、位置・半径・強さ・通り道で書いた筆（盛る・へこませる・ならす・つまむ・膨らませる・溝・マスク）を最大40筆、順に行います。`sculpt_mirror` は片側の変形を反対側に写し、`voxel_build` と `voxel_remesh` は形をボリュームとして足し引きし、均一なメッシュに作り直します。`sculpt_detail` はしわ・毛穴・布目・ノイズ・画像の細かい起伏、`uv_auto` は切れ目探し・展開・配置をまとめて行います。結果の `sculpts` に、筆ごとの動いた点数と距離、体積、UVの島の数と、警告が入ります。
+`sculpt` は、位置・半径・強さ・通り道で書いた筆（盛る・クレイ・クレイビルドアップ・ムーブ・へこませる・ならす・つまむ・膨らませる・溝・マスク）を最大40筆、順に行います。`sculpt_mirror` は片側の変形を反対側に写し、`voxel_build` と `voxel_remesh` は形をボリュームとして足し引きし、均一なメッシュに作り直します。`sculpt_detail` はしわ・毛穴・布目・ノイズ・画像の細かい起伏、`uv_auto` は切れ目探し・展開・配置をまとめて行います。結果の `sculpts` に、筆ごとの動いた点数と距離、体積、UVの島の数と、警告が入ります。
+
+`uv_auto` の `tries` は案を8つまで作って一番良いものを使い、`uv_view` は2DのUVマップと3Dモデルを並べたページをブラウザーで開きます。使用率などの読み方は [UV_LAYOUT.md](UV_LAYOUT.md) にあります。
 
 `bake` ブロックは、軽いメッシュ（`low`、既定は出力）に、細かい形（`high`）のノーマル・AO・高さ・曲率と、角の擦れ・くぼみの汚れから作った色・粗さ・金属感を焼き、`artifacts/bake/` にPNGで書きます。解像度は128〜1024、解像度の2乗×`samples` は1024×1024×32までです。親プロセスはPNGをもう一度読み、記録と合うことを確かめます。使い方は [SCULPTING.md](SCULPTING.md) にあります。
 
@@ -1132,11 +1139,19 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 `turnaround_body` は、法線マップが描かれた正面・横・背面の絵から、四角形だけの閉じた素体メッシュを作ります。辺は手足を輪切りにする向きに流れ、曲がりの強い所ほど面が細かくなります。面の数は `target_quads` でおおよそ指定します。`paint` ブロックは、色付きの三面図・四面図から、継ぎ目の見えない色テクスチャ `artifacts/paint/color.png` を作ります。絵に描かれた陰影は `remove_lighting` で取り除けます。すでにあるメッシュにも使えます。使い方は [TURNAROUND.md](TURNAROUND.md) にあります。
 
+### 注釈とパーツ名（review_*・part_group・part_names）
+
+人がブラウザーの画面でモデルに書いた注釈とパーツ名を、AI が読んで直しに使います。`part_group` は1つのパーツを面のグループに、`part_names` は全部のパーツを `name` 属性にします。手順、画面、JSON でのやり取りは [MODEL_REVIEW.md](MODEL_REVIEW.md) にあります。
+
 ### 変形の差分を保存し、強さを変えて使う（shape_save・shape_apply・shape_transfer・shape_compare）
 
 `shape_save` は、変える前（入力0）と変えた後（入力1）の差を、名前を付けて点属性に保存します。`shape_apply` は、`weights` に書いた強さ（-1〜2、16個まで）で差分を足します。強さは `w_<名前>` のスライダーになり、`wedge` や `node_ops` で動かせます。`shape_transfer` は面の構成が違う形へ差分を移し、`shape_compare` は変化の量を色で見せます。点の色（`Cd`）の差も保存・適用します。
 
 結果の `shape_keys` に、動いた距離、裏返った面・折れた辺・つぶれた面の数、面が裏返らない強さの割合（`safe_share`）と、警告が入ります。ワーカーは、適用した位置と色を Python で計算し直した値と比べ、強さがすべて 0 のときに元と完全に同じであることを確かめます。使い方は [SHAPE_KEYS.md](SHAPE_KEYS.md) にあります。
+
+### 見た目を保って、四角形のままポリゴンを減らす（quad_reduce）
+
+`quad_reduce` は、元の形からのずれが `max_deviation`（一番長い辺に対する%、既定0.3）に収まる最小の面数を自動で探すか、`count` のおよその面数まで減らします。四角形、UV、材質の境目、折れ目、陰影、ウェイトを保ち、三角形だけのモデルは先に四角形へ組み直します。応答の `quad_reduces` に、前後の面数、四角形の割合、両方向で測ったずれ、UVのずれと警告が入ります。使い方は [QUAD_REDUCE.md](QUAD_REDUCE.md) にあります。
 
 ### 素材を重ねて質感を作る（surface と、模様・マスク・合成の COP2 ノード）
 

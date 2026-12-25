@@ -40,7 +40,7 @@ MAX_IMPORT_POINTS=300000
 PARAMS['file_import']={'file':('text',96,IMPORT_FILE,''),'max_points':('int',1,MAX_IMPORT_POINTS,5000)}
 PARAMS['alembic_import']={'file':('text',96,IMPORT_FILE,''),'frame':('int',1,240,1),'max_points':('int',1,20000,5000)}
 from job_outputs import JOB as _JOB, SHA256 as _SHA256
-PARAMS['job_output']={'job':('text',32,_JOB,''),'sha256':('text',64,_SHA256,''),'max_points':('int',1,20000,5000)}
+PARAMS['job_output']={'part':('text',24,r'^$|^[a-z][a-z0-9_]{0,23}\Z',''),'job':('text',32,_JOB,''),'sha256':('text',64,_SHA256,''),'max_points':('int',1,20000,5000)}
 GENERATORS+=('file_import','alembic_import','job_output')
 DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import','job_output')
 # Bounded Vellum cloth, soft bodies and grains (sim_spec.py): input 0 simulated, optional input 1 a static collider.
@@ -61,6 +61,12 @@ PARAMS.update(_SHAPE_PARAMS);TWO_INPUT+=('shape_save','shape_transfer','shape_co
 # A quad base body from front, side and back pictures with normals drawn on them (turnaround_spec.py).
 from turnaround_spec import PARAMS as _TURNAROUND_PARAMS,KIND as TURNAROUND_KIND,check as check_turnaround,points as turnaround_points
 PARAMS.update(_TURNAROUND_PARAMS);GENERATORS+=(TURNAROUND_KIND,)
+# The named parts of a model review as primitive groups or names (part_labels.py).
+from part_labels import PARAMS as _LABEL_PARAMS,KINDS as LABEL_KINDS,check as check_labels
+PARAMS.update(_LABEL_PARAMS);ONE_INPUT+=LABEL_KINDS
+# Fewer polygons, still quads, with the same look (quad_reduce.py).
+from quad_reduce import PARAMS as _REDUCE_PARAMS,KIND as REDUCE_KIND,check as check_reduce
+PARAMS.update(_REDUCE_PARAMS);ONE_INPUT+=(REDUCE_KIND,)
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 from input_errors import InputError, at, shown as _shown
 def number(v,kind,lo,hi):
@@ -139,6 +145,8 @@ def validate_graph(v,also_used=()):
    if kind in SCULPT_KINDS:check_sculpt(kind,normalized)
    if kind in SHAPE_KINDS:check_shape(kind,normalized)
    if kind==TURNAROUND_KIND:check_turnaround(normalized)
+   if kind in LABEL_KINDS:check_labels(kind,normalized)
+   if kind==REDUCE_KIND:check_reduce(normalized)
   except ValueError as error:raise at(here+'.params',error,**where)
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
  for number_,link in enumerate(links):
@@ -170,7 +178,7 @@ def validate_graph(v,also_used=()):
   if kind in SCULPT_KINDS:
    try:sculpted=sculpt_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items()))
    except ValueError as error:raise at(here,error,**where)
-  cost=sculpted if kind in SCULPT_KINDS else turnaround_points(p) if kind==TURNAROUND_KIND else project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind in (FIT_KIND,FOLLOW_KIND)+SHAPE_KINDS else sum(projected[src] for src in ins.values())
+  cost=sculpted if kind in SCULPT_KINDS else turnaround_points(p) if kind==TURNAROUND_KIND else project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind in (FIT_KIND,FOLLOW_KIND)+SHAPE_KINDS+LABEL_KINDS else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']

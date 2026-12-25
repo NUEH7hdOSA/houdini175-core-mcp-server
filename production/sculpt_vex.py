@@ -5,7 +5,21 @@ Houdini imports.
 """
 from string import Template
 
+# uv_auto: a smooth bend of the whole mesh while the seams are looked for, and back again
+WOBBLE = '''vector low, high;
+getbbox(0, low, high);
+float size = max(high - low);
+v@P += (vector(noise((v@P - low) / (.3 * size) + set(%(seed)d * 17.31, %(seed)d * 5.77, %(seed)d * 11.13))) - .5) * %(amount).9g * size;
+'''
+BACK = 'v@P = point(1, "P", @ptnum);\n'
+
+
+def wobble_code(amount, seed):
+    return WOBBLE % {'amount': amount, 'seed': seed}
+
+
 MASK = 'sculpt_mask'   # point attribute 0-1: the painted area
+PASSES = 8             # most passes of one clay_buildup stroke that add up
 CORES = 96             # most samples of one stroke path
 
 # The outward normal of a point: its faces weighted by area.
@@ -37,11 +51,13 @@ f@sculpt_mask = clamp(value, 0, 1);
 # The stroke's path, resampled as a smooth curve and laid on the surface, with the outward direction at each sample.
 PATH = NORMAL + r'''// fixed stroke path: detail wrangle; side 1 is side 0 mirrored
 vector want[], path[], dirs[], ends[];
+float levels[];
 $POINTS
 float far = 0;
 int count = 0;
 for (int s = 0; s < $SIDES; s++) {
     vector line[] = {}, curve[] = {}, out[] = {};   // VEX keeps an array of the round before unless it is emptied
+    float raised[] = {};
     foreach (vector w; want) {
         vector q = w;
         if (s) q[$AXIS] = 2 * $ORIGIN - w[$AXIS];
@@ -73,41 +89,79 @@ for (int s = 0; s < $SIDES; s++) {
             if (dot(n, face) > 0) dir += n * (1.001 - distance(at, place) / $RADIUS);
         }
         dir = length(dir) > 1e-6 ? normalize(dir) : face;
+        float level = 0, share = 0;
+        if ($CLAY) foreach (int pt; nearpoints(0, place, $RADIUS, 2000)) {
+            // how far the surface around lies above this place: clay is laid from there, so hollows fill first
+            vector at = point(0, "P", pt);
+            if (dot(st_normal(0, pt), dir) <= 0) continue;
+            float w = 1.001 - distance(at, place) / $RADIUS;
+            level += w * dot(at - place, dir); share += w;
+        }
         push(path, place);
         push(out, dir);
+        push(raised, share > 0 ? max(level / share, 0) : 0);
     }
     count = len(curve);
-    for (int i = 0; i < count; i++) push(dirs, normalize(out[max(i - 1, 0)] + 2 * out[i] + out[min(i + 1, count - 1)]));
+    for (int i = 0; i < count; i++) {
+        int before = max(i - 1, 0), after = min(i + 1, count - 1);
+        push(dirs, normalize(out[before] + 2 * out[i] + out[after]));
+        push(levels, (raised[before] + 2 * raised[i] + raised[after]) / 4);
+    }
 }
 setdetailattrib(0, "sc_path", path);
 setdetailattrib(0, "sc_dir", dirs);
+setdetailattrib(0, "sc_level", levels);
 setdetailattrib(0, "sc_count", count);
 setdetailattrib(0, "sc_snap", far);
 '''
 
 STROKE = NORMAL + r'''// fixed stroke: point wrangle; how strongly each point is touched, and the brush
-function float st_weight(vector p; vector n; vector path[]; vector dirs[]; int from; int count; vector foot; vector dir) {
-    float best = 1e30, at = 0;
+function float st_weight(vector p; vector n; vector path[]; vector dirs[]; float levels[]; int from; int count; vector foot; vector dir; float level) {
+    float best = 1e30, at = 0, weight = 0, blend_level = 0;
+    vector blend_foot = 0, blend_dir = 0;
     for (int i = 0; i < max(count - 1, 1); i++) {
         int j = from + i, k = from + min(i + 1, count - 1);
         vector a = path[j], ab = path[k] - path[j];
         float t = dot(ab, ab) > 1e-20 ? clamp(dot(p - a, ab) / dot(ab, ab), 0, 1) : 0;
         float d = distance(p, a + ab * t);
-        if (d < best) { best = d; foot = a + ab * t; dir = normalize(lerp(dirs[j], dirs[k], t)); at = (i + t) / max(count - 1, 1); }
+        if (d < best) { best = d; foot = a + ab * t; dir = normalize(lerp(dirs[j], dirs[k], t)); level = lerp(levels[j], levels[k], t); at = (i + t) / max(count - 1, 1); }
+        if ($CLAY && d < $RADIUS) {
+            float near = pow(1.001 - d / $RADIUS, 2);
+            weight += near; blend_foot += near * (a + ab * t); blend_dir += near * lerp(dirs[j], dirs[k], t);
+            blend_level += near * lerp(levels[j], levels[k], t);
+        }
     }
     float t = best / $RADIUS;
     if (t >= 1) return 0;
+    if (weight > 0 && length(blend_dir) > 1e-6 * weight) {
+        // one common plane where parts of the stroke lie side by side, or neighbours would be pushed into each other
+        foot = blend_foot / weight; dir = normalize(blend_dir); level = blend_level / weight;
+    }
     float w = $PROFILE;
     if ($TAPER > 0 && count > 1) w *= smooth(0, $TAPER, at) * smooth(0, $TAPER, 1 - at);
     if (!$THROUGH) w *= smooth(-0.1, 0.4, dot(n, dir));
     return w;
 }
+// How often the stroke passes over p: 1 on the middle line of a straight stroke, more where it runs back over itself.
+function float st_passes(vector p; vector path[]; int from; int count) {
+    float over = 0, whole = 0;
+    for (int i = 0; i < count - 1; i++) {
+        vector a = path[from + i], ab = path[from + i + 1] - a;
+        float size = length(ab);
+        if (size < 1e-9) continue;
+        float mid = dot(p - a, ab / size), half = $RADIUS * $RADIUS - length2(p - a - ab / size * mid);
+        whole += size;
+        if (half > 0) { half = sqrt(half); over += max(min(size, mid + half) - max(0, mid - half), 0); }
+    }
+    return whole > 0 ? min(over / min(2 * $RADIUS, whole), $PASSES) : 1;
+}
 vector path[] = detail(0, "sc_path"), dirs[] = detail(0, "sc_dir");
+float levels[] = detail(0, "sc_level"), level = 0;
 int count = detail(0, "sc_count");
 vector p = @P, n = st_normal(0, @ptnum), moved = 0, foot = 0, dir = 0;
 float most = 0, total = 0;
 for (int s = 0; s < $SIDES; s++) {
-    float w = st_weight(p, n, path, dirs, s * count, count, foot, dir);
+    float w = st_weight(p, n, path, dirs, levels, s * count, count, foot, dir, level);
     vector pull = foot - p, step = 0;
     pull -= dir * dot(pull, dir);
     $STEP
@@ -119,7 +173,13 @@ f@sc_weight = most;
 $APPLY
 '''
 PROFILES = {'smooth': '(1 - t * t) * (1 - t * t)', 'sharp': '(1 - t) * (1 - t)', 'flat': '1 - smooth(0.6, 1, t)'}
-STEPS = {'raise': 'step = dir * $S;', 'dig': 'step = -dir * $S;', 'inflate': 'step = n * $S;', 'pinch': 'step = pull * $S;',
+SOFT_FLAT = '1 - smooth(0.3, 1, t)'   # passes side by side blend into one mass
+# clay fills up to a plane laid over the surface; clay_buildup lays the amount again with every pass and only leans to that plane
+STEPS = {'move': 'step = $DRAG * $S; if (s) step[$AXIS] = -step[$AXIS];',
+         'clay': 'step = dir * clamp($S + level - dot(p - foot, dir), 0, 2 * $S);',
+         'clay_buildup': 'float lay = $S * st_passes(p, path, s * count, count);\n'
+                         '    step = dir * clamp(lay + 0.4 * (level - dot(p - foot, dir)), 0, 2 * lay);',
+         'raise': 'step = dir * $S;', 'dig': 'step = -dir * $S;', 'inflate': 'step = n * $S;', 'pinch': 'step = pull * $S;',
          'groove': 'step = pull * 0.5 - dir * $S;', 'smooth': '', 'mask': '', 'unmask': ''}
 MASKED = {'off': '', 'inside': 'float mask = f@sculpt_mask; most *= mask; moved *= mask;',
           'outside': 'float mask = 1 - f@sculpt_mask; most *= mask; moved *= mask;'}
@@ -264,22 +324,25 @@ def mask_value(p, read):
 
 
 def path_code(stroke, axis, origin):
-    points = '\n'.join('push(want, %s);' % vector(q) for q in stroke['path'])
+    points = '\n'.join('push(want, %s);' % vector(q) for q in stroke['path'][:1 if stroke['brush'] == 'move' else None])
     return fill(PATH, POINTS=points, SIDES=1 if axis is None else 2, AXIS=axis or 0, ORIGIN=float(origin), SNAP=int(stroke['snap']),
-                RADIUS=float(stroke['radius']), SAMPLES=CORES)
+                RADIUS=float(stroke['radius']), SAMPLES=CORES, CLAY=int(stroke['brush'] in ('clay', 'clay_buildup')))
 
 
 def stroke_code(stroke, axis):
     s, brush = float(stroke['strength']), stroke['brush']
     apply = '@P += moved;'
+    drag = [b - a for a, b in zip(stroke['path'][0], stroke['path'][-1])]
     if brush == 'smooth':
         apply = ''
     elif brush == 'mask':
         apply = 'f@sculpt_mask = max(f@sculpt_mask, most * %r);' % s
     elif brush == 'unmask':
         apply = 'f@sculpt_mask *= 1 - most * %r;' % s
-    return fill(STROKE, RADIUS=float(stroke['radius']), PROFILE=PROFILES[stroke['falloff']], TAPER=.5 * float(stroke['taper']),
-                THROUGH=int(stroke['through']), SIDES=1 if axis is None else 2, STEP=fill(STEPS[brush], S=s),
+    profile = SOFT_FLAT if brush == 'clay_buildup' and stroke['falloff'] == 'flat' else PROFILES[stroke['falloff']]
+    return fill(STROKE, RADIUS=float(stroke['radius']), PROFILE=profile, CLAY=int(brush in ('clay', 'clay_buildup')), TAPER=.5 * float(stroke['taper']),
+                THROUGH=int(stroke['through'] or brush == 'move'), SIDES=1 if axis is None else 2, PASSES=float(PASSES),
+                STEP=fill(STEPS[brush], S=s, DRAG=vector(drag), AXIS=axis or 0),
                 MASKED=MASKED[stroke['mask']], APPLY=apply)
 
 

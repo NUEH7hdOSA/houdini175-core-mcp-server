@@ -24,6 +24,7 @@ from rigid_vex import NAME_PIECES, PENETRATION_TOLERANCE, SHAPE, end_check_code,
 
 from sculpt_spec import KINDS as SCULPT_KINDS
 from shape_keys import KINDS as SHAPE_KINDS
+from part_labels import KINDS as LABEL_KINDS
 SIM_KINDS = ('sim_cloth', 'sim_softbody', 'sim_grains', 'sim_solver', 'sim_rigid')
 from sop_catalog import GROUP_MAKERS as PIN_GROUP_MAKERS
 KEEP_PATTERN = r'^([A-Za-z_][A-Za-z0-9_]{0,47}( [A-Za-z_][A-Za-z0-9_]{0,47}){0,7})?$'
@@ -563,9 +564,15 @@ def inner_nodes(item, collider, rest=False):
     if kind in SCULPT_KINDS:
         from sculpt_spec import inner_nodes as sculpt_nodes
         return sculpt_nodes(item)
+    if kind == 'quad_reduce':
+        from quad_reduce import inner_nodes as reduce_nodes
+        return reduce_nodes(item)
     if kind in SHAPE_KINDS:
         from shape_keys import inner_nodes as shape_nodes
         return shape_nodes(item, collider)
+    if kind in LABEL_KINDS:
+        from part_labels import inner_nodes as label_nodes
+        return label_nodes(item)
     nodes = _simulate(kind, p, collider, rest) + [
         ('at_frame', 'timeshift', [('method', 'menu', 'byframe'), ('frame', 'scalar', float(p['frame'])),
                                    ('integerframe', 'scalar', 1), ('rangeclamp', 'menu', 'none')], [(0, 'solver', 0)])]

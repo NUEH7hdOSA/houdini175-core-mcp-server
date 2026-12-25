@@ -275,10 +275,22 @@ def run_admitted_job(name, args, job):
     sculpted = verified_sculpts(request, report)
     if sculpted is not None:
      info['sculpts'] = sculpted
+    from uv_layouts import verified_layouts
+    unfolded = verified_layouts(str(run), request, report)
+    if unfolded is not None:
+     info['uv_layouts'] = report['uv_layouts'] = unfolded
+    from quad_reduce import verified_reduces
+    reduced = verified_reduces(request, report)
+    if reduced is not None:
+     info['quad_reduces'] = reduced
     from shape_keys import verified_shapes
     shaped = verified_shapes(request, report)
     if shaped is not None:
      info['shape_keys'] = shaped
+    from part_labels import verified_labels
+    labelled = verified_labels(request, report)
+    if labelled is not None:
+     info['part_labels'] = labelled
     from bake_build import verified_bake
     baked = verified_bake(str(run), request, report)
     if baked is not None:
@@ -485,10 +497,18 @@ def run_admitted_job(name, args, job):
    turnaround_error = worker_turnaround_error(completed.stderr)
    if turnaround_error:
     failure.job_id, failure.fit_error = run.name, turnaround_error
+   from quad_reduce import worker_reduce_error
+   reduce_error = worker_reduce_error(completed.stderr)
+   if reduce_error:
+    failure.job_id, failure.fit_error = run.name, reduce_error
    from shape_keys import worker_shape_error
    shape_error = worker_shape_error(completed.stderr)
    if shape_error:
     failure.job_id, failure.fit_error = run.name, shape_error
+   from part_labels import worker_label_error
+   label_error = worker_label_error(completed.stderr)
+   if label_error:
+    failure.job_id, failure.fit_error = run.name, label_error
    from sim_spec import worker_sim_error
    sim_error = worker_sim_error(completed.stderr)
    if sim_error:

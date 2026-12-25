@@ -90,6 +90,9 @@ def features():
     from shape_follow import PARAMS as FOLLOW
     from sculpt_spec import PARAMS as SCULPT, STROKE
     from shape_keys import PARAMS as SHAPES
+    from part_labels import PARAMS as LABELS
+    from review_store import OPS
+    from quad_reduce import PARAMS as REDUCE
     from bake_spec import KEYS as BAKE
     from turnaround_spec import PARAMS as TURNAROUND, PAINT
     from rig_spec import SKIN_KEYS
@@ -109,7 +112,10 @@ def features():
         'sop_graph_job.shape_follow': sorted(FOLLOW['shape_follow']),
         'sop_graph_job.sculpting': dict((kind, sorted(params)) for kind, params in sorted(SCULPT.items())),
         'sop_graph_job.sculpt.strokes': sorted(tuple(STROKE) + ('path',)),
+        'sop_graph_job.quad_reduce': sorted(REDUCE['quad_reduce']),
         'sop_graph_job.shape_keys': dict((kind, sorted(params)) for kind, params in sorted(SHAPES.items())),
+        'sop_graph_job.part_labels': dict((kind, sorted(params)) for kind, params in sorted(LABELS.items())),
+        'review_edit.ops': sorted(OPS),
         'sop_graph_job.bake': sorted(BAKE),
         'sop_graph_job.turnaround_body': sorted(TURNAROUND['turnaround_body']),
         'sop_graph_job.paint': sorted(PAINT),

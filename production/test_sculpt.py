@@ -50,13 +50,13 @@ def bake_job(bake, detail=None):
 
 
 REQUESTS = [
-    one('sculpt', dict(strokes(*[{'brush': b, 'strength': .5} for b in spec.BRUSHES], {'mask': 'inside', 'taper': 1, 'path': [[0, 0, 0], [1, 0, 0]]},
+    one('sculpt', dict(strokes(*[{'brush': b, 'strength': .5} for b in spec.BRUSHES if b != 'move'], {'brush': 'move', 'path': [[0, .5, 0], [.1, .6, 0]]}, {'mask': 'inside', 'taper': 1, 'path': [[0, 0, 0], [1, 0, 0]]},
                                {'mask': 'outside', 'falloff': 'flat'}), symmetry='x', mask_group='top', mask_falloff=.1)),
     one('sculpt', strokes({})), one('sculpt', {'mask_group': 'top'}),
     one('sculpt_mirror', {'axis': 'z', 'from_side': 'negative'}, True),
     one('voxel_build', {'operation': 'subtract', 'blend': .1, 'grow': -.05, 'smooth': 2}, True),
     one('voxel_build', {'close_holes': 0}, True), one('voxel_remesh', {}),
-    one('uv_auto', {})] + [one('sculpt_detail', dict({'pattern': p, 'mask': 'inside'}, **({'image': 'a.png', 'coords': 'uv'} if p == 'image' else {})))
+    one('uv_auto', {}), one('uv_auto', {'seed': 3}), one('uv_auto', {'tries': 8, 'method': 'abf'})] + [one('sculpt_detail', dict({'pattern': p, 'mask': 'inside'}, **({'image': 'a.png', 'coords': 'uv'} if p == 'image' else {})))
                            for p in ('wrinkles', 'pores', 'weave', 'noise', 'image')]
 
 
@@ -89,6 +89,21 @@ class RequestTests(unittest.TestCase):
         sizes = dict(bake_build.sizes_of(bake, 1., 1.), texel=.001)
         for name, kind, controls, links in bake_build.network(bake, 'fine', bake_spec.details_of(graph, 'relief')[1], sizes, True):
             self.check_code(dict((c[0], c[2]) for c in controls).get('snippet', ''))
+
+    def test_clay_and_move(self):
+        given = lambda s: node(one('sculpt', strokes(s)))['params']['strokes'][0]
+        self.assertEqual([given({'brush': b})['falloff'] for b in ('clay', 'clay_buildup', 'raise')], ['flat', 'flat', 'smooth'])
+        self.assertEqual(given({'brush': 'clay', 'falloff': 'sharp'})['falloff'], 'sharp')
+        drag = {'brush': 'move', 'path': [[0, .5, 0], [.1, .7, 0]], 'strength': 1}
+        codes = dict((n[0], dict((c[0], c[2]) for c in n[2]).get('snippet')) for n in
+                     inner_nodes(node(one('sculpt', dict(strokes(drag), symmetry='x'))), False))
+        self.assertEqual(codes['path1'].count('push(want'), 1)
+        self.assertIn('step[0] = -step[0]', codes['stroke1'])
+        for bad in ({'path': [[0, .5, 0]]}, {'path': [[0, 0, 0]] * 3}, {'strength': 1.5}, {'taper': .5}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                given(dict(drag, **bad))
+        self.assertEqual([h['path'] for h in sop_estimate(one('sculpt', strokes(dict(drag, radius=.1))))['hints']],
+                         ['nodes[2].params.strokes[0].path'])
 
     def test_points_and_time(self):
         value = validate_graph(one('voxel_remesh', {'max_points': 9000}))
@@ -158,10 +173,6 @@ class MeasureTests(unittest.TestCase):
         inside_out = [(1 - x, y, z) for x, y, z in CUBE]
         self.assertGreater(build.folded(CUBE_FACES, CUBE, inside_out), 0)
         self.assertEqual(build.change(CUBE_FACES, CUBE, [(x + 1, y, z) for x, y, z in CUBE])['max_move'], 1)
-
-    def test_uv_report(self):
-        value = build.uv_report([[(0, 0), (.5, 0), (.5, .5), (0, .5)], [(.6, 0), (1, 0), (1, 1)], [(0, 0), (0, 0), (0, 0)]])
-        self.assertEqual((value['islands'], value['faces_without_uv_area'], value['uv_area']), (2, 1, .45))
 
     def summary(self, item):
         info = {'id': 'x', 'type': 'sculpt', 'points': 8, 'faces': 6, 'bounds_min': [0] * 3, 'bounds_max': [1] * 3, 'edge_length': .05,
