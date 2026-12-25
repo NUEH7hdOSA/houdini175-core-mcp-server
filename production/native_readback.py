@@ -149,6 +149,8 @@ def verified_native_delivery(job, worker_pid, request):
         listed = listed - {'cop'}
     if 'bake' in json.loads(request):
         listed = listed - {'bake'}
+    if 'paint' in json.loads(request):
+        listed = listed - {'paint'}
     if 'make_hda' in json.loads(request):
         listed = listed - {'hda'}
     from schema import validate_sop_request

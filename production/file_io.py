@@ -22,7 +22,7 @@ SKINNED_EXTENSIONS = ('.glb',)
 DATA_EXTENSIONS = ('.json',)  # skeletons of assembly_job and motions of motion_check
 MAX_FILES = 64
 MAX_BYTES = 256 * 1024 * 1024
-KINDS = ('file_import', 'alembic_import', 'job_output')
+KINDS = ('file_import', 'alembic_import', 'job_output', 'turnaround_body')
 FOLDER = 'imports'
 
 
@@ -81,7 +81,7 @@ def import_listing():
     return {'import_files': files,
             'note': 'Use file_import (bgeo, bgeo.sc, obj, ply, stl, fbx) or alembic_import (abc) nodes with file set to one '
                     'of these names and a max_points budget; images (hdr, exr, rat, pic, tif, png, jpg) go in '
-                    'render.environment_map. Files are copied into the job before they are read. .fbx and .glb '
+                    'render.environment_map; front, side and back pictures of a body in turnaround_body and paint (png, jpg, tif). Files are copied into the job before they are read. .fbx and .glb '
                     'files with skins are also assembly_job part sources and skeletons (bones and weights kept); assembly_job, '
                     'weights_from, .json skeletons, joint_axes references and textures name a file as {"file", "sha256"} with the sha256 '
                     'listed here.'}
@@ -104,12 +104,15 @@ def display_name(item):
     if item['type'] == 'job_output':
         from job_outputs import copy_name
         return copy_name(item['params']['job'])
+    if item['type'] == 'turnaround_body':
+        from turnaround_spec import mesh_file
+        return mesh_file(item['id'])
     return item['params']['file']
 
 
 def import_controls(item):
     p = item['params']
-    if item['type'] == 'job_output':
+    if item['type'] in ('job_output', 'turnaround_body'):
         return [('filemode', 'menu', 'read'), ('file', 'text', import_path(display_name(item)))]
     if item['type'] == 'file_import':
         return [('filemode', 'menu', 'read'), ('file', 'text', import_path(p['file']))]
@@ -121,7 +124,7 @@ def validate_imports(result):
     """[file names] the job reads, after checking each node's extension; [] when there are none."""
     names = []
     for node in result['nodes']:
-        if node['type'] not in KINDS:
+        if node['type'] not in KINDS or node['type'] == 'turnaround_body':
             continue
         if node['type'] == 'job_output':
             name = display_name(node)
@@ -141,7 +144,11 @@ def validate_imports(result):
         if name not in names:
             names.append(str(name))
     from sculpt_spec import images
-    for name in images(result['nodes']):
+    from turnaround_spec import files, made_files
+    made = made_files(result)
+    if set(n.lower() for n in names) & set(made):
+        raise ValueError('An import file has the name of a mesh this job makes: ' + ', '.join(made))
+    for name in images(result['nodes']) + files(result):
         if name not in names:
             names.append(name)
     return names
@@ -149,7 +156,9 @@ def validate_imports(result):
 
 def _folder_names(graph):
     from cop_image import copy_name, images
-    jobs = set(display_name(n) for n in graph.get('nodes', ()) if n['type'] == 'job_output')
+    from turnaround_spec import made_files
+    jobs = set(made_files(graph))
+    jobs.update(display_name(n) for n in graph.get('nodes', ()) if n['type'] == 'job_output')
     jobs.update(copy_name(p) for p in images(graph) if p['job'])
     return [name for name in graph.get('imports') or [] if name not in jobs]
 
@@ -215,6 +224,8 @@ def copy_imports(hou, graph, out):
         copied.append(record)
     from cop_image import copy_job_images
     copied += copy_job_images(graph, out, folder, _copy)
+    from turnaround_build import build_turnarounds
+    copied += build_turnarounds(hou, graph, folder)
     copied.sort(key=lambda record: names.index(record['file']))
     # The HIP is saved into artifacts later; until then $HIP must already point there.
     hou.hscript('set -g HIP = "%s"' % out.replace('\\', '/'))
@@ -229,7 +240,7 @@ def check_import_budgets(graph, nodes):
             if node.errors():
                 raise ValueError('Import node %s could not read %s' % (item['id'], display_name(item)))
             points = len(node.geometry().points())
-            if points > item['params']['max_points']:
+            if item['type'] != 'turnaround_body' and points > item['params']['max_points']:
                 raise ValueError('Import node %s read %d points, more than its max_points %d'
                                  % (item['id'], points, item['params']['max_points']))
 

@@ -75,7 +75,7 @@ def validate_materials(materials, texture_ids=(), linear_ids=()):
         entry = {'id': str(item['id'])}
         for key, _, kind, lo, hi, default in FIELDS:
             # The shader multiplies the number by the texture.  A baked map holds the finished value, so it counts in full.
-            if str(item.get(key + '_texture', '')).startswith('bake_'):
+            if str(item.get(key + '_texture', '')).startswith(('bake_', 'paint_color')):
                 default = [1., 1., 1.] if kind == 'color' else 1.
             entry[key] = _value(kind, item[key], lo, hi) if key in item else (list(default) if kind == 'color' else default)
         for key in [t[0] for t in TEXTURES] + [NORMAL]:
@@ -134,7 +134,7 @@ def material_schema():
             props[key] = {'type': 'number', 'minimum': lo, 'maximum': hi, 'default': default}
     for key in [t[0] for t in TEXTURES] + [NORMAL]:
         props[key] = {'type': 'string', 'pattern': '^$|^[a-z][a-z0-9_]{0,23}$',
-                      'description': 'id of a textures output, or bake_<map> of the bake block'}
+                      'description': 'id of a textures output, bake_<map> of the bake block, or paint_color of the paint block'}
     props[NORMAL]['description'] += ': a tangent-space normal map with green = +V'
     from vop_graph import vop_schema
     from mat_standard import standard_schema_properties

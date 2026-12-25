@@ -1128,6 +1128,10 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 `bake` ブロックは、軽いメッシュ（`low`、既定は出力）に、細かい形（`high`）のノーマル・AO・高さ・曲率と、角の擦れ・くぼみの汚れから作った色・粗さ・金属感を焼き、`artifacts/bake/` にPNGで書きます。解像度は128〜1024、解像度の2乗×`samples` は1024×1024×32までです。親プロセスはPNGをもう一度読み、記録と合うことを確かめます。使い方は [SCULPTING.md](SCULPTING.md) にあります。
 
+### 三面図・四面図から素体とテクスチャを作る（turnaround_body・paint）
+
+`turnaround_body` は、法線マップが描かれた正面・横・背面の絵から、四角形だけの閉じた素体メッシュを作ります。辺は手足を輪切りにする向きに流れ、曲がりの強い所ほど面が細かくなります。面の数は `target_quads` でおおよそ指定します。`paint` ブロックは、色付きの三面図・四面図から、継ぎ目の見えない色テクスチャ `artifacts/paint/color.png` を作ります。絵に描かれた陰影は `remove_lighting` で取り除けます。すでにあるメッシュにも使えます。使い方は [TURNAROUND.md](TURNAROUND.md) にあります。
+
 ### 変形の差分を保存し、強さを変えて使う（shape_save・shape_apply・shape_transfer・shape_compare）
 
 `shape_save` は、変える前（入力0）と変えた後（入力1）の差を、名前を付けて点属性に保存します。`shape_apply` は、`weights` に書いた強さ（-1〜2、16個まで）で差分を足します。強さは `w_<名前>` のスライダーになり、`wedge` や `node_ops` で動かせます。`shape_transfer` は面の構成が違う形へ差分を移し、`shape_compare` は変化の量を色で見せます。点の色（`Cd`）の差も保存・適用します。

@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None, wedge_info=None, rig_info=None, sim_info=None, fit_info=None, final_info=None, follow_info=None, sculpt_info=None, bake_info=None, shape_info=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None, wedge_info=None, rig_info=None, sim_info=None, fit_info=None, final_info=None, follow_info=None, sculpt_info=None, bake_info=None, shape_info=None, turnaround_info=None, paint_info=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -144,6 +144,10 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['shape_keys'] = shape_info
     if bake_info is not None:
         report['bake'] = bake_info
+    if turnaround_info:
+        report['turnarounds'] = turnaround_info
+    if paint_info is not None:
+        report['paint'] = paint_info
     if final_info is not None:
         report['final_check'] = final_info
     if graph.get('user_hdas'):
@@ -193,6 +197,7 @@ def main():
  user_hda_info=install_user_hdas(hou, graph, cwd)
  from file_io import copy_imports, check_import_budgets
  import_info=copy_imports(hou, graph, out)
+ turnaround_info=graph.pop('turnaround_reports', None)
  root=hou.node('/obj').createNode('geo','job_geometry',run_init_scripts=False);nodes={}
  from sim_spec import SIM_KINDS
  from surface_fit import KIND as FIT_KIND,checked_fit
@@ -263,6 +268,10 @@ def main():
  if graph.get('bake'):
   from bake_build import build_bake, verify_bake
   bake_info=build_bake(hou, graph, out)
+ paint_info=None
+ if graph.get('paint'):
+  from turnaround_build import build_paint
+  paint_info=build_paint(hou, graph, out)
  if graph.get('textures'):
   from cop_build import build_textures, write_textures, verify_textures
   # after the bake: a cop_image may read its maps through $HIP, which the later save keeps
@@ -347,7 +356,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info, sim_info, fit_info, final_info, follow_info, sculpt_info, bake_info, shape_info)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info, sim_info, fit_info, final_info, follow_info, sculpt_info, bake_info, shape_info, turnaround_info, paint_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -413,7 +422,7 @@ def main():
  report['written_obj_geometry'] = written_layers['geometry']
  report['obj_normals'] = compare_normals(source_normals, returned_normals,
                                          obj_reference[1], returned_shape[1], point_map)
- for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop', 'hda', 'imports', 'exports', 'wedge', 'rig', 'bake', 'turntable', 'contact_sheet.png', 'aov'])):
+ for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop', 'hda', 'imports', 'exports', 'wedge', 'rig', 'bake', 'paint', 'turntable', 'contact_sheet.png', 'aov'])):
   path=os.path.join(out,name);report['files'][name]={'bytes':os.path.getsize(path),'sha256':hashlib.sha256(open(path,'rb').read()).hexdigest()}
  if render_info is not None:
   report['render'] = render_info
@@ -451,6 +460,10 @@ def main():
   report['shape_keys'] = shape_info
  if bake_info is not None:
   report['bake'] = bake_info
+ if turnaround_info:
+  report['turnarounds'] = turnaround_info
+ if paint_info is not None:
+  report['paint'] = paint_info
  if final_info is not None:
   report['final_check'] = final_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000

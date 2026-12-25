@@ -1,0 +1,265 @@
+"""turnaround_body and paint: requests, and the numpy work on pictures drawn here from a known shape (no Houdini)."""
+import json
+import os
+import shutil
+import tempfile
+import unittest
+
+import turnaround_build as build
+import turnaround_spec as spec
+from file_io import copy_imports
+from limits import job_seconds
+from material_spec import material_controls
+from schema import validate_sop_request
+from sop_controls import houdini_type, settings
+
+try:
+    import numpy as np
+    import paint_solve
+    import quad_mesh
+    import turnaround_solve as solve
+except ImportError:
+    np = None
+
+HEIGHT = 240          # pixels of the pictures drawn here
+SKIN, CLOTH = (.8, .5, .4), (.1, .2, .6)
+
+
+def request(params=None, **more):
+    nodes = [{'id': 'body', 'type': 'turnaround_body', 'params': dict({'sheet': 'n.png'}, **(params or {}))},
+             {'id': 'uv', 'type': 'uv_auto', 'params': {}}, {'id': 'shade', 'type': 'normal', 'params': {}}]
+    links = [{'src': a, 'dst': b, 'input': 0} for a, b in (('body', 'uv'), ('uv', 'shade'))]
+    return dict({'delivery': 'hip_bgeo_glb', 'nodes': nodes, 'connections': links, 'output': 'shade'}, **more)
+
+
+class RequestTests(unittest.TestCase):
+    def test_a_job_with_mesh_and_paint(self):
+        graph, _ = validate_sop_request(request(paint={'sheet': 'c.png'}, materials=[{'id': 'm', 'base_color_texture': 'paint_color'}],
+                                                output_material='m'))
+        self.assertEqual(graph['imports'], ['n.png', 'c.png', 'turnaround_body.obj'])
+        self.assertEqual(graph['projected_points'], 10000)
+        self.assertEqual(graph['paint']['mesh'], 'shade')
+        item = graph['nodes'][0]
+        self.assertEqual(houdini_type(item['type']), 'file')
+        self.assertIn(('file', 'text', '$HIP/imports/turnaround_body.obj'), settings(item))
+        controls = dict((k, v) for k, _, v in material_controls(graph['materials'][0]))
+        self.assertEqual(controls['basecolor_texture'], '$HIP/paint/color.png')
+        self.assertEqual(controls['basecolor_textureColorSpace'], 'auto')
+        self.assertEqual(list(controls['basecolor']), [1., 1., 1.])
+        self.assertEqual(job_seconds('sop_graph_job', request()), 240)
+
+    def test_refusals_name_the_field(self):
+        for params, word in (({'sheet': ''}, 'sheet'), ({'front': 'a.png'}, 'sheet'), ({'sheet': '', 'side': 'a.png'}, 'front'),
+                             ({'sheet': '', 'front': 'a.png'}, 'side'), ({'sheet': 'a.obj'}, 'sheet'), ({'sheet': '../a.png'}, 'sheet'),
+                             ({'target_quads': 100}, 'target_quads'), ({'order': 'top'}, 'order')):
+            with self.subTest(params=params), self.assertRaises(ValueError) as caught:
+                validate_sop_request(request(params))
+            self.assertIn('params.' + word, str(getattr(caught.exception, 'path', '')) + str(caught.exception))
+        for paint in ({}, {'front': 'a.png', 'side': 'b.png', 'left': 'c.png'}, {'sheet': 'c.png', 'mesh': 'nobody'}, {'sheet': 'c.png', 'resolution': 300}, {'sheet': 'c.png', 'remove_lighting': 2},
+                      {'sheet': 'c.png\n'}, {'sheet': 'c.png', 'x': 1}, {'side': 'c.png'}, []):
+            with self.subTest(paint=paint), self.assertRaises(ValueError):
+                validate_sop_request(request(paint=paint))
+        clash = request()
+        clash['nodes'].insert(0, {'id': 'f', 'type': 'file_import', 'params': {'file': 'turnaround_body.obj'}})
+        clash['connections'][0]['src'] = 'body'
+        clash['nodes'].append({'id': 'all', 'type': 'merge', 'params': {}})
+        clash['connections'] += [{'src': 'shade', 'dst': 'all', 'input': 0}, {'src': 'f', 'dst': 'all', 'input': 1}]
+        clash['output'] = 'all'
+        with self.assertRaisesRegex(ValueError, 'name of a mesh'):
+            validate_sop_request(clash)
+
+    def test_worker_refusals_reach_the_reply(self):
+        self.assertEqual(build.worker_turnaround_error('x\nValueError: turnaround_body body: too small\n'), 'turnaround_body body: too small')
+        self.assertIsNone(build.worker_turnaround_error('ValueError: something else'))
+
+
+def capsule(p, a, b, r):
+    a, b = np.array(a, float), np.array(b, float)
+    t = np.clip((p - a).dot(b - a) / (b - a).dot(b - a), 0, 1)
+    return np.sqrt(((p - a - t[..., None] * (b - a)) ** 2).sum(axis=-1)) - r
+
+
+def shape(p):
+    """A simple figure 1.7 tall: head with a nose, body, arms held away, legs, feet that point to +z."""
+    parts = [capsule(p, (0, 1.55, 0), (0, 1.58, 0), .12), capsule(p, (0, 1.55, .1), (0, 1.55, .14), .03), capsule(p, (0, 1.3, 0), (0, 1.5, 0), .06),
+             capsule(p * np.array([1, 1, 1.3]), (0, .95, 0), (0, 1.2, 0), .16)]
+    for s in (1, -1):
+        parts += [capsule(p, (s * .14, 1.27, 0), (s * .5, .9, .03), .045), capsule(p, (s * .09, .9, 0), (s * .11, .07, 0), .07),
+                  capsule(p, (s * .11, .055, 0), (s * .12, .05, .14), .05)]
+    out = parts[0]
+    for d in parts[1:]:                 # rounded where they meet
+        h = np.clip(.5 + .5 * (d - out) / .04, 0, 1)
+        out = d * (1 - h) + out * h - .04 * h * (1 - h)
+    return out
+
+
+def draw(right, view):
+    """Normals as the viewer sees them, coverage and places, at twice the size."""
+    right, view, up = np.array(right, float), np.array(view, float), np.array([0, 1., 0])
+    size, step = 2 * HEIGHT, 1.8 / (2 * HEIGHT)
+    wide = int(1.3 / step) // 4 * 4
+    x, y = np.meshgrid((np.arange(wide) + .5 - wide / 2.) * step, 1.75 - (np.arange(size) + .5) * step)
+    start = (x[..., None] * right + y[..., None] * up + view * .5).reshape(-1, 3)
+    depth, going = np.zeros(len(start)), np.arange(len(start))
+    for _ in range(60):
+        d = shape(start[going] - depth[going][:, None] * view)
+        depth[going] += d
+        going = going[(d > 2e-4) & (depth[going] < 1)]
+    hit = depth < .95
+    p = start - depth[:, None] * view
+    n = np.zeros(p.shape)
+    n[hit] = np.stack([shape(p[hit] + e) - shape(p[hit] - e) for e in np.eye(3) * 1e-4], 1)
+    n = quad_mesh.unit(n + 1e-12)
+    seen = np.stack([n.dot(right), n[:, 1], n.dot(view)], 1)
+    return seen, hit, p, (size, wide)
+
+
+def halved(colors, hit, back, size):
+    out = np.where(hit[:, None], colors, np.array(back, float)).reshape(size + (3,))
+    return np.round(out.reshape(size[0] // 2, 2, size[1] // 2, 2, 3).mean(axis=(1, 3)) * 255) / 255
+
+
+@unittest.skipIf(np is None, 'needs numpy, which hython has')
+class PictureTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.normal, cls.color = {}, {}
+        light = np.array([.3, .7, .65])
+        for name, right, view in (('front', (1, 0, 0), (0, 0, 1)), ('side', (0, 0, 1), (-1, 0, 0)), ('back', (-1, 0, 0), (0, 0, -1))):
+            n, hit, p, size = draw(right, view)
+            cls.normal[name] = halved(n * .5 + .5, hit, (.5, .5, 1), size)
+            paint = np.where((p[:, 1:2] > .75) & (p[:, 1:2] < 1.), np.array(CLOTH), np.array(SKIN))
+            cls.color[name] = halved(paint_solve.to_srgb(paint * (.3 + .7 * np.maximum(n.dot(light), 0))[:, None]), hit, (1, 1, 1), size)
+        cls.p = validate_sop_request(request({'target_quads': 3000}))[0]['nodes'][0]['params']
+        cls.sheet = np.concatenate([cls.normal[v] for v in ('front', 'side', 'back')], 1)
+        cls.points, cls.quads, cls.info = build.body_from_views(build.cut_views(cls.p, lambda name: (cls.sheet, None)), cls.p)
+
+    def test_the_mesh_is_closed_quads_near_the_true_shape(self):
+        info = self.info
+        self.assertTrue(info['closed'])
+        self.assertEqual((info['handles'], info['points'] - info['quads'], info['side_faces']), (0, 2, 'right'))
+        self.assertLess(abs(info['quads'] - 3000), 450)
+        self.assertGreater(info['regular_points'], .85)
+        self.assertEqual(info['warnings'], [])
+        self.assertAlmostEqual(self.points[:, 1].min(), 0, 6)
+        self.assertAlmostEqual(np.ptp(self.points[:, 1]), 1.7, 6)
+        # back to the size and place of the drawn figure
+        true = 1.7                      # 1.70 (top of the head) - 0.0 (soles)
+        best = min(np.abs(shape(self.points * true / 1.7 + np.array([0, 0, z]))).mean() for z in np.linspace(0, .1, 41))
+        self.assertLess(best, .006)
+        self.assertLess(max(info['normal_miss'].values()), 12)
+        quads = quad_mesh.quality(self.points, self.quads)
+        self.assertEqual(quads['turned_faces'], 0)
+        a, b, c = [self.points[self.quads[:, k]] for k in range(3)]
+        self.assertGreater((a * np.cross(b, c)).sum(), 0)      # outward
+
+    def test_flips_and_a_left_facing_side_are_found(self):
+        cut = {}
+        for name, rgb in self.normal.items():
+            rgb = np.where(np.abs(rgb - np.array([.5, .5, 1])).max(axis=2)[:, :, None] < .01, rgb, rgb * np.array([1, -1, 1]) + np.array([0, 1, 0]))
+            if name == 'side':          # the same body seen from its left
+                rgb = rgb[:, ::-1] * np.array([-1, 1, 1]) + np.array([1, 0, 0])
+                rgb = np.where(np.abs(rgb - np.array([.5, .5, 1])).max(axis=2)[:, :, None] < .01, np.array([.5, .5, 1]), rgb)
+            cut[name] = (rgb, solve.cut_out(rgb))
+        points, quads, info = build.body_from_views(cut, dict(self.p, symmetry=1, target_quads=1500))
+        self.assertEqual(info['side_faces'], 'left')
+        self.assertEqual([v['flips'] for v in info['views'].values()], [[1, -1, 1]] * 3)
+        self.assertGreater(points[points[:, 1] < .1][:, 2].max(), -points[points[:, 1] < .1][:, 2].min())   # the feet point to +z
+        self.assertLess(abs(points[:, 0].max() + points[:, 0].min()), .01)
+        self.assertNotIn('normals_do_not_fit_the_outline', info['warnings'])
+
+    def test_without_a_back_view(self):
+        cut = dict((k, (v, solve.cut_out(v))) for k, v in self.normal.items() if k != 'back')
+        _, _, info = build.body_from_views(cut, dict(self.p, target_quads=1000, adaptivity=0.))
+        self.assertTrue(info['closed'])
+        self.assertIn('no_back_view', info['warnings'])
+
+    def test_pictures_that_cannot_be_used(self):
+        rows = np.concatenate([self.sheet, self.sheet], 0)
+        self.assertEqual([(a < 60, b > 400) for a, b, _, _ in solve.panels(solve.cut_out(rows), 6)][2:4], [(True, False), (False, True)])
+        with self.assertRaises(solve.Refused) as caught:
+            build.cut_views(dict(self.p, order='front_side'), lambda name: (self.sheet, None))
+        self.assertIn('3 separate figures but order names 2', str(caught.exception))
+        noise = np.random.RandomState(0).rand(80, 80, 3)
+        with self.assertRaises(solve.Refused):
+            solve.cut_out(noise)
+
+    def test_labels(self):
+        mask = np.array([[1, 0, 1, 1], [1, 0, 0, 1], [1, 1, 0, 0], [0, 0, 0, 1]], bool)
+        names, sizes = solve.label(mask)
+        self.assertEqual(sorted(sizes[1:]), [1, 3, 4])
+        self.assertTrue((names[~mask] == 0).all())
+        self.assertEqual(len(set(names[mask])), 3)
+
+    def test_each_flank_takes_its_own_picture(self):
+        red = np.where(solve.cut_out(self.color['side'])[:, :, None], np.array([.9, .1, .1]), 1.)
+        green = np.where(solve.cut_out(self.color['side'])[:, :, None], np.array([.1, .9, .1]), 1.)[:, ::-1]
+        # the picture that looks to the right shows the right flank (-x), also when the names are swapped
+        for names in (('right', 'left'), ('left', 'right')):
+            colors, middle, facts = self.paint(0., {names[0]: red, names[1]: green})
+            for side, channel in ((-1, 0), (1, 1)):
+                leg = (middle[:, 0] * side > .16) & (middle[:, 1] < .7) & (middle[:, 1] > .2)
+                self.assertGreater(leg.sum(), 20)
+                self.assertTrue((colors[leg].argmax(axis=1) == channel).all())
+        self.assertEqual(set(facts['outline_match']), {'left', 'right'})
+
+    def paint(self, remove, colors=None):
+        n = len(self.quads)
+        g = int(np.ceil(np.sqrt(n)))
+        corner = np.stack([np.arange(n) % g, np.arange(n) // g], 1) / float(g)
+        uv = np.stack([corner + (np.array(c) * .9 + .05) / g for c in ((0, 0), (1, 0), (1, 1), (0, 1))], 1).reshape(-1, 2)
+        pictures = dict((k, (v, solve.cut_out(v))) for k, v in (colors or self.color).items())
+        image, facts = paint_solve.paint(self.points, self.quads.tolist(), uv, pictures, 512, remove)
+        at = ((corner + .5 / g) * 512).astype(int)
+        return paint_solve.to_linear(image[at[:, 1], at[:, 0]]), self.points[self.quads].mean(axis=1), facts
+
+    def test_paint_removes_the_light_and_shows_no_border(self):
+        def spread_of(colors, middle):
+            skin = (middle[:, 1] < .7) & (middle[:, 1] > .15)
+            bright = np.log(colors[skin].sum(axis=1))
+            return bright.std()
+        plain, middle, facts = self.paint(0.)
+        clean, _, _ = self.paint(1.)
+        self.assertEqual(facts['side_faces'], 'right')
+        self.assertGreater(min(facts['outline_match'].values()), .85)
+        self.assertGreater(spread_of(plain, middle), .15)
+        self.assertLess(spread_of(clean, middle), .5 * spread_of(plain, middle))
+        cloth = clean[(middle[:, 1] > .8) & (middle[:, 1] < .92) & (np.abs(middle[:, 0]) < .2)]
+        self.assertTrue((np.median(cloth, axis=0).argmax() == 2) and np.median(cloth, axis=0)[2] > 3 * np.median(cloth, axis=0)[0])
+
+    def test_the_worker_writes_the_mesh_and_a_report_the_parent_accepts(self):
+        raw = request({'target_quads': 3000})
+        graph, _ = validate_sop_request(raw)
+        home, out = tempfile.mkdtemp(), tempfile.mkdtemp()
+        reader, build.read_picture = build.read_picture, lambda hou, path: (self.sheet, None)
+        before = os.environ.get('BOUNDED_MCP_IMPORT_DIR')
+        os.environ['BOUNDED_MCP_IMPORT_DIR'] = home
+        try:
+            with open(os.path.join(home, 'n.png'), 'wb') as stream:
+                stream.write(b'x')
+
+            class Hou(object):
+                hscript = staticmethod(lambda text: None)
+            records = copy_imports(Hou, graph, out)
+            self.assertEqual([r['file'] for r in records], graph['imports'])
+            with open(os.path.join(out, 'imports', 'turnaround_body.obj')) as stream:
+                lines = stream.read().split('\n')
+        finally:
+            build.read_picture = reader
+            os.environ.pop('BOUNDED_MCP_IMPORT_DIR')
+            if before is not None:
+                os.environ['BOUNDED_MCP_IMPORT_DIR'] = before
+            shutil.rmtree(home)
+            shutil.rmtree(out)
+        report = {'turnarounds': json.loads(json.dumps(graph['turnaround_reports']))}
+        said = build.verified_turnarounds(json.dumps(raw), report)[0]
+        self.assertEqual(sum(1 for l in lines if l.startswith('f ')), said['quads'])
+        for key, value in (('points', 5), ('closed', False), ('warnings', ['x'])):
+            with self.assertRaises(ValueError):
+                build.verified_turnarounds(json.dumps(raw), {'turnarounds': [dict(said, **{key: value})]})
+        with self.assertRaises(ValueError):
+            build.verified_turnarounds(json.dumps(request()), {})
+
+
+if __name__ == '__main__':
+    unittest.main()

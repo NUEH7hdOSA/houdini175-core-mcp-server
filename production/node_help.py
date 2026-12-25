@@ -150,6 +150,10 @@ SUMMARY = {
     'rbd_fracture': 'Fractures a closed mesh into about pieces pieces with a primitive name per piece.',
     'file_import': 'Reads a file the list_import_files tool lists; declare max_points.',
     'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply).',
+    'turnaround_body': 'Makes a closed all-quad base body from pictures of its front, side and back that show it with its normal '
+                       'map drawn on (each view coloured as its viewer sees it: red right, green up, blue towards the viewer), on a '
+                       'plain or transparent background. Edges run around the limbs and are closer together where the shape bends more. '
+                       'Feet at y 0, facing +z. The reply (turnarounds) says how well the views fit together.',
     'test_rubbertoy': 'Built-in rubber toy test model (about 13000 points).',
 }
 
@@ -157,6 +161,20 @@ SUMMARY = {
 _GROUP_NONE = ('id of an upstream group node (group_box, group_normal, group_every, group_expression, '
                'group_combine, group_rename, or ray with hit_group 1). Empty (default) = none.')
 PARAMETERS = {
+    ('turnaround_body', 'sheet'): 'one picture with all views next to each other or in rows: a file of the import folder, as list_import_files names it',
+    ('turnaround_body', 'front'): 'front view as a picture of its own, instead of sheet',
+    ('turnaround_body', 'side'): 'side view as a picture of its own (or left / right)',
+    ('turnaround_body', 'left'): 'view of the left side of the body; of left and right one sets the depth',
+    ('turnaround_body', 'right'): 'view of the right side of the body; of left and right one sets the depth',
+    ('turnaround_body', 'back'): 'back view as a picture of its own; without it the back is a smooth copy of the front',
+    ('turnaround_body', 'order'): 'what the sheet shows from left to right (then the next row)',
+    ('turnaround_body', 'side_faces'): 'where the body looks in the side view; auto finds it from the other views',
+    ('turnaround_body', 'normal_format'): 'opengl: green is up; directx: green is down; auto finds it from the outline',
+    ('turnaround_body', 'height'): 'm from the feet to the top',
+    ('turnaround_body', 'target_quads'): 'about how many faces; the result is usually within 10 %',
+    ('turnaround_body', 'adaptivity'): '0 even faces; 1 much smaller faces where the shape bends (fingers, face), larger ones on flat places',
+    ('turnaround_body', 'symmetry'): '1 makes the left and the right half of the shape alike (the edges are not mirrored)',
+    ('turnaround_body', 'background_tolerance'): 'how far a colour may be from the background and still count as background (0-1)',
     ('grid', 'size'): '[x, z] m',
     ('grid', 'rows'): 'points along one side (rows x cols points in all)',
     ('box', 'size'): '[x, y, z] m',

@@ -1,0 +1,336 @@
+"""Colour texture of a mesh from coloured front, side and back pictures of it.
+
+Plain numpy, no Houdini (Python 2.7 worker and 3).  The mesh stands upright, faces +z and has one uv square.
+
+  1. every texel gets its place and normal on the mesh
+  2. each picture is laid over the outline of the mesh seen from its side; a single side picture serves both flanks
+  3. remove_lighting: brightness that follows the direction of the surface is light, not colour, and is divided out
+  4. pictures are joined in two bands: soft colours blend over a wide range, detail comes from the picture that sees the
+     place best, so that no border shows
+  5. what no picture shows takes the colour of its surroundings on the mesh, and colours run on past the uv islands
+"""
+import numpy as np
+
+from quad_mesh import dot, gather, point_normals, unit
+from turnaround_solve import cut_out, grow, largest, shrink
+
+BUFFER_ROWS = 480     # height of the depth pictures that tell what is hidden
+CLUSTERS = 8
+SEEN = .02            # weight from which on a picture counts fully
+
+
+def to_linear(c):
+    return np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+
+
+def to_srgb(c):
+    c = np.clip(c, 0, 1)
+    return np.where(c <= .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
+
+
+# ---- texels -------------------------------------------------------------------------------------------------------
+
+def raster(uv, triangles, resolution, chunk=2000000):
+    """uv: corners (triangles, 3, 2).  For every texel its triangle (-1: none) and weights; row 0 is v = 0."""
+    at = uv * resolution - .5
+    low = np.maximum(np.ceil(at.min(axis=1) - 1e-6), 0).astype(int)
+    high = np.minimum(np.floor(at.max(axis=1) + 1e-6), resolution - 1).astype(int)
+    wide, tall = np.maximum(high[:, 0] - low[:, 0] + 1, 0), np.maximum(high[:, 1] - low[:, 1] + 1, 0)
+    count = wide * tall
+    owner = -np.ones(resolution * resolution, int)
+    weights = np.zeros((resolution * resolution, 3))
+    a, b, c = at[:, 0], at[:, 1], at[:, 2]
+    area = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0])
+    ends = np.cumsum(count)
+    begin = 0
+    while begin < len(count):
+        end = max(begin + 1, int(np.searchsorted(ends, (ends[begin - 1] if begin else 0) + chunk)))
+        t = np.repeat(np.arange(begin, end), count[begin:end])
+        if len(t):
+            offset = np.arange(len(t)) - np.repeat(ends[begin:end] - count[begin:end] - (ends[begin - 1] if begin else 0), count[begin:end])
+            x, y = low[t, 0] + offset % wide[t], low[t, 1] + offset // wide[t]
+            size = np.where(np.abs(area[t]) < 1e-12, np.inf, area[t])
+            wb = ((x - a[t, 0]) * (c[t, 1] - a[t, 1]) - (y - a[t, 1]) * (c[t, 0] - a[t, 0])) / size
+            wc = ((b[t, 0] - a[t, 0]) * (y - a[t, 1]) - (b[t, 1] - a[t, 1]) * (x - a[t, 0])) / size
+            wa = 1 - wb - wc
+            ok = np.isfinite(size) & (np.minimum(np.minimum(wa, wb), wc) >= -1e-6)
+            where = (y * resolution + x)[ok]
+            owner[where] = t[ok]
+            weights[where] = np.stack([wa, wb, wc], 1)[ok]
+        begin = end
+    return owner, weights
+
+
+# ---- pictures -----------------------------------------------------------------------------------------------------
+
+class Picture(object):
+    """One coloured figure; at() reads it at places given as shares of the height above the feet and beside the middle."""
+
+    def __init__(self, name, rgb, mask):
+        mask = largest(mask)
+        ys, xs = np.nonzero(mask)
+        if len(ys) < 200:
+            raise ValueError('%s: the coloured figure is too small or missing' % name)
+        top, bottom, left, right = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+        self.name, self.width, self.height = name, float(right - left), float(bottom - top)
+        pad = 4
+        box = (slice(max(top - pad, 0), bottom + pad), slice(max(left - pad, 0), right + pad))
+        self.top, self.left = float(top - box[0].start), float(left - box[1].start)
+        self.mask = mask[box]
+        rgb, core = to_linear(rgb[box]), shrink(self.mask, max(1, int(round(self.height / 500.))))
+        values = np.where(core[:, :, None], rgb, 0)
+        for _ in range(16):                 # the rim is mixed with the background: run the inner colours on over it
+            new = grow(core) & ~core
+            total, number = np.zeros_like(values), np.zeros(core.shape)
+            for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+                there = np.roll(core, step, axis)
+                total += np.where(there[:, :, None], np.roll(values, step, axis), 0)
+                number += there
+            values[new] = total[new] / np.maximum(number[new], 1)[:, None]
+            core = core | new
+        self.values = values
+
+    def flipped(self):
+        other = Picture.__new__(Picture)
+        other.__dict__.update(self.__dict__)
+        other.values, other.mask = self.values[:, ::-1], self.mask[:, ::-1]
+        other.left = self.mask.shape[1] - self.left - self.width
+        return other
+
+    def pixels(self, across, up):
+        """across, up: 0-1 over the outline."""
+        return self.left + across * self.width - .5, self.top + (1 - up) * self.height - .5
+
+    def at(self, across, up):
+        x, y = self.pixels(across, up)
+        x, y = np.clip(x, 0, self.mask.shape[1] - 1.001), np.clip(y, 0, self.mask.shape[0] - 1.001)
+        x0, y0 = x.astype(int), y.astype(int)
+        fx, fy = (x - x0)[:, None], (y - y0)[:, None]
+        v = self.values
+        return (v[y0, x0] * (1 - fx) + v[y0, x0 + 1] * fx) * (1 - fy) + (v[y0 + 1, x0] * (1 - fx) + v[y0 + 1, x0 + 1] * fx) * fy
+
+
+class Look(object):
+    """One direction the mesh is seen from: right-hand axis, viewing axis (towards the viewer), and what is hidden."""
+
+    def __init__(self, picture, axis, right, axis_view, view, low, high, places):
+        self.picture, self.axis, self.right, self.axis_view, self.view = picture, axis, right, axis_view, view
+        self.low, self.high = low, high
+        self.size = float(high[1] - low[1])
+        self.wide = int(round(BUFFER_ROWS * (high[axis] - low[axis]) / self.size)) + 1
+        cell = self.cell(places)
+        self.depth = np.full((BUFFER_ROWS + 1) * (self.wide + 1), -np.inf)
+        np.maximum.at(self.depth, cell, view * places[:, axis_view])
+
+    def shares(self, places):
+        across = (places[:, self.axis] - self.low[self.axis]) / max(self.high[self.axis] - self.low[self.axis], 1e-9)
+        return across if self.right > 0 else 1 - across, (places[:, 1] - self.low[1]) / self.size
+
+    def cell(self, places):
+        across, up = self.shares(places)
+        return (np.clip(up, 0, 1) * BUFFER_ROWS).astype(int) * (self.wide + 1) + (np.clip(across, 0, 1) * self.wide).astype(int)
+
+    def read(self, places, normals):
+        """Colours, and how squarely each place is seen (0: hidden or turned away)."""
+        across, up = self.shares(places)
+        facing = np.maximum(self.view * normals[:, self.axis_view], 0)
+        hidden = self.depth[self.cell(places)] > self.view * places[:, self.axis_view] + .015 * self.size
+        return self.picture.at(across, up), np.where(hidden, 0, facing)
+
+
+def outline_match(picture, places, low, high, axis, right):
+    """Overlap of the outlines of the picture and of the mesh."""
+    across = (places[:, axis] - low[axis]) / max(high[axis] - low[axis], 1e-9)
+    up = (places[:, 1] - low[1]) / (high[1] - low[1])
+    rows, wide = 120, max(4, int(round(120 * (high[axis] - low[axis]) / (high[1] - low[1]))))
+    mesh = np.zeros((rows, wide), bool)
+    mesh[np.clip((up * rows).astype(int), 0, rows - 1), np.clip(((across if right > 0 else 1 - across) * wide).astype(int), 0, wide - 1)] = True
+    x, y = picture.pixels((np.arange(wide)[None] + .5) / wide * np.ones((rows, 1)), (np.arange(rows)[:, None] + .5) / rows * np.ones((1, wide)))
+    seen = picture.mask[np.clip(np.round(y).astype(int), 0, picture.mask.shape[0] - 1), np.clip(np.round(x).astype(int), 0, picture.mask.shape[1] - 1)]
+    return float((mesh & seen).sum()) / max(1, (mesh | seen).sum())
+
+
+# ---- light --------------------------------------------------------------------------------------------------------
+
+def shape_terms(n):
+    """Smooth brightness patterns of a round body under any soft light (spherical harmonics without the constant)."""
+    x, y, z = n.T
+    return np.stack([x, y, z, x * y, y * z, x * z, x * x - y * y, 3 * z * z - 1], 1)
+
+
+def color_groups(rgb, weight):
+    """A group of similar hue and saturation for every sample."""
+    hue = rgb / np.maximum(rgb.sum(axis=1), 1e-4)[:, None]
+    centers = [np.average(hue, axis=0, weights=weight)]
+    for _ in range(CLUSTERS - 1):
+        far = np.min([dot(hue - c, hue - c) for c in centers], axis=0) * (weight > 0)
+        if far.max() < .03 ** 2:
+            break
+        centers.append(hue[np.argsort(far)[-max(1, len(far) // 100)]])
+    for _ in range(8):
+        names = np.argmin([dot(hue - c, hue - c) for c in centers], axis=0)
+        centers = [np.average(hue[names == k], axis=0, weights=weight[names == k] + 1e-9) if (names == k).any() else c
+                   for k, c in enumerate(centers)]
+    return names
+
+
+def light_of(rgb, normals, weight):
+    """Coefficients of shape_terms for the logarithm of the light in one picture."""
+    used = weight > .15
+    rgb, normals, weight = rgb[used], normals[used], weight[used]
+    if len(rgb) < 100:
+        return np.zeros(8), 0.
+    bright = np.log(np.maximum(dot(rgb, np.array([.2126, .7152, .0722])), .003))
+    names = color_groups(rgb, weight)
+    design = np.concatenate([shape_terms(normals), (names[:, None] == np.arange(names.max() + 1)[None]).astype(float)], 1)
+    trust = weight.copy()
+    keep = np.concatenate([np.full(8, 1e-3), np.full(design.shape[1] - 8, 1e-6)]) * weight.sum()
+    for _ in range(8):
+        found = np.linalg.solve(design.T.dot(design * trust[:, None]) + np.diag(keep), design.T.dot(bright * trust))
+        miss = np.abs(bright - design.dot(found))
+        trust = weight / np.maximum(miss / max(1.5 * np.median(miss), .01), 1) ** 2
+    light = design[:, :8].dot(found[:8])
+    return found[:8], float(np.percentile(light, 70))
+
+
+def without_light(rgb, normals, light, strength):
+    terms, level = light
+    return rgb * np.exp(-strength * np.clip(shape_terms(normals).dot(terms) - level, -2.5, 1.5))[:, None]
+
+
+# ---- joining ------------------------------------------------------------------------------------------------------
+
+def spread(values, weight, edges, count, rounds):
+    """Weighted mean over a neighbourhood on the mesh."""
+    total, mass = values * weight[:, None], weight.copy()
+    number = np.bincount(edges[:, 0], minlength=count) + 1.
+    for _ in range(rounds):
+        total = (total + gather(edges[:, 0], total[edges[:, 1]], count)) / number[:, None]
+        mass = (mass + np.bincount(edges[:, 0], mass[edges[:, 1]], count)) / number
+    return total / np.maximum(mass, 1e-12)[:, None], mass
+
+
+def fill_unseen(values, known, edges, count):
+    """Places no picture shows: the smoothest colours between their surroundings."""
+    values, reached = np.where(known[:, None], values, 0), known.copy()
+    i, j = edges.T
+    for _ in range(400):
+        weight = reached[j].astype(float)
+        number = np.bincount(i, weight, count)
+        mean = gather(i, values[j] * weight[:, None], count) / np.maximum(number, 1e-9)[:, None]
+        change = ~known & (number > 0)
+        values[change] = mean[change]
+        if reached.all() and _ > 200:
+            break
+        reached |= change
+    if not reached.all():
+        values[~reached] = values[known].mean(axis=0) if known.any() else .5
+    return values
+
+
+def corners_of(quads):
+    """Triangles of the faces; faces: list of point lists.  Returns point numbers and corner numbers."""
+    points, corners, at = [], [], 0
+    for ring in quads:
+        for k in range(1, len(ring) - 1):
+            points.append((ring[0], ring[k], ring[k + 1]))
+            corners.append((at, at + k, at + k + 1))
+        at += len(ring)
+    return np.array(points), np.array(corners)
+
+
+def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., padding=8, side_faces='auto'):
+    """points (n, 3), faces: lists of point numbers (any winding, outward normals follow from the volume), corner_uv: one
+    uv per face corner in order, pictures {'front', 'back', 'side' or 'left' and 'right': (rgb, mask)}.
+    Returns sRGB (resolution, resolution, 3) 0-1 with row 0 at v = 0, and facts for the report."""
+    points = np.asarray(points, float)
+    triangles, corners = corners_of(faces)
+    uv = np.asarray(corner_uv, float)[corners][:, :, :2]
+    normals = point_normals(points, triangles)
+    a, b, c = [points[triangles[:, k]] for k in range(3)]
+    if dot(a, np.cross(b, c)).sum() < 0:
+        normals = -normals
+    owner, weights = raster(uv, triangles, resolution)
+    on = np.nonzero(owner >= 0)[0]
+    if not len(on):
+        raise ValueError('no texel lies on the uv')
+    rings, w = triangles[owner[on]], weights[on]
+    blend = lambda values: sum(values[rings[:, k]] * w[:, k:k + 1] for k in range(3))
+    places, slants = blend(points), unit(blend(normals))
+    low, high = points.min(axis=0), points.max(axis=0)
+    shown = dict((name, Picture(name, *pictures[name])) for name in pictures)
+    everything = np.concatenate([places, points])
+    looks, matches, side_turn = [], {}, None
+    for name, right, view in (('front', 1, 1), ('back', -1, -1)):
+        if name in shown:
+            matches[name] = outline_match(shown[name], places, low, high, 0, right)
+            looks.append(Look(shown[name], 0, right, 2, view, low, high, everything))
+    turns = {}
+    for name in ('side', 'left', 'right'):
+        if name in shown:
+            found = dict((turn, outline_match(shown[name], places, low, high, 2, right)) for turn, right in (('right', 1), ('left', -1)))
+            turns[name] = side_faces if name == 'side' and side_faces != 'auto' else 'right' if found['right'] >= found['left'] else 'left'
+            matches[name] = found[turns[name]]
+    if 'side' in turns:
+        side_turn = turns['side']
+        looks += [Look(shown['side'], 2, 1 if side_turn == 'right' else -1, 0, view, low, high, everything) for view in (-1, 1)]
+    elif turns:
+        # A body that looks to the right shows its right flank, whatever the picture is called.  Two pictures that look the
+        # same way (one drawn mirrored), or one alone, go by their names.
+        side_turn = '_'.join(turns[k] for k in ('left', 'right') if k in turns)
+        by_turn = len(set(turns.values())) == len(turns)
+        for name, turn in turns.items():
+            flank = turn if by_turn and len(turns) == 2 else name
+            views = (-1, 1) if len(turns) == 1 else (-1,) if flank == 'right' else (1,)
+            looks += [Look(shown[name], 2, 1 if turn == 'right' else -1, 0, view, low, high, everything) for view in views]
+    edges = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
+    edges = np.concatenate([edges, edges[:, ::-1]])
+    count = len(points)
+    fine, soft, detail, sharp, base, mass = [], np.zeros((count, 3)), np.zeros((len(on), 3)), np.zeros(len(on)), [], np.zeros(count)
+    lights = {}
+    rounds = max(8, int(round(.05 * np.sqrt(count) * 2)))
+    for look in looks:
+        at_points, facing_points = look.read(points, normals)
+        at_texels, facing = look.read(places, slants)
+        if remove_lighting > 0:
+            step = max(1, len(on) // 40000)
+            sideways = np.zeros((3, 3))         # normals as the viewer of this picture sees them
+            sideways[look.axis, 0], sideways[1, 1], sideways[look.axis_view, 2] = look.right, 1, look.view
+            if look.picture.name not in lights:
+                lights[look.picture.name] = light_of(at_texels[::step], slants[::step].dot(sideways), facing[::step])
+            light = lights[look.picture.name]
+            at_points = without_light(at_points, normals.dot(sideways), light, remove_lighting)
+            at_texels = without_light(at_texels, slants.dot(sideways), light, remove_lighting)
+        wide, reach = spread(at_points, facing_points ** 2 + 1e-9, edges, count, rounds)
+        share = facing_points ** 1.5
+        soft += wide * share[:, None]
+        mass += share
+        best = facing ** 8
+        detail += (at_texels - blend(wide)) * best[:, None]
+        sharp += best
+        base.append(facing)
+    known = mass > SEEN
+    soft = fill_unseen(soft / np.maximum(mass, 1e-9)[:, None], known, edges, count)
+    detail /= np.maximum(sharp, 1e-12)[:, None]
+    seen = np.clip(np.max(base, axis=0) / .25, 0, 1)
+    seen = seen * seen * (3 - 2 * seen)
+    colors = np.clip(blend(soft) + detail * seen[:, None], 0, 1)
+    image, filled = np.zeros((resolution, resolution, 3)), np.zeros((resolution, resolution), bool)
+    image.reshape(-1, 3)[on] = to_srgb(colors)
+    filled.reshape(-1)[on] = True
+    blank = image[filled].mean(axis=0)
+    for _ in range(padding):
+        new = grow(filled) & ~filled
+        total, number = np.zeros_like(image), np.zeros(filled.shape)
+        for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            there = np.roll(filled, step, axis)
+            there[(0 if step > 0 else -1,) if axis == 0 else (slice(None), 0 if step > 0 else -1)] = False
+            total += np.where(there[:, :, None], np.roll(image, step, axis), 0)
+            number += there
+        new &= number > 0
+        image[new] = total[new] / number[new][:, None]
+        filled |= new
+    image[~filled] = blank
+    facts = {'covered': len(on) / float(resolution ** 2), 'unseen': float((np.max(base, axis=0) < .05).mean()),
+             'outline_match': matches, 'side_faces': side_turn}
+    return image, facts

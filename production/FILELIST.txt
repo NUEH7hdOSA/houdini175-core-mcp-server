@@ -269,3 +269,10 @@ shape_compare.py
 SHAPE_KEYS.md
 test_shape_keys.py
 assembly_morph_source.py
+turnaround_spec.py
+turnaround_solve.py
+quad_mesh.py
+paint_solve.py
+turnaround_build.py
+test_turnaround.py
+TURNAROUND.md

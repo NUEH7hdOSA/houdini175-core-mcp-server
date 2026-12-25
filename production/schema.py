@@ -58,6 +58,9 @@ PARAMS.update(_SCULPT_PARAMS);ONE_INPUT+=tuple(k for k in SCULPT_KINDS if _SCULP
 # A deformation kept as a difference and put on again at any strength (shape_keys.py).
 from shape_keys import PARAMS as _SHAPE_PARAMS,KINDS as SHAPE_KINDS,APPLY as SHAPE_APPLY,check as check_shape
 PARAMS.update(_SHAPE_PARAMS);TWO_INPUT+=('shape_save','shape_transfer','shape_compare')
+# A quad base body from front, side and back pictures with normals drawn on them (turnaround_spec.py).
+from turnaround_spec import PARAMS as _TURNAROUND_PARAMS,KIND as TURNAROUND_KIND,check as check_turnaround,points as turnaround_points
+PARAMS.update(_TURNAROUND_PARAMS);GENERATORS+=(TURNAROUND_KIND,)
 PARAMS['attrib_vop']={'run_over':('enum',('point','primitive','vertex','detail'),None,'point'),'vop':('vopnet',None,None,{'nodes':[],'connections':[]})}
 from input_errors import InputError, at, shown as _shown
 def number(v,kind,lo,hi):
@@ -135,6 +138,7 @@ def validate_graph(v,also_used=()):
    if kind==FOLLOW_KIND:check_follow(normalized)
    if kind in SCULPT_KINDS:check_sculpt(kind,normalized)
    if kind in SHAPE_KINDS:check_shape(kind,normalized)
+   if kind==TURNAROUND_KIND:check_turnaround(normalized)
   except ValueError as error:raise at(here+'.params',error,**where)
   indices[name]=index;incoming[name]={};result.append({'id':name,'type':kind,'params':normalized})
  for number_,link in enumerate(links):
@@ -166,7 +170,7 @@ def validate_graph(v,also_used=()):
   if kind in SCULPT_KINDS:
    try:sculpted=sculpt_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items()))
    except ValueError as error:raise at(here,error,**where)
-  cost=sculpted if kind in SCULPT_KINDS else project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind in (FIT_KIND,FOLLOW_KIND)+SHAPE_KINDS else sum(projected[src] for src in ins.values())
+  cost=sculpted if kind in SCULPT_KINDS else turnaround_points(p) if kind==TURNAROUND_KIND else project_points(kind,p,dict((slot,projected[src]) for slot,src in ins.items())) if kind in CATALOG else p['max_points'] if kind in DECLARED_KINDS else 8 if kind=='box' else p['rows']*p['cols'] if kind in ('grid','sphere','tube') else output_points(kind,projected[ins[0]],p) if kind in SIM_KINDS and 0 in ins else projected[ins[0]] if kind in (FIT_KIND,FOLLOW_KIND)+SHAPE_KINDS else sum(projected[src] for src in ins.values())
   if kind=='copyxform':cost *= p['count']
   if kind=='mirror':cost *= 2
   if kind=='subdivide':cost *= 4**p['iterations']
@@ -327,13 +331,17 @@ def validate_sop_request(arguments):
     rig = graph.pop('rig', None)
     final_check = graph.pop('final_check', None)
     bake = graph.pop('bake', None)
+    paint = graph.pop('paint', None)
     from bake_spec import node_ids, validate_bake
-    result = validate_graph(graph, node_ids(bake))
+    from turnaround_spec import node_ids as paint_ids, validate_paint, TEXTURE as PAINTED
+    result = validate_graph(graph, node_ids(bake) + paint_ids(paint))
     incoming = dict((n['id'], {}) for n in result['nodes'])
     for link in result['connections']:
         incoming[link['dst']][link['input']] = link['src']
     from hda_library import validate_hda_nodes
     used = validate_hda_nodes(result, incoming)
+    if paint is not None:
+        result['paint'] = validate_paint(paint, result, geometry_class)
     from file_io import validate_imports
     imports = validate_imports(result)
     if imports:
@@ -352,6 +360,10 @@ def validate_sop_request(arguments):
         if any(t.startswith(PREFIX) for t in texture_ids):
             raise ValueError('textures outputs may not be named %s* in a job with bake' % PREFIX)
         texture_ids += bake_ids(result['bake'])
+    if paint is not None:
+        if PAINTED in texture_ids:
+            raise ValueError('textures outputs may not be named %s in a job with paint' % PAINTED)
+        texture_ids += (PAINTED,)
     if surface is not None:
         from surface_spec import MATERIAL, compile_surface, surface_material, validate_surface
         if textures is not None:
