@@ -269,3 +269,9 @@ shape_compare.py
 SHAPE_KEYS.md
 test_shape_keys.py
 assembly_morph_source.py
+clothes_check.py
+clothes_fix.py
+motion_presets.py
+surface_query.py
+test_clothes_check.py
+CLOTHES_IN_MOTION.md

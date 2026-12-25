@@ -24,6 +24,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `compare_skinned` | スキン付き GLB を 2 つ（読み込みフォルダのファイルか、前の assembly_job の書き出し）比べ、静止時の位置、逆バインドを通したスキンの位置、モーフ単独、骨ごとのウェイト、関節の行列について、最大の差とその頂点の番号を返します。任意のポーズでも比べられます。Houdini は起動しません |
 | `compare_rebind` | 骨の位置だけを変えて付け直した GLB を元の GLB と比べ、元の位置、変わった関節の行列、非ゼロの影響と重み、古いままの逆バインドをまとめて返します。Houdini は起動しません |
 | `motion_check` | スキン付き GLB を動きの各時点の姿勢にして、接地の高さ、裏返った面・折れた辺・面積のない面、関節の回転行列式を返します。Houdini は起動しません |
+| `clothes_check` | スキン付き GLB を歩く・跳ぶ・しゃがむなどの姿勢にして、服や装飾が体を突き抜ける場所を返します。任意で、ウェイトの調整と服の下の体の面の削除で直した GLB を書き、再検査します。Houdini は起動しません |
 | `measurement_report` | 外部で測った値を対象ファイルの SHA-256 と結び付け、期待値と比べます。PNG の組は画素の差とシルエットの重なりも数えます。Houdini は起動しません |
 | `session_library` | 起動時に使用者が並べておいたフォルダーの中から、このサーバープロセスの間だけ import・hip・hda・export のフォルダーを切り替えます。AI は名前だけを選び、使用者が承認画面でパスを確かめて許可します。サーバーが終わると元に戻ります。Houdini は起動しません |
 | `job_result` | 要求ハッシュ（`request_sha256`）で、このサーバーで終わったジョブの結果をもう一度受け取ります。Houdini は起動しません |
@@ -38,7 +39,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 
 初めて使う AI 向けに、初期化応答の `instructions` の先頭に、最初に呼ぶツールと目的別のツールの選び方を短くまとめ、その後に詳しい手順を入れています。長い文を先頭の約 2048 文字で切るクライアント（Claude Code など）でも、先頭だけで使い始められ、続きは `usage_guide` で読めます。`sop_graph_job` の型定義では、すべてのノードの種類に入力の意味（入力0・入力1が何か）の説明を、数値とメニューのパラメータに省略したときの既定値を付けています。
 
-重ね着や細かい布の作り方（手順、そのまま使える要求、値の選び方、注意点）は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md) にあります。閉じた柔らかい形の一部を留めて吊り、部品を追従させる方法は [production/CLOSED_BODY.md](production/CLOSED_BODY.md) に、形の彫り方と画像への焼き込みは [production/SCULPTING.md](production/SCULPTING.md) に、変形の差分の保存・再適用とシェイプキーは [production/SHAPE_KEYS.md](production/SHAPE_KEYS.md) に、素材を重ねた質感の作り方は [production/SURFACES.md](production/SURFACES.md) にあります。
+重ね着や細かい布の作り方（手順、そのまま使える要求、値の選び方、注意点）は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md) にあります。閉じた柔らかい形の一部を留めて吊り、部品を追従させる方法は [production/CLOSED_BODY.md](production/CLOSED_BODY.md) に、形の彫り方と画像への焼き込みは [production/SCULPTING.md](production/SCULPTING.md) に、変形の差分の保存・再適用とシェイプキーは [production/SHAPE_KEYS.md](production/SHAPE_KEYS.md) に、素材を重ねた質感の作り方は [production/SURFACES.md](production/SURFACES.md) に、動いても服が体を突き抜けないようにする方法は [production/CLOTHES_IN_MOTION.md](production/CLOTHES_IN_MOTION.md) にあります。
 
 ## 使い方
 
@@ -125,7 +126,7 @@ Houdini を起動するジョブは、1つのサーバープロセスにつき6�
 
 Houdini Core 17.5.460 / 同梱 Python 2.7.15 / Python 3.12 で確認しています。
 
-- 単体・回帰試験 860 件（Windows の Python 3.12 ですべて合格。うち 27 件は Windows 専用で、Linux では実行できません）
+- 単体・回帰試験 872 件（Windows の Python 3.12 ですべて合格。うち 27 件は Windows 専用で、Linux では実行できません）
 - 各機能は、追加のたびに実機の Core 17.5.460 でジョブを走らせ、保存したファイルを開き直して確かめています。`assembly_job` の骨・ウェイト・モーフ・表示の組み合わせ・FBX・GLB は、汎用の試験データ（Mixamo 風の骨名と cm 単位、骨のロール、既定外の捕捉領域を含む）と、手元の実際のキャラクターデータ（リポジトリには含めません）で確かめました。結果は [production/README.md](production/README.md) の各節に書いています。
 
 ## 注意

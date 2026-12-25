@@ -18,7 +18,7 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body, and the fix: clothes_check\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -211,6 +211,18 @@ TOPICS = {
         'difference), compare_rebind (only the bones should have moved), motion_check (ground contact, '
         'turned or folded faces and joint determinants through an animation), measurement_report (PNG '
         'silhouettes and values measured in another program, tied to file hashes).'),
+    'clothes_motion': ('keep clothes and ornaments from breaking through the body when the character walks, jumps, squats',
+        'Clothes that hold in motion: (assembly_job export glb with body and clothes skinned, or a .glb of the import folder) -> '
+        'clothes_check with body, clothes and motions, one garment per call -> read clothes[].where and the worst place -> the same '
+        'call with fix {} -> read fix.before, fix.after and fix.warnings -> use {"job": fix.job, "sha256": fix.sha256} as skin for '
+        'the next garment, for motion_check or for compare_skinned. body is what stays underneath: for a jacket name the shirt '
+        'there too. Hard ornaments: rigid true, so a buckle is not bent. If the body mesh ends at the neck or hands, name the head '
+        'and hand meshes in body as well. Fits that are wrong at rest (under_the_body_at_rest) are not judged: correct the shape first '
+        '(shrinkwrap, detangle_collider, sim_solver). Faces are taken out of the body only under cloth that covers them; keep the '
+        'source file for other outfits, or use hide none. fix.after not ok: with a tight garment try blend 0.08 or cover 0.05; '
+        'where a limb folds sharply some touching stays. Long skirts and capes: weights carry them through walking, but for deep '
+        'squats add swinging bones (assembly_job rig.add_chains, colliders) and check a motion recorded in the game. The ready '
+        'motions are tests, no animations to deliver.'),
     'hip': ('read or edit an existing .hip, add bones to its rig',
         'Look at or change an existing .hip: list_hip_files -> hip_inspect_job (node paths and parms) -> '
         'hip_edit_job (numeric/menu parms only, saved as a new file, optional render) or hip_rig_job (new '
