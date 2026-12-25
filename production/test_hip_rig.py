@@ -32,7 +32,8 @@ def changed(path, value):
 class RequestTests(unittest.TestCase):
     def test_defaults_and_a_second_check_by_the_worker(self):
         checked = validate_call('hip_rig_job', REQUEST)
-        self.assertEqual(checked['weights'], [{'group': 'back', 'chains': [0], 'root_blend': .1, 'radius': .5, 'from': 'parent', 'max_influences': 4}])
+        self.assertEqual(checked['weights'], [{'group': 'back', 'chains': [0], 'root_blend': .1, 'radius': .5, 'from': 'parent', 'max_influences': 4,
+                                               'blend_chains': False}])
         self.assertNotIn('frame', checked)
         self.assertEqual(hip_rig.validate(json.loads(json.dumps(checked))), checked)
 
