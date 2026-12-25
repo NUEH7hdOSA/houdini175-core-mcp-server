@@ -128,7 +128,7 @@ class PictureTests(unittest.TestCase):
         for name, right, view in (('front', (1, 0, 0), (0, 0, 1)), ('side', (0, 0, 1), (-1, 0, 0)), ('back', (-1, 0, 0), (0, 0, -1))):
             n, hit, p, size = draw(right, view)
             cls.normal[name] = halved(n * .5 + .5, hit, (.5, .5, 1), size)
-            paint = np.where((p[:, 1:2] > .75) & (p[:, 1:2] < 1.), np.array(CLOTH), np.array(SKIN))
+            paint = np.where((p[:, 1:2] > .75) & (p[:, 1:2] < 1.) & (np.abs(p[:, :1]) < .25), np.array(CLOTH), np.array(SKIN))
             cls.color[name] = halved(paint_solve.to_srgb(paint * (.3 + .7 * np.maximum(n.dot(light), 0))[:, None]), hit, (1, 1, 1), size)
         cls.p = validate_sop_request(request({'target_quads': 3000}))[0]['nodes'][0]['params']
         cls.sheet = np.concatenate([cls.normal[v] for v in ('front', 'side', 'back')], 1)
@@ -226,6 +226,20 @@ class PictureTests(unittest.TestCase):
         self.assertLess(spread_of(clean, middle), .5 * spread_of(plain, middle))
         cloth = clean[(middle[:, 1] > .8) & (middle[:, 1] < .92) & (np.abs(middle[:, 0]) < .2)]
         self.assertTrue((np.median(cloth, axis=0).argmax() == 2) and np.median(cloth, axis=0)[2] > 3 * np.median(cloth, axis=0)[0])
+
+    def test_the_cloth_behind_an_arm_does_not_run_on_to_it(self):
+        # an arm drawn a little thinner than it is on the mesh
+        side = self.color['side'].copy()
+        cloth, body = side[:, :, 2] > 1.2 * side[:, :, 0], solve.cut_out(side)
+        for _ in range(int(round(.004 * HEIGHT))):
+            new = solve.grow(cloth) & ~cloth & body
+            side[new] = np.array(CLOTH)
+            cloth |= new
+        colors, middle, _ = self.paint(1., dict(self.color, side=side))
+        hand = (np.abs(middle[:, 0]) > .35) & (middle[:, 1] < 1.)
+        self.assertGreater(hand.sum(), 40)
+        ratio = colors[hand, 2] / colors[hand, 0]
+        self.assertLess(ratio.max(), 1.)
 
     def test_the_worker_writes_the_mesh_and_a_report_the_parent_accepts(self):
         raw = request({'target_quads': 3000})

@@ -17,6 +17,9 @@ from turnaround_solve import cut_out, grow, largest, shrink
 BUFFER_ROWS = 480     # height of the depth pictures that tell what is hidden
 CLUSTERS = 8
 SEEN = .02            # weight from which on a picture counts fully
+NEAR_RIM = .004       # share of the height: this close to where one part crosses in front of another a picture is not
+CLEAR_RIM = .014      # trusted, since drawing and mesh never agree to the pixel; it counts fully from here on
+STEP_IN_DEPTH = .025  # share of the height between two parts that are apart
 
 
 def to_linear(c):
@@ -121,6 +124,29 @@ class Look(object):
         cell = self.cell(places)
         self.depth = np.full((BUFFER_ROWS + 1) * (self.wide + 1), -np.inf)
         np.maximum.at(self.depth, cell, view * places[:, axis_view])
+        self.trust = self.away_from_rims()
+
+    def away_from_rims(self):
+        """0 beside a place where one part of the body crosses in front of another, 1 further off.  The outline against the
+        empty background is no such place: the picture runs its own colours on there."""
+        depth, step = self.depth.reshape(BUFFER_ROWS + 1, self.wide + 1), STEP_IN_DEPTH * self.size
+        rim = np.zeros(depth.shape, bool)
+        for one, other in ((depth[1:], depth[:-1]), (depth[:, 1:], depth[:, :-1])):
+            there = np.isfinite(one) & np.isfinite(other)
+            jump = np.zeros(one.shape, bool)
+            jump[there] = np.abs(one[there] - other[there]) > step
+            if one.shape[0] < depth.shape[0]:
+                rim[1:] |= jump
+                rim[:-1] |= jump
+            else:
+                rim[:, 1:] |= jump
+                rim[:, :-1] |= jump
+        distance, inside = np.zeros(depth.shape), rim
+        for _ in range(int(np.ceil(CLEAR_RIM * BUFFER_ROWS))):
+            distance += ~inside
+            inside = grow(inside)
+        distance[~inside] = CLEAR_RIM * BUFFER_ROWS
+        return np.clip((distance / BUFFER_ROWS - NEAR_RIM) / (CLEAR_RIM - NEAR_RIM), 0, 1).reshape(-1)
 
     def shares(self, places):
         across = (places[:, self.axis] - self.low[self.axis]) / max(self.high[self.axis] - self.low[self.axis], 1e-9)
@@ -134,8 +160,9 @@ class Look(object):
         """Colours, and how squarely each place is seen (0: hidden or turned away)."""
         across, up = self.shares(places)
         facing = np.maximum(self.view * normals[:, self.axis_view], 0)
-        hidden = self.depth[self.cell(places)] > self.view * places[:, self.axis_view] + .015 * self.size
-        return self.picture.at(across, up), np.where(hidden, 0, facing)
+        cell = self.cell(places)
+        hidden = self.depth[cell] > self.view * places[:, self.axis_view] + .015 * self.size
+        return self.picture.at(across, up), np.where(hidden, 0, facing * self.trust[cell])
 
 
 def outline_match(picture, places, low, high, axis, right):
