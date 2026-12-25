@@ -50,7 +50,7 @@ def bake_job(bake, detail=None):
 
 
 REQUESTS = [
-    one('sculpt', dict(strokes(*[{'brush': b, 'strength': .5} for b in spec.BRUSHES], {'mask': 'inside', 'taper': 1, 'path': [[0, 0, 0], [1, 0, 0]]},
+    one('sculpt', dict(strokes(*[{'brush': b, 'strength': .5} for b in spec.BRUSHES if b != 'move'], {'brush': 'move', 'path': [[0, .5, 0], [.1, .6, 0]]}, {'mask': 'inside', 'taper': 1, 'path': [[0, 0, 0], [1, 0, 0]]},
                                {'mask': 'outside', 'falloff': 'flat'}), symmetry='x', mask_group='top', mask_falloff=.1)),
     one('sculpt', strokes({})), one('sculpt', {'mask_group': 'top'}),
     one('sculpt_mirror', {'axis': 'z', 'from_side': 'negative'}, True),
@@ -89,6 +89,21 @@ class RequestTests(unittest.TestCase):
         sizes = dict(bake_build.sizes_of(bake, 1., 1.), texel=.001)
         for name, kind, controls, links in bake_build.network(bake, 'fine', bake_spec.details_of(graph, 'relief')[1], sizes, True):
             self.check_code(dict((c[0], c[2]) for c in controls).get('snippet', ''))
+
+    def test_clay_and_move(self):
+        given = lambda s: node(one('sculpt', strokes(s)))['params']['strokes'][0]
+        self.assertEqual([given({'brush': b})['falloff'] for b in ('clay', 'clay_buildup', 'raise')], ['flat', 'flat', 'smooth'])
+        self.assertEqual(given({'brush': 'clay', 'falloff': 'sharp'})['falloff'], 'sharp')
+        drag = {'brush': 'move', 'path': [[0, .5, 0], [.1, .7, 0]], 'strength': 1}
+        codes = dict((n[0], dict((c[0], c[2]) for c in n[2]).get('snippet')) for n in
+                     inner_nodes(node(one('sculpt', dict(strokes(drag), symmetry='x'))), False))
+        self.assertEqual(codes['path1'].count('push(want'), 1)
+        self.assertIn('step[0] = -step[0]', codes['stroke1'])
+        for bad in ({'path': [[0, .5, 0]]}, {'path': [[0, 0, 0]] * 3}, {'strength': 1.5}, {'taper': .5}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                given(dict(drag, **bad))
+        self.assertEqual([h['path'] for h in sop_estimate(one('sculpt', strokes(dict(drag, radius=.1))))['hints']],
+                         ['nodes[2].params.strokes[0].path'])
 
     def test_points_and_time(self):
         value = validate_graph(one('voxel_remesh', {'max_points': 9000}))
