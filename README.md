@@ -8,36 +8,96 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 
 | ツール | 内容 |
 |---|---|
-| `sop_graph_job` | 基本 SOP 14 種と標準 SOP カタログ（Core 184 種・Labs 25 種）で最大 64 ノードのネットワークを組み、HIP・BGEO・OBJ（任意で GLB）を保存して読み戻しを検証 |
+| `sop_graph_job` | 基本 SOP 14 種と標準 SOP カタログ（Core 192 種・Labs 25 種）で最大 64 ノードのネットワークを組み、HIP・BGEO・OBJ（任意で GLB）を保存して読み戻しを検証 |
 | `cop2_soil_job` | 128×128 の COP2 土素材。PNG 6 枚とソース HIP を保存 |
 | `textured_soil_job` | 固定 UV の箱または平面に土素材を割り当てた HIP を保存 |
-| `list_import_files` | 読み込みフォルダのファイル（bgeo・obj・ply・stl・fbx・abc・スキン付き glb・画像）の一覧と、各ファイルの SHA-256。Houdini は起動しません |
+| `list_import_files` | 読み込みフォルダのファイル（bgeo・obj・ply・stl・fbx・abc・スキン付き glb・画像・骨格や動きの json）の一覧と、各ファイルの SHA-256。Houdini は起動しません |
 | `hda_library_job` | 自分の HDA フォルダを調べ、`sop_graph_job` で使える資産と変えてよいパラメータを返します |
 | `list_hip_files` | 自分の HIP フォルダ（.hip と .hiplc）の一覧と、開く前の安全チェックの結果 |
 | `hip_inspect_job` | HIP のコピーを調理せずに開き、ノード構成・パラメータ・カメラ・ライトを返します |
 | `hip_edit_job` | HIP のコピーのパラメータを範囲内で変えて別名で保存し、任意で Mantra の PNG を出します |
-| `sop_graph_estimate` | `sop_graph_job` と同じ引数で、ノードごとの見積り点数と上限までの余裕を返します。Houdini は起動しません |
-| `server_status` | サーバーの状態（起動からの時間、アイドル上限、ジョブ枠の残り、直近のジョブ、各フォルダーの有効・無効と読み取り可否、起動時のコードのハッシュとコミット、起動後にファイルが更新されたか、使えるツールと機能のキー）。Houdini は起動しません |
+| `hip_rig_job` | HIP のコピーのリグに骨の列を足し、指定した範囲の点だけウェイトを書き換えて別名で保存します。ほかの点と骨が変わっていないこと、静止時に動かないことを確かめます |
+| `sop_graph_estimate` | `sop_graph_job` と同じ引数で、ノードごとの見積り点数と上限までの余裕、シミュレーションの終わりの秒数や剛体のピース数の上限、通るけれど意図と違いそうな指定のヒントを返します。Houdini は起動しません |
+| `usage_guide` | 目的別（形・布・剛体・輪を沿わせる・LOD・テクスチャ・レンダー・組み立て・体の比率・ファイルの検査・HIP・HDA など）の手順と、`sop_graph_job`・`assembly_job` の説明の全文、`assembly_job` の要求のひな形を返します。クライアントが長い説明を途中で切っても、ここから全文を読めます。Houdini は起動しません |
+| `sop_graph_examples` | よくある目的（布を体に掛ける、端を留めて垂らす、体に貼る、縫い合わせる、剛体を落とす、LOD、接している所をグループにする、輪を手足に沿わせる、つなぎ目のない albedo・normal・ORM を作る）の、そのまま見積りを通る `sop_graph_job` の要求と手順を返します。Houdini は起動しません |
+| `server_status` | サーバーの状態（起動からの時間、アイドル上限、ジョブ枠の残り、直近のジョブ、各フォルダーの有効・無効と読み取り可否、起動時のコードのハッシュとコミット、ツールごとの上限、起動後にファイルが更新されたか、使えるツールと機能のキー）。Houdini は起動しません |
+| `compare_skinned` | スキン付き GLB を 2 つ（読み込みフォルダのファイルか、前の assembly_job の書き出し）比べ、静止時の位置、逆バインドを通したスキンの位置、モーフ単独、骨ごとのウェイト、関節の行列について、最大の差とその頂点の番号を返します。任意のポーズでも比べられます。Houdini は起動しません |
+| `compare_rebind` | 骨の位置だけを変えて付け直した GLB を元の GLB と比べ、元の位置、変わった関節の行列、非ゼロの影響と重み、古いままの逆バインドをまとめて返します。Houdini は起動しません |
+| `motion_check` | スキン付き GLB を動きの各時点の姿勢にして、接地の高さ、裏返った面・折れた辺・面積のない面、関節の回転行列式を返します。Houdini は起動しません |
+| `clothes_check` | スキン付き GLB を歩く・跳ぶ・しゃがむなどの姿勢にして、服や装飾が体を突き抜ける場所を返します。任意で、ウェイトの調整と服の下の体の面の削除で直した GLB を書き、再検査します。Houdini は起動しません |
+| `measurement_report` | 外部で測った値を対象ファイルの SHA-256 と結び付け、期待値と比べます。PNG の組は画素の差とシルエットの重なりも数えます。Houdini は起動しません |
+| `review_open`・`review_read`・`review_edit`・`review_carry`・`review_export`・`review_import` | 3Dモデルの決まった場所に、注釈（指示・指摘）とパーツ名を付けます。使用者はブラウザーの画面でモデルをクリックして書き、AI はツールで読んで直し、状態と返信を付けます。形を変えた後も同じ場所に付いていき、JSON でほかの AI とやり取りできます。パーツは `part_group`・`part_names` で Houdini のグループと名前になります。Houdini は起動しません。[使い方](production/MODEL_REVIEW.md) |
+| `uv_view` | UVの2Dマップと3Dモデルを並べたページをブラウザーで開きます。島や面をクリックすると両方で光り、テクスチャ使用率・重なり・伸びと、`uv_auto` の別案を見比べられます。Houdini は起動しません |
+| `session_library` | 起動時に使用者が並べておいたフォルダーの中から、このサーバープロセスの間だけ import・hip・hda・export のフォルダーを切り替えます。AI は名前だけを選び、使用者が承認画面でパスを確かめて許可します。サーバーが終わると元に戻ります。Houdini は起動しません |
 | `job_result` | 要求ハッシュ（`request_sha256`）で、このサーバーで終わったジョブの結果をもう一度受け取ります。Houdini は起動しません |
 | `assembly_job` | 前のジョブの出力や読み込みフォルダの bgeo・スキン付き FBX・GLB を部品として1つの HIP にまとめます。既存の骨を保ったまま揺れ用の骨の列を足し、範囲を限ってウェイトを付けられます。既存の骨とスキンウェイト（どの骨格 JSON でも、骨格なしでも可）、形状に入っているモーフ、表示の組み合わせとルールを引き継ぎ、ゲーム用の FBX・GLB（骨・スキン・モーフ・マテリアル付き。GLB の骨の静止時の向きは骨格ファイルの回転や既存の GLB に合わせられます）を書き出して読み直しで確かめます |
+| `inspect_assembly` | 前の `assembly_job` のジョブIDから、組み立てた HIP のファイル依存（外への依存が0か）と、編集できるパラメータ・骨・バリアントを返します。別のフォルダーで開き直して、元と同じに調理できるかも確かめます |
+| `assembly_controls_job` | 体の比率を変える操作を宣言し、条件ごとに組み直し・キャプチャのやり直し・書き出しを 1 回の呼び出しで行います。既定の値に戻した回が最初の回と頂点・モーフまで一致することも確かめます |
 | `assembly_estimate` | `assembly_job` と同じ引数で、部品ごとの記録済み点数・合計と上限、表示の組み合わせの結果を返します。スキン付き FBX・GLB は骨の木・ウェイトのある骨・最大影響数・モーフも先に読みます。Houdini は起動しません |
 
-`sop_graph_job` には次の追加機能があります：オブジェクト配置と親子付け、マテリアル（Principled ほか、VOP の Material Builder）、Mantra の 1 枚レンダー、COP2 テクスチャ、キーフレームと CHOP のアニメーション、右クリック相当の操作（スペアパラメータ、チャンネル参照、HScript 式）、Wedge（最小限の TOP）、ファイル書き出し（bgeo・obj・ply・stl・abc・fbx）、HDA 化、骨とスキンの FBX 書き出し、AI が書いた VEX（承認制）。各機能の引数と例は [production/README.md](production/README.md) にあります。
+`sop_graph_job` には次の追加機能があります：輪やベルトを体に沿わせる `surface_fit`、軽い閉じた形の動きに部品を追従させる `shape_follow`、ブラシ・マスク・左右対称・ボクセルでの造形（`sculpt`・`voxel_build` など）、自動UVとノーマル・AO・擦れや汚れの焼き込み（`uv_auto`・`bake`）、変形の差分の保存・強さを変えた適用・色分け表示（`shape_save`・`shape_apply`・`shape_compare` など）、素材の層を重ねて擦れ・さび・汚れのある PBR 画像一式を作る `surface`、最終的な大きさで面が残るかの検査（`final_check`）、オブジェクト配置と親子付け、マテリアル（Principled ほか、VOP の Material Builder）、Mantra の 1 枚レンダー、COP2 テクスチャ（模様、マスク、合成、法線マップ、ORM マップなど 61 種のノード）、キーフレームと CHOP のアニメーション、右クリック相当の操作（スペアパラメータ、チャンネル参照、HScript 式）、Wedge（最小限の TOP）、ファイル書き出し（bgeo・obj・ply・stl・abc・fbx）、HDA 化、骨とスキンの FBX 書き出し、AI が書いた VEX（承認制）。各機能の引数と例は [production/README.md](production/README.md) にあります。
+
+`assembly_job` の書き出しでは、動かす部品ごとの原点と親（`hierarchy`）、揺れる付属品を独自の骨格の GLB に分けること（`accessories`）、面の上の取り付け点（`attachments`）、当たり判定（`colliders`）もできます。
+
+初めて使う AI 向けに、初期化応答の `instructions` の先頭に、最初に呼ぶツールと目的別のツールの選び方を短くまとめ、その後に詳しい手順を入れています。長い文を先頭の約 2048 文字で切るクライアント（Claude Code など）でも、先頭だけで使い始められ、続きは `usage_guide` で読めます。`sop_graph_job` の型定義では、すべてのノードの種類に入力の意味（入力0・入力1が何か）の説明を、数値とメニューのパラメータに省略したときの既定値を付けています。
+
+重ね着や細かい布の作り方（手順、そのまま使える要求、値の選び方、注意点）は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md) にあります。閉じた柔らかい形の一部を留めて吊り、部品を追従させる方法は [production/CLOSED_BODY.md](production/CLOSED_BODY.md) に、形の彫り方と画像への焼き込みは [production/SCULPTING.md](production/SCULPTING.md) に、変形の差分の保存・再適用とシェイプキーは [production/SHAPE_KEYS.md](production/SHAPE_KEYS.md) に、素材を重ねた質感の作り方は [production/SURFACES.md](production/SURFACES.md) に、動いても服が体を突き抜けないようにする方法は [production/CLOTHES_IN_MOTION.md](production/CLOTHES_IN_MOTION.md) にあります。
 
 ## 使い方
 
 1. Houdini Core 17.5.460 と Python 3.12 を用意します。
-2. MCP クライアントに、作業フォルダを `production/` にして次のコマンドを登録します。
+2. このリポジトリを、自分が所有する普通のフォルダー（ドライブ直下・ネットワーク共有・ジャンクションは不可）に置きます。
+3. MCP クライアントにサーバーを登録します（下の例の `C:\path\to` を置いた場所に変えます）。
+4. クライアントを起動し直すか、新しいチャットを開き、AI に「`server_status` を呼んで」と頼みます。`tools` に使えるツール、`libraries` に各フォルダーの状態が出れば準備完了です。
 
-```powershell
-py -3.12 -B production_adapter.py
+サーバーは MCP クライアントから起動してください。クライアントのシェル（サンドボックス内）から直接起動すると、標準 OBJ の読み戻しが失敗することがあります。
+
+**Claude Code**（プロジェクト直下の `.mcp.json`。`timeout` はミリ秒）
+
+```json
+{
+  "mcpServers": {
+    "houdini175": {
+      "command": "py",
+      "args": ["-3.12", "-B", "C:\\path\\to\\houdini175-core-mcp-server\\production\\production_adapter.py"],
+      "env": {
+        "BOUNDED_MCP_IMPORT_DIR": "C:\\path\\to\\io\\import",
+        "BOUNDED_MCP_EXPORT_DIR": "C:\\path\\to\\io\\export"
+      },
+      "timeout": 1800000
+    }
+  }
+}
 ```
 
-3. 試験だけなら Houdini は要りません。
+**Codex**（`%USERPROFILE%\.codex\config.toml`。待ち時間の既定は 60 秒で、布や組み立てには足りません）
+
+```toml
+[mcp_servers.houdini175]
+command = "py"
+args = ["-3.12", "-B", 'C:\path\to\houdini175-core-mcp-server\production\production_adapter.py']
+cwd = 'C:\path\to\houdini175-core-mcp-server\production'
+startup_timeout_sec = 30
+tool_timeout_sec = 1800
+
+[mcp_servers.houdini175.env]
+BOUNDED_MCP_IMPORT_DIR = 'C:\path\to\io\import'
+BOUNDED_MCP_EXPORT_DIR = 'C:\path\to\io\export'
+```
+
+`env` のフォルダーは先に作っておきます。使わないものは行ごと省けます。1 回のジョブはたいてい 4 分以内ですが、`assembly_controls_job` は Houdini を最大 5 回起動するので、待ち時間を長めにしています。
+
+### 新しい版にする・起動し直す
+
+動いているサーバーは、起動したときのコードのまま動きます。新しい版にするには `git pull` のあとで、クライアントからサーバーを起動し直します（Claude Code は `/mcp` から再接続、Codex は新しいチャットを開くか再起動）。`server_status` の `code.changed_on_disk_since_start` が `true` なら、まだ古いサーバーです。Houdini を起動するジョブの枠（1 プロセス 6 回）も、起動し直すと戻ります。
+
+### 試験
+
+Houdini は要りません。
 
 ```powershell
 cd production
-py -3.12 -B -m unittest discover -v
+py -3.12 -B -m unittest discover
 ```
 
 ### サーバー起動時の設定（環境変数、すべて任意）
@@ -48,13 +108,17 @@ AI のツール呼び出しからは変えられません。MCP クライアン�
 |---|---|
 | `BOUNDED_MCP_IMPORT_DIR` | ジオメトリを読み込むフォルダ |
 | `BOUNDED_MCP_EXPORT_DIR` | 書き出したファイルをコピーするフォルダ |
+| `BOUNDED_MCP_LOCAL_PAGES` | `0` にすると、レビュー画面（`127.0.0.1` だけで開くページ）を使いません |
 | `BOUNDED_MCP_HDA_DIR` | 自分の HDA（.hda・.otl）のフォルダ |
 | `BOUNDED_MCP_HIP_DIR` | 自分の HIP のフォルダ（元のファイルは変更しません） |
+| `BOUNDED_MCP_IMPORT_DIR_CHOICES` など | `session_library` で切り替えてよいフォルダーを `名前=絶対パス` で `\|` 区切りに並べます（`_HIP_DIR_CHOICES`・`_HDA_DIR_CHOICES`・`_EXPORT_DIR_CHOICES` も同じ）。例：`shots=D:\work\shots\|props=D:\work\props` |
+| `BOUNDED_MCP_LIBRARY_AUTO_APPROVE=1` | 上の一覧にあるフォルダーへの切り替えを承認画面なしで許可 |
 | `BOUNDED_MCP_LABS_HDA` | SideFX Labs 17.5（リリース 1.232）の HDA ファイルの絶対パス（labs_* SOP を使うとき） |
 | `BOUNDED_MCP_VEX_AUTO_APPROVE=1` | AI が書いた VEX を承認画面なしで実行 |
 | `BOUNDED_MCP_HSCRIPT_AUTO_APPROVE=1` | HScript 式（node_ops）を承認画面なしで使う |
 | `BOUNDED_MCP_HDA_AUTO_APPROVE=1` | コードやファイル参照を含む自分の HDA を承認画面なしで使う |
 | `BOUNDED_MCP_HIP_AUTO_APPROVE=1` | コードを含む自分の HIP を承認画面なしで開く |
+| `BOUNDED_MCP_OCL_DEVICETYPE=GPU` | 布・ソフトボディ・粒（Vellum）の OpenCL を GPU で動かす。CPU の OpenCL で失敗する PC（ログに `clBuildProgram` の失敗が出る）で使います |
 | `BOUNDED_MCP_IDLE_TIMEOUT_SECONDS` | 何もしない時間がこの秒数（60〜604800）続いたらサーバーを終了。未指定なら、クライアントが接続を閉じるまで動き続けます |
 
 自動承認は、誰もコードを読まずに実行することになります。信頼できる用途だけで使ってください。
@@ -65,12 +129,13 @@ Houdini を起動するジョブは、1つのサーバープロセスにつき6�
 
 Houdini Core 17.5.460 / 同梱 Python 2.7.15 / Python 3.12 で確認しています。
 
-- 単体・回帰試験 405 件（Windows の Python 3.12 ですべて合格。うち 26 件は Windows 専用で、Linux では実行できません）
+- 単体・回帰試験 956 件（Windows の Python 3.12 ですべて合格。うち 27 件は Windows 専用で、Linux では実行できません）
 - 各機能は、追加のたびに実機の Core 17.5.460 でジョブを走らせ、保存したファイルを開き直して確かめています。`assembly_job` の骨・ウェイト・モーフ・表示の組み合わせ・FBX・GLB は、汎用の試験データ（Mixamo 風の骨名と cm 単位、骨のロール、既定外の捕捉領域を含む）と、手元の実際のキャラクターデータ（リポジトリには含めません）で確かめました。結果は [production/README.md](production/README.md) の各節に書いています。
 
 ## 注意
 
 - 安全性の範囲と既知の制約は [production/SECURITY.md](production/SECURITY.md) にあります。特に、**サンドボックス内から起動すると標準 OBJ の読み戻しが失敗することがあります。**
+- 布を軽くして解く `proxy_points` は、折り目の近くで辺の長さが変わることがあります。離れた布を縫い寄せたあとのすき間は、結果に出ません。対処は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md#注意点) にあります。
 - 成果物は `production/runs/` に残ります。作品や個人のパスを含むことがあるので、公開や共有の前に中身を確認してください。
 
 ## リポジトリの構成

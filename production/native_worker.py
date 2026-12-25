@@ -1,5 +1,5 @@
 """Standard SOP composition in one NEW official hython session; no GUI imports."""
-import os,sys,json,math,hashlib
+import os,sys,json,math,hashlib,time
 import hou
 from collections import Counter
 from written_obj import save_source, measure_written_layers, record_returned_mesh
@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None, wedge_info=None, rig_info=None, sim_info=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None, wedge_info=None, rig_info=None, sim_info=None, fit_info=None, final_info=None, follow_info=None, sculpt_info=None, bake_info=None, shape_info=None, uv_info=None, reduce_info=None, label_info=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -134,6 +134,24 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['rig'] = rig_info
     if sim_info:
         report['simulations'] = sim_info
+    if fit_info:
+        report['surface_fits'] = fit_info
+    if follow_info:
+        report['shape_follows'] = follow_info
+    if sculpt_info:
+        report['sculpts'] = sculpt_info
+    if uv_info:
+        report['uv_layouts'] = uv_info
+    if shape_info:
+        report['shape_keys'] = shape_info
+    if label_info:
+        report['part_labels'] = label_info
+    if reduce_info:
+        report['quad_reduces'] = reduce_info
+    if bake_info is not None:
+        report['bake'] = bake_info
+    if final_info is not None:
+        report['final_check'] = final_info
     if graph.get('user_hdas'):
         report['user_hdas'] = [{'asset': u['asset'], 'file': u['file'], 'sha256': u['sha256']} for u in graph['user_hdas']]
     encoded = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
@@ -163,7 +181,7 @@ def check_vex_budgets(graph, nodes):
  for item in vex_nodes(graph)+[i for i in declared if i not in vex_nodes(graph)]:
   node=nodes[item['id']];geo=node.geometry()
   if geo is None:raise ValueError('Node %s failed to cook: %s' % (item['id'], ' | '.join(' '.join(e.split()) for e in node.errors())[:800]))
-  if len(geo.points())>item['params']['max_points']:raise ValueError('Node %s made %d points (declared max_points %d)' % (item['id'], len(geo.points()), item['params']['max_points']))
+  if 'max_points' in item['params'] and len(geo.points())>item['params']['max_points']:raise ValueError('Node %s made %d points (declared max_points %d)' % (item['id'], len(geo.points()), item['params']['max_points']))
 
 def main():
  raw=sys.stdin.read(32769)
@@ -183,23 +201,39 @@ def main():
  import_info=copy_imports(hou, graph, out)
  root=hou.node('/obj').createNode('geo','job_geometry',run_init_scripts=False);nodes={}
  from sim_spec import SIM_KINDS
- colliders=dict((l['dst'],l['src']) for l in graph['connections'] if l['input']==1)
+ from surface_fit import KIND as FIT_KIND,checked_fit
+ from shape_follow import KIND as FOLLOW_KIND,checked_follow
+ from sculpt_spec import KINDS as SCULPT_KINDS
+ from shape_keys import KINDS as SHAPE_KINDS,add_sliders,checked_shape
+ from part_labels import KINDS as LABEL_KINDS,checked_labels
+ from quad_reduce import KIND as REDUCE_KIND,checked_reduce
+ colliders,rests=[dict((l['dst'],l['src']) for l in graph['connections'] if l['input']==slot) for slot in (1,2)]
  for item in graph['nodes']:
   kind=houdini_type(item['type'],item['params']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
   assert n.type().name()==kind
+  if item['type'] in SHAPE_KINDS:add_sliders(hou, n, item)
   apply_settings(n, item)
   if item['type']=='attrib_vop':
    from vop_graph import build_vop
    build_vop(n, p['vop'])
-  if item['type'] in SIM_KINDS:
+  if item['type'] in SIM_KINDS or item['type'] in (FIT_KIND,FOLLOW_KIND,REDUCE_KIND)+SCULPT_KINDS+SHAPE_KINDS+LABEL_KINDS:
    from sim_build import build_sim
-   build_sim(n, item, colliders.get(item['id']) is not None)
+   build_sim(n, item, colliders.get(item['id']) is not None, item['type']=='sim_solver' and item['id'] in rests)
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
  sim_info=[]
  for item in graph['nodes']:
   if item['type'] in SIM_KINDS:
-   from sim_build import check_sim_cook
-   sim_info.append(check_sim_cook(item, nodes[item['id']], nodes.get(colliders.get(item['id']))))
+   from sim_build import checked_sim
+   sim_info.append(checked_sim(item, nodes[item['id']], nodes.get(colliders.get(item['id'])), nodes.get(rests.get(item['id']))))
+ fit_info=[checked_fit(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FIT_KIND]
+ follow_info=[checked_follow(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==FOLLOW_KIND]
+ from sculpt_build import baked_nodes, checked_sculpt
+ sculpt_info=[checked_sculpt(hou, item, nodes[item['id']], item['id'] in baked_nodes(graph)) for item in graph['nodes'] if item['type'] in SCULPT_KINDS]
+ from uv_layouts import write_layouts
+ uv_info=write_layouts(out, graph)
+ shape_info=[checked_shape(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type'] in SHAPE_KINDS]
+ label_info=[checked_labels(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type'] in LABEL_KINDS]
+ reduce_info=[checked_reduce(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==REDUCE_KIND]
  from vop_graph import check_vop_cook
  for item in graph['nodes']:
   if item['type']=='attrib_vop':check_vop_cook(item['id'], nodes[item['id']])
@@ -222,6 +256,10 @@ def main():
  points=len(geo.points());prims=len(geo.prims());bounds=list(geo.boundingBox().sizevec())
  assert 0<points<=20000 and 0<prims<=40000 and points<=graph['projected_points']
  assert all(not math.isnan(v) and not math.isinf(v) and abs(v)<1000000 for p in geo.points() for v in p.position())
+ final_info=None
+ if graph.get('final_check'):
+  from final_scale import measure_geometry
+  final_info=measure_geometry(geo,graph['final_check'])
  obj_reference=polygon_snapshot(geo,hou.primType.Polygon)
  source_layers = [(owner, explicit_normals(geo, owner)) for owner in ('vertex', 'point')]
  source_normals = source_layers[0][1] if source_layers[0][1][0] == 'vertex' else source_layers[1][1]
@@ -233,8 +271,16 @@ def main():
  if native_only and source_uv_layers is None:
   source_uv_layers = native_uv_layers(geo)
  render=graph.get('render');render_info=None;scene_info=None;material_info=None;texture_info=None;animation_info=None
+ bake_info=None
+ if graph.get('bake'):
+  from bake_build import build_bake, verify_bake
+  bake_info=build_bake(hou, graph, out)
  if graph.get('textures'):
   from cop_build import build_textures, write_textures, verify_textures
+  # after the bake: a cop_image may read its maps through $HIP, which the later save keeps
+  hou.hscript('set -g HIP = "%s"' % out.replace('\\', '/'))
+  if (graph.get('surface') or {}).get('apply'):
+   if geo.findVertexAttrib('uv') is None and geo.findPointAttrib('uv') is None:raise ValueError('surface: apply needs a uv on the output: put uv_auto, uvunwrap or texture before it')
   build_textures(hou, graph['textures'])
   texture_info = write_textures(hou, graph['textures'], out)
  if graph.get('scene'):
@@ -264,16 +310,23 @@ def main():
   save_source(cwd, obj_reference, uv_snapshot, source_normals)
  for name in (('geometry.bgeo.sc',) if native_only else ('geometry.bgeo.sc','geometry.obj')):
   path=os.path.join(out,name);assert not os.path.exists(path);geo.saveToFile(path)
+ from sim_build import check_reload, end_positions
+ sim_ends=dict((info['id'], end_positions(nodes[info['id']])) for info in sim_info if 'seconds' in info)
  hip=os.path.join(out,'geometry.hip');assert not os.path.exists(hip);hou.hipFile.save(hip,save_to_recent_files=False)
  # Reload only the job's own newly saved HIP, never an external/user scene.
- hip_before = fingerprint(cwd, 'geometry.hip')
+ hip_before = fingerprint(cwd, 'geometry.hip');reload_began=time.time()
  hou.hipFile.load(hip,suppress_save_prompt=True,ignore_load_warnings=True)
  reopened_graph = observe(hou.node('/obj/job_geometry'), graph)
  require_matches(graph, reopened_graph)
+ for info in sim_info:
+  if info['id'] in sim_ends:check_reload(info, sim_ends[info['id']], hou.node('/obj/job_geometry/'+info['id']))
  loaded=hou.node('/obj/job_geometry/'+graph['output']).geometry();assert len(loaded.points())==points and len(loaded.prims())==prims and list(loaded.boundingBox().sizevec())==bounds
  assert hou.node('/obj/protected_sentinel').parmTuple('t').eval()==(7,8,9)
  verify_native_readback(cwd, 'geometry.hip', loaded, obj_reference, source_uv_layers, source_layers)
  record_readback(cwd, 'geometry.hip', hip_before)
+ if graph.get('bake'):verify_bake(hou, graph)
+ for info in sim_info:
+  if 'seconds' in info:info['seconds']['reload']=round(time.time()-reload_began,3)
  if graph.get('scene'):
   scene_info = verify_scene(hou, graph['scene'], graph['animation']['channels'] if graph.get('animation') else ())
  material_info = verify_materials(hou, graph) if graph.get('materials') else None
@@ -306,7 +359,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info, sim_info)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info, sim_info, fit_info, final_info, follow_info, sculpt_info, bake_info, shape_info, uv_info, reduce_info, label_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -372,7 +425,7 @@ def main():
  report['written_obj_geometry'] = written_layers['geometry']
  report['obj_normals'] = compare_normals(source_normals, returned_normals,
                                          obj_reference[1], returned_shape[1], point_map)
- for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop', 'hda', 'imports', 'exports', 'wedge', 'rig', 'turntable', 'contact_sheet.png', 'aov'])):
+ for name in sorted(set(os.listdir(out)) - set(['render.png', 'cop', 'hda', 'imports', 'exports', 'wedge', 'rig', 'bake', 'uv', 'turntable', 'contact_sheet.png', 'aov'])):
   path=os.path.join(out,name);report['files'][name]={'bytes':os.path.getsize(path),'sha256':hashlib.sha256(open(path,'rb').read()).hexdigest()}
  if render_info is not None:
   report['render'] = render_info
@@ -400,6 +453,24 @@ def main():
   report['rig'] = rig_info
  if sim_info:
   report['simulations'] = sim_info
+ if fit_info:
+  report['surface_fits'] = fit_info
+ if follow_info:
+  report['shape_follows'] = follow_info
+ if sculpt_info:
+  report['sculpts'] = sculpt_info
+ if uv_info:
+  report['uv_layouts'] = uv_info
+ if shape_info:
+  report['shape_keys'] = shape_info
+ if label_info:
+  report['part_labels'] = label_info
+ if reduce_info:
+  report['quad_reduces'] = reduce_info
+ if bake_info is not None:
+  report['bake'] = bake_info
+ if final_info is not None:
+  report['final_check'] = final_info
  assert len(report['files'])==3 and sum(v['bytes'] for v in report['files'].values())<8000000
  result_bytes = json.dumps(report, indent=2, allow_nan=False).encode('ascii')
  record_readback(cwd, 'geometry.obj', obj_before, result_bytes)

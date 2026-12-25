@@ -134,5 +134,80 @@ class CompareTests(unittest.TestCase):
             compare(read, mesh, bent)
 
 
+
+
+class MorphNormalTests(unittest.TestCase):
+    """Optional morph target NORMAL deltas: written, read back and compared (no Houdini)."""
+
+    DELTAS = [0., 0., 0., .1, 0., -.1, 0., .2, 0., 0., -.3, .05]
+
+    def with_normals(self):
+        data = scene()
+        data['meshes'][0]['target_normals'] = [list(self.DELTAS)]
+        return data
+
+    def test_write_then_read_normal_deltas(self):
+        plain = glb_io.write_glb(scene())
+        self.assertNotIn('target_normals', glb_io.read_glb(plain)['meshes']['part_tube'])
+        self.assertNotIn('NORMAL', glb_io.read_glb(plain)['document']['meshes'][0]['primitives'][0]['targets'][0])
+        data = glb_io.write_glb(self.with_normals())
+        read = glb_io.read_glb(data)
+        tube = read['meshes']['part_tube']
+        self.assertEqual(len(tube['target_normals']), 1)
+        for got, want in zip(tube['target_normals'][0], self.DELTAS):
+            self.assertAlmostEqual(got, want, places=6)
+        self.assertEqual(tube['targets'][0][0], 'open')
+        self.assertIn('NORMAL', read['document']['meshes'][0]['primitives'][0]['targets'][0])
+
+    def test_writer_refusals(self):
+        bad = self.with_normals()
+        bad['meshes'][0]['target_normals'] = [self.DELTAS[:6]]
+        with self.assertRaisesRegex(ValueError, 'NORMAL'):
+            glb_io.write_glb(bad)
+        bad = self.with_normals()
+        bad['meshes'][0]['target_normals'] = []
+        with self.assertRaisesRegex(ValueError, 'NORMAL'):
+            glb_io.write_glb(bad)
+        bad = self.with_normals()
+        bad['meshes'][0]['normals'] = None
+        with self.assertRaisesRegex(ValueError, 'NORMAL'):
+            glb_io.write_glb(bad)
+
+    def test_reader_refuses_mixed_targets(self):
+        data = self.with_normals()
+        data['meshes'][0]['targets'].append(('shut', [0.] * 12))
+        data['meshes'][0]['target_normals'].append([0.] * 12)
+        document, rest = chunks(glb_io.write_glb(data))
+        del document['meshes'][0]['primitives'][0]['targets'][1]['NORMAL']
+        with self.assertRaisesRegex(ValueError, 'no NORMAL deltas'):
+            glb_io.read_glb(rebuild(document, rest))
+
+    def test_compare_checks_normal_deltas(self):
+        mesh, info = CompareTests().info()
+        mesh = dict(mesh, normals=[0., 0., 1.] * 4, target_normals=[list(self.DELTAS)])
+        info = dict(info, normal_offsets=[('open', list(self.DELTAS))])
+        read = glb_io.read_glb(glb_io.write_glb({'joints': scene()['joints'], 'meshes': [mesh]}))['meshes']['m']
+        result = compare(read, mesh, info)
+        self.assertAlmostEqual(result['morphs'][0]['normal_max_error'], 0., places=6)
+        wrong = dict(info, normal_offsets=[('open', [0.] * 12)])
+        with self.assertRaisesRegex(ValueError, 'NORMAL deltas differ'):
+            compare(read, mesh, wrong)
+        plain = glb_io.read_glb(glb_io.write_glb({'joints': scene()['joints'], 'meshes': [dict(mesh, target_normals=None)]}))['meshes']['m']
+        with self.assertRaisesRegex(ValueError, 'no NORMAL deltas'):
+            compare(plain, mesh, info)
+        with self.assertRaisesRegex(ValueError, 'not written'):
+            compare(read, mesh, dict(info, normal_offsets=None))
+
+
+class MorphNormalCornerTests(unittest.TestCase):
+    def test_output_corners_follow_split_vertices(self):
+        from assembly_morph_normals import output_corners
+        # two triangles sharing points 1 and 2, with different vertex normals on point 1
+        info = {'polygons': [[0, 1, 2], [2, 1, 3]], 'corners': [[0, 1, 2], [3, 4, 5]],
+                'keys': ['a', 'b', 'c', 'x', 'd', 'e'], 'points': [0, 1, 2, 2, 1, 3]}
+        self.assertEqual(output_corners(info), [(0, 0), (1, 1), (2, 2), (2, 3), (1, 4), (3, 5)])
+        info = {'polygons': [[0, 1, 2, 3]], 'corners': [[0, 1, 2, 3]], 'keys': None, 'points': [0, 1, 2, 3]}
+        self.assertEqual(output_corners(info), [(0, 0), (1, 1), (2, 2), (3, 3)])
+
 if __name__ == '__main__':
     unittest.main()

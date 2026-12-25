@@ -352,7 +352,7 @@ def apply_chains(hou, spec, skeleton, added, out, parts_folder, import_folder=No
     for part in spec['parts']:
         if not part['skin']:
             continue
-        source = os.path.join(out, parts_folder, part['id'] + '.bgeo.sc').replace('\\', '/')
+        source = os.path.join(out, part.get('folder', parts_folder), part['id'] + '.bgeo.sc').replace('\\', '/')
         obj = hou.node('/obj').createNode('geo', 'chains_' + part['id'], run_init_scripts=False)
         try:
             load = obj.createNode('file')

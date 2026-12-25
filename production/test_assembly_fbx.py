@@ -217,5 +217,29 @@ class ParentTests(unittest.TestCase):
         self.assertIsNone(deliver_exports(self.run, 'c' * 32, {}, folder='export'))
 
 
+
+
+class MorphNormalsOptionTests(unittest.TestCase):
+    def test_morph_normals_option(self):
+        self.assertNotIn('morph_normals', validate_export({'format': 'glb'}))
+        self.assertTrue(validate_export({'format': 'glb', 'morph_normals': True})['morph_normals'])
+        self.assertFalse(validate_export({'formats': ['fbx', 'glb'], 'morph_normals': False})['morph_normals'])
+        self.assertFalse(validate_export({'format': 'fbx', 'morph_normals': False})['morph_normals'])
+        for value in ({'format': 'glb', 'morph_normals': 1}, {'format': 'glb', 'morph_normals': 'yes'},
+                      {'format': 'fbx', 'morph_normals': True}):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                validate_export(value)
+        self.assertIn('morph_normals', assembly_schema()['properties']['export']['properties'])
+        given = validate_export({'format': 'glb', 'morph_normals': {'cusp_angle': 25}})['morph_normals']
+        self.assertEqual(given, {'add_normals_to': 'vertices', 'cusp_angle': 25., 'weighting': 'angle'})
+        self.assertEqual(validate_export({'format': 'glb', 'morph_normals': {'add_normals_to': 'points', 'weighting': 'area'}})['morph_normals'],
+                         {'add_normals_to': 'points', 'cusp_angle': 60., 'weighting': 'area'})
+        for bad in ({'add_normals_to': 'edges'}, {'cusp_angle': 181}, {'cusp_angle': True}, {'cusp_angle': 'x'},
+                    {'weighting': 'max'}, {'type': 'vertices'}, []):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate_export({'format': 'glb', 'morph_normals': bad})
+        with self.assertRaises(ValueError):
+            validate_export({'format': 'fbx', 'morph_normals': {'cusp_angle': 25}})
+
 if __name__ == '__main__':
     unittest.main()

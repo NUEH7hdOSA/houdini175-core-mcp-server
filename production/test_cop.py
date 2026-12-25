@@ -4,7 +4,9 @@ import os
 import re
 import unittest
 
+from cop_build import _node_controls
 from cop_catalog import CATALOG, controls
+from cop_patterns import INTERNAL
 from cop_spec import MAX_NODES, validate_textures
 from material_spec import material_controls
 from production_adapter import input_schema
@@ -25,11 +27,12 @@ def L(s, d, k=0):
 
 class CopCatalogFixtureTests(unittest.TestCase):
     def test_every_control_exists_in_houdini_17_5(self):
-        size = [('overridesize', 'scalar', 1), ('size', 'tuple', [64, 64])]
         for kind, entry in CATALOG.items():
             parms = FIXTURE['types'][entry['op']]['parms']
             params = dict((k, s[3]) for k, s in entry['params'].items())
-            for name, mode, value in (size if entry['inputs'] == 0 else []) + controls(kind, params):
+            if kind == 'cop_image':
+                params.update(file='bake/ao', color_space='linear')
+            for name, mode, value in _node_controls({'type': kind, 'params': params}, 64):
                 key = name if name in parms else re.sub(r'\d+', '#', name)
                 with self.subTest(kind=kind, parm=name):
                     self.assertIn(key, parms)
@@ -87,7 +90,7 @@ class TextureRequestTests(unittest.TestCase):
 
     def test_schema(self):
         textures = input_schema()['properties']['textures']
-        self.assertEqual(len(textures['properties']['nodes']['items']['oneOf']), len(CATALOG))
+        self.assertEqual(len(textures['properties']['nodes']['items']['oneOf']), len(CATALOG) - len(INTERNAL))
 
 
 if __name__ == '__main__':

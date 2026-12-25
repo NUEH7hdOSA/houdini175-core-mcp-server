@@ -41,11 +41,17 @@ class ToolGuideTests(unittest.TestCase):
                     self.assertIn(key, assembly['description'], '%s.%s is not described' % (feature, key))
         self.assertIn('add_chains', schema_at(schema, 'rig')['properties'])
 
+    def test_rig_skin_schema_names_every_accepted_key(self):
+        properties = schema_at(CATALOG['sop_graph_job']['inputSchema'], 'rig', 'skin')['properties']
+        for key in features()['sop_graph_job.rig.skin']:
+            self.assertIn(key, properties, 'rig.skin.%s is accepted but not in the schema' % key)
+
     def test_simulation_options_are_described(self):
         text = CATALOG['sop_graph_job']['description']
         for kind, keys in features()['sop_graph_job.simulations'].items():
             self.assertIn(kind, text)
-        for key in ('pin_group', 'keep_attributes', 'self_collisions'):
+        for key in ('pin_group', 'keep_attributes', 'self_collisions', 'attach_group', 'stitch_group', 'stitch_target',
+                    'stitch_rest_scale', 'drape', 'subdivide', 'smooth', 'thicken'):
             self.assertIn(key, text)
 
     def test_estimates_take_the_same_arguments_as_their_jobs(self):

@@ -54,8 +54,16 @@ def check_vex(code):
     return str(code)
 
 
+VEX_KINDS = ('vex_wrangle', 'vex_wrangle2', 'group_expression')
+
+
 def vex_nodes(graph):
-    return [node for node in graph['nodes'] if node['type'] in ('vex_wrangle', 'vex_wrangle2')]
+    return [node for node in graph['nodes'] if node['type'] in VEX_KINDS]
+
+
+def _over(params):
+    # Wrangles run over run_over; a group_expression picks elements of its element class.
+    return params['run_over'] if 'run_over' in params else params['element']
 
 
 def check_vex_totals(graph):
@@ -67,11 +75,11 @@ def check_vex_totals(graph):
 
 
 def vex_digest(graph):
-    """SHA-256 over every VEX node's id, run_over, max_points and code, in graph order."""
+    """SHA-256 over every VEX node's id, run_over (element), max_points and code, in graph order."""
     digest = hashlib.sha256()
     for node in vex_nodes(graph):
         params = node['params']
-        for part in (node['id'], params['run_over'], str(params['max_points']), params['code']):
+        for part in (node['id'], _over(params), str(params.get('max_points', '')), params['code']):
             data = part.encode('utf-8')
             digest.update(str(len(data)).encode('ascii') + b':' + data)
     return digest.hexdigest()
@@ -84,7 +92,10 @@ def approval_message(graph):
              'job is stopped after its time limit. File paths, HScript and pcwrite are already refused.', '']
     for node in vex_nodes(graph):
         params = node['params']
-        parts.append('--- node %s: runs over %s, at most %d points ---' % (node['id'], params['run_over'], params['max_points']))
+        if node['type'] == 'group_expression':
+            parts.append('--- node %s: group expression over each %s ---' % (node['id'], params['element']))
+        else:
+            parts.append('--- node %s: runs over %s, at most %d points ---' % (node['id'], params['run_over'], params['max_points']))
         parts.append(params['code'])
         parts.append('')
     parts.append('SHA-256 of the VEX above: ' + vex_digest(graph))

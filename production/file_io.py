@@ -19,6 +19,7 @@ FILE_RE = re.compile(FILE)
 GEOMETRY_EXTENSIONS = ('.bgeo', '.bgeo.sc', '.obj', '.ply', '.stl', '.fbx')
 ALEMBIC_EXTENSIONS = ('.abc',)
 SKINNED_EXTENSIONS = ('.glb',)
+DATA_EXTENSIONS = ('.json',)  # skeletons of assembly_job and motions of motion_check
 MAX_FILES = 64
 MAX_BYTES = 256 * 1024 * 1024
 KINDS = ('file_import', 'alembic_import', 'job_output')
@@ -36,7 +37,7 @@ def import_dir(environ=None):
 def _allowed(name):
     from render_spec import MAP_EXTENSIONS
     lower = name.lower()
-    return lower.endswith(GEOMETRY_EXTENSIONS + ALEMBIC_EXTENSIONS + SKINNED_EXTENSIONS + MAP_EXTENSIONS)
+    return lower.endswith(GEOMETRY_EXTENSIONS + ALEMBIC_EXTENSIONS + SKINNED_EXTENSIONS + DATA_EXTENSIONS + MAP_EXTENSIONS)
 
 
 def _node(name):
@@ -46,6 +47,8 @@ def _node(name):
         return 'alembic_import'
     if lower.endswith(SKINNED_EXTENSIONS):
         return 'assembly_job'
+    if lower.endswith(DATA_EXTENSIONS):
+        return 'assembly_job rig.skeleton or motion_check'
     return 'render.environment_map' if lower.endswith(MAP_EXTENSIONS) else 'file_import'
 
 
@@ -80,7 +83,7 @@ def import_listing():
                     'of these names and a max_points budget; images (hdr, exr, rat, pic, tif, png, jpg) go in '
                     'render.environment_map. Files are copied into the job before they are read. .fbx and .glb '
                     'files with skins are also assembly_job part sources and skeletons (bones and weights kept); assembly_job, '
-                    'weights_from, joint_axes references and textures name a file as {"file", "sha256"} with the sha256 '
+                    'weights_from, .json skeletons, joint_axes references and textures name a file as {"file", "sha256"} with the sha256 '
                     'listed here.'}
 
 
@@ -100,7 +103,7 @@ def display_name(item):
     """The file a node reads, as named inside artifacts/imports."""
     if item['type'] == 'job_output':
         from job_outputs import copy_name
-        return copy_name(item['params']['job'])
+        return copy_name(item['params']['job'], item['params'].get('part'))
     return item['params']['file']
 
 
@@ -137,11 +140,22 @@ def validate_imports(result):
             raise ValueError('alembic_import reads .abc files')
         if name not in names:
             names.append(str(name))
-    return names
+    from sculpt_spec import images
+    for name in images(result['nodes']):
+        if name not in names:
+            names.append(name)
+    from part_labels import COPY, files as part_files
+    if any(COPY.match(name) for name in names):
+        raise ValueError('Import file names review_<sha256>.obj are kept for the parts of model reviews')
+    return names + part_files(result['nodes'])
 
 
 def _folder_names(graph):
+    from cop_image import copy_name, images
     jobs = set(display_name(n) for n in graph.get('nodes', ()) if n['type'] == 'job_output')
+    jobs.update(copy_name(p) for p in images(graph) if p['job'])
+    from part_labels import files as part_files
+    jobs.update(part_files(graph.get('nodes', ())))
     return [name for name in graph.get('imports') or [] if name not in jobs]
 
 
@@ -150,6 +164,11 @@ def check_imports_exist(graph, runs=None):
     if runs is not None and any(n['type'] == 'job_output' for n in graph.get('nodes', ())):
         from job_outputs import check_job_outputs
         check_job_outputs(graph, runs)
+    if runs is not None:
+        from cop_image import check_job_images
+        check_job_images(graph, runs)
+        from part_labels import check_sources
+        check_sources(graph, os.path.dirname(runs))
     names = _folder_names(graph)
     if not names:
         return
@@ -197,10 +216,20 @@ def copy_imports(hou, graph, out):
         if item['type'] != 'job_output' or os.path.exists(os.path.join(folder, display_name(item))):
             continue
         p = item['params']
-        record = _copy(worker_source(out, p['job'], p['sha256']), os.path.join(folder, display_name(item)))
+        record = _copy(worker_source(out, p['job'], p['sha256'], p.get('part')), os.path.join(folder, display_name(item)))
         if record['sha256'] != p['sha256']:
             raise ValueError('job_output %s: the copied BGEO does not have the requested SHA-256' % item['id'])
         copied.append(record)
+    from part_labels import KINDS as LABEL_KINDS, copy_name as parts_copy, source_path
+    base = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(out))))
+    for item in graph['nodes']:
+        if item['type'] in LABEL_KINDS and not os.path.exists(os.path.join(folder, parts_copy(item['params']))):
+            record = _copy(source_path(base, item['params']), os.path.join(folder, parts_copy(item['params'])))
+            if record['sha256'] != item['params']['sha256']:
+                raise ValueError('%s: the parts file of the review changed' % item['id'])
+            copied.append(record)
+    from cop_image import copy_job_images
+    copied += copy_job_images(graph, out, folder, _copy)
     copied.sort(key=lambda record: names.index(record['file']))
     # The HIP is saved into artifacts later; until then $HIP must already point there.
     hou.hscript('set -g HIP = "%s"' % out.replace('\\', '/'))

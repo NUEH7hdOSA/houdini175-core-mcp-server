@@ -119,6 +119,7 @@ def mesh_data(geo, label, skin, offsets, world, table=None):
             most = max(most, len(per_point[point]))
         mesh.update(joints=joints, weights=weights)
     info = {'polygons': polygons, 'P': P, 'points': points, 'skin': skin, 'offsets': offsets, 'world': world,
+            'corners': corners, 'keys': keys,
             'trimmed_points': sum(1 for t in trimmed if t > 0), 'largest_trimmed_share': max(trimmed or [0.]),
             'most_influences': most, 'normals': normals is not None, 'uvs': uvs is not None}
     return mesh, info
@@ -180,6 +181,21 @@ def compare(read, mesh, info):
         morphs.append({'name': name, 'max_error': error})
     if morphs:
         result['morphs'] = morphs
+    if info.get('normal_offsets') is not None:
+        got = read.get('target_normals')
+        if got is None or len(got) != len(info['normal_offsets']):
+            raise ValueError('morph targets have no NORMAL deltas')
+        for item, (name, want) in zip(got, info['normal_offsets']):
+            if len(item) != len(want):
+                raise ValueError('morph %s NORMAL deltas do not match its vertices' % name)
+            error = max([abs(a - b) for a, b in zip(item, want)] or [0.])
+            if error > POSITION_TOLERANCE:
+                raise ValueError('morph %s NORMAL deltas differ by %.6g' % (name, error))
+            for entry in morphs:
+                if entry['name'] == name:
+                    entry['normal_max_error'] = error
+    elif 'target_normals' in read:
+        raise ValueError('morph targets have NORMAL deltas that were not written')
     if info['world'] is not None:
         error = max(abs(a - b) for a, b in zip(read['world'], info['world']))
         if error > MATRIX_TOLERANCE:
@@ -187,12 +203,13 @@ def compare(read, mesh, info):
     return result
 
 
-def _joints(bones, axes, frames=None, wrappers=()):
+def _joints(bones, axes, frames=None, wrappers=(), first=()):
     """Joints with parents before children, otherwise in the rig's node order; bones: {name: Houdini bone object}.
     axes 'bone': each joint keeps its bone's frame (Houdini bones point along -Z); 'world': joints only move to the bone
     heads and keep the world axes (no rest rotation), the layout many game skeletons use; 'skeleton' or 'reference':
     frames {name: 3x3 rows} give the rest rotations (bones without one keep their bone frame). wrappers: [(name, world)]
-    from the top down, nodes put above the skeleton roots (not skin joints)."""
+    from the top down, nodes put above the skeleton roots (not skin joints). first: bones that come first, in this order
+    whatever their parents (the order of a skeleton file)."""
     rank = {}
     for name, node in bones.items():
         rank[name] = [c.name() for c in node.parent().children()].index(name)
@@ -210,6 +227,8 @@ def _joints(bones, axes, frames=None, wrappers=()):
                 placed.add(name)
         if len(order) == before:
             raise ValueError('the bones do not form a tree')
+    if first:
+        order = list(first) + [n for n in order if n not in set(first)]
     index = dict((n, i) for i, n in enumerate(order))
     top = len(order) + len(wrappers) - 1 if wrappers else None
 
@@ -227,12 +246,12 @@ def _joints(bones, axes, frames=None, wrappers=()):
     return joints, index
 
 
-def joint_frames(hou, bones, axes, skeleton=None, import_folder=None):
+def joint_frames(hou, bones, axes, skeleton=None, import_folder=None, declared=None):
     """(frames, wrappers, report) for the joint_axes value: 'bone' and 'world' need none."""
     if axes == 'skeleton':
         from assembly_joints import skeleton_frames
         try:
-            frames, report = skeleton_frames([b for b in skeleton if b['id'] in bones])
+            frames, report = skeleton_frames([b for b in skeleton if b['id'] in bones and 'chain' not in b], declared)
         except ValueError as error:
             raise ValueError('export.joint_axes "skeleton": %s' % error)
         return frames, (), dict(report, source='skeleton file')
@@ -367,17 +386,85 @@ STILL_TOLERANCE = 1e-4  # as the rest check (assembly_rig.REST_TOLERANCE): float
 IDENTITY = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1.)
 
 
-def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, import_folder=None, pose=None):
-    """Write and check artifacts/export/assembly.glb. plan: [(mesh name, part, source node, object, morph pairs, kind)];
-    export: the validated export block (joint_axes, materials, textures)."""
-    from assembly_fbx import _offsets
+REST_DELTAS_FILE = 'joint_axes.json'
+
+
+def write_rest_deltas(folder, bones, joints, read):
+    """Write export/joint_axes.json: per joint the Houdini bone frame, the exported joint frame (as read back from the
+    GLB), the rest delta between them and the parent-local rest rotation; returns its summary."""
+    import json
+    from assembly_joints import rest_deltas
+    worlds = dict((n, tuple(node.worldTransform().asTuple())) for n, node in bones.items())
+    back = [dict(j, world=tuple(read['joints'].get(j['name'], j['world']))) if j.get('skin', True) else j for j in joints]
+    entries, summary = rest_deltas(worlds, back)
+    with open(os.path.join(folder, REST_DELTAS_FILE), 'w') as handle:
+        handle.write(json.dumps({'convention': summary['convention'], 'joints': entries}, sort_keys=True, indent=1))
+    largest = sorted(entries, key=lambda n: -entries[n]['rest_delta_angle_deg'])[:8]
+    return dict(summary, file='export/' + REST_DELTAS_FILE,
+                largest=dict((n, entries[n]['rest_delta_angle_deg']) for n in largest))
+
+
+def _pose_bone(pose):
+    from assembly_spec import node_name
+    return node_name(pose['bone'])
+
+
+def _export_accessory(hou, accessory, plan, bones, regions, cook, folder, export, frames, pose, chains):
+    """Write and check one accessory file (assembly_accessory): its parts and chains in the attachment bone's frame."""
+    import assembly_accessory as aa
     from assembly_materials import MaterialTable
-    from assembly_rig import weights
-    axes = export['joint_axes']
-    frames, wrappers, axes_report = joint_frames(hou, bones, axes, skeleton, import_folder) if bones else (None, (), {})
-    joints, joint_index = _joints(bones, axes, frames, wrappers) if bones else ([], {})
+    ident = accessory['id']
+    attach, own = aa.bones_of(accessory, chains)
+    plan = [m for m in plan if m[1]['id'] in accessory['parts']]
+    bones = dict((n, b) for n, b in bones.items() if n == attach or n in own)
+    joints, joint_index = _joints(bones, export['joint_axes'], frames, (), [attach] + own)
     table = MaterialTable(hou, folder, export.get('materials'), export.get('textures', 'embed'))
-    meshes, infos = [], []
+    for name, part, source, _, _, _ in plan:
+        aa.check_weights(_scene_weights(cook(source, 'mesh ' + name), regions), set(bones), 'mesh %s of accessory %s' % (name, ident))
+    meshes, infos, normal_settings = _meshes(hou, plan, regions, joint_index, cook, export, table)
+    frame = joints[0]['world']
+    scenes = [aa.to_bone(mesh, info, frame) for mesh, info in zip(meshes, infos)]
+    placed_joints = aa.local_joints(joints, attach, ident)
+    path = os.path.join(folder, aa.file_name(ident))
+    with open(path, 'wb') as handle:
+        handle.write(write_glb({'joints': placed_joints, 'meshes': meshes, 'materials': table.materials, 'images': table.images}))
+    with open(path, 'rb') as handle:
+        read = read_glb(handle.read())
+    if sorted(read['meshes']) != sorted(m['name'] for m in meshes):
+        raise ValueError('accessory %s: its meshes differ from the parts' % ident)
+    checks = []
+    for mesh, info in zip(meshes, infos):
+        try:
+            checks.append(dict(compare(read['meshes'][mesh['name']], mesh, info), name=mesh['name']))
+        except ValueError as error:
+            raise ValueError('accessory %s mesh %s %s' % (ident, mesh['name'], error))
+    placed = aa.in_scene(read, frame, ident, attach)
+    vertex, joint = aa.scene_error(placed, meshes, infos, scenes, joints)
+    bind = max(abs(a - b) for j in placed_joints
+               for a, b in zip(multiply(read['inverse_bind'][j['name']], read['joints'][j['name']]), IDENTITY))
+    if vertex > aa.SCENE_TOLERANCE or joint > MATRIX_TOLERANCE or bind > MATRIX_TOLERANCE:
+        raise ValueError('accessory %s put under %s misses the scene: vertices %.6g, joints %.6g, inverse bind %.6g'
+                         % (ident, attach, vertex, joint, bind))
+    result = {'id': ident, 'file': 'export/' + aa.file_name(ident), 'bone': attach, 'root_joint': aa.root_name(ident),
+              'joints': [j['name'] for j in placed_joints], 'meshes': [m['name'] for m in meshes], 'mesh_checks': checks,
+              'scene_position_max_error': vertex, 'scene_joint_max_error': joint, 'inverse_bind_max_error': bind, 'test_pose': None}
+    if normal_settings:
+        result['morph_normals'] = normal_settings
+    if pose and _pose_bone(pose) in bones:
+        result['test_pose'] = _pose_check(hou, plan, bones, joints, placed, meshes, infos, pose)
+    return result
+
+
+def _scene_weights(geo, regions):
+    from assembly_rig import weights
+    return [dict((regions[r][0], w) for r, w in entry) for entry in weights(geo, len(regions))[0]]
+
+
+def _meshes(hou, plan, regions, joint_index, cook, export, table):
+    """(writer meshes, their check infos, {mesh: morph normal settings}) of the plan's meshes."""
+    from assembly_fbx import _offsets
+    from assembly_rig import weights
+    meshes, infos, normal_settings = [], [], {}
     for name, part, source, obj, pairs, kind in plan:
         geo = cook(source, 'mesh ' + name)
         skin = None
@@ -386,8 +473,48 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
             skin = ([dict((regions[r][0], w) for r, w in entry) for entry in points], joint_index)
         offsets = [(morph, _offsets(geo, attribute, kind)) for morph, attribute in pairs]
         mesh, info = mesh_data(geo, name, skin, offsets, None if part['skin'] else tuple(obj.worldTransform().asTuple()), table)
+        if export.get('morph_normals') and pairs:
+            from assembly_morph_normals import add_morph_normals
+            try:
+                normal_settings[name] = add_morph_normals(hou, geo, source, obj, name, pairs, mesh, info, cook,
+                                                export['morph_normals'] if export['morph_normals'] is not True else None)
+            except ValueError as error:
+                raise ValueError('GLB mesh %s %s' % (name, error))
         meshes.append(mesh)
         infos.append(info)
+    return meshes, infos, normal_settings
+
+
+def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, import_folder=None, pose=None, declared=None,
+               chains=None, original=None):
+    """Write and check artifacts/export/assembly.glb. plan: [(mesh name, part, source node, object, morph pairs, kind)];
+    export: the validated export block (joint_axes, materials, textures). With export.accessories, their parts and chain
+    bones go to files of their own (chains: rig.add_chains; original: the skeleton file's joints, whose order is kept)."""
+    from assembly_materials import MaterialTable
+    axes = export['joint_axes']
+    frames, wrappers, axes_report = joint_frames(hou, bones, axes, skeleton, import_folder, declared) if bones else (None, (), {})
+    accessories, whole_plan, all_bones, full_pose = export.get('accessories') or [], plan, bones, pose
+    if accessories:
+        from assembly_accessory import bones_of
+        moved = set(p for a in accessories for p in a['parts'])
+        gone = set(b for a in accessories for b in bones_of(a, chains)[1])
+        plan = [m for m in plan if m[1]['id'] not in moved]
+        bones = dict((n, b) for n, b in bones.items() if n not in gone)
+        if pose and _pose_bone(pose) in gone:
+            pose = None  # turned in its accessory file instead
+    joints, joint_index = _joints(bones, axes, frames, wrappers, [b['id'] for b in original or []]) if bones else ([], {})
+    table = MaterialTable(hou, folder, export.get('materials'), export.get('textures', 'embed'))
+    if accessories:
+        from assembly_accessory import check_weights
+        for name, part, source, _, _, _ in plan:
+            if part['skin']:
+                check_weights(_scene_weights(cook(source, 'mesh ' + name), regions), set(bones), 'mesh %s of assembly.glb' % name)
+    meshes, infos, normal_settings = _meshes(hou, plan, regions, joint_index, cook, export, table)
+    nodes = None
+    if export.get('hierarchy'):
+        import assembly_hierarchy
+        selectors = [part['id'] + (':' + part['piece'] if part.get('piece') else '') for _, part, _, _, _, _ in plan]
+        nodes = assembly_hierarchy.apply(export['hierarchy'], selectors, meshes, infos, joints)
     shapes = None
     if export.get('colliders'):
         from assembly_colliders import local_shapes
@@ -436,11 +563,23 @@ def export_glb(hou, plan, bones, regions, cook, folder, export, skeleton=None, i
               'textures': None if not table.images else export.get('textures', 'embed'),
               'texture_files': sorted(set(i['file'] for i in table.images)),
               'primitives': sum(len(m['primitives']) for m in report)}
+    if nodes is not None:
+        holder = joints[scene['mesh_parent']]['name'] if wrappers else None
+        result['hierarchy'] = {'nodes': assembly_hierarchy.check(nodes, read, joints, holder),
+                               'convention': assembly_hierarchy.CONVENTION}
     if axes_report:
         result['joint_axes_detail'] = axes_report
+    if export.get('morph_normals'):
+        result['morph_normals'] = {'enabled': True, 'meshes': normal_settings}
+    if accessories:
+        from assembly_accessory import check_body
+        result['body_skeleton'] = check_body(read['document'], read['joints'], original, axes == 'skeleton' or isinstance(axes, dict))
+        result['accessories'] = [_export_accessory(hou, a, whole_plan, all_bones, regions, cook, folder, export, frames, full_pose, chains)
+                                 for a in accessories]
     if wrappers:
         result['parent_nodes'] = [n for n, _ in wrappers]
     if bones:
+        result['rest_deltas'] = write_rest_deltas(folder, bones, joints, read)
         result['skeleton'] = skeleton_match(read['document'], bones)
     if shapes is not None:
         from assembly_colliders import check_readback

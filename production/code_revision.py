@@ -86,10 +86,39 @@ def features():
     from assembly_fbx import KEYS as EXPORT
     from assembly_chains import RANGE_KEYS
     from sim_spec import PARAMS
+    from surface_fit import PARAMS as FIT
+    from shape_follow import PARAMS as FOLLOW
+    from sculpt_spec import PARAMS as SCULPT, STROKE
+    from shape_keys import PARAMS as SHAPES
+    from part_labels import PARAMS as LABELS
+    from review_store import OPS
+    from quad_reduce import PARAMS as REDUCE
+    from bake_spec import KEYS as BAKE
+    from rig_spec import SKIN_KEYS
+    from final_scale import KEYS as FINAL
+    from cop_catalog import CATALOG as COPS
+    from cop_patterns import INTERNAL
+    from surface_presets import MATERIALS
+    from surface_spec import OUTPUTS, WHERE
     return {
         'assembly_job': sorted(ASSEMBLY),
         'assembly_job.parts': sorted(PART_KEYS),
         'assembly_job.export': sorted(EXPORT),
         'assembly_job.rig.chain_weights': sorted(RANGE_KEYS),
+        'sop_graph_job.rig.skin': sorted(SKIN_KEYS),
+        'sop_graph_job.final_check': sorted(FINAL),
+        'sop_graph_job.surface_fit': sorted(FIT['surface_fit']),
+        'sop_graph_job.shape_follow': sorted(FOLLOW['shape_follow']),
+        'sop_graph_job.sculpting': dict((kind, sorted(params)) for kind, params in sorted(SCULPT.items())),
+        'sop_graph_job.sculpt.strokes': sorted(tuple(STROKE) + ('path',)),
+        'sop_graph_job.quad_reduce': sorted(REDUCE['quad_reduce']),
+        'sop_graph_job.shape_keys': dict((kind, sorted(params)) for kind, params in sorted(SHAPES.items())),
+        'sop_graph_job.part_labels': dict((kind, sorted(params)) for kind, params in sorted(LABELS.items())),
+        'review_edit.ops': sorted(OPS),
+        'sop_graph_job.bake': sorted(BAKE),
+        'sop_graph_job.textures': sorted(set(COPS) - set(INTERNAL)),
+        'sop_graph_job.surface.materials': sorted(MATERIALS),
+        'sop_graph_job.surface.masks': sorted(WHERE),
+        'sop_graph_job.surface.outputs': sorted(OUTPUTS),
         'sop_graph_job.simulations': dict((kind, sorted(params)) for kind, params in sorted(PARAMS.items())),
     }

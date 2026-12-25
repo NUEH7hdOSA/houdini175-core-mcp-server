@@ -16,7 +16,7 @@ class Tests(unittest.TestCase):
   return self.s.handle({'jsonrpc':'2.0','id':self.next_id,'method':'tools/call','params':{'name':name,'arguments':args}})
  def test_list(self):
   value=self.s.handle({'jsonrpc':'2.0','id':2,'method':'tools/list'})
-  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files','list_hip_files','hip_inspect_job','hip_edit_job','server_status','job_result','sop_graph_estimate','assembly_job','assembly_estimate'})
+  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files','list_hip_files','inspect_assembly','hip_inspect_job','hip_edit_job','hip_rig_job','server_status','job_result','sop_graph_estimate','assembly_job','assembly_estimate','sop_graph_examples','usage_guide','session_library','compare_skinned', 'compare_rebind', 'motion_check', 'measurement_report','clothes_check','uv_view','assembly_controls_job', 'review_open', 'review_read', 'review_edit', 'review_carry', 'review_export', 'review_import'})
  def test_valid_graph_dispatch(self):
   v=self.call('sop_graph_job',sample());self.assertFalse(v['result']['isError']);self.assertEqual(len(self.calls),1)
  def test_readme_soil_example_matches_advertised_tool_contract(self):
@@ -79,7 +79,8 @@ class SopObjFailureTests(unittest.TestCase):
         real_run = job_runner.run_worker
         directory = Path(__file__).resolve().parent / 'test-runs' / ('diagnostic-' + uuid.uuid4().hex)
         directory.mkdir(parents=True)
-        with mock.patch.object(job_runner, 'BASE', directory):
+        # An own installation path: the one-job lock is per installation, so a real job on this PC cannot interfere.
+        with mock.patch.object(job_runner, 'BASE', directory), mock.patch.object(job_runner, 'HFS', directory / 'hfs'):
             with mock.patch.object(job_runner, 'run_worker') as launch:
                 def launch_fixture(argv, **kwargs):
                     if mock_timeout is not None:
@@ -95,7 +96,7 @@ class SopObjFailureTests(unittest.TestCase):
                     arguments['delivery'] = delivery
                 response = server.handle({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
                                           'params': {'name': 'sop_graph_job', 'arguments': arguments}})
-                self.assertEqual(launch.call_count, 1)
+                self.assertEqual(launch.call_count, 1, response)
             run, = (directory / 'runs').iterdir()
             artifacts = run / 'artifacts'
             files = {p.name for p in artifacts.iterdir()} if artifacts.exists() else set()

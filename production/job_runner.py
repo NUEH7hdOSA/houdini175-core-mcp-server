@@ -1,10 +1,11 @@
 """Trusted local launcher, no caller paths, native job code or persistent state."""
-import json,os,uuid,pathlib,threading
+import json,os,uuid,pathlib,threading,time
 from written_obj import retained_load_return, verify_saved_mesh, replay_returned_mesh, require_returned_replay, retained_rule_lookup, retained_export, retained_load_exception, worker_request_identity
 from native_readback import retained_readbacks, verified_sop_result, required_uv_status, required_normal_status, verified_native_delivery, verified_render, verified_textures
 from windows_worker import CleanupUnconfirmed, installation_job, run_worker, worker_base_path
 from worker_logs import WorkerLogs
-from sim_spec import has_simulation
+from limits import job_seconds
+import job_stages
 from schema import validate_call, validate_sop_request
 from sop_controls import require_matches
 from file_security import SecurityError, check_path
@@ -40,7 +41,10 @@ def run_job(name,args,hip_approval=None):
  if name=='assembly_job':
   from assembly_spec import resolve_sources
   resolve_sources(graph, str(BASE/'runs'))
- if name in ('hip_inspect_job','hip_edit_job'):
+ if name=='inspect_assembly':
+  from assembly_inspect import worker_request as inspection_request
+  args=inspection_request(graph, str(BASE/'runs'))
+ if name in ('hip_inspect_job','hip_edit_job','hip_rig_job'):
   from hip_library import hip_path, worker_request
   hip_path(args['file'])
   args=worker_request(graph, hip_approval)
@@ -49,11 +53,25 @@ def run_job(name,args,hip_approval=None):
 
 def record_process_end(run, info, timed_out, checkpoint=None):
  if timed_out:
-  info.update(job_id=run.name, timeout_seconds=45, timed_out=True)
+  info.update(job_id=run.name, timed_out=True)
   with (run/'TIMEOUT.json').open('x',encoding='utf-8') as out:
    json.dump(info,out,indent=2)
   raise WorkerTimedOut(run.name, checkpoint)
  (run/'PROCESS.json').write_text(json.dumps(info,indent=2),encoding='utf-8')
+
+OCL_DEVICE_ENV = 'BOUNDED_MCP_OCL_DEVICETYPE'
+OCL_DEVICE_TYPES = ('CPU', 'GPU')
+
+
+def ocl_device_type(environ=None):
+    """OpenCL device the workers use (Vellum solves with OpenCL).  CPU unless the server was started with
+    BOUNDED_MCP_OCL_DEVICETYPE=GPU: on some PCs the CPU OpenCL driver cannot build Houdini 17.5's Vellum kernels
+    (clBuildProgram -11) and every Vellum job runs into its time limit."""
+    raw = (os.environ if environ is None else environ).get(OCL_DEVICE_ENV, '').strip().upper()
+    if raw in ('',) + OCL_DEVICE_TYPES:
+        return raw or 'CPU'
+    raise SystemExit('%s must be CPU or GPU' % OCL_DEVICE_ENV)
+
 
 def worker_environment(run):
     """Resolve the installed worker's tools and libraries in its own environment."""
@@ -67,7 +85,7 @@ def worker_environment(run):
     env.update(HOUDINI_USER_PREF_DIR=str(run / 'prefs' / '__HVER__'),
                HOUDINI_PATH=(HFS / 'houdini').as_posix(),
                HOUDINI_SCRIPT_LICENSE='hescape', PYTHONHOME='', PYTHONPATH='',
-               HOUDINI_OCL_DEVICETYPE='CPU')
+               HOUDINI_OCL_DEVICETYPE=ocl_device_type())
     for key in ('TEMP', 'TMP', 'TMPDIR', 'HOUDINI_TEMP_DIR'):
         env[key] = str(run / 'temp')
     return env
@@ -81,6 +99,7 @@ def run_admitted_job(name, args, job):
  exception_receipt = None
  exception_status = 'absent'
  completed = None
+ stages = []
  try:
   if CLEANUP_UNCONFIRMED.is_set():
    raise RuntimeError('Previous worker cleanup unconfirmed')
@@ -99,14 +118,16 @@ def run_admitted_job(name, args, job):
   temp.mkdir()
   check_path(str(run), str(temp))
   env = worker_environment(run)
-  worker={'sop_graph_job':'native_worker.py','cop2_soil_job':'cop2_worker.py','textured_soil_job':'binding_worker.py','verify_uv_box_via_bgeo':'named_bgeo_worker.py','hda_library_job':'hda_inspect_worker.py','hip_inspect_job':'hip_inspect_worker.py','hip_edit_job':'hip_edit_worker.py','assembly_job':'assembly_worker.py'}[name]
+  worker={'sop_graph_job':'native_worker.py','cop2_soil_job':'cop2_worker.py','textured_soil_job':'binding_worker.py','verify_uv_box_via_bgeo':'named_bgeo_worker.py','hda_library_job':'hda_inspect_worker.py','hip_inspect_job':'hip_inspect_worker.py','hip_edit_job':'hip_edit_worker.py','hip_rig_job':'hip_rig_worker.py','assembly_job':'assembly_worker.py','inspect_assembly':'assembly_inspect_worker.py'}[name]
   native_only = name == 'sop_graph_job' and args.get('delivery') in ('hip_bgeo','hip_bgeo_glb')
   standard_obj = name == 'sop_graph_job' and not native_only
   request = json.dumps(args,allow_nan=False)
   logs = WorkerLogs()
   try:
-   completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
-                          env=env, request=request, timeout=240 if has_simulation(args) else (240 if 'wedge' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(args.get('render'), dict) and args['render'].get('turntable')) else 105) if isinstance(args, dict) and ('render' in args or 'textures' in args or 'wedge' in args or 'rig' in args or name in ('hip_inspect_job', 'hip_edit_job', 'assembly_job')) else 45, job=job, capture=logs)
+   with job_stages.watching(str(run)):
+    completed = run_worker([str(HFS/'bin/hython.exe'), str(worker_base/worker)], cwd=run,
+                           env=env, request=request, timeout=job_seconds(name, args), job=job, capture=logs)
+   finished_at = time.time()
   except CleanupUnconfirmed:
    CLEANUP_UNCONFIRMED.set()
    with (run/'CLEANUP-UNCONFIRMED.json').open('x',encoding='utf-8') as out:
@@ -115,6 +136,9 @@ def run_admitted_job(name, args, job):
   info={'exit':completed.returncode,'process_tree':completed.tree,
         'stderr':completed.stderr.replace(str(worker_base),'[SPIKE_ROOT]').replace(str(BASE),'[SPIKE_ROOT]').replace(str(pathlib.Path.home()),'[USER_HOME]')}
   info['worker_io'] = logs.save(run, completed.tree['root_pid'])
+  stages = job_stages.summary(str(run), finished_at)
+  if stages:
+   info['stages'] = stages
   request_identified = True
   if standard_obj:
    identity = worker_request_identity(str(run), completed.tree['root_pid'], request)
@@ -239,6 +263,42 @@ def run_admitted_job(name, args, job):
     simulated = verified_simulations(request, report)
     if simulated is not None:
      info['simulations'] = simulated
+    from surface_fit import verified_fits
+    fitted = verified_fits(request, report)
+    if fitted is not None:
+     info['surface_fits'] = fitted
+    from shape_follow import verified_follows
+    followed = verified_follows(request, report)
+    if followed is not None:
+     info['shape_follows'] = followed
+    from sculpt_build import verified_sculpts
+    sculpted = verified_sculpts(request, report)
+    if sculpted is not None:
+     info['sculpts'] = sculpted
+    from uv_layouts import verified_layouts
+    unfolded = verified_layouts(str(run), request, report)
+    if unfolded is not None:
+     info['uv_layouts'] = report['uv_layouts'] = unfolded
+    from quad_reduce import verified_reduces
+    reduced = verified_reduces(request, report)
+    if reduced is not None:
+     info['quad_reduces'] = reduced
+    from shape_keys import verified_shapes
+    shaped = verified_shapes(request, report)
+    if shaped is not None:
+     info['shape_keys'] = shaped
+    from part_labels import verified_labels
+    labelled = verified_labels(request, report)
+    if labelled is not None:
+     info['part_labels'] = labelled
+    from bake_build import verified_bake
+    baked = verified_bake(str(run), request, report)
+    if baked is not None:
+     info['bake'] = report['bake'] = baked
+    from final_scale import verified_final
+    final = verified_final(request, report)
+    if final is not None:
+     info['final_check'] = final
     from rig_build import verified_rig
     rigged = verified_rig(str(run), request, report)
     if rigged is not None:
@@ -293,10 +353,11 @@ def run_admitted_job(name, args, job):
     info['verification_error'] = str(error)
    else:
     info['hda_inspection_verified'] = True
-  if name == 'hip_edit_job' and not completed.returncode and not completed.timed_out:
+  if name in ('hip_edit_job', 'hip_rig_job') and not completed.returncode and not completed.timed_out:
    from hip_edit import finish_edit
+   from hip_rig import finish_rig
    try:
-    report = finish_edit(run, args)
+    report = (finish_edit if name == 'hip_edit_job' else finish_rig)(run, args)
    except (OSError, SecurityError, ValueError, TypeError, KeyError, RecursionError) as error:
     info['hip_inspection_verified'] = False
     info['verification_error'] = str(error)
@@ -304,6 +365,7 @@ def run_admitted_job(name, args, job):
     info['hip_inspection_verified'] = True
   if name == 'assembly_job' and not completed.returncode and not completed.timed_out:
    from assembly_spec import finish_assembly
+   job_stages.announce('final_check')
    try:
     report = finish_assembly(run, args)
    except (OSError, SecurityError, ValueError, TypeError, KeyError, RecursionError) as error:
@@ -311,6 +373,18 @@ def run_admitted_job(name, args, job):
     info['verification_error'] = str(error)
    else:
     info['assembly_verified'] = True
+   stages.append({'stage': 'final_check', 'seconds': round(time.time() - finished_at, 3)})
+   if info['assembly_verified']:
+    report['stages'] = stages
+  if name == 'inspect_assembly' and not completed.returncode and not completed.timed_out:
+   from assembly_inspect import finish as finish_assembly_inspection
+   try:
+    report = finish_assembly_inspection(run, args)
+   except (OSError, SecurityError, ValueError, TypeError, KeyError, RecursionError) as error:
+    info['hip_inspection_verified'] = False
+    info['verification_error'] = str(error)
+   else:
+    info['hip_inspection_verified'] = True
   if name == 'hip_inspect_job' and not completed.returncode and not completed.timed_out:
    from hip_library import finish_inspection as finish_hip
    try:
@@ -346,7 +420,7 @@ def run_admitted_job(name, args, job):
     raise SopObjReadbackFailed(run.name, completed.returncode, checkpoint)
    if name == 'sop_graph_job' and 0x80000000 <= completed.returncode <= 0xffffffff:
     raise SopWorkerAbnormalExit(run.name, completed.returncode, checkpoint)
-   if name == 'assembly_job':
+   if name in ('assembly_job', 'inspect_assembly'):
     from assembly_spec import worker_error
     reason = worker_error(info['stderr'])
     if reason:
@@ -375,7 +449,7 @@ def run_admitted_job(name, args, job):
    failure.job_id = run.name
    failure.hip_refusal = 'assembly verification failed: ' + info.get('verification_error', 'no report')
    raise failure
-  elif name in ('hip_inspect_job', 'hip_edit_job') and not info.get('hip_inspection_verified'):
+  elif name in ('hip_inspect_job', 'hip_edit_job', 'hip_rig_job', 'inspect_assembly') and not info.get('hip_inspection_verified'):
    failure = RuntimeError('HIP inspection failed: ' + info.get('verification_error', 'no report'))
    failure.job_id = run.name
    failure.hip_refusal = info.get('verification_error', 'no report')
@@ -389,11 +463,45 @@ def run_admitted_job(name, args, job):
    report['obj_rule_lookup'] = rule_lookup
   report['job_id']=run.name;report['artifact_directory']=str(BASE/'runs'/run.name/'artifacts');return report
  except RuntimeError as failure:
+  if name == 'assembly_job' and completed is not None and stages:
+   failure.job_id, failure.failed_stage = run.name, stages[-1]['stage']
   if name == 'sop_graph_job' and completed is not None:
    from vex_approval import worker_vex_error
    vex_error = worker_vex_error(completed.stderr)
    if vex_error:
     failure.job_id, failure.vex_error = run.name, vex_error
+   from make_hda import worker_hda_error
+   hda_error = worker_hda_error(completed.stderr)
+   if hda_error:
+    failure.job_id, failure.hda_error = run.name, hda_error
+   from surface_fit import worker_fit_error
+   fit_error = worker_fit_error(completed.stderr)
+   if fit_error:
+    failure.job_id, failure.fit_error = run.name, fit_error
+   from shape_follow import worker_follow_error
+   follow_error = worker_follow_error(completed.stderr)
+   if follow_error:
+    failure.job_id, failure.fit_error = run.name, follow_error
+   from sculpt_build import worker_sculpt_error
+   sculpt_error = worker_sculpt_error(completed.stderr)
+   if sculpt_error:
+    failure.job_id, failure.fit_error = run.name, sculpt_error
+   from quad_reduce import worker_reduce_error
+   reduce_error = worker_reduce_error(completed.stderr)
+   if reduce_error:
+    failure.job_id, failure.fit_error = run.name, reduce_error
+   from shape_keys import worker_shape_error
+   shape_error = worker_shape_error(completed.stderr)
+   if shape_error:
+    failure.job_id, failure.fit_error = run.name, shape_error
+   from part_labels import worker_label_error
+   label_error = worker_label_error(completed.stderr)
+   if label_error:
+    failure.job_id, failure.fit_error = run.name, label_error
+   from sim_spec import worker_sim_error
+   sim_error = worker_sim_error(completed.stderr)
+   if sim_error:
+    failure.job_id, failure.sim_error = run.name, sim_error
   if exception_receipt is not None:
    failure.exception_receipt = exception_receipt
   if exception_status in ('different_exception', 'invalid_markers'):

@@ -15,7 +15,7 @@ from collections import OrderedDict
 # name -> (environment variable, kind of entry, what the folder holds, tools that need it)
 LIBRARIES = OrderedDict([
     ('import', ('BOUNDED_MCP_IMPORT_DIR', 'folder', 'geometry files', ['list_import_files', 'file_import', 'alembic_import'])),
-    ('hip', ('BOUNDED_MCP_HIP_DIR', 'folder', '.hip files', ['list_hip_files', 'hip_inspect_job', 'hip_edit_job'])),
+    ('hip', ('BOUNDED_MCP_HIP_DIR', 'folder', '.hip files', ['list_hip_files', 'hip_inspect_job', 'hip_edit_job', 'hip_rig_job'])),
     ('hda', ('BOUNDED_MCP_HDA_DIR', 'folder', '.hda files', ['hda_library_job', 'user_hda0', 'user_hda1', 'user_hda2'])),
     ('export', ('BOUNDED_MCP_EXPORT_DIR', 'folder', 'exported files (written)', ['exports'])),
     ('labs', ('BOUNDED_MCP_LABS_HDA', 'file', 'the pinned SideFX Labs 17.5 library', ['labs_*'])),
@@ -183,10 +183,11 @@ class StatusBook:
             'note': 'The server answers one call at a time, so this reply also means no job is running now.',
             'last_job': self.last_job,
             'results_kept': len(self.results),
-            'libraries': libraries(),
+            'libraries': _with_sessions(libraries(), getattr(server, 'session_libraries', None)),
             'code': self.code(),
             'tools': sorted(server.tool_names()) if hasattr(server, 'tool_names') else None,
             'features': _features(),
+            'limits': _limits(),
         }
 
     def code(self):
@@ -203,9 +204,25 @@ class StatusBook:
                          'The code on disk could not be read to compare.')}
 
 
+def _with_sessions(states, sessions):
+    """Each library entry with where its folder comes from (start setting or session choice) and its choices."""
+    if sessions is not None:
+        for name, state in states.items():
+            state.update(sessions.describe(name))
+    return states
+
+
 def _features():
     try:
         from code_revision import features
         return features()
     except Exception as failed:  # a feature list must never break the status call
+        return {'error': type(failed).__name__}
+
+
+def _limits():
+    try:
+        from limits import limits
+        return limits()
+    except Exception as failed:  # nor may the limits table
         return {'error': type(failed).__name__}

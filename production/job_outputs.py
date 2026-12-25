@@ -4,7 +4,8 @@ The node names an earlier job of this server folder (runs/<job>) and the SHA-256
 worker starts, the parent accepts it only when that job's PROCESS.json says its readback was verified, its
 RESULT.json says the BGEO was reopened and lists the same SHA-256, and the file on disk still has it. The worker then
 copies it into artifacts/imports/job_<job>.bgeo.sc (checking the hash again) and a File SOP reads that copy, exactly as
-file_import does. No paths come from the request.
+file_import does. With part, the job is an assembly_job and the file its verified copy of that part (parts/<id>.bgeo.sc), which
+is how a skinned .glb or .fbx reaches sop_graph_job with its bone weights. No paths come from the request.
 
 Python 2.7 (worker) and 3 (parent).
 """
@@ -17,12 +18,13 @@ JOB = r'^[0-9a-f]{32}\Z'
 SHA256 = r'^[0-9a-f]{64}\Z'
 JOB_RE = re.compile(JOB)
 SHA_RE = re.compile(SHA256)
+PART_RE = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
 SOURCE = 'geometry.bgeo.sc'
 MAX_BYTES = 256 * 1024 * 1024
 
 
-def copy_name(job):
-    return 'job_%s.bgeo.sc' % job
+def copy_name(job, part=''):
+    return 'job_%s%s.bgeo.sc' % (job, '_' + part if part else '')
 
 
 def file_sha256(path):
@@ -50,6 +52,29 @@ def _read_json(path, what):
     return value
 
 
+def part_record(runs, job, sha256, part):
+    """Parent: the verified copy of one part of an earlier assembly_job."""
+    run = os.path.join(runs, job)
+    if not JOB_RE.match(job) or not SHA_RE.match(sha256) or not PART_RE.match(part):
+        raise ValueError('job_output needs a 32-hex job ID, a 64-hex SHA-256 and the id of a part')
+    if not os.path.isdir(run) or os.path.islink(run):
+        raise ValueError('job_output: no job %s in this server folder' % job)
+    if _read_json(os.path.join(run, 'PROCESS.json'), 'PROCESS.json').get('assembly_verified') is not True:
+        raise ValueError('job_output: job %s is not a verified assembly_job, and only those have parts' % job)
+    listed = dict((p.get('id'), p) for p in _read_json(os.path.join(run, 'artifacts', 'ASSEMBLY.json'), 'ASSEMBLY.json').get('parts') or [])
+    if part not in listed:
+        raise ValueError('job_output: job %s has no part %s; it has %s' % (job, part, ', '.join(sorted(listed))))
+    copy = listed[part].get('copy') or {}
+    if (copy.get('converted') or copy).get('sha256') != sha256:
+        raise ValueError('job_output: job %s lists a different SHA-256 for part %s (parts[].copy.converted.sha256 of its reply, or '
+                         'parts[].copy.sha256 when the part was a .bgeo)' % (job, part))
+    path = os.path.join(run, 'artifacts', 'parts', part + '.bgeo.sc')
+    if not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > MAX_BYTES or file_sha256(path) != sha256:
+        raise ValueError('job_output: part %s of job %s changed since it was verified' % (part, job))
+    points = listed[part].get('points')
+    return {'job': job, 'sha256': sha256, 'path': path, 'bytes': os.path.getsize(path), 'points': points if type(points) is int else None}
+
+
 def source_record(runs, job, sha256):
     """Parent: the verified source of one job_output, or ValueError saying which check failed."""
     if not JOB_RE.match(job) or not SHA_RE.match(sha256):
@@ -74,7 +99,8 @@ def source_record(runs, job, sha256):
     points = result.get('points')
     return {'job': job, 'sha256': sha256, 'path': path, 'bytes': os.path.getsize(path),
             'points': points if type(points) is int else None,
-            'primitives': result.get('primitives') if type(result.get('primitives')) is int else None}
+            'primitives': result.get('primitives') if type(result.get('primitives')) is int else None,
+            'bounds': result.get('bounds')}
 
 
 def check_job_outputs(graph, runs):
@@ -84,7 +110,7 @@ def check_job_outputs(graph, runs):
         if node['type'] != 'job_output':
             continue
         p = node['params']
-        record = source_record(runs, p['job'], p['sha256'])
+        record = part_record(runs, p['job'], p['sha256'], p['part']) if p.get('part') else source_record(runs, p['job'], p['sha256'])
         if record['points'] is not None and record['points'] > p['max_points']:
             raise ValueError('job_output %s: job %s has %d points, more than its max_points %d'
                              % (node['id'], p['job'], record['points'], p['max_points']))
@@ -92,9 +118,13 @@ def check_job_outputs(graph, runs):
     return records
 
 
-def worker_source(out, job, sha256):
+def worker_source(out, job, sha256, part=''):
     """Worker: the source path inside this server folder (out = runs/<this job>/artifacts)."""
     runs = os.path.dirname(os.path.dirname(os.path.abspath(out)))
     if not JOB_RE.match(job) or not SHA_RE.match(sha256):
         raise ValueError('job_output needs a 32-hex job ID and a 64-hex SHA-256')
+    if part:
+        if not PART_RE.match(part):
+            raise ValueError('job_output part must be the id of a part')
+        return os.path.join(runs, job, 'artifacts', 'parts', part + '.bgeo.sc')
     return os.path.join(runs, job, 'artifacts', SOURCE)

@@ -14,7 +14,8 @@ LIMIT = 50.
 MIN_LENGTH = .001
 KEYS = {'name', 'bones', 'skin'}
 BONE_KEYS = {'id', 'parent', 'head', 'tail'}
-SKIN_KEYS = {'node', 'parts', 'max_influences', 'dropoff'}
+SKIN_KEYS = {'node', 'parts', 'max_influences', 'dropoff', 'meshes'}
+MESHES = ('one', 'parts')
 PART_KEYS = {'node', 'bones'}
 MAX_PARTS = 16
 TEXT = (str, type(u''))
@@ -78,7 +79,7 @@ def _part(item, kinds, kind_of, bone_ids):
 
 def _skin(value, graph, kind_of, bone_ids):
     if not isinstance(value, dict) or not set(value) <= SKIN_KEYS or len({'node', 'parts'} & set(value)) != 1:
-        raise ValueError('rig.skin has node or parts, and optional max_influences, dropoff')
+        raise ValueError('rig.skin has node or parts, and optional max_influences, dropoff, meshes')
     kinds = dict((n['id'], n['type']) for n in graph['nodes'])
     if 'node' in value:
         parts = [_part({'node': value['node'], 'bones': list(bone_ids)}, kinds, kind_of, bone_ids)]
@@ -91,8 +92,18 @@ def _skin(value, graph, kind_of, bone_ids):
     influences = value.get('max_influences', 2)
     if type(influences) is not int or not 1 <= influences <= 4:
         raise ValueError('max_influences is an integer from 1 to 4')
-    return {'parts': parts, 'max_influences': influences,
-            'dropoff': _number(value.get('dropoff', 1.), .1, 10., 'dropoff')}
+    result = {'parts': parts, 'max_influences': influences,
+              'dropoff': _number(value.get('dropoff', 1.), .1, 10., 'dropoff')}
+    meshes = value.get('meshes', 'one')
+    if meshes not in MESHES:
+        raise ValueError('rig.skin.meshes is one (a single skinned mesh) or parts (one skinned mesh per part)')
+    if meshes == 'parts':
+        clash = sorted(set(part['node'] for part in parts) & (set(bone_ids) | {'skin'}))
+        if clash:
+            raise ValueError('rig.skin.meshes parts names each mesh after its node; these nodes share a name with a '
+                             'bone or "skin": ' + ', '.join(clash))
+        result['meshes'] = 'parts'
+    return result
 
 
 def validate_rig(value, graph, kind_of):
@@ -128,4 +139,9 @@ def rig_schema():
                                                                                       'bones': {'type': 'array', 'minItems': 1, 'maxItems': MAX_BONES,
                                                                                                 'items': name}}}},
                                                    'max_influences': {'type': 'integer', 'minimum': 1, 'maximum': 4},
-                                                   'dropoff': {'type': 'number', 'minimum': .1, 'maximum': 10}}}}}
+                                                   'dropoff': {'type': 'number', 'minimum': .1, 'maximum': 10},
+                                                   'meshes': {'type': 'string', 'enum': list(MESHES), 'default': 'one',
+                                                               'description': 'one: every part in one skinned mesh "skin"; '
+                                                                              'parts: one skinned mesh per part, named '
+                                                                              'after its node (a game can show or hide '
+                                                                              'each, and assembly_job reads the names)'}}}}}

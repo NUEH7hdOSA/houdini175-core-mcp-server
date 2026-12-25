@@ -3082,6 +3082,75 @@
     }
    }
   },
+  "file": {
+   "inputs": [
+    0,
+    1
+   ],
+   "parms": {
+    "colorspace": {
+     "menu": [
+      "auto",
+      "linear",
+      "srgb"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "depth": {
+     "menu": [
+      "int8",
+      "int16",
+      "int32",
+      "float16",
+      "float32",
+      "default"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "filename": {
+     "n": 2,
+     "type": "String"
+    },
+    "filename1": {
+     "n": 1,
+     "type": "String"
+    },
+    "linearize": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "overridedepth": {
+     "menu": [
+      "natural",
+      "project",
+      "specific"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "overridesize": {
+     "menu": [
+      "natural",
+      "project",
+      "size",
+      "3_4",
+      "2_3",
+      "half",
+      "third",
+      "quarter",
+      "1_8"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "size": {
+     "n": 2,
+     "type": "Int"
+    }
+   }
+  },
   "flip": {
    "inputs": [
     1,
@@ -8220,6 +8289,51 @@
      ],
      "n": 1,
      "type": "Menu"
+    }
+   }
+  },
+  "vopcop2filter": {
+   "inputs": [
+    1,
+    4
+   ],
+   "parms": {
+    "maskinput": {
+     "menu": [
+      "first",
+      "mask",
+      "off"
+     ],
+     "n": 1,
+     "type": "Menu"
+    }
+   }
+  },
+  "vopcop2gen": {
+   "inputs": [
+    0,
+    2
+   ],
+   "parms": {
+    "depth": {
+     "menu": [
+      "int8",
+      "int16",
+      "int32",
+      "float16",
+      "float32",
+      "default"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "overridesize": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "size": {
+     "n": 2,
+     "type": "Int"
     }
    }
   },

@@ -50,6 +50,8 @@ def build_maps(height,size,settings=None):
  return maps
 def png_scanlines(rgba,size):
  if len(rgba)!=size*size*4:raise ValueError('RGBA shape mismatch')
+ if isinstance(rgba,bytearray):  # already bytes: whole rows at once
+  return b''.join(b'\x00'+bytes(rgba[y*size*4:(y+1)*size*4]) for y in reversed(range(size)))
  rows=[]
  # COP/HOM are bottom-up; PNG row zero is top. Reverse rows, not the normal green channel.
  for y in reversed(range(size)):rows.append(b'\x00'+struct.pack('%dB'%(size*4),*rgba[y*size*4:(y+1)*size*4]))

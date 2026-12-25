@@ -5,6 +5,7 @@ from pregeometry_python import verify_before_geometry
 from worker_boundary import validate_working_directory
 from file_security import check_path
 BASE=os.path.dirname(os.path.abspath(__file__))
+MORPH_FACE_CHECKS=600000
 def _fingerprint(path):
  with open(path,'rb') as handle:data=handle.read()
  return {'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
@@ -69,7 +70,8 @@ def _measure(spec,nodes,bones,regions,from_regions=False):
   if blend is not None:
    digest['morphs']=_check_morphs(part,geo,blend)
   if part['skin']:
-   if capture_regions(geo)!=regions:raise ValueError('part %s has different capture regions from the first skinned part'%part['id'])
+   own=capture_regions(geo)
+   if [r[0] for r in own]!=[r[0] for r in regions]:raise ValueError('part %s has different capture regions from the first skinned part'%part['id'])
    pairs,summary=weights(geo,len(regions))
    digest['weights']=summary
    packed=_cook(pack,'renewed capture of '+part['id'])
@@ -77,7 +79,7 @@ def _measure(spec,nodes,bones,regions,from_regions=False):
    if [r[0] for r in renewed]!=[r[0] for r in regions]:raise ValueError('part %s: the renewed capture names other regions'%part['id'])
    if weights(packed,len(renewed))[1]['pairs_sha256']!=summary['pairs_sha256']:raise ValueError('part %s: renewing the capture transforms changed the weights'%part['id'])
    digest['weights_unchanged']=True
-   digest['original_capture_rest_error']=deform_error(geo,geo,pairs,capture_change(hou,regions,renewed))
+   digest['original_capture_rest_error']=deform_error(geo,geo,pairs,capture_change(hou,own,renewed))
    if from_regions and digest['original_capture_rest_error']>REST_TOLERANCE:raise ValueError('part %s: the bones placed from its capture regions miss its capture transforms by %.6g m; without a skeleton file only capture regions left at their defaults can be used; give a skeleton file'%(part['id'],digest['original_capture_rest_error']))
    digest['rest_max_error']=deform_error(geo,_cook(last,'skin of '+part['id']))
    if digest['rest_max_error']>REST_TOLERANCE:raise ValueError('part %s moves in the rest pose by %.6g m after its capture transforms were renewed'%(part['id'],digest['rest_max_error']))
@@ -99,6 +101,18 @@ def _check_morphs(part,geo,blend):
  rest=_cook(blend,'morphs of '+part['id']).pointFloatAttribValues('P')
  if max([abs(a-b) for a,b in zip(rest,base)] or [0.])>TOLERANCE:raise ValueError('part %s moves with every morph weight 0'%part['id'])
  return out
+def _morph_faces(part,geo):
+ """Do faces turn over when the morphs are used alone, in pairs or all together?"""
+ from cloth_report import triples
+ from rigid_fit import sub
+ from shape_keys import combination_report
+ if any(prim.type()!=hou.primType.Polygon for prim in geo.prims()):return None
+ faces=[[v.point().number() for v in prim.vertices()] for prim in geo.prims()]
+ points=triples(geo.pointFloatAttribValues('P'));shapes=[]
+ for name,attribute in part['morph_pairs']:
+  offsets=triples(geo.pointFloatAttribValues(attribute))
+  shapes.append((name,offsets if part['morphs']['kind']=='delta' else [sub(q,p) for p,q in zip(points,offsets)]))
+ return combination_report(faces,points,shapes,MORPH_FACE_CHECKS)
 def _name_counts(geo):
  counts={}
  values=geo.primStringAttribValues('name') if geo.findPrimAttrib('name') else ['']*len(geo.iterPrims())
@@ -157,16 +171,30 @@ def main():
  cwd=validate_working_directory(BASE,os.getcwd())
  verify_before_geometry(cwd,raw,hou)
  assert hou.applicationVersion()==(17,5,460)
+ from job_stages import mark
+ mark(cwd,'input_check')
  out=os.path.join(cwd,'artifacts');os.mkdir(out);check_path(cwd,out)
  folder=None
  from assembly_fbx import export_inputs
- if 'skeleton' in spec.get('rig',{}) or any('file' in p['source'] for p in spec['parts']) or ('export' in spec and export_inputs(spec)):
+ if 'skeleton' in spec.get('rig',{}) or any('file' in p['source'] or 'file' in ((p.get('morphs') or {}).get('from') or {}) for p in spec['parts']) or ('export' in spec and export_inputs(spec)):
   from file_io import import_dir
   folder=import_dir()
  copied=copy_parts(spec,out,os.path.dirname(cwd),folder)
+ from assembly_morph_source import apply_sources
+ morphs_from=apply_sources(hou,spec,out,FOLDER,folder)
+ parametric=None
+ if 'parametric' in spec.get('rig',{}):
+  from assembly_parametric import plan,refit_parts
+  old_bones=skeleton_bones(spec,folder,{})
+  new_bones,maps,parametric=plan(old_bones,spec['rig']['parametric'])
+  parametric['parts']=refit_parts(hou,spec,out,FOLDER,maps,old_bones)
  hou.hipFile.clear(suppress_save_prompt=True)
  hou.hscript('set -g HIP = "%s"' % out.replace('\\','/'))
  added,chain_reports,existing=[],None,None
+ aligned=None
+ if 'rig' in spec:
+  from assembly_regions import align_parts
+  aligned=align_parts(hou,spec,out,FOLDER)
  if 'add_chains' in spec.get('rig',{}):
   from assembly_chains import chain_bones,apply_chains,FOLDER as CHAINS
   existing=skeleton_bones(spec,folder,{})
@@ -174,6 +202,7 @@ def main():
   chain_reports=apply_chains(hou,spec,existing,added,out,FOLDER,folder)
   for part in spec['parts']:
    if part['skin']:part['folder']=CHAINS
+ mark(cwd,'assembly')
  rig_net=hou.node('/obj').createNode('subnet','Rig') if 'rig' in spec else None
  nodes={}
  for part in spec['parts']:
@@ -186,8 +215,12 @@ def main():
   regions=capture_regions(first_geo)
   unit_info={}
   skeleton=skeleton_bones(spec,folder,unit_info) or skeleton_from_regions(hou,rig_net,regions)
+  if parametric is not None:skeleton=new_bones
   if added:skeleton=skeleton+added
-  bones,basis=build_bones(hou,rig_net,skeleton,regions)
+  bones,basis=build_bones(hou,rig_net,skeleton,regions,spec['rig'].get('basis'))
+  if parametric is not None:
+   from assembly_parametric import frame_checks
+   parametric['frames']=frame_checks(hou,skeleton,bones)
   if existing is not None:existing_report=_existing_unchanged(existing,skeleton,bones)
   distance=region_bone_distance(skeleton,regions,hou)
   if 'skeleton' in spec['rig'] and distance[0]>max(distance[2],.01)+.01:raise ValueError('the capture region of bone %s lies %.6g m from that bone (length %.6g m): the skeleton does not fit the geometry (check its positions and unit: rig.unit or a top-level "unit" in the skeleton file)'%(distance[1],distance[0],distance[2]))
@@ -201,6 +234,7 @@ def main():
  variants=_variants(spec,nodes) if 'variants' in spec else None
  hip=os.path.join(out,'assembly.hip')
  hou.hipFile.save(hip.replace('\\','/'))
+ mark(cwd,'reopen')
  hou.hipFile.clear(suppress_save_prompt=True)
  hou.hipFile.load(hip.replace('\\','/'),suppress_save_prompt=True,ignore_load_warnings=True)
  reopened_nodes,transforms={},{}
@@ -219,12 +253,22 @@ def main():
  reopened=_measure(spec,reopened_nodes,reopened_bones,regions,from_regions)
  if reopened!=parts:raise ValueError('reopened parts differ from the saved scene')
  if variants is not None and _variants(spec,reopened_nodes,True)!=variants:raise ValueError('reopened variants differ from the saved scene')
+ final={}
+ for part in spec['parts']:
+  if part['final_check']:
+   from final_scale import measure_geometry
+   final[part['id']]={'final_check':measure_geometry(_cook(reopened_nodes[part['id']][1],'part '+part['id']),part['final_check'])}
+ for part in spec['parts']:
+  if part.get('morph_pairs'):final.setdefault(part['id'],{})['morph_faces']=_morph_faces(part,_cook(reopened_nodes[part['id']][1],'part '+part['id']))
+ for pid,item in morphs_from.items():final.setdefault(pid,{})['morphs_from']=item
  exported=None
  if 'export' in spec:
+  mark(cwd,'export')
   from assembly_fbx import export_assembly
   build=lambda parent,piece,name,keep:_build_part(parent,piece,FOLDER,name,keep)
   exported=export_assembly(hou,spec,reopened_nodes,reopened_bones,regions,out,build,_cook,variants,skeleton,folder)
- report={'own_hip_reloaded':True,'parts':[dict(parts[p['id']],id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
+ mark(cwd,'report')
+ report={'own_hip_reloaded':True,'parts':[dict(dict(parts[p['id']],**final.get(p['id'],{})),id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
          'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}
  if variants is not None:report['variants']=variants
@@ -239,6 +283,12 @@ def main():
                  'weights_unchanged':all(parts[p['id']].get('weights_unchanged') for p in spec['parts'] if p['skin']),
                  'original_capture_rest_max_error':dict((p['id'],parts[p['id']]['original_capture_rest_error']) for p in spec['parts'] if p['skin'])}
   report['rig'].update(basis)
+  if parametric is not None:report['rig']['parametric']=parametric
+  if aligned is not None:
+   from assembly_regions import FOLDER as ALIGNED
+   for pid,item in aligned['parts'].items():
+    if item['rewritten']:item['file']=_fingerprint(os.path.join(out,ALIGNED,pid+'.bgeo.sc'))
+   report['rig']['aligned_regions']=aligned
   if existing is not None:
    report['rig'].update(added_bones=[{'name':b['name'],'id':b['id'],'parent':b['parent'],'chain':b['chain']} for b in added],
                         existing_bones=existing_report,chain_weights=chain_reports)
