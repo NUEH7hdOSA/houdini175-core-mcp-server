@@ -27,6 +27,7 @@ MAX_MESHES = 8
 MAX_MOTIONS = 8
 MAX_TIMES = 240
 MAX_WORK = 1500000  # (body + clothes vertices) x times
+SEEN = .1  # a covered body vertex shows as soon as it is in front of the cloth, so far less than tolerance counts there
 FIX_SECONDS = 110.  # no new correction round is started after this
 LEVELS = (.25, .5, .75, 1.)
 ROUNDS = 4
@@ -136,7 +137,7 @@ def tool_schema():
         'joints': {'type': 'object', 'additionalProperties': False, 'properties': dict((r, name) for r in presets.ROLES),
                    'description': 'joints of the ready motions, when the usual names are not found'},
         'fps': number(1, 60, 12, 'times per second that are looked at'),
-        'tolerance': number(1e-5, .1, .002, 'metres; deeper than this counts'),
+        'tolerance': number(1e-5, .1, .002, 'metres; clothes deeper than this in the body count, body in front of clothes from a tenth of it on'),
         'cover': number(1e-4, .5, .03, 'metres; a body vertex at most this far under the clothes at rest is covered by them'),
         'reach': number(1e-3, 1, None, 'metres looked around each point; default 6 % of the body height'),
         'fix': {'type': 'object', 'additionalProperties': False, 'description': 'write a corrected .glb; {} takes the defaults',
@@ -471,7 +472,7 @@ def _scan(read, body, clothes, times, spec, targets=None):
                 if _still(garment.surface, body.surface.P[v], near[0], spec['cover'], 1. if garment.flipped else -1.):
                     continue
                 got = garment.surface.among(body.surface.P[v], near, reach)
-                if got is None or got[3] * (-1 if garment.flipped else 1) <= 0 or got[0] <= tolerance:
+                if got is None or got[3] * (-1 if garment.flipped else 1) <= 0 or got[0] <= SEEN * tolerance:
                     continue
                 showing += 1
                 big = max(big, got[0])
@@ -487,7 +488,7 @@ def _scan(read, body, clothes, times, spec, targets=None):
                         for s in reversed(LEVELS):
                             a, b, c = (moved(c, s) for c in corners)
                             n = _normal(a, b, c)
-                            if not n or turn * sum(w * (x - y) for w, x, y in zip(n, body.surface.P[v], a)) > tolerance:
+                            if not n or turn * sum(w * (x - y) for w, x, y in zip(n, body.surface.P[v], a)) > SEEN * tolerance:
                                 break
                             need = s
                         for c in corners:
@@ -660,7 +661,7 @@ def run(args, runs, import_folder=None):
              'settings': dict((k, round(ready[k], 5)) for k in ('tolerance', 'cover', 'reach', 'fps')), 'started_houdini': False,
              'note': 'Metres and seconds. inside_body: vertices of the clothes deeper than tolerance under the body surface at some time; '
                      'passed_through of them are loose cloth a limb went through, so it lies on the wrong side (deepest is at most reach there); '
-                     'body_showing: body vertices the clothes cover at rest that come out in front of them. where groups both by the '
+                     'body_showing: body vertices the clothes cover at rest that come out in front of them (from a tenth of tolerance on, since they are seen at once). where groups both by the '
                      'joint the vertex follows most. under_the_body_at_rest vertices (tucked in, or a bad fit) and over_open_places vertices (past the edge of a hole '
                      'in the body mesh) are not judged. '
                      'pressed_between_body_parts: one limb pushed into another, which happens without clothes too. own_bones: '
