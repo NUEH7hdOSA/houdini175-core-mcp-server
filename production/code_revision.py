@@ -94,6 +94,7 @@ def features():
     from review_store import OPS
     from quad_reduce import PARAMS as REDUCE
     from bake_spec import KEYS as BAKE
+    from turnaround_spec import PARAMS as TURNAROUND, PAINT
     from rig_spec import SKIN_KEYS
     from final_scale import KEYS as FINAL
     from cop_catalog import CATALOG as COPS
@@ -116,6 +117,8 @@ def features():
         'sop_graph_job.part_labels': dict((kind, sorted(params)) for kind, params in sorted(LABELS.items())),
         'review_edit.ops': sorted(OPS),
         'sop_graph_job.bake': sorted(BAKE),
+        'sop_graph_job.turnaround_body': sorted(TURNAROUND['turnaround_body']),
+        'sop_graph_job.paint': sorted(PAINT),
         'sop_graph_job.textures': sorted(set(COPS) - set(INTERNAL)),
         'sop_graph_job.surface.materials': sorted(MATERIALS),
         'sop_graph_job.surface.masks': sorted(WHERE),

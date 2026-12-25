@@ -8,11 +8,11 @@ AI には `usage_guide` の `character` に同じ手順を英語で入れてあ�
 
 | 段階 | 用意する絵 | 使うもの |
 |---|---|---|
-| 素体 | 服と髪のない体の法線マップ。正面・横・背面 | `turnaround_body`（入っている版だけ）、`sculpt`、`picture_compare` |
+| 素体 | 服と髪のない体の法線マップ。正面・横・背面 | `turnaround_body`、`sculpt`、`picture_compare` |
 | 関節の確認 | 不要 | `character_rig` の `write: false` |
 | 髪 | 髪だけ・頭だけの4方向 | `picture_trace`、`hair_locks`、`picture_compare` |
 | 服・装飾 | 服ごとの絵と、完成姿の30度ごとの絵 | 作例 `clothes_from_body`・`cloth_attach`、`sculpt` |
-| テクスチャ | 完成姿の色の絵 | `uv_auto`、`paint`（入っている版だけ）、`bake`、`surface`。頭と体を分けるときは作例 `head_split` |
+| テクスチャ | 完成姿の色の絵 | `uv_auto`、`paint`、`bake`、`surface`。頭と体を分けるときは作例 `head_split` |
 | 面を減らす | 不要 | `quad_reduce`（全体で1〜2万面が目安） |
 | 骨と結合 | 不要 | `character_rig`（全部品） |
 | 動きの確認 | 不要 | `clothes_check`（歩く・跳ぶ・しゃがむ） |

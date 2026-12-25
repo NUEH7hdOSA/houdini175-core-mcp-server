@@ -17,7 +17,7 @@ except NameError:
 
 
 # Request vocabulary -> versioned Houdini 17.5 operator name, where they differ.
-HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material', 'file_import': 'file', 'job_output': 'file',
+HOUDINI_TYPES = {'polyextrude': 'polyextrude::2.0', 'noise_material': 'material', 'file_import': 'file', 'job_output': 'file', 'turnaround_body': 'file',
                  'alembic_import': 'alembic', 'attrib_vop': 'attribvop'}
 HOUDINI_TYPES.update((kind, 'subnet') for kind in SIM_KINDS + (FIT_KIND, FOLLOW_KIND, REDUCE_KIND) + SCULPT_KINDS + SHAPE_KINDS + LABEL_KINDS)
 VOP_COMPILER = 'vcc -q $VOP_INCLUDEPATH -o $VOP_OBJECTFILE -e $VOP_ERRORFILE $VOP_SOURCEFILE'
@@ -38,7 +38,7 @@ def settings(item):
     if kind in ('user_hda0', 'user_hda1', 'user_hda2'):
         from hda_library import hda_controls
         return hda_controls(item)
-    if kind in ('file_import', 'alembic_import', 'job_output'):
+    if kind in ('file_import', 'alembic_import', 'job_output', 'turnaround_body'):
         from file_io import import_controls
         return import_controls(item)
     if kind == 'box':

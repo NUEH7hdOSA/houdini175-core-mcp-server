@@ -672,7 +672,63 @@ CLOTHES_FROM_BODY = {
     },
 }
 
-EXAMPLES = {'head_split': HEAD_SPLIT, 'clothes_from_body': CLOTHES_FROM_BODY, 'layered_surface': LAYERED_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
+TURNAROUND = {
+    'goal': 'Make a quad base body with a colour texture from front, side and back pictures, in one job.',
+    'steps': [
+        'Two sheets in the import folder, each with front, side and back next to each other on a plain background: body_normals.png '
+        'shows the body with its normal map drawn on, body_colors.png the same views in colour.',
+        'turnaround_body makes the mesh: quads only, edges around the limbs, about target_quads faces, closer where the shape bends.',
+        'uv_auto lays out the uv, normal smooths the shading, and paint joins the coloured views into paint/color.png without '
+        'borders; remove_lighting 1 takes the painted shade out of the colours.',
+        'Read turnarounds and paint: warnings first. turntable shows the result from several sides.',
+    ],
+    'adapt': 'Set sheet to your file names (list_import_files), order to what the sheet shows and height in metres. Without coloured '
+             'pictures leave out paint, materials and output_material. '
+             'Further views (extra: "turn30=a.png,top=b.png") make the shape more exact. To change a part afterwards put sculpt between body and uv.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'body', 'type': 'turnaround_body', 'params': {'sheet': 'body_normals.png', 'order': 'front_side_back',
+                                                                 'height': 1.7, 'target_quads': 8000, 'adaptivity': 0.5}},
+            {'id': 'uv', 'type': 'uv_auto', 'params': {}},
+            {'id': 'shade', 'type': 'normal', 'params': {}},
+        ],
+        'connections': _chain('body', 'uv', 'shade'),
+        'output': 'shade',
+        'paint': {'sheet': 'body_colors.png', 'order': 'front_side_back', 'resolution': 1024, 'remove_lighting': 1},
+        'materials': [{'id': 'skin', 'base_color_texture': 'paint_color', 'roughness': 0.6}],
+        'output_material': 'skin',
+        'render': {'camera': {'position': [0, 1.0, 5.0], 'look_at': [0, 0.85, 0]}, 'turntable': 6},
+    },
+}
+
+PAINT_MESH = {
+    'goal': 'Colour a base body you already have from its front, left, back and right pictures.',
+    'steps': [
+        'body.obj (upright, facing +z) and body_4views.png, the four views in colour, lie in the import folder.',
+        'uv_auto lays out a uv; leave it out when the mesh already has a good one inside the 0-1 square.',
+        'paint lays every picture over the outline of the mesh, so the pictures and the mesh need the same pose, not the same size.',
+        'Read paint: warnings, outline_match for each view (1 is a perfect fit) and unseen (share no picture shows).',
+    ],
+    'adapt': 'Use job_output instead of file_import for the result of an earlier job. If the body faces another way, turn it with xform '
+             'before paint and back after it in a new job. order says what the sheet shows, row by row; or give front, back, left and right as single files.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'body', 'type': 'file_import', 'params': {'file': 'body.obj', 'max_points': 15000}},
+            {'id': 'uv', 'type': 'uv_auto', 'params': {}},
+            {'id': 'shade', 'type': 'normal', 'params': {}},
+        ],
+        'connections': _chain('body', 'uv', 'shade'),
+        'output': 'shade',
+        'paint': {'sheet': 'body_4views.png', 'order': 'front_left_back_right', 'resolution': 1024, 'remove_lighting': 1},
+        'materials': [{'id': 'skin', 'base_color_texture': 'paint_color', 'roughness': 0.6}],
+        'output_material': 'skin',
+        'render': {'camera': {'position': [0, 1.0, 5.0], 'look_at': [0, 0.85, 0]}, 'turntable': 6},
+    },
+}
+
+EXAMPLES = {'head_split': HEAD_SPLIT, 'clothes_from_body': CLOTHES_FROM_BODY, 'turnaround': TURNAROUND, 'paint_mesh': PAINT_MESH, 'layered_surface': LAYERED_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
             'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG,
             'sculpt_form': SCULPT_FORM, 'shape_keys': SHAPE_KEYS, 'bake_detail': BAKE_DETAIL, 'uv_layouts': UV_LAYOUTS, 'rigid_drop': RIGID_DROP, 'lod': LOD, 'quad_light': QUAD_LIGHT,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}
