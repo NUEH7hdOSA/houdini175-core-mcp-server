@@ -93,6 +93,9 @@ def features():
     from rig_spec import SKIN_KEYS
     from final_scale import KEYS as FINAL
     from cop_catalog import CATALOG as COPS
+    from cop_patterns import INTERNAL
+    from surface_presets import MATERIALS
+    from surface_spec import OUTPUTS, WHERE
     return {
         'assembly_job': sorted(ASSEMBLY),
         'assembly_job.parts': sorted(PART_KEYS),
@@ -105,6 +108,9 @@ def features():
         'sop_graph_job.sculpting': dict((kind, sorted(params)) for kind, params in sorted(SCULPT.items())),
         'sop_graph_job.sculpt.strokes': sorted(tuple(STROKE) + ('path',)),
         'sop_graph_job.bake': sorted(BAKE),
-        'sop_graph_job.textures': sorted(COPS),
+        'sop_graph_job.textures': sorted(set(COPS) - set(INTERNAL)),
+        'sop_graph_job.surface.materials': sorted(MATERIALS),
+        'sop_graph_job.surface.masks': sorted(WHERE),
+        'sop_graph_job.surface.outputs': sorted(OUTPUTS),
         'sop_graph_job.simulations': dict((kind, sorted(params)) for kind, params in sorted(PARAMS.items())),
     }

@@ -57,7 +57,7 @@
 - `strokes[n]_finer_than_the_mesh`：半径に対してメッシュが粗すぎます。
 - `folded_faces`：強さが大きすぎて面が裏返りました。弱い筆に分けるか、作り直しをはさみます。
 - `texels_missed_the_high_mesh`：2つの形が離れています。`max_distance` を上げます。
-- `uv_overlap`：軽いメッシュのUVが重なっています。
+- `uv_overlap`：軽いメッシュのUVが重なっています。`uv_auto` の `merge_threshold` を下げると、島が細かく分かれて重なりがなくなります。
 - `low_has_no_normals`：`uv_auto` の後に `normal` を入れます。
 
 ## できないこと

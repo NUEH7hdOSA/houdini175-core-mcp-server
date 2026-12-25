@@ -280,7 +280,7 @@ BAKE_DETAIL = {
         'The light branch from the same shape: polyreduce, uv_auto, normal. It is the output and bake.low.',
         'bake writes artifacts/bake/<map>.png. color, roughness and metallic follow the shape: bare metal where edges are worn, '
         'dirt in the hollows (bake.wear).',
-        'Read bake in the reply: warnings, texel_size (details want 4 texels or more), missed (0), uv_overlap (0).',
+        'Read bake in the reply: warnings, texel_size (details want 4 texels or more), missed (0), uv_overlap (0; lower merge_threshold of uv_auto otherwise).',
         'The material uses the maps as bake_<map>, so the picture and the HIP show them.',
     ],
     'adapt': 'Put your sculpted or remeshed shape in place of block and cut. For a DirectX normal map set flip_green 1. Final maps: '
@@ -435,7 +435,7 @@ PBR_TEXTURES = {
     'goal': 'Make a tileable albedo, normal and ORM (occlusion, roughness, metallic) texture set as PNGs.',
     'steps': [
         'textures is a graph of its own next to the SOP nodes; a job still needs some geometry, here a plain box.',
-        'cop_noise does not tile: blending it with its cop_flip copies (left-right, then up-down, factor 0.5) gives a '
+        'cop_tile_noise tiles by itself. This older way shows how to do it with plain cop_noise, which does not: blending it with its cop_flip copies (left-right, then up-down, factor 0.5) gives a '
         'height image whose edges meet.',
         'cop_height_to_normal turns the height into a normal map (green +V; flip_green 1 for DirectX).',
         'cop_levels makes occlusion and roughness from the same height; cop_channel_pack puts them into one ORM image '
@@ -448,7 +448,76 @@ PBR_TEXTURES = {
     'request': _PBR_REQUEST,
 }
 
-EXAMPLES = {'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
+LAYERED_SURFACE = {
+    'goal': 'Paint over steel, chipped, with rust in the chips and dust in the hollows: a tiling PBR set on a panel.',
+    'steps': [
+        'surface.layers is a stack, the lowest first. The first layer covers everything; each later one shows where its mask is white.',
+        'The rust lies on the steel in noise patches; the paint covers 72 % of both with a sharp edge and is a little thicker '
+        '(thickness), so the chips get a rim in the normal map; the dust goes into the hollows of all that.',
+        'apply 1 makes the material from the maps and puts it on the output, which has a uv (grid -> texture).',
+        'textures.<map> in the reply has the sha256 and mean_rgba of each cop/<map>.png.',
+    ],
+    'adapt': 'Change material, color, mask.amount and mask.seed; scale 2 makes a pattern finer. Any material of the schema works as any '
+             'layer. Leave out apply and render to get the maps alone.',
+    'request': {
+        'delivery': 'hip_bgeo',
+        'nodes': [
+            {'id': 'panel', 'type': 'grid', 'params': {'size': [1, 1], 'rows': 2, 'cols': 2}},
+            {'id': 'mapped', 'type': 'uvunwrap', 'params': {}},
+        ],
+        'connections': [_link('panel', 'mapped')],
+        'output': 'mapped',
+        'surface': {
+            'resolution': 512, 'apply': 1, 'outputs': ['base_color', 'normal', 'orm'],
+            'layers': [
+                {'material': 'steel'},
+                {'material': 'rust', 'mask': {'where': 'noise', 'amount': 0.55}},
+                {'material': 'paint', 'color': [0.5, 0.05, 0.03], 'thickness': 0.1,
+                 'mask': {'where': 'noise', 'amount': 0.72, 'softness': 0.03, 'cells': [4, 4]}},
+                {'material': 'dust', 'opacity': 0.8, 'mask': {'where': 'hollows', 'amount': 0.7, 'width': 0.02}},
+            ],
+        },
+    },
+}
+
+WORN_PROP = {
+    'goal': 'A painted metal prop: bare metal on its real edges and dirt in its real corners, from baked maps of the model.',
+    'steps': [
+        'Two boxes are joined by voxel_build with a soft blend: rounded outer edges and a hollow where they meet. polyreduce, uv_auto and '
+        'normal make the light mesh; bake reads curvature, ao and normal from the detailed one.',
+        'surface.bake 1 takes those maps: where edges is then the edges of the model and where hollows its hollows, and the normal and ao '
+        'maps join the baked ones with the relief of the layers.',
+        'surface.resolution must equal bake.resolution.',
+        'If no wear shows, the edges are very soft: raise mask.gain, or bake.edge_width to about the radius of the edges.',
+    ],
+    'adapt': 'Put your model in place of the boxes. A bake is slow, so for trying layers send it once and then use surface.bake {"job", '
+             '"curvature": sha256, "ao": sha256, "normal": sha256} from bake.files of its reply, with the same light mesh as job_output.',
+    'request': {
+        'delivery': 'hip_bgeo',
+        'nodes': [
+            {'id': 'base', 'type': 'box', 'params': {'size': [0.9, 0.4, 0.6]}},
+            {'id': 'lid', 'type': 'box', 'params': {'size': [0.5, 0.4, 0.35], 'center': [0, 0.3, 0]}},
+            {'id': 'body', 'type': 'voxel_build', 'params': {'voxel_size': 0.02, 'blend': 0.04}},
+            {'id': 'light', 'type': 'polyreduce', 'params': {'percentage': 25}},
+            {'id': 'mapped', 'type': 'uv_auto', 'params': {}},
+            {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 180}},
+        ],
+        'connections': [_link('base', 'body'), _link('lid', 'body', 1), _link('body', 'light'), _link('light', 'mapped'),
+                        _link('mapped', 'shade')],
+        'output': 'shade',
+        'bake': {'high': 'body', 'resolution': 512, 'maps': ['normal', 'ao', 'curvature'], 'edge_width': 0.04},
+        'surface': {
+            'resolution': 512, 'apply': 1, 'bake': 1,
+            'layers': [
+                {'material': 'paint', 'color': [0.04, 0.16, 0.2]},
+                {'material': 'steel', 'thickness': -0.05, 'mask': {'where': 'edges', 'amount': 0.65, 'breakup': 0.8, 'cells': [12, 12]}},
+                {'material': 'rust', 'opacity': 0.9, 'mask': {'where': 'hollows', 'amount': 0.8}},
+            ],
+        },
+    },
+}
+
+EXAMPLES = {'layered_surface': LAYERED_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
             'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG,
             'sculpt_form': SCULPT_FORM, 'bake_detail': BAKE_DETAIL, 'rigid_drop': RIGID_DROP, 'lod': LOD,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}

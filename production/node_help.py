@@ -264,7 +264,7 @@ PARAMETERS = {
     ('sculpt_detail', 'coords'): 'position: no seams, no uv needed; uv: weave and image follow the uv of this mesh',
     ('sculpt_detail', 'image'): 'pattern image: a file of the import folder, as list_import_files names it; white is high',
     ('sculpt_detail', 'mask'): 'inside or outside of the mask painted by an upstream sculpt node',
-    ('uv_auto', 'merge_threshold'): '0 many small islands, 1 few large ones with more stretch',
+    ('uv_auto', 'merge_threshold'): '0 many small islands, 1 few large ones with more stretch, which may fold over themselves: lower it when bake warns of uv_overlap',
     ('uv_auto', 'method'): 'scp or abf: two ways to unfold; try the other when the reply names stretched or empty islands',
     ('uv_auto', 'padding'): 'texels between islands (of a 1024 image)',
     ('sim_rigid', 'frame'): 'end frame at 24 fps; pieces x frame x substeps <= 120000',

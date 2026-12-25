@@ -145,6 +145,15 @@ for _name in ('add', 'subtract', 'multiply', 'max', 'min', 'over', 'under', 'ins
                                'controls': [('fgweight', 'scalar', P('fg_weight')), ('bgweight', 'scalar', P('bg_weight')),
                                             ('useblur', 'scalar', 0), ('t', 'tuple', [0., 0.]), ('s', 'tuple', [1., 1.])]}
 CATALOG.update(VEX_ENTRIES)
+# A picture; the builder's size controls scale it to the resolution.
+CATALOG['cop_image'] = {
+    'op': 'file', 'inputs': 0,
+    'params': {'file': ('image', 96, r'^[A-Za-z0-9][A-Za-z0-9 _./-]{0,95}$', ''), 'job': ('image', 32, r'^([0-9a-f]{32})?$', ''),
+               'sha256': ('image', 64, r'^([0-9a-f]{64})?$', ''), 'color_space': ENUM(('auto', 'srgb', 'linear'), 'auto')},
+    'controls': [],
+    'description': 'A picture as an input, scaled to the resolution. file is "bake/<map>" (a map of this job\'s bake block), a picture name of '
+                   'the import folder, or, with job and sha256, "bake/<map>.png" or "cop/<id>.png" of an earlier job (both from its reply). '
+                   'color_space says how the file is stored: auto is linear for bake maps other than color and for exr, hdr, rat and pic files, else srgb; srgb is turned into linear.'}
 GENERATORS = tuple(sorted(k for k, v in CATALOG.items() if v['inputs'] == 0))
 
 
@@ -152,6 +161,10 @@ def controls(kind, params):
     if kind == 'cop_contrast':
         k = params['contrast']
         return [('global', 'tuple', [k, params['center'] * (1. - k)])]
+    if kind == 'cop_image':
+        from cop_image import hip_path
+        return [('filename1', 'text', hip_path(params)), ('linearize', 'scalar', int(params['color_space'] == 'srgb')),
+                ('colorspace', 'menu', params['color_space']), ('overridedepth', 'menu', 'specific'), ('depth', 'menu', 'float32')]
     if kind == 'cop_color':
         return [('color', 'tuple', list(params['color']) + [params['alpha']])]
     return [(name, mode, resolve(value, params)) for name, mode, value in CATALOG[kind]['controls']]

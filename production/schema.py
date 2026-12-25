@@ -307,6 +307,7 @@ def validate_sop_request(arguments):
     materials = graph.pop('materials', None)
     output_material = graph.pop('output_material', '')
     textures = graph.pop('textures', None)
+    surface = graph.pop('surface', None)
     animation = graph.pop('animation', None)
     node_ops = graph.pop('node_ops', None)
     make_hda = graph.pop('make_hda', None)
@@ -340,9 +341,31 @@ def validate_sop_request(arguments):
         if any(t.startswith(PREFIX) for t in texture_ids):
             raise ValueError('textures outputs may not be named %s* in a job with bake' % PREFIX)
         texture_ids += bake_ids(result['bake'])
+    if surface is not None:
+        from surface_spec import MATERIAL, compile_surface, surface_material, validate_surface
+        if textures is not None:
+            raise InputError('surface', 'cannot be combined with textures: it makes the textures graph itself')
+        result['surface'] = validate_surface(surface, result.get('bake'))
+        from cop_spec import validate_textures
+        result['textures'] = validate_textures(compile_surface(result['surface']), True)
+        texture_ids += tuple(result['textures']['outputs'])
+        if result['surface']['apply']:
+            if materials is not None or output_material != '':
+                raise InputError('surface.apply', '1 makes the output material itself: leave out materials and output_material')
+            materials, output_material = [surface_material()], MATERIAL
+    if result.get('textures'):
+        from cop_image import check_images
+        more = check_images(result)
+        if more:
+            result['imports'] = list(result.get('imports') or []) + [n for n in more if n not in (result.get('imports') or [])]
+        if bake is not None and result['textures']['resolution'] != result['bake']['resolution'] and any(
+                n['type'] == 'cop_image' and n['params']['file'].startswith('bake/') and not n['params']['job'] for n in result['textures']['nodes']):
+            raise ValueError('The textures or surface resolution must equal bake.resolution when it reads this job\'s bake maps')
     if materials is not None:
         from material_spec import validate_materials
-        linear = []
+        from cop_spec import output_format
+        linear = [t for t in texture_ids if t in ((result.get('textures') or {}).get('outputs') or ())
+                  and output_format(result['textures'], t)[0] == 'linear']
         if bake is not None:
             from bake_spec import PREFIX, is_color
             linear += [PREFIX + m for m in result['bake']['maps'] if not is_color(m)]

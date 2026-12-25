@@ -7,11 +7,13 @@ import copy
 import re
 
 from cop_catalog import CATALOG, GENERATORS
-from cop_vex import check_inputs, is_vex
+from cop_patterns import INTERNAL, MAX_STOPS, check_node, check_stops
+from cop_vex import check_inputs, is_data
 
 MAX_NODES = 24
 MAX_LINKS = 32
 MAX_OUTPUTS = 4
+MAX_LAYERED = 72  # nodes of a compiled surface block (surface_spec limits the layers)
 RESOLUTIONS = (64, 128, 256, 512, 1024)
 MAX_PIXEL_WORK = 24 * 512 * 512  # nodes x pixels; a 1024 texture allows six nodes
 IDENT = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
@@ -23,6 +25,10 @@ def _param(spec, value):
     typ, lo, hi, default = spec
     if value is None:
         value = copy.deepcopy(default)
+    if typ == 'image':
+        if not isinstance(value, STRING) or not re.match(hi, value) or len(value) > lo:
+            raise ValueError('cop_image: file, job and sha256 must be plain names or lowercase hex')
+        return str(value)
     if typ == 'text':
         if not isinstance(value, STRING) or not re.match(hi, value):
             raise ValueError('Text must be 1-32 plain characters')
@@ -31,14 +37,17 @@ def _param(spec, value):
         if not isinstance(value, STRING) or value not in lo:
             raise ValueError('Approved menu token required')
         return str(value)
-    if typ.startswith('v'):
+    if typ == 'stops':
+        return check_stops(value)
+    if typ[:1] in 'vi' and typ[1:].isdigit():
         if type(value) is not list or len(value) != int(typ[1:]):
             raise ValueError('Fixed vector required')
-        return [number(x, 'float', lo, hi) for x in value]
+        return [number(x, 'int' if typ[0] == 'i' else 'float', lo, hi) for x in value]
     return number(value, typ, lo, hi)
 
 
-def validate_textures(value):
+def validate_textures(value, layered=False):
+    """layered: the graph was made by the surface block, which has its own limits and may use the internal nodes."""
     from schema import STRING
     if not isinstance(value, dict) or set(value) - {'resolution', 'nodes', 'connections', 'outputs', 'output_options'}:
         raise ValueError('textures takes resolution, nodes, connections, outputs and optional output_options')
@@ -46,15 +55,16 @@ def validate_textures(value):
     if resolution not in RESOLUTIONS or type(resolution) is not int:
         raise ValueError('Texture resolution must be one of %s' % (RESOLUTIONS,))
     nodes, links, outputs = value.get('nodes'), value.get('connections', []), value.get('outputs')
-    if type(nodes) is not list or not 1 <= len(nodes) <= MAX_NODES or type(links) is not list or len(links) > MAX_LINKS:
+    most = (MAX_LAYERED,) * 4 if layered else (MAX_NODES, MAX_LINKS, MAX_OUTPUTS, 0)
+    if type(nodes) is not list or not 1 <= len(nodes) <= most[0] or type(links) is not list or len(links) > most[1] + most[3]:
         raise ValueError('Texture graph limits exceeded')
-    if len(nodes) * resolution * resolution > MAX_PIXEL_WORK:
+    if not layered and len(nodes) * resolution * resolution > MAX_PIXEL_WORK:
         raise ValueError('Texture graph too large for this resolution')
     result, index, incoming = [], {}, {}
     for item in nodes:
         if not isinstance(item, dict) or set(item) != {'id', 'type', 'params'} or not isinstance(item['id'], STRING) \
                 or not IDENT.match(item['id']) or item['id'] in index or not isinstance(item['type'], STRING) \
-                or item['type'] not in CATALOG or type(item['params']) is not dict:
+                or item['type'] not in CATALOG or (item['type'] in INTERNAL and not layered) or type(item['params']) is not dict:
             raise ValueError('Invalid texture node')
         spec = CATALOG[item['type']]['params']
         if set(item['params']) - set(spec):
@@ -62,6 +72,9 @@ def validate_textures(value):
         params = dict((key, _param(spec[key], item['params'].get(key))) for key in spec)
         if item['type'] == 'cop_clamp' and params['low'] >= params['high']:
             raise ValueError('cop_clamp needs low below high')
+        if item['type'] == 'cop_image':
+            from cop_image import check_image
+            params = check_image(params)
         index[item['id']] = len(result)
         incoming[item['id']] = {}
         result.append({'id': str(item['id']), 'type': str(item['type']), 'params': params})
@@ -78,9 +91,11 @@ def validate_textures(value):
             check_inputs(node, incoming[node['id']])
         elif set(incoming[node['id']]) != set(range(CATALOG[node['type']]['inputs'])):
             raise ValueError('Every texture input must be connected: ' + node['id'])
-    if type(outputs) is not list or not 1 <= len(outputs) <= MAX_OUTPUTS or len(set(outputs)) != len(outputs) \
+        else:
+            check_node(node, incoming[node['id']])
+    if type(outputs) is not list or not 1 <= len(outputs) <= most[2] or len(set(outputs)) != len(outputs) \
             or any(o not in index for o in outputs):
-        raise ValueError('textures needs 1-%d distinct output node ids' % MAX_OUTPUTS)
+        raise ValueError('textures needs 1-%d distinct output node ids' % most[2])
     seen, todo = set(), list(outputs)
     while todo:
         name = todo.pop()
@@ -132,7 +147,7 @@ def output_format(textures, output):
     """(color_space, opaque) of one output; defaults 'srgb' ('linear' for the data nodes of cop_vex) and False."""
     kind = [n['type'] for n in textures['nodes'] if n['id'] == output][0]
     options = (textures.get('output_options') or {}).get(output) or {}
-    return options.get('color_space', 'linear' if is_vex(kind) else 'srgb'), bool(options.get('opaque', False))
+    return options.get('color_space', 'linear' if is_data(kind) else 'srgb'), bool(options.get('opaque', False))
 
 
 def texture_file(output_id):
@@ -146,17 +161,20 @@ def _param_schema(spec):
     typ, lo, hi, default = spec
     if typ == 'enum':
         return {'type': 'string', 'enum': list(lo), 'default': default}
-    if typ == 'text':
+    if typ in ('text', 'image'):
         return {'type': 'string', 'pattern': hi, 'maxLength': lo, 'default': default}
-    scalar = {'type': 'integer' if typ == 'int' else 'number', 'minimum': lo, 'maximum': hi}
-    if typ.startswith('v'):
+    scalar = {'type': 'integer' if typ in ('int', 'i2') else 'number', 'minimum': lo, 'maximum': hi}
+    if typ == 'stops':
+        return {'type': 'array', 'minItems': 2, 'maxItems': MAX_STOPS, 'default': default,
+                'items': {'type': 'array', 'items': {'type': 'number', 'minimum': lo, 'maximum': hi}, 'minItems': 4, 'maxItems': 4}}
+    if typ[:1] in 'vi' and typ[1:].isdigit():
         return {'type': 'array', 'items': scalar, 'minItems': int(typ[1:]), 'maxItems': int(typ[1:]), 'default': default}
     return dict(scalar, default=default)
 
 
 def textures_schema():
     variants = []
-    for kind in sorted(CATALOG):
+    for kind in sorted(set(CATALOG) - set(INTERNAL)):
         note = {'description': CATALOG[kind]['description']} if 'description' in CATALOG[kind] else {}
         variants.append(dict(note, **{'type': 'object', 'additionalProperties': False, 'required': ['id', 'type', 'params'],
                          'properties': {'id': {'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}$'},
