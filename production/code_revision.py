@@ -89,6 +89,7 @@ def features():
     from surface_fit import PARAMS as FIT
     from shape_follow import PARAMS as FOLLOW
     from sculpt_spec import PARAMS as SCULPT, STROKE
+    from shape_keys import PARAMS as SHAPES
     from bake_spec import KEYS as BAKE
     from rig_spec import SKIN_KEYS
     from final_scale import KEYS as FINAL
@@ -107,6 +108,7 @@ def features():
         'sop_graph_job.shape_follow': sorted(FOLLOW['shape_follow']),
         'sop_graph_job.sculpting': dict((kind, sorted(params)) for kind, params in sorted(SCULPT.items())),
         'sop_graph_job.sculpt.strokes': sorted(tuple(STROKE) + ('path',)),
+        'sop_graph_job.shape_keys': dict((kind, sorted(params)) for kind, params in sorted(SHAPES.items())),
         'sop_graph_job.bake': sorted(BAKE),
         'sop_graph_job.textures': sorted(set(COPS) - set(INTERNAL)),
         'sop_graph_job.surface.materials': sorted(MATERIALS),

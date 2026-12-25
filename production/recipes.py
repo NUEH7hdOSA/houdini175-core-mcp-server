@@ -271,6 +271,39 @@ SCULPT_FORM = {
     },
 }
 
+SHAPE_KEYS = {
+    'goal': 'Keep two sculpted changes of a head (width, chin) as named shapes and apply them at any strength, at 0, 50 and 100 % '
+            'in one job; the shapes can become GLB shape keys.',
+    'steps': [
+        'One base mesh, then one branch per change; sculpt keeps points and faces, which shape_save needs.',
+        'The shape_save nodes form a chain: input 0 the one before, input 1 the end of the branch.',
+        'shape_apply adds the shapes times weights. wedge moves the slider w_face_wide through 0, 0.5 and 1.',
+        'Read shape_keys: warnings (faces turned over, folded, collapsed) and safe_share, the share of the weights without them.',
+    ],
+    'adapt': 'Use your own mesh with job_output or file_import. To see where a change is, end a job with shape_compare (input 0 '
+             'before, input 1 after) and render. For GLB shape keys send this output to assembly_job with '
+             'morphs {"prefix": "morph_"}, or a rigged part with morphs {"from": {"job", "sha256"}}.',
+    'request': {
+        'delivery': 'hip_bgeo',
+        'nodes': [
+            {'id': 'head', 'type': 'sphere', 'params': {'radius': 0.5, 'rows': 24, 'cols': 32}},
+            {'id': 'wide', 'type': 'sculpt', 'params': {'symmetry': 'x', 'strokes': [
+                {'brush': 'raise', 'path': [[0.48, 0, 0.1]], 'radius': 0.35, 'strength': 0.08}]}},
+            {'id': 'chin', 'type': 'sculpt', 'params': {'strokes': [
+                {'brush': 'raise', 'path': [[0, -0.4, 0.3]], 'radius': 0.25, 'strength': 0.07}]}},
+            {'id': 'save_wide', 'type': 'shape_save', 'params': {'name': 'face_wide'}},
+            {'id': 'save_chin', 'type': 'shape_save', 'params': {'name': 'chin_long'}},
+            {'id': 'person', 'type': 'shape_apply', 'params': {'weights': {'face_wide': 0.5, 'chin_long': 1}, 'keep_shapes': 1}},
+            {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 180}},
+        ],
+        'connections': [_link('head', 'wide'), _link('head', 'chin'), _link('head', 'save_wide', 0), _link('wide', 'save_wide', 1),
+                        _link('save_wide', 'save_chin', 0), _link('chin', 'save_chin', 1)]
+                       + _chain('save_chin', 'person', 'shade'),
+        'output': 'shade',
+        'wedge': {'node': 'person', 'parm': 'w_face_wide', 'start': 0, 'end': 1, 'count': 3},
+    },
+}
+
 BAKE_DETAIL = {
     'goal': 'Give a light mesh automatic uv and the pores, folds, shading and worn edges of a detailed one as normal, AO and '
             'colour maps, GLB.',
@@ -519,7 +552,7 @@ WORN_PROP = {
 
 EXAMPLES = {'layered_surface': LAYERED_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
             'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG,
-            'sculpt_form': SCULPT_FORM, 'bake_detail': BAKE_DETAIL, 'rigid_drop': RIGID_DROP, 'lod': LOD,
+            'sculpt_form': SCULPT_FORM, 'shape_keys': SHAPE_KEYS, 'bake_detail': BAKE_DETAIL, 'rigid_drop': RIGID_DROP, 'lod': LOD,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}
 
 

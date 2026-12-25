@@ -275,6 +275,10 @@ def run_admitted_job(name, args, job):
     sculpted = verified_sculpts(request, report)
     if sculpted is not None:
      info['sculpts'] = sculpted
+    from shape_keys import verified_shapes
+    shaped = verified_shapes(request, report)
+    if shaped is not None:
+     info['shape_keys'] = shaped
     from bake_build import verified_bake
     baked = verified_bake(str(run), request, report)
     if baked is not None:
@@ -470,6 +474,10 @@ def run_admitted_job(name, args, job):
    sculpt_error = worker_sculpt_error(completed.stderr)
    if sculpt_error:
     failure.job_id, failure.fit_error = run.name, sculpt_error
+   from shape_keys import worker_shape_error
+   shape_error = worker_shape_error(completed.stderr)
+   if shape_error:
+    failure.job_id, failure.fit_error = run.name, shape_error
    from sim_spec import worker_sim_error
    sim_error = worker_sim_error(completed.stderr)
    if sim_error:

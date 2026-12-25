@@ -5,6 +5,7 @@ from pregeometry_python import verify_before_geometry
 from worker_boundary import validate_working_directory
 from file_security import check_path
 BASE=os.path.dirname(os.path.abspath(__file__))
+MORPH_FACE_CHECKS=600000
 def _fingerprint(path):
  with open(path,'rb') as handle:data=handle.read()
  return {'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()}
@@ -100,6 +101,18 @@ def _check_morphs(part,geo,blend):
  rest=_cook(blend,'morphs of '+part['id']).pointFloatAttribValues('P')
  if max([abs(a-b) for a,b in zip(rest,base)] or [0.])>TOLERANCE:raise ValueError('part %s moves with every morph weight 0'%part['id'])
  return out
+def _morph_faces(part,geo):
+ """Do faces turn over when the morphs are used alone, in pairs or all together?"""
+ from cloth_report import triples
+ from rigid_fit import sub
+ from shape_keys import combination_report
+ if any(prim.type()!=hou.primType.Polygon for prim in geo.prims()):return None
+ faces=[[v.point().number() for v in prim.vertices()] for prim in geo.prims()]
+ points=triples(geo.pointFloatAttribValues('P'));shapes=[]
+ for name,attribute in part['morph_pairs']:
+  offsets=triples(geo.pointFloatAttribValues(attribute))
+  shapes.append((name,offsets if part['morphs']['kind']=='delta' else [sub(q,p) for p,q in zip(points,offsets)]))
+ return combination_report(faces,points,shapes,MORPH_FACE_CHECKS)
 def _name_counts(geo):
  counts={}
  values=geo.primStringAttribValues('name') if geo.findPrimAttrib('name') else ['']*len(geo.iterPrims())
@@ -163,10 +176,12 @@ def main():
  out=os.path.join(cwd,'artifacts');os.mkdir(out);check_path(cwd,out)
  folder=None
  from assembly_fbx import export_inputs
- if 'skeleton' in spec.get('rig',{}) or any('file' in p['source'] for p in spec['parts']) or ('export' in spec and export_inputs(spec)):
+ if 'skeleton' in spec.get('rig',{}) or any('file' in p['source'] or 'file' in ((p.get('morphs') or {}).get('from') or {}) for p in spec['parts']) or ('export' in spec and export_inputs(spec)):
   from file_io import import_dir
   folder=import_dir()
  copied=copy_parts(spec,out,os.path.dirname(cwd),folder)
+ from assembly_morph_source import apply_sources
+ morphs_from=apply_sources(hou,spec,out,FOLDER,folder)
  parametric=None
  if 'parametric' in spec.get('rig',{}):
   from assembly_parametric import plan,refit_parts
@@ -243,6 +258,9 @@ def main():
   if part['final_check']:
    from final_scale import measure_geometry
    final[part['id']]={'final_check':measure_geometry(_cook(reopened_nodes[part['id']][1],'part '+part['id']),part['final_check'])}
+ for part in spec['parts']:
+  if part.get('morph_pairs'):final.setdefault(part['id'],{})['morph_faces']=_morph_faces(part,_cook(reopened_nodes[part['id']][1],'part '+part['id']))
+ for pid,item in morphs_from.items():final.setdefault(pid,{})['morphs_from']=item
  exported=None
  if 'export' in spec:
   mark(cwd,'export')

@@ -415,6 +415,8 @@ def resolve_sources(spec, runs, import_folder=None):
                             bytes=record['bytes'], points=record['points'], primitives=record['primitives'],
                             bounds=record.get('bounds')))
     _check_weight_sources(spec, records, runs, import_folder)
+    from assembly_morph_source import check_sources
+    check_sources(spec, runs, import_folder)
     if 'skeleton' in spec.get('rig', {}):
         bones = skeleton_bones(spec, import_folder or import_dir())
         # Before the worker converts a .fbx/.glb skeleton its bones are names and parents only; the worker reads their rotations.
@@ -740,7 +742,13 @@ def assembly_schema():
         'properties': {'attributes': {'type': 'array', 'minItems': 1, 'maxItems': 16,
                                       'items': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,31}$'}},
                        'prefix': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,23}$'},
-                       'kind': {'type': 'string', 'enum': ['delta', 'position']}}}
+                       'kind': {'type': 'string', 'enum': ['delta', 'position']},
+                       'from': {'type': 'object', 'required': ['sha256'], 'additionalProperties': False,
+                                'properties': {'job': {'type': 'string', 'pattern': '^[0-9a-f]{32}$'}, 'sha256': sha,
+                                               'file': {'type': 'string', 'maxLength': 96}},
+                                'description': 'take the morphs from another geometry that lies on this part (a sop_graph_job '
+                                               'whose output has shapes kept by shape_save, or a .bgeo): by nearest points, exact '
+                                               'where they coincide; the polygons may differ. prefix is morph_ when left out'}}}
     part['properties']['skin'] = {'type': 'boolean', 'description': 'deform with the rig by the boneCapture weights already in the geometry'}
     rig = {'type': 'object', 'additionalProperties': False, 'properties': {
         'unit': {'type': 'string', 'enum': ['m', 'cm', 'mm'],
@@ -887,7 +895,7 @@ def assembly_schema():
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
                                                      'morph_normals': {'default': False, 'oneOf': [
-                                                         {'type': 'boolean'},
+                                                         {'type': 'boolean'}, {'type': 'string', 'enum': ['turn']},
                                                          {'type': 'object', 'additionalProperties': False, 'properties': {
                                                              'add_normals_to': {'type': 'string', 'enum': ['vertices', 'points'], 'default': 'vertices'},
                                                              'cusp_angle': {'type': 'number', 'minimum': 0, 'maximum': 180, 'default': 60},
@@ -897,7 +905,9 @@ def assembly_schema():
                                                                                       'recomputed with the Normal SOP settings of the base normals; one '
                                                                                       'delta per output vertex). true recovers those settings from the '
                                                                                       'base normals and refuses when they cannot be told apart; an object '
-                                                                                      'gives them explicitly (checked against the base normals). '
+                                                                                      'gives them explicitly (checked against the base normals). turn '
+                                                                                      'turns the base normals with the surface instead: for a mesh of '
+                                                                                      'another tool (a .glb or .fbx part) or custom normals. '
                                                                                       'Default false: POSITION deltas only'},
                                                      'render': _render_schema(),
                                                      'hierarchy': hierarchy_schema(),
@@ -988,6 +998,8 @@ def finish_assembly(run, args):
             check_claim(item.get('final_check'), part['final_check'])
         if not 0 < item['points'] <= part['max_points']:
             raise ValueError('part %s point count is outside its max_points' % part['id'])
+    from assembly_morph_source import finish as finish_morph_sources
+    finish_morph_sources(spec, listed, out)
     if report['points'] > MAX_SCENE_POINTS:
         raise ValueError('scene exceeds its point limit')
     if 'variants' in spec and [v.get('id') for v in report.get('variants') or []] != [v['id'] for v in spec['variants']]:
