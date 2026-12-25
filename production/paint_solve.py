@@ -115,6 +115,12 @@ class Picture(object):
         return (v[y0, x0] * (1 - fx) + v[y0, x0 + 1] * fx) * (1 - fy) + (v[y0 + 1, x0] * (1 - fx) + v[y0 + 1, x0 + 1] * fx) * fy
 
 
+def widest(a):
+    """The largest value of each cell and its four neighbours."""
+    padded = np.pad(a, 1, 'edge')
+    return np.max([a, padded[:-2, 1:-1], padded[2:, 1:-1], padded[1:-1, :-2], padded[1:-1, 2:]], axis=0)
+
+
 class Look(object):
     """One direction the mesh is seen from (rows of axes: right, up, towards the viewer), and what is hidden from there.  The
     picture is laid over the outline of the mesh; a slanted view brings a shot (view_fit.py) that knows its place."""
@@ -127,6 +133,9 @@ class Look(object):
         places = everything.dot(axes.T)
         self.depth = np.full((self.tall + 1) * (self.wide + 1), -np.inf)
         np.maximum.at(self.depth, self.cell(places), places[:, 2])
+        # steep places leave gaps between the samples, through which what lies behind would look seen
+        depth = self.depth.reshape(self.tall + 1, self.wide + 1)
+        self.depth = -widest(-widest(depth)).reshape(-1)
         self.trust = self.away_from_rims()
 
     def away_from_rims(self):
@@ -202,31 +211,70 @@ def color_groups(rgb, weight):
         names = np.argmin([dot(hue - c, hue - c) for c in centers], axis=0)
         centers = [np.average(hue[names == k], axis=0, weights=weight[names == k] + 1e-9) if (names == k).any() else c
                    for k, c in enumerate(centers)]
-    return names
+    # two centres can end on one hue; its light and its dark places must stay one group
+    same = np.array([[dot(c - d, c - d) < .03 ** 2 for d in centers] for c in centers])
+    for _ in centers:
+        same = same.dot(same)
+    return np.unique(same.argmax(axis=1)[names], return_inverse=True)[1].reshape(-1)
 
 
-def light_of(rgb, normals, weight):
-    """Coefficients of shape_terms for the logarithm of the light in one picture."""
-    used = weight > .15
-    rgb, normals, weight = rgb[used], normals[used], weight[used]
-    if len(rgb) < 100:
-        return np.zeros(8), 0.
-    bright = np.log(np.maximum(dot(rgb, np.array([.2126, .7152, .0722])), .003))
-    names = color_groups(rgb, weight)
-    design = np.concatenate([shape_terms(normals), (names[:, None] == np.arange(names.max() + 1)[None]).astype(float)], 1)
-    trust = weight.copy()
-    keep = np.concatenate([np.full(8, 1e-3), np.full(design.shape[1] - 8, 1e-6)]) * weight.sum()
-    for _ in range(8):
-        found = np.linalg.solve(design.T.dot(design * trust[:, None]) + np.diag(keep), design.T.dot(bright * trust))
-        miss = np.abs(bright - design.dot(found))
-        trust = weight / np.maximum(miss / max(1.5 * np.median(miss), .01), 1) ** 2
-    light = design[:, :8].dot(found[:8])
-    return found[:8], float(np.percentile(light, 70))
+def light_terms(n, way):
+    """shape_terms, a lamp from one side with some light from everywhere, and the brightness of the whole picture."""
+    return np.concatenate([shape_terms(n), np.log(.3 + np.maximum(n.dot(way), 0))[:, None], np.ones((len(n), 1))], 1)
 
 
-def without_light(rgb, normals, light, strength):
-    terms, level = light
-    return rgb * np.exp(-strength * np.clip(shape_terms(normals).dot(terms) - level, -2.5, 1.5))[:, None]
+TERMS = 10
+PAIRS = 1.            # weight of places that two pictures show, against 1 for places of one hue
+
+
+def lights_of(pictures):
+    """pictures: [(rgb, normals as the viewer sees them, weight)] of the same places in the same order.  Returns for each the
+    direction of its lamp and the coefficients of light_terms for the logarithm of its light.  All pictures are solved
+    together: a surface has the same colour in every picture that shows it, and places of the same hue are taken to be equally
+    bright, so a picture taken from the dark side comes out as bright as the others."""
+    used = [weight > .15 for _, _, weight in pictures]
+    count = len(pictures)
+    if sum(int(u.sum()) for u in used) < 100:
+        return [(np.array([0, 0, 1.]), np.zeros(TERMS))] * count, 0.
+    bright = [np.log(np.maximum(dot(rgb, np.array([.2126, .7152, .0722])), .003)) for rgb, _, _ in pictures]
+    names = color_groups(np.concatenate([p[0][u] for p, u in zip(pictures, used)]), np.concatenate([p[2][u] for p, u in zip(pictures, used)]))
+    groups, ends = names.max() + 1, np.cumsum([0] + [int(u.sum()) for u in used])
+    size, ways = TERMS * count + groups, [np.array([0, 0, 1.])] * count
+    for lamp in (False, True):
+        rows, values, weights = [], [], []
+        terms = [light_terms(p[1], way) for p, way in zip(pictures, ways)]
+        for k in range(count):
+            row = np.zeros((ends[k + 1] - ends[k], size))
+            row[:, TERMS * k:TERMS * (k + 1)] = terms[k][used[k]]
+            row[np.arange(len(row)), TERMS * count + names[ends[k]:ends[k + 1]]] = 1
+            rows.append(row)
+            values.append(bright[k][used[k]])
+            weights.append(pictures[k][2][used[k]])
+            for other in range(k):
+                both = np.nonzero(used[k] & used[other])[0]
+                row = np.zeros((len(both), size))
+                row[:, TERMS * k:TERMS * (k + 1)] = terms[k][both]
+                row[:, TERMS * other:TERMS * (other + 1)] = -terms[other][both]
+                rows.append(row)
+                values.append(bright[k][both] - bright[other][both])
+                weights.append(PAIRS / (count - 1) * np.minimum(pictures[k][2][both], pictures[other][2][both]))
+        design, value, weight = np.concatenate(rows), np.concatenate(values), np.concatenate(weights)
+        keep = np.concatenate([np.tile([1e-3] * 8 + [1e-3 if lamp else 1e3] + [1e-5], count), np.full(groups, 1e-6)]) * weight.sum()
+        trust = weight.copy()
+        for _ in range(8):
+            found = np.linalg.solve(design.T.dot(design * trust[:, None]) + np.diag(keep), design.T.dot(value * trust))
+            miss = np.abs(value - design.dot(found))
+            trust = weight / np.maximum(miss / max(1.5 * np.median(miss), .01), 1) ** 2
+        parts = [found[TERMS * k:TERMS * (k + 1)] for k in range(count)]
+        if not lamp:                # now that the bright side is known
+            ways = [unit(part[None, :3] + np.array([[0, 0, 1e-6]]))[0] for part in parts]
+    light = np.concatenate([terms[k][used[k]].dot(parts[k]) for k in range(count)])
+    return list(zip(ways, parts)), float(np.percentile(light, 70))
+
+
+def without_light(rgb, normals, light, level, strength):
+    way, part = light
+    return rgb * np.exp(-strength * np.clip(light_terms(normals, way).dot(part) - level, -2.5, 1.5))[:, None]
 
 
 # ---- joining ------------------------------------------------------------------------------------------------------
@@ -352,19 +400,26 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     edges = np.concatenate([edges, edges[:, ::-1]])
     count = len(points)
     fine, soft, detail, sharp, base, mass = [], np.zeros((count, 3)), np.zeros((len(on), 3)), np.zeros(len(on)), [], np.zeros(count)
-    lights = {}
     rounds = max(8, int(round(.05 * np.sqrt(count) * 2)))
-    for look in looks:
-        at_points, facing_points = look.read(points, normals)
-        at_texels, facing = look.read(places, slants)
+    read = [(look.read(points, normals), look.read(places, slants)) for look in looks]
+    if remove_lighting > 0:
+        # one picture drawn on both flanks has one light
+        named = sorted(set(look.picture.name for look in looks))
+        step = max(1, len(on) // 12000)
+        parts = []
+        for name in named:
+            mine = [(look, seen[1]) for look, seen in zip(looks, read) if look.picture.name == name]
+            best = np.argmax([facing[::step] for _, (_, facing) in mine], axis=0)
+            pick = lambda values: np.stack(values)[best, np.arange(len(best))]
+            parts.append((pick([rgb[::step] for _, (rgb, _) in mine]), pick([slants[::step].dot(look.axes.T) for look, _ in mine]),
+                          pick([facing[::step] for _, (_, facing) in mine])))
+        found, level = lights_of(parts)
+        lights = dict(zip(named, found))
+    for look, ((at_points, facing_points), (at_texels, facing)) in zip(looks, read):
         if remove_lighting > 0:
-            step = max(1, len(on) // 40000)
-            sideways = look.axes.T              # normals as the viewer of this picture sees them
-            if look.picture.name not in lights:
-                lights[look.picture.name] = light_of(at_texels[::step], slants[::step].dot(sideways), facing[::step])
-            light = lights[look.picture.name]
-            at_points = without_light(at_points, normals.dot(sideways), light, remove_lighting)
-            at_texels = without_light(at_texels, slants.dot(sideways), light, remove_lighting)
+            light = lights[look.picture.name]           # normals as the viewer of this picture sees them
+            at_points = without_light(at_points, normals.dot(look.axes.T), light, level, remove_lighting)
+            at_texels = without_light(at_texels, slants.dot(look.axes.T), light, level, remove_lighting)
         wide, reach = spread(at_points, facing_points ** 2 + 1e-9, edges, count, rounds)
         share = facing_points ** 1.5
         soft += wide * share[:, None]

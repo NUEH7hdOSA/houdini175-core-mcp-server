@@ -155,8 +155,9 @@ def halved(colors, hit, back, size):
 class PictureTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.normal, cls.color = {}, {}
+        cls.normal, cls.color, cls.one_lamp = {}, {}, {}
         light = np.array([.3, .7, .65])
+        fixed = np.array([.4, .75, .55])
         c, s = np.cos(np.radians(35)), np.sin(np.radians(35))
         for name, right, view in (('front', (1, 0, 0), (0, 0, 1)), ('side', (0, 0, 1), (-1, 0, 0)), ('back', (-1, 0, 0), (0, 0, -1)),
                                   ('turn35', (c, 0, -s), (s, 0, c))):
@@ -164,6 +165,10 @@ class PictureTests(unittest.TestCase):
             cls.normal[name] = halved(n * .5 + .5, hit, (.5, .5, 1), size)
             paint = np.where((p[:, 1:2] > .75) & (p[:, 1:2] < 1.) & (np.abs(p[:, :1]) < .25), np.array(CLOTH), np.array(SKIN))
             cls.color[name] = halved(paint_solve.to_srgb(paint * (.3 + .7 * np.maximum(n.dot(light), 0))[:, None]), hit, (1, 1, 1), size)
+            # one lamp that stays in place while the viewer walks around the body: the back lies in the shade
+            lit = np.maximum(n.dot(np.array([right, (0, 1., 0), view])).dot(fixed), 0)[:, None]
+            cls.one_lamp[name] = halved(paint_solve.to_srgb(paint * (.25 + .7 * lit)), hit, (1, 1, 1), size)
+        cls.one_lamp.pop('turn35')
         cls.slanted = dict((kind, views.pop('turn35')) for kind, views in (('normal', cls.normal), ('color', cls.color)))
         cls.p = validate_sop_request(request({'target_quads': 3000}))[0]['nodes'][0]['params']
         cls.sheet = np.concatenate([cls.normal[v] for v in ('front', 'side', 'back')], 1)
@@ -296,6 +301,15 @@ class PictureTests(unittest.TestCase):
         self.assertLess(spread_of(clean, middle), .5 * spread_of(plain, middle))
         cloth = clean[(middle[:, 1] > .8) & (middle[:, 1] < .92) & (np.abs(middle[:, 0]) < .2)]
         self.assertTrue((np.median(cloth, axis=0).argmax() == 2) and np.median(cloth, axis=0)[2] > 3 * np.median(cloth, axis=0)[0])
+
+    def test_a_back_in_the_shade_becomes_as_bright_as_the_front(self):
+        def back_and_front(remove):
+            colors, middle, _ = self.paint(remove, self.one_lamp)
+            skin, normals = (middle[:, 1] < .7) & (middle[:, 1] > .15), quad_mesh.point_normals(self.points, self.quads)[self.quads].mean(axis=1)
+            bright = np.log(colors.sum(axis=1))
+            return np.median(bright[skin & (normals[:, 2] < -.6)]) - np.median(bright[skin & (normals[:, 2] > .6)])
+        self.assertLess(back_and_front(0.), -.4)
+        self.assertLess(abs(back_and_front(1.)), .1)
 
     def test_the_cloth_behind_an_arm_does_not_run_on_to_it(self):
         # an arm drawn a little thinner than it is on the mesh
