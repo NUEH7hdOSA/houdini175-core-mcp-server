@@ -23,9 +23,6 @@ def request(params=None, **more):
 def found(place):
         far, face = min((min([length(sub(place, middle[i]))] + [length(sub(place, points[k])) for k in f]), i) for i, f in enumerate(faces))
         return face, far, value(place) if value else None
-    return found
-
-
 def found(quads=100, triangles=0, percent=.1, shift=None, flipped=0, border=0.):
     return {'border_mismatch': border, 'after': {'quads': quads, 'triangles': triangles, 'others': 0, 'quad_share': 1.}, 'flipped_faces': flipped,
             'deviation': {'max': .001, 'mean': .0005, 'max_percent': percent}, 'uv_shift': shift}
