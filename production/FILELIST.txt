@@ -274,3 +274,6 @@ review_store.py
 local_page.py
 test_review_mesh.py
 test_local_page.py
+part_labels.py
+test_part_labels.py
+test_review_store.py

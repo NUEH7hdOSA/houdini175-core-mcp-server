@@ -106,10 +106,11 @@ class MeshTests(unittest.TestCase):
         for bad in (b'v 0 0 0\nf 1 2 3', b'v 0 0\n', b'v a b c\n', b'', b'v 0 0 0\nv nan 0 0\nv 0 1 0\nf 1 2 3'):
             with self.assertRaises(rm.MeshError):
                 rm.read_obj(bad)
-        text = rm.reference_obj(mesh, [0, 1, 1, 2, 0, 0]).decode()
-        self.assertIn('vt 2 0\n', text)
-        self.assertEqual(rm.read_obj(text.encode()).faces, faces)
-        self.assertIn('f 1/2 2/2 6/2 5/2\n', text)
+        labels = [None, 'a', 'a', 'b', None, None]
+        text = rm.reference_obj(mesh, labels)
+        again, names = rm.read_reference(text)
+        self.assertEqual((again.faces, again.points, names), (faces, points, labels))
+        self.assertIn(b'g a\nf 2 4 8 6\nf 1 2 6 5\ng b\n', text)
 
     def test_glb(self):
         import glb_io

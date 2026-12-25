@@ -32,7 +32,7 @@ FORMAT = 'model-review/1'
 FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'reviews')
 ID = re.compile(r'^[0-9a-f]{32}\Z')
 SHA = re.compile(r'^[0-9a-f]{64}\Z')
-KEY = r'^[A-Za-z_][A-Za-z0-9_]{0,31}$'
+KEY = r'^(?!pl_)[A-Za-z_][A-Za-z0-9_]{0,31}$'
 KEY_RE = re.compile(KEY + r'(?!\n)')
 COLOR = re.compile(r'^#[0-9a-fA-F]{6}\Z')
 BY = re.compile(r'^[^\x00-\x1f\x7f]{1,40}\Z')
@@ -415,7 +415,7 @@ class Work(object):
     @staticmethod
     def _key(value, path):
         if not isinstance(value, str) or not KEY_RE.match(value):
-            raise ReviewError(path, 'needs 1-32 letters, digits or _, not starting with a digit (the group name in Houdini)')
+            raise ReviewError(path, 'needs 1-32 letters, digits or _, not starting with a digit or with pl_ (the group name in Houdini)')
         return value
 
     @staticmethod
@@ -886,15 +886,11 @@ def write_parts(state, root=None):
     if not painted:
         return None
     mesh = mesh_of(state, folder)
-    labels = [0] * len(mesh.faces)
-    for number, part in enumerate(painted):
-        for first, count in part['faces']:
-            labels[first:first + count] = [number + 1] * count
-    head = ('# parts ' + ' '.join(p['key'] for p in painted) + '\n').encode('ascii')
-    data = head + review_mesh.reference_obj(mesh, labels)
+    labels = Work(state, mesh, '').labels
+    data = review_mesh.reference_obj(mesh, labels)
     digest = hashlib.sha256(data).hexdigest()
     path = os.path.join(folder, parts_name(digest))
     if not os.path.isfile(path):
         _write(path, data)
     return {'sha256': digest, 'parts': [{'part': p['key'], 'name': p['name'], 'faces': sum(c for _, c in p['faces'])} for p in painted],
-            'faces_without_part': labels.count(0)}
+            'faces_without_part': labels.count(None)}

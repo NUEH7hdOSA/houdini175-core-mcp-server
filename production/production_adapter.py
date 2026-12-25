@@ -522,7 +522,7 @@ class ProductionServer(Server):
 
 # Node types that can give primitives a name attribute (sim_rigid pieces name); code, files and HDAs may as well.
 NAME_SOURCES=('name','assemble','voronoifracture','rbd_fracture','boolean_fracture','file_import','alembic_import',
-              'job_output','user_hda0','user_hda1','user_hda2','vex_wrangle','vex_wrangle2','attrib_vop')
+              'job_output','part_names','user_hda0','user_hda1','user_hda2','vex_wrangle','vex_wrangle2','attrib_vop')
 
 def _upstream(name, links):
  above=set();todo=[name]

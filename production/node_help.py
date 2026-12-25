@@ -149,18 +149,33 @@ SUMMARY = {
                        'it); writes an integer primitive name per piece (sim_rigid reports piece<n>).',
     'rbd_fracture': 'Fractures a closed mesh into about pieces pieces with a primitive name per piece.',
     'file_import': 'Reads a file the list_import_files tool lists; declare max_points.',
+    'part_group': 'Makes the primitive group of one named part of a model review ({review, sha256} from parts in a review_* reply, part its key). '
+                  'Later nodes refer to it by this node id. Works on the marked model after its points moved, and on another mesh by the nearest surface. '
+                  'The reply (part_labels) says how many faces it holds and how they were matched.',
+    'part_names': 'Writes the part of every face of a model review into the primitive attribute name (keep_names, pack, sim_rigid, assembly names, '
+                  'GLB meshes); rest names the faces without a part, empty leaves theirs as it is.',
     'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply).',
     'test_rubbertoy': 'Built-in rubber toy test model (about 13000 points).',
 }
 
 # Parameter notes, by (node type, parameter).  A parameter not listed here keeps its schema range and default.
+_REACH = 'm; how far a face may be from the marked model on another mesh. 0 (default): 5 % of its size'
 _GROUP_NONE = ('id of an upstream group node (group_box, group_normal, group_every, group_expression, '
-               'group_combine, group_rename, or ray with hit_group 1). Empty (default) = none.')
+               'group_combine, group_rename, part_group, or ray with hit_group 1). Empty (default) = none.')
 PARAMETERS = {
     ('grid', 'size'): '[x, z] m',
     ('grid', 'rows'): 'points along one side (rows x cols points in all)',
     ('box', 'size'): '[x, y, z] m',
     ('xform', 'rotate'): 'degrees about X, Y, Z',
+    ('part_group', 'review'): 'the 32-hex id of the review',
+    ('part_group', 'sha256'): 'parts.sha256 of a review_open, review_read, review_edit or review_carry reply',
+    ('part_group', 'part'): 'the key of the part, for example left_sleeve',
+    ('part_group', 'group_name'): 'optional Houdini group name; later nodes still use the node id',
+    ('part_group', 'reach'): _REACH,
+    ('part_names', 'review'): 'the 32-hex id of the review',
+    ('part_names', 'sha256'): 'parts.sha256 of a review_open, review_read, review_edit or review_carry reply',
+    ('part_names', 'rest'): 'name of the faces without a part; empty (default) leaves their name as it is',
+    ('part_names', 'reach'): _REACH,
     ('group_box', 'element'): 'point or primitive; a primitive group used as pins gives the points of its primitives',
     ('group_box', 'center'): 'box centre, m, in the space of this node\'s input',
     ('group_box', 'size'): 'box size [x, y, z] m; make it a little larger than the elements you want',

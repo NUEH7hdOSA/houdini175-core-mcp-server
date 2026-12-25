@@ -6,7 +6,7 @@ A review marks faces and places of a model.  Everything here works on plain list
   Mesh.nearest    the closest face among those that face the same way as a given direction
   piece, smooth, spread, inside    faces picked from a place, by shape or by distance along the surface
   same_faces, face_map, move_place    carry marks to another version of the model
-  reference_obj   the model with the number of each face's part, for the part_group and part_names nodes
+  reference_obj   the model with its parts as groups, for the part_group and part_names nodes
 
 "The same way" is one rule everywhere (also in the VEX of part_labels.py): the strongest axis of the direction is taken,
 and a face counts when its normal has a positive share of that axis.  So a sleeve never takes the mark of the arm's other
@@ -18,6 +18,7 @@ import math
 MAX_FACES = 200000
 MAX_POINTS = 400000
 WELD = 1e-6        # share of the size: points closer than this count as one when neighbours are looked up
+NO_PART = 'pl_none'  # names starting with pl_ are kept for part_labels.py
 CHECK, LOST = .01, .05   # share of the size a mark may move to a changed mesh: above CHECK look at it, above LOST it is lost
 
 
@@ -397,9 +398,23 @@ def read_glb(data):
 
 
 def reference_obj(mesh, labels):
-    """OBJ bytes of the mesh whose uv holds, on every corner, the number of the face's part (0 none, 1 the first)."""
-    lines = ['v %.9g %.9g %.9g' % p for p in mesh.points]
-    lines += ['vt %d 0' % k for k in range(max(labels) + 1)]
+    """OBJ bytes of the mesh with every face in a group named after its part (labels: the name of each face, or None)."""
+    lines, current = ['v %.9g %.9g %.9g' % p for p in mesh.points], False
     for face, label in zip(mesh.faces, labels):
-        lines.append('f ' + ' '.join('%d/%d' % (p + 1, label + 1) for p in face))
+        if label != current:
+            current = label
+            lines.append('g ' + (label or NO_PART))
+        lines.append('f ' + ' '.join('%d' % (p + 1) for p in face))
     return ('\n'.join(lines) + '\n').encode('ascii')
+
+
+def read_reference(data):
+    """(mesh, labels) of reference_obj."""
+    labels, current = [], None
+    for line in data.splitlines():
+        if line.startswith(b'g '):
+            current = line[2:].decode('ascii')
+            current = None if current == NO_PART else current
+        elif line.startswith(b'f '):
+            labels.append(current)
+    return read_obj(data), labels

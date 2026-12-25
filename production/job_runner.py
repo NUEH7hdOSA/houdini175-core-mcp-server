@@ -279,6 +279,10 @@ def run_admitted_job(name, args, job):
     shaped = verified_shapes(request, report)
     if shaped is not None:
      info['shape_keys'] = shaped
+    from part_labels import verified_labels
+    labelled = verified_labels(request, report)
+    if labelled is not None:
+     info['part_labels'] = labelled
     from bake_build import verified_bake
     baked = verified_bake(str(run), request, report)
     if baked is not None:
@@ -478,6 +482,10 @@ def run_admitted_job(name, args, job):
    shape_error = worker_shape_error(completed.stderr)
    if shape_error:
     failure.job_id, failure.fit_error = run.name, shape_error
+   from part_labels import worker_label_error
+   label_error = worker_label_error(completed.stderr)
+   if label_error:
+    failure.job_id, failure.fit_error = run.name, label_error
    from sim_spec import worker_sim_error
    sim_error = worker_sim_error(completed.stderr)
    if sim_error:
