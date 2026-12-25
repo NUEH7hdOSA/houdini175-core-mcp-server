@@ -34,3 +34,6 @@ runs/
 # Written by hda_library_job from the local HDA library.
 production/hda_manifest.json
 production/hda_manifest.json.tmp
+
+# Model reviews (review_open): notes, parts and copies of the models
+production/reviews/
