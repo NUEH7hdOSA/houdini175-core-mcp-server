@@ -223,3 +223,14 @@ class GlbGeometry(unittest.TestCase):
         doc['accessors'][1].update(bufferView=0, byteOffset=12)
         data = packed + blob[80:]
         self.assertTrue(compare(faces, *decode(encoded(doc, data)))['verified'])
+
+
+class UnitNormalTests(unittest.TestCase):
+    """The GLB reference keeps the direction of N: the glTF ROP writes unit normals (PolyReduce leaves N at 0.7-2.1)."""
+
+    def test_reference_normals_are_unit_length(self):
+        from native_glb import unit_normal
+        self.assertEqual(unit_normal([0., 2., 0.]), [0., 1., 0.])
+        self.assertAlmostEqual(sum(c * c for c in unit_normal([0.3, 0.4, 0.5])), 1.0, places=12)
+        self.assertIsNone(unit_normal(None))
+        self.assertEqual(unit_normal([0., 0., 0.]), [0., 0., 0.])

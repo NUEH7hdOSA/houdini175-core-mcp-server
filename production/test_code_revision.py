@@ -36,6 +36,13 @@ class CodeRevisionTests(unittest.TestCase):
         os.remove(os.path.join(self.code, 'one.py'))
         self.assertEqual(code_digest(self.code)['missing'], 1)
 
+    def test_the_listing_names_every_module_and_example(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, 'FILELIST.txt'), encoding='utf-8') as listing:
+            named = set(line.strip() for line in listing)
+        files = set(n for n in os.listdir(here) if n.endswith(('.py', '.json')) and (n.endswith('.py') or n.startswith('example_')))
+        self.assertEqual(files - named, set())
+
     def test_no_listing_gives_no_digest(self):
         os.remove(os.path.join(self.code, 'FILELIST.txt'))
         self.assertIsNone(code_digest(self.code)['sha256'])
@@ -60,6 +67,7 @@ class CodeRevisionTests(unittest.TestCase):
         self.assertIn('colliders', value['assembly_job.export'])
         self.assertIn('groups', value['assembly_job.parts'])
         self.assertIn('radius', value['assembly_job.rig.chain_weights'])
+        self.assertIn('cop_channel_pack', value['sop_graph_job.textures'])
         self.assertIn('pin_group', value['sop_graph_job.simulations']['sim_cloth'])
 
     def test_server_status_reports_code_tools_and_features(self):

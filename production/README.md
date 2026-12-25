@@ -6,7 +6,7 @@
 
 | ツール | 入力と出力 |
 |---|---|
-| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 184種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
+| `sop_graph_job` | 許可された14種のSOPと標準SOPカタログ（Core 192種・Labs 25種）、最大64ノード・96接続。固定名のHIP・BGEO・OBJを新規ジョブに保存。 |
 | `cop2_soil_job` | 128×128のCOP2土素材。6枚のPNG、COP2ソースHIP、サンプルデータを保存。 |
 | `textured_soil_job` | 固定UVの箱または平面に土素材を割り当てたHIPを保存。 |
 | `assembly_job` | 検証済みの部品を1つのHIPにまとめ、骨・スキン・モーフ・表示の組み合わせを引き継ぎ、任意でFBX・GLBを書き出す。詳しくは「部品を1つのシーンに並べる」の節。 |
@@ -88,23 +88,140 @@ SOPジョブは保存したHIPを開き直し、要求した各ノードの型�
 
 アダプターは、MCPクライアントが標準入力を閉じるまで動き続けます。以前の版は起動から300秒（5分）で必ず終了していたため、クライアントが5分前後で切断されていました。この固定の寿命はなくしました。クライアントを閉じれば標準入力が閉じるので、アダプターも終了します。
 
+Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きます。ワーカーは既定で OpenCL を CPU で動かしますが、PC によっては CPU の OpenCL で 17.5 の Vellum のプログラムを組み立てられず（ログに `clBuildProgram` の失敗が並びます）、Vellum のジョブがすべて時間切れになります。そのときはサーバーを起動するときの環境変数 `BOUNDED_MCP_OCL_DEVICETYPE` を `GPU` にすると、ワーカーが GPU の OpenCL を使います。`CPU`（または未設定・空）が既定で、それ以外の値ではアダプターは起動しません。値は起動時の環境から読み、MCPのツール呼び出しからは変えられません。
+
 使っていないアダプターを自動で終わらせたいときは、起動時の環境変数 `BOUNDED_MCP_IDLE_TIMEOUT_SECONDS` に秒数（60〜604800）を設定します。最後の応答を返してからその秒数のあいだ要求が来なければ終了します。ジョブの実行中や承認待ちの時間はアイドルに数えません。未設定・空・`0` は上限なしです。それ以外の値ではアダプターは起動しません。値は起動時に1回だけ読み、MCPのツール呼び出しからは変えられません。VEX・HScript などの承認待ちは、これとは別に1回240秒までです。
 
 ### 実行前の見積り（sop_graph_estimate）
 
 `sop_graph_estimate` は `sop_graph_job` と同じ引数を受け取り、Houdini を起動せずジョブ枠も使わずに、各ノードの見積り点数と上限までの余裕、出力ノードとグラフ全体の合計、ノード数と接続数を上限と並べて返します。上限を超える要求には `sop_graph_job` と同じ位置付きの拒否（`error.data.path`）を返します。`file_import`・ユーザーHDA・VEX・`remesh` などは宣言した `max_points` で数えます。
 
+小さな形を大きめに作って後で縮める場合は、`final_check` に最終倍率を書きます：`{"scale": 0.01, "min_size": 0.00001}`（`scale` は 0.00001〜10000、`min_size` は縮小後に残ってほしい面の厚みで、単位は m、既定 0.00001）。ファイルは作業倍率のまま書き出し、検査だけをその倍率で行います。
+
+- 見積り：生成ノード（`box`・`grid`・`sphere`・`tube`・`torus`）の値と、その後の `xform`・`subdivide` から、最終倍率での一番短い面の辺（`final_check.smallest_edge`）を計算し、三角形の高さは辺の約0.71倍まで薄くなり得るので、その分を見込んで `min_size` を下回りそうなら（`fits` が false）、元のノードを指すヒントを返します。辺の長さが値だけでは決まらないノードは `not_estimated` に並びます。
+- ジョブ：cook した出力を最終倍率に縮め、ゲーム用ファイルと同じ32ビット小数に丸めてから、全部の三角形を測ります。応答の `final_check` に、`ok`、縮小後の寸法（`final_size`）、一番薄い三角形の厚み（`thinnest`）、`min_size` より薄くなった数（`too_small`）、丸めで面の向きが5度を超えて変わった数（`turned`）、重なってしまった点の数（`collapsed_points`）、該当箇所（`places`、8件まで）が入ります。もとから潰れている三角形は `degenerate_before` に分けて数えます。
+- `ok` が false でもジョブは止まりません。結果を見て、分割を減らすか寸法を見直してください。
+- `assembly_job` では、`scale` が 1 でない部品（または `min_size` を付けた部品）を同じ方法で測り、`parts[].final_check` に返します。`assembly_estimate` は、前のジョブの記録がある部品の縮小後の寸法を `final_size` に返します。
+
 ### AI が最初に読む手順（初期化応答の instructions）
 
-初期化応答の `instructions` には、フォルダーの状態に続けて目的別の手順が入ります。手順は、最初に `server_status` を呼ぶこと、ジョブの前に同じ引数で見積りを通すこと、応答を失ったら `job_result` を使うこと、そして目的ごとのツールの順番（形を作る、組み立ててリグを付けて書き出す、既存の .hip を見る・変える、HDA を使う）と、承認が要る操作です。手順に出てくるツール名と、検査が受け付けるキーが説明文と型定義に載っていることは、`test_tool_guide.py` で確かめています。
+初期化応答の `instructions` は、最初に呼ぶツール・目的別のツールの選び方・単位・承認の短いまとめ、フォルダーの状態、詳しい手順の順に並びます。Claude Code のように、`instructions` やツールの説明を先頭の約 2048 文字で切るクライアントがあるので、まとめとフォルダーの状態はその中に収めています。`sop_graph_job` と `assembly_job` の長い説明も、先頭に要約を置きました。切られた続きは `usage_guide` で読めます。長さは `test_usage_guide.py` で確かめています。
+
+詳しい手順は、最初に `server_status` を呼ぶこと、ジョブの前に同じ引数で見積りを通すこと、応答を失ったら `job_result` を使うこと、そして目的ごとのツールの順番（形を作る、組み立ててリグを付けて書き出す、既存の .hip を見る・変える、HDA を使う）と、承認が要る操作です。手順に出てくるツール名と、検査が受け付けるキーが説明文と型定義に載っていることは、`test_tool_guide.py` で確かめています。
+
+手順には、単位などの約束（長さは m、Y が上、角度は度、シミュレーションの `frame` は 24 fps での終わりのフレーム）と、目的別のつなぎ方も入っています。
+
+- 布や袋を体に掛ける：布 → `remesh` → 留める点の `group_box` → 体を入力1にした `sim_cloth`（`drape`、`pin_group`・`attach_group`・`stitch_group`）→ 同じ体を入力1にした2つ目の `sim_cloth` で落ち着かせ、Post-Process はこちらに → `fuse`・`clean` → `delivery: hip_bgeo_glb`。
+- 剛体：ピースごとに `name` → `merge` → `sim_rigid`。
+- 見た目を保ってポリゴンを減らす：モデル（UV・法線付き）→ `quad_reduce`。
+- LOD：`polyreduce` をつなぎ、途中の段は `exports` で書き出す。
+- グループ：作ったノードの id で指し、`group_transfer` で別の形へ移す。
+
+`sop_graph_job` の型定義では、すべてのノードの種類に説明（`description`）があり、入力0・入力1が何か（たとえば `sim_cloth` は入力1が動かない衝突物、`ray` は入力1が当てる面）を書いています。数値・メニューのパラメータには、省略したときにサーバーが使う既定値（`default`）が付き、`grid`・`group_box`・`polyreduce`・`ray`・`sim_cloth`・`sim_rigid` などの主なパラメータには意味と単位の説明が付きます。説明の元は `node_help.py` です。
+
+### 目的別の手順を読む（usage_guide）
+
+`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`cloth`・`softbody`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
+
+### 作例（sop_graph_examples）
+
+`sop_graph_examples` は Houdini を起動せず、ジョブ枠も使いません。引数なしで作例の一覧を、`{"name": ...}` で手順（`steps`）、自分の形に合わせるときに変える所（`adapt`）、そのまま `sop_graph_estimate` を通る要求（`request`）を返します。作例は `cloth_drape`（布を体に掛けて落ち着かせ、整えて GLB）、`cloth_pinned`（体の上に置いた布の後ろ端を留めて、前へ垂らす）、`cloth_attach`（スカートのような筒の上端を体に貼り付けて厚みを付ける）、`cloth_stitch`（2枚の布の一辺を縫い合わせて落とす）、`cloth_layer`（軽い布で解いてから伸びを戻す）、`body_hang`（上を留めて吊ったかたまりに、金具付きのベルトを追従させる）、`rigid_drop`（箱と球を落として当たりを報告）、`lod`（PolyReduce を2段つなぎ、途中の段を OBJ で書き出す）、`group_transfer`（もう一方の形と接している所をグループにして消す）、`surface_fit`（輪を手足の周りに沿わせて、全周のすき間を読む）、`pbr_textures`（端がつながる albedo・normal・ORM の3枚の PNG）です。体の代わりには箱を使っています。どの作例も見積りをヒントなしで通ることを `test_recipes.py` で確かめています。
+
+### 見積りのヒントと、グループ指定の拒否
+
+`sop_graph_estimate` の結果には `simulations` と `hints` が入ります。`simulations` は、シミュレーションのノードごとの終わりのフレームと秒数（24 fps）、入力1の衝突物の有無、布・ソフトボディでは入力の点数と、点数 × `frame` ≤ 150000 から決まる `frame` の上限（`max_frame`）、`sim_rigid` では `frame` × `substeps` から決まるピースの数の上限（`max_pieces`）、`sim_cloth` ではジョブの中で点があるか確かめるグループです（空だと、Houdini を起動したあとで止まり、ジョブ枠を使います）。`hints` は、通るけれど意図と違いそうな指定を、場所（`path`）付きで返します。
+
+- `polyreduce` で、`target` が割合なのに `count` を書いた（またはその逆）。
+- `sim_rigid` の `pieces: name` の上流に、`name` 属性を作るノードがない。
+- 衝突物のある `sim_cloth` の後の2つ目の `sim_cloth` に衝突物がない（落ち着かせる間に体から落ちます）。
+- `pin_group` と `attach_group` を両方使った。
+
+グループを指すパラメータ（`pin_group`・`group` など）が上流のグループのノードを指していないときの拒否には、場所（例：`nodes[4].params.pin_group`）と理由（そのノードがグループを作らない、上流にない、など）と、そこで使えるグループのノードの id が入ります。
+
+### スキン付き GLB どうしの差を調べる（compare_skinned）
+
+`compare_skinned` は Houdini を起動せず、ジョブ枠も使いません。`base` と `target` には、読み込みフォルダの .glb（`{"file", "sha256"}`）か、検証済みの `assembly_job` が書き出した .glb（`{"job": ジョブID, "sha256": 応答の export.files にあるハッシュ}`）を渡します。ほかのツールで書き出した GLB も読めます（primitive ごとに別の頂点配列、複数のスキン、`mesh.extras.targetNames` のモーフ名）。
+
+メッシュは同じ名前どうし（または `meshes` の組）で、頂点は番号順（`match: "index"`）か、静止時の位置がいちばん近いもの（`match: "position"`、`match_tolerance` 以内、同じ位置の縫い目は法線と UV で決めます）で組にします。メッシュごとに、次の量の最大の差、その頂点（両方のファイルでの番号と、primitive とその中の頂点番号）、許容差（`tolerance`、既定 1e-5）を超えた数を返します。
+
+- `rest_position`：ファイルに入っている静止時の位置（スキン付きメッシュはバインドの空間）
+- `rest_skinned`：ウェイト × 関節のワールド × 逆バインドで動かした静止時の位置。関節の軸が違っても、逆バインドがそれに合っていれば同じになります
+- `morphs`：モーフごとのオフセット（モーフ単独）
+- `weights`：骨の名前ごとのウェイト（頂点の合計に対する割合）
+- `posed_skinned`：`pose`（最大 16 本。骨の head を中心にワールドの X・Y・Z の順に回し、下の骨にも伝えます）をかけたときの位置。同じワールドの回転なので、関節の軸が違うファイルどうしでも比べられます
+
+関節ごとには、ワールドの静止時の行列と逆バインド行列の差、親の違いを返します。全体の `within_tolerance` は、すべてが許容差以内で、片方にしか無いメッシュ・関節・モーフが無いときに `true` です。
+
+### 骨の位置だけを変えた結果を確かめる（compare_rebind）
+
+`compare_rebind` は、同じスキンを別の骨の位置に付け直したときに、骨だけが動いたかを確かめます。Houdini を起動せず、ジョブ枠も使いません。引数は `compare_skinned` と同じ `base`・`target`・`match`・`meshes` などです。`compare_skinned` では骨の移動が差になりますが、こちらは骨の移動を正しい変化として扱います。次をまとめて返します。
+
+- `positions_unchanged`：元の頂点の位置と、静止時のスキンの位置が変わっていないか（最大の差と、その頂点）
+- `joints.changed`：ワールドの静止時の行列が変わった関節。変更前後の行列（`world_base`・`world_target`）、head の移動量、回転量、その関節に付いている頂点の数
+- `influences_unchanged`：非ゼロの影響（どの関節に付いているか）と、その割合が同じか
+- `joints.stale_binds`：関節は動いたのに逆バインドが古いままのもの。このとき頂点は静止時の位置からずれます
+- `vertices`：元の位置と、両方のファイルの影響と重み。`vertices` で頂点を指定できます（256 個まで）。指定しないときは、動いた関節の影響が大きい 16 個です
+
+骨が 1 本以上動き、ほかがすべて同じなら `only_bones_moved` が `true` です。
+
+### 動きの中で接地と面の折り返しを調べる（motion_check）
+
+`motion_check` は、スキン付き GLB を動きの各時点の姿勢にして測ります。Houdini を起動せず、ジョブ枠も使いません。動き（`motion`）は次のどれかです。
+
+- `{"animation": 名前}`：GLB に入っているアニメーション。省くと最初のものを使います。`from` で、関節名が同じ別の GLB を指定できます。`fps`（既定 24）で時点を決めます
+- `{"file", "sha256"}`：読み込みフォルダの .json。`{"joints": [関節名], "times": [秒], "matrices": [時点][関節][16個]}` の形です。ゲームエンジンの再生中に記録した行列を渡せます
+- 同じ 3 つのキーを引数に直接書く（要求は 32,768 バイトまでなので、短い動き向けです）
+
+行列は `space`（`world` か `local`）と `matrix_order`（`column_major` か `row_major`）で読み方を指定します。向きが逆に見えるときは断ります。
+
+- `ground`：地面に付くはずの頂点の集まり（足ごとなど）。時点ごとに、いちばん低い頂点の地面からの高さを返します。負の値は地面より下です。`support` は、すべての集まりの中でいちばん低い値です
+- `faces`：調べる面の集まり（肩や膝など）。時点ごとに、関節が運ぶ向きに対して裏返った面（`turned_over`、法線の内積が負）、90 度を超えて折れた辺（`folded_edges`）、面積のない面（`zero_area`）を数えます
+- `determinant`：関節の回転行列式の最小と最大。回転なら 1、反転していれば負です
+
+頂点の集まりは、`mesh` と、`joints`（その骨の割合の合計が `min_weight` 以上）、`vertices`（番号の範囲）、`box`（静止時の位置の箱）で選びます。`findings` に見つかったことの名前、`summary` に最悪の時点と、その頂点・面・関節が入ります。1 回に 240 時点、（頂点数＋面数）×時点数で 200 万までです。モーフは反映しません。
+
+### 動きの中で服が体を突き抜けないか調べて直す（clothes_check）
+
+`clothes_check` は、スキン付き GLB の体と服を、歩く・跳ぶ・しゃがむなどの姿勢にして、服や装飾が体を突き抜ける場所を返します。`fix` を付けると、突き抜けた頂点に下の体のウェイトを移し、服が覆っている体の面を必要な分だけ取り除いた新しい GLB を `runs/<ジョブ>/artifacts/export/` に書き、読み直して再検査します。書き出しフォルダがあれば、そこにもコピーします。Houdini を起動せず、ジョブ枠も使いません。使い方と限界は [CLOTHES_IN_MOTION.md](CLOTHES_IN_MOTION.md) にあります。
+
+### 外部で測った値と画像の差をまとめる（measurement_report）
+
+`measurement_report` は、ゲームエンジンなど、このサーバーの外で測った値を、対象のファイルと結び付けて 1 つの報告にします。Houdini を起動せず、ジョブ枠も使わず、ファイルも書きません。
+
+- `files`：対象のファイル。読み込みフォルダのファイル（`{"name", "file", "sha256"}`）か、検証済みのジョブが作ったファイル（`{"name", "job", "sha256"}`、`render.png` など）です。SHA-256 をもう一度照合します
+- `images`：同じ大きさの PNG の組。違う画素の数と割合、最大と平均の差、シルエットの重なりを返します。シルエットは `mask` で決めます（`alpha`、明るさの `brightness`、背景色からの距離の `background`）。`in_both`・`only_in_base`・`only_in_target`・`overlap`（両方にある画素 ÷ どちらかにある画素）、囲む箱と重心のずれが入ります
+- `measurements`：外部で測った値。数値か、2 次元・3 次元の目印の座標です。`expected` と `tolerance`（座標では距離）、または `min`・`max` と比べます
+
+`max_different_share`・`min_overlap` などの上限を付けた項目が外れると、`outside_limits` にその名前が入ります。値そのものが正しく測られたかは、このサーバーでは確かめられません。PNG は 8 ビットか 16 ビットで、1 枚 210 万画素（1920×1080 が入る大きさ）までです。
+
+### 操作を変えて、まとめて組み直して書き出す（assembly_controls_job）
+
+`assembly_controls_job` は、体の比率を変える操作（コントロール）を宣言して、条件ごとに組み直し・キャプチャのやり直し・書き出しを 1 回の呼び出しで行います。
+
+- `assembly`：`assembly_job` の引数（`rig.skeleton`、スキン付きの部品、GLB の書き出しが必要。`rig.parametric` と `add_chains` は付けません）
+- `controls`（16 個まで）：`{"name", "min", "max", "default", "drives": [{"bone", "head": [dx, dy, dz], "tail": [dx, dy, dz], "section": ds}]}`。値が既定から 1 増えるごとに、骨の head・tail をそのベクトル（m）だけ動かし、太さの倍率を ds だけ変えます。同じ骨を動かす操作は足し合わせます
+- `mirror`（任意）：`rig.parametric.mirror` と同じ
+- `conditions`（1〜3 個）：`{"name", "values": {操作名: 値}}`。書かない操作は既定の値です
+
+条件ごとに `rig.parametric` の表（`head_offset`・`tail_offset`・`sections`）を作り、それぞれを 1 つの `assembly_job`（新しい Houdini のプロセス）として走らせます。既定の値で最初に 1 回、条件のあとにもう 1 回走らせるので、Houdini は最大 5 回起動します（呼び出しは 1 回、ジョブ枠も 1 つ。数分かかります）。最初の Houdini を起動する前に、すべての条件の表と入力を検査します。
+
+走らせたあと、Houdini を使わずに、各条件の GLB を既定の GLB と `compare_skinned` と同じ方法で比べ、頂点とモーフごとのいちばん大きい変化を `against_defaults` に返します。最後の既定の回は最初の回と、すべての頂点の位置（静止時とスキン後）、すべてのモーフ、すべてのウェイト、すべての関節の行列で 1e-9 以内に一致しなければなりません。一致しないとき（前の条件のキャプチャやモーフが残ったとき）は失敗にします。条件ごとの `job_id` でそれぞれのファイルを使えます。
 
 ### サーバーの状態と、応答を失ったときの結果照会（server_status と job_result）
 
 `server_status`（引数なし）は Houdini を起動せず、ジョブ枠も使いません。`server_instance`（サーバープロセスごとに新しい値）と `process_id`、`started_at`、`uptime_seconds`、この照会の前のアイドル秒数、`idle_timeout_seconds`（`null` は上限なし）、ジョブ枠の上限・使用数・残り、直近のジョブ（ツール名、`request_sha256`、成功か失敗か、ジョブID）を返します。`server_instance` が前と同じならサーバーは再起動していないので、切断はクライアント側の問題と判断できます。サーバーは1回に1つの呼び出しだけを処理するため、この応答が返った時点で実行中のジョブはありません。
 
-動いているコードと使える機能も返します。`code.sha256_at_start` は `FILELIST.txt` に載っているファイルの起動時のハッシュです。`code.git_commit_at_start` は、Git の作業フォルダーから起動したときのコミットです（コマンドは実行せず、`.git` のファイルを読むだけです）。`code.changed_on_disk_since_start` が `true` のときは、起動したあとでファイルが更新されています。このプロセスのツール定義と検査は古いので、MCP サーバーを起動し直してください（クライアントで接続し直します）。`tools` はこのプロセスが出しているツール名です。`features` は、assembly_job の部品・書き出し・chain_weights とシミュレーションのノードが受け付けるキーで、検査に使う定義から作ります。新しい機能を使う前に、ここに目的のキーがあるかを確かめられます。パスやファイル名は含みません。
+動いているコードと使える機能も返します。`code.sha256_at_start` は `FILELIST.txt` に載っているファイルの起動時のハッシュです。`code.git_commit_at_start` は、Git の作業フォルダーから起動したときのコミットです（コマンドは実行せず、`.git` のファイルを読むだけです）。`code.changed_on_disk_since_start` が `true` のときは、起動したあとでファイルが更新されています。このプロセスのツール定義と検査は古いので、MCP サーバーを起動し直してください（クライアントで接続し直します）。`tools` はこのプロセスが出しているツール名です。`features` は、assembly_job の部品・書き出し・chain_weights とシミュレーションのノードが受け付けるキーと、`textures` で使えるノードの種類で、検査に使う定義から作ります。新しい機能を使う前に、ここに目的のキーがあるかを確かめられます。パスやファイル名は含みません。
+
+`limits` には、ツールごとの上限が入ります（`sop_graph_job` のノード数・接続数・点数・シミュレーション数、`assembly_job` の部品数・点数・骨・鎖・モーフ・バリアント数、`compare_skinned` の頂点数、`hip_edit_job` の変更数、要求1行のバイト数など）。`seconds` は、そのジョブを止めるまでの秒数です。どの値も、要求を断る検査と同じ定数から作るので、表の値ちょうどまでは通り、1つ多いと断られます。大きい作業を分けるときは、先にここを見てください。
 
 `libraries` には import・hip・hda・export・labs の各フォルダーについて、`enabled`、`readable`、`state` と、ユーザーが先にすべき対応（`action`）が入ります。`state` は `ready`、`directory_unset`（環境変数が未設定）、`not_absolute`、`not_found`、`not_a_directory`、`not_a_file`、`access_denied`（読み取り権限なし）、`not_writable`（export のみ）、`scan_failed`（一覧を取れない）のどれかです。パスやファイル名は含みません。同じ内容の要約が初期化応答の `instructions` と、`list_import_files`・`list_hip_files`・`hda_library_job` の説明文の末尾にも入ります。
+
+### このセッションだけフォルダーを切り替える（session_library）
+
+使用者がサーバーを起動するときに、切り替えてよいフォルダーを `BOUNDED_MCP_IMPORT_DIR_CHOICES`（hip・hda・export は `BOUNDED_MCP_HIP_DIR_CHOICES` などの同じ形）に `名前=絶対パス|名前=絶対パス` で並べておきます。AI は `session_library` に `{"library": "import", "choice": "名前"}` を渡します。パスは渡せず、一覧にない名前は `unknown_choice` で断ります。クライアントの承認画面（MCP elicitation）に、そのフォルダーのパスが出ます。使用者が許可したときだけ切り替わります（`BOUNDED_MCP_LIBRARY_AUTO_APPROVE=1` で起動したときは画面なし）。フォルダーが `ready` でないときは何も変えずに状態の名前を返します。承認画面を出せないクライアントでは `no_approval_prompt` で断ります。
+
+切り替えたあとは、一覧ツール・ジョブ・`server_status` が同じフォルダーを使います。`server_status` の `libraries.<名前>` には `source`（`start_setting` か `session_choice`）、`session_choice`、`choices`（並べた名前だけ）が入り、パスは入りません。`choice` に `null` を渡すと起動時の設定に戻ります。選んだフォルダーはこのプロセスの中だけのもので、サーバーが終わると消えます。Houdini は起動せず、ジョブ枠も使いません。
 
 `list_import_files` と `list_hip_files` がフォルダーを使えないときは、`{"error": "access_denied", "library": "import", "action": ..., "started_houdini": false}` のような JSON を返します。個々のファイルが読めないときは、そのファイルの項目だけが `"readable": false, "error": "file_unreadable"` になります。この2つと `server_status`・`job_result` はジョブ枠（1プロセス6ジョブ）に数えません。枠を使い切ったときは `job_budget_exhausted` を返します。
 
@@ -155,21 +272,22 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 ### 円柱・ミラー・細分化・頂点色
 
 - `tube` は円柱・円錐台を作る生成SOPです（入力なし）。`radius` は下端と上端の半径（各0.005〜5）、`height` は高さ（0.01〜20）、`center` は中心、`rows`（2〜32）と `cols`（3〜48）は分割数、`caps` はふたの有無（0または1）です。Y軸方向の多角形メッシュに固定します。点数は `rows`×`cols` で見積もります。
-- `mirror` は入力を `origin` を通り `dir` を法線とする平面で反転し、元の形状も残します。`dir` は各成分-1〜1で、ゼロベクトルは受け付けません。`consolidate` を1にすると継ぎ目の点を結合します。点数は入力の2倍で見積もります。
-- `subdivide` は OpenSubdiv Catmull-Clark で `iterations` 回（1または2）細分化します。点数は入力×4の `iterations` 乗で見積もります。
+- `mirror` は入力を `origin` を通り `dir` を法線とする平面で反転し、元の形状も残します。`dir` は各成分-1〜1で、ゼロベクトルは受け付けません。`consolidate` を1にすると継ぎ目の点を結合し、`tolerance`（0〜1、既定0.0001）以内の点を同じ点とみなします。`keep_original`（既定1）を0にすると反転した側だけを残します。点数は入力の2倍で見積もります。
+- `subdivide` は `iterations` 回（1〜3）細分化します。`algorithm` は osdcc（OpenSubdiv Catmull-Clark、既定）/osdloop（三角形向けの Loop）/osdbilinear（形を丸めず面だけ分ける）/houdini です。`boundary` は開いた縁の点の扱い（none/edge/corner、既定 corner＝角を保つ）、`uv_interpolation` はUVなど頂点属性の補間（none/corner/corner1/corner2/sharp/bilinear、既定 corner1）で、UVの島の縁をずらしたくないときは corner や bilinear を選びます。点数は入力×4の `iterations` 乗で見積もります。
+- `normal` は頂点法線を作ります。`cusp_angle`（0〜180度、既定60）より急な角は硬い辺として分け、180にすると全体をなめらかにします。`weighting` は面の重み付け uniform/angle/area（既定 angle）、`reverse` を1にすると向きを反転します。
 - `color` は点属性 `Cd` に一色（各成分0〜1）を設定します。`hip_bgeo_glb` ではGLBの頂点色 COLOR_0 を元の `Cd` と照合します。
 
 いずれも入力スロット0に1本つなぎます（`tube` を除く）。各ノードの見積もり点数は20,000以下、グラフ全体の合計は400,000以下です。
 
 ### 標準SOPカタログ（Core 17.5 と SideFX Labs 17.5）
 
-上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 138種と SideFX Labs SOP 25種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
+上記の手書きSOPに加えて、`sop_catalog.py` の許可リストにある標準SOP 142種と SideFX Labs SOP 25種を `sop_graph_job` で使えます。各ノードは型・範囲つきのリテラル値と、決まったメニュー値（文字列）だけを受け付けます。グループ式・Python・式・任意パス・任意の属性名は受け付けず（グループは下記の名前付きグループだけ。VEXは使用者が承認した vex_wrangle だけ）、それ以外のHoudiniパラメータは既定値のままです。パラメータ名・メニュー値・演算子のバージョンは Houdini 17.5.460 の実物（`hou.NodeType.parmTemplates()`）から読み取り、[sop_catalog_parms_175.json](sop_catalog_parms_175.json) と照合するテストで固定しています。保存したHIPを開き直し、要求どおりの値・接続・表示ノードであることも既存のSOPと同じく検査します。
 
 `point_generate` と `extract_centroid` は点だけ、`ends`・`carve`・`convertline` は開いた線を出すので、ジョブの最終出力にはできません（`copytopoints` や `polywire` などで面にしてから出力します）。`point_generate` は入力なしで原点に点を作ります（位置は `vex_wrangle` などで決めます）。Cap SOP はポリゴンの面ごとに蓋を作って点が最大8倍に増えるため入れていません。穴をふさぐには `polycap` を使います。`curve` も開いた線を出すので、`polywire` や `polyextrude`（`closed` 1 のとき）で面にしてから出力します。`polyspline`・`polypath` も線を出します。`hf_erode` は保存前と開き直し後の2回、指定フレームまで浸食を計算するので、最大10フレームにしています（140×140ボクセル・10フレームのジョブで約23秒）。
 
 点数は種類ごとの控えめな見積もりで検査します（変形・属性系は入力と同数、`polybevel` は入力×2×(分割+1)×(分割+2)、`polywire` は入力×4×辺数×(分割+1)、`resample` は入力×4×`max_segments`、`boolean` は入力合計×3、`copytopoints` は入力0×入力1、`scatter` は `count`、`extrude_faces` は入力×(分割+2)、`sweep` は入力0×入力1、`ray` は入力0と同数、`voronoifracture` は (入力0＋40×入力1)×2、テスト形状は Houdini 17.5.460 で数えた固定点数、`vdb_to_mesh` は1ノード上限の20,000、`font` は1文字400点、`edgedivide` は入力×(1+3×分割)、`polybridge` は入力×(2+分割)、`polyexpand2d` は入力×(2+2×分割)、`knife` は入力×2、`starburst` は入力×3）。各ノード20,000点・全体400,000点の上限は変わりません。入力数の列が2のノードはスロット0と1の両方につなぎます。
 
-**名前付きグループ。** `group_box`（中心と大きさの箱に入るプリミティブまたは点）、`group_normal`（法線が `dir` から `angle` 度以内のプリミティブ）、`group_every`（`every` 個ごとに `take` 個）、`group_combine`（上流の2グループの和・積・排他・差）は、自分のノードidと同じ名前のグループを作ります。`blast`、`extrude_faces`、`smooth`、`mountain`、`peak`、`uvtransform`、`uvflatten` の `group` には、そのノードより上流にある `group_box`/`group_normal` のidだけを書けます（`group_combine`、`group_every` のidも使えます）。並列の枝・下流・存在しないid・グループ式（`0-3`、`@P.y>0` など）は実行前に拒否されます。`group` を省略すると入力全体が対象です。`test_squab` は medium/hard が1ノード20,000点を超えるため easy だけです。
+**名前付きグループ。** `group_box`（中心と大きさの箱に入るプリミティブまたは点）、`group_normal`（法線が `dir` から `angle` 度以内のプリミティブ）、`group_every`（`every` 個ごとに `take` 個）、`group_combine`（上流の2グループの和・積・排他・差）、`group_expression`（VEXの式1つ、例 `@P.y > 0.5`、で点・プリミティブ・頂点を選ぶ）、`group_rename`（上流グループの名前を変える）、`hit_group` 1 の `ray`（当たった点）はグループを作ります。グループ名は `group_name`（英字か `_` で始まる英数字と `_`、48文字まで、ジョブ内で重複不可）を書けばその名前、省略すればノードidです。`blast`、`extrude_faces`、`smooth`、`mountain`、`peak`、`uvtransform`、`uvflatten`、`sim_cloth` の `pin_group` などのグループ欄には、そのノードより上流にあるこれらのグループノードのidを書きます（Houdini には自動でそのグループ名が入ります）。並列の枝・下流・存在しないid・グループ式（`0-3`、`@P.y>0` など）は実行前に拒否されます。`group` を省略すると入力全体が対象です。`group_expression` の式は VEX として動くので、`vex_wrangle` と同じく使用者の承認（またはサーバー起動時の自動承認設定）が必要です。`group_transfer` は入力1のグループ（`group`、入力1の上流のグループノード）を、`distance` 以内にある入力0の点・プリミティブへ同じ名前で写します。`group_delete` はグループを消し、`group_rename` は名前を変えます。そのあとのノードが元のグループを読むことは拒否されます（名前を変えたグループは `group_rename` のidで参照します）。`test_squab` は medium/hard が1ノード20,000点を超えるため easy だけです。
 
 **属性とパック。** 属性名は種類ごとの決まった候補だけです（`attribblur` は Cd/P/N、`attribtransfer` は Cd/N/Alpha、`attribpromote` は Cd/Alpha/pscale、`enumerate` は index/id、`cluster` は cluster）。`pack` の出力はパック済みプリミティブで、`unpack` 以外のSOPにはつなげず、ジョブの出力にもできません。`explodedview` は `name` 属性で部品を分けるので、`assemble` や `voronoifracture` の後ろで使います。
 
@@ -181,7 +299,7 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 |---|---|---|---|
 | `assemble` | `assemble` | 1 | — |
 | `attribblur` | `attribblur` | 1 | `attribute` Cd/P/N, `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `mode` laplacian/volpreserving |
-| `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices |
+| `attribcopy` | `attribcopy` | 2 | `attribute` Cd/uv/N/P, `class` points/prims/vertices, `new_name` ''（同じ名前）/prevpos/rest（入力1の属性をその名前で入力0に写す。`detangle` 用の前の位置は `attribute` P と `new_name` prevpos） |
 | `attribcreate` | `attribcreate::2.0` | 1 | `name`（小文字で始まる新しい名前。既にある属性は上書きせずエラー）, `class` detail/primitive/point/vertex, `type` float/int, `size` 1〜3, `value` -1000〜1000 |
 | `attribdelete` | `attribdelete` | 1 | `point`・`primitive`・`vertex`・`detail` それぞれ空白区切りの属性名（最大8つ、ワイルドカードなし、`P` は消せない） |
 | `attribnoise` | `attribnoise` | 1 | `amplitude` 0〜10, `attribute` Cd/P, `element_size` 0.01〜100, `offset` -100〜100 |
@@ -204,7 +322,9 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `convex_decomposition` | `convexdecomposition` | 1 | `max_concavity` 0.001〜10, `solid` 0〜1 |
 | `copytopoints` | `copytopoints` | 2 | `pack` 0〜1 |
 | `curve` | `curve` | 0 | `points` "x,y,z x,y,z ..." の文字列または `[[x,y,z], ...]` の数値配列（2〜32点、各成分は小数点以下6桁まで、±999 m 以内）, `unit` m/cm/mm（既定 m、メートルへ厳密に換算）, `closed` 0〜1 |
-| `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1 |
+| `deltamush` | `deltamush` | 1 | `iterations` 1〜100, `pin_border` 0〜1, `step` 0〜1, `method` uniform/edgelength（辺の長さで重み付け）, `recompute_normals` 0〜1（既定1） |
+| `detangle` | `detangle` | 1 | 点属性 `prevpos`（衝突していない前の位置）からの動きを見て、めり込みや自己交差を押し戻します（Vellum の後処理と同じノード）。`prevpos` は `attribcopy`（`attribute` P、`new_name` prevpos、入力1に変形前の形）で用意します。属性がないと Houdini は何もせずに形を通してしまうため、入力0の上流に `new_name` prevpos の `attribcopy` がないジョブは実行前に拒否します。`thickness` 0.001〜1（既定0.05）, `self_collisions` 0〜1（既定1）, `cap_displacement` 0〜1 と `max_displacement` 0〜10（1点の移動量の上限）, `resolve_all` 0〜1 と `resolve_all_passes` 1〜10, `self_friction`・`external_friction` 0〜1 |
+| `detangle_collider` | `detangle` | 2 | `detangle` と同じで、入力1を動かない衝突物（体など）として使います。入力1の点数は数えず入力0と同数で見積もります |
 | `dissolve` | `dissolve::2.0` | 1 | `group` group_box/group_normal の id（必須） |
 | `edge_flip` | `edgeflip` | 1 | `cycles` 1〜10（三角形どうしの共有エッジを回す。先に triangulate） |
 | `edgecusp` | `edgecusp` | 1 | — |
@@ -219,10 +339,14 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `fractal` | `fractal` | 1 | `direction` -1〜1, `divisions` 1〜4, `fixed_boundary` 0〜1, `scale` 0〜10, `seed` 0〜9999, `smooth` 0〜1 |
 | `fracture_points` | `voronoifracturepoints` | 1 | `count` 1〜200, `seed` 0〜9999 |
 | `fuse` | `fuse::2.0` | 1 | `distance` 0〜10 |
-| `group_box` | `groupcreate` | 1 | `center` -50〜50, `element` primitive/point, `partial` 0〜1, `size` 0.001〜100 |
-| `group_combine` | `groupcombine` | 1 | `a` group_box/group_normal の id（必須）, `b` group_box/group_normal の id（必須）, `operation` or/and/xor/sub |
-| `group_every` | `grouprange` | 1 | `element` prims/points, `every` 2〜100, `offset` 0〜99, `take` 1〜99 |
-| `group_normal` | `groupcreate` | 1 | `angle` 0〜180, `dir` -1〜1 |
+| `group_box` | `groupcreate` | 1 | `center` -50〜50, `element` primitive/point, `partial` 0〜1, `size` 0.001〜100, `group_name`（省略でid） |
+| `group_combine` | `groupcombine` | 1 | `a` group_box/group_normal の id（必須）, `b` group_box/group_normal の id（必須）, `operation` or/and/xor/sub, `group_name`（省略でid） |
+| `group_delete` | `groupdelete` | 1 | `group` 上流のグループノードの id（必須） |
+| `group_every` | `grouprange` | 1 | `group_name`（省略でid）, `element` prims/points, `every` 2〜100, `offset` 0〜99, `take` 1〜99 |
+| `group_expression` | `groupexpression` | 1 | `code` VEXの式（使用者の承認が必要）, `element` point/primitive/vertex, `group_name`（省略でid） |
+| `group_rename` | `grouprename` | 1 | `group` 上流のグループノードの id（必須）, `group_name` 新しい名前（省略でid） |
+| `group_transfer` | `grouptransfer` | 2 | `group` 入力1の上流のグループノードの id（必須）, `distance` 0.0001〜100 |
+| `group_normal` | `groupcreate` | 1 | `angle` 0〜180, `dir` -1〜1, `group_name`（省略でid） |
 | `hf_blur` | `heightfield_blur` | 1 | `iterations` 1〜50, `method` blur/boxblur/expand/shrink, `radius` 0〜50 |
 | `hf_clip` | `heightfield_clip` | 1 | `clip_max` 0〜1, `clip_min` 0〜1, `max_height` -100〜100, `min_height` -100〜100, `soft` 0〜1 |
 | `hf_create` | `heightfield` | 0 | `center` -50〜50, `grid_spacing` 0.02〜10, `initial_height` -50〜50, `size` 1〜200 |
@@ -303,11 +427,11 @@ UVまたは法線を要求した標準OBJジョブでは、親プロセスが保
 | `polyframe` | `polyframe` | 1 | `entity` primitive/point, `orthogonal` 0〜1, `style` edge1/edge2/primC/texuv |
 | `polyloft` | `polyloft` | 1 | `close_u` 0〜1, `close_v` 0〜1 |
 | `polypath` | `polypath` | 1 | `close_loops` 0〜1, `max_gap` 0〜10 |
-| `polyreduce` | `polyreduce::2.0` | 1 | `percentage` 1〜100 |
+| `polyreduce` | `polyreduce::2.0` | 1 | `target` poly_percent（面の割合）/pt_percent（点の割合）/poly_count（面の数）/pt_count（点の数）、`percentage` 1〜100（割合のとき）、`count` 4〜20000（数のとき）、`keep_reducing` 0/1 と `tolerance` 0〜1（形が許容差に収まる間は目標を越えて減らす）、`original_points` 0/1（元の点の位置だけを使う）、`preserve_quads` 0/1（四角形だけの入力を四角形のまま減らす）、`equalize_lengths` 0〜1、`boundary_weight` 0.1〜100（開いた縁を守る強さ）、`seam_weight` 0.1〜100（UVなど頂点属性の継ぎ目を守る強さ）、`seam_attributes` all（N以外の全頂点属性）/uv |
 | `polyspline` | `polyspline` | 1 | `basis` bezier/sbezier/c1bezier/degree2/bspline/cardinal/linear, `divisions` 1〜32, `tension` 0〜2 |
 | `polywire` | `polywire` | 1 | `radius` 0.0005〜5, `segments` 1〜8, `sides` 3〜16 |
 | `prim_transform` | `primitive` | 1 | `rotate` -360〜360, `scale` 0.01〜100, `translate` -50〜50 |
-| `ray` | `ray` | 2 | `dir` -1〜1, `lift` -10〜10, `method` minimum/project |
+| `ray` | `ray` | 2 | `method` minimum/project, `dir` -1〜1, `dir_from` vector/normal（normal は入力0の N）, `lift` -10〜10, `scale` 0〜1, `bias` 0〜10, `max_distance` 0〜100（0で無制限）, `reverse_rays` 0〜1, `group` 上流の点グループノードの id（省略で全体）, `put_distance`（dist）・`put_normal`（N）・`put_hit_prim`（hitprim）・`put_hit_uv`（hitprimuv） 0〜1, `hit_group` 0〜1（当たった点のグループ、名前は `group_name`、省略でid） |
 | `rbd_fracture` | `rbdmaterialfracture::2.0` | 1 | `pieces` 2〜30, `seed` 0〜1000 |
 | `relax` | `relax` | 1 | `group` group_box/group_normal の id（省略で全体）, `iterations` 1〜100, `radius` 0.001〜100 |
 | `remesh` | `remesh` | 1 | `target_edge` 0.01〜10, `iterations` 1〜10, `smoothing` 0〜1, `max_points` 1〜20000（点数の上限。超えるとジョブが止まる） |
@@ -536,7 +660,7 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 ### 前のジョブの出力を使う（job_output）
 
-`job_output` ノードは、このサーバーで先に成功したジョブの `geometry.bgeo.sc` を、ジョブID（32桁の16進）と、そのジョブの応答の `files` にある SHA-256（64桁の16進）だけで指定して読み込みます。パスは受け取りません。ワーカーを起動する前に、そのジョブの PROCESS.json の `sop_readback_verified` が true、RESULT.json の `own_bgeo_reloaded` が true で同じ SHA-256 を記録していること、ファイルがいまも同じ SHA-256 であること、記録された点数が `max_points` 以下であることを確かめます。どれかが違えば理由を返して止めます。ワーカーはファイルを `artifacts/imports/job_<ジョブID>.bgeo.sc` にコピーし（ここでも SHA-256 を照合）、File SOP がそのコピーを読みます。読み込みフォルダーの設定は要りません。
+`job_output` ノードは、このサーバーで先に成功したジョブの `geometry.bgeo.sc` を、ジョブID（32桁の16進）と、そのジョブの応答の `files` にある SHA-256（64桁の16進）だけで指定して読み込みます。パスは受け取りません。ワーカーを起動する前に、そのジョブの PROCESS.json の `sop_readback_verified` が true、RESULT.json の `own_bgeo_reloaded` が true で同じ SHA-256 を記録していること、ファイルがいまも同じ SHA-256 であること、記録された点数が `max_points` 以下であることを確かめます。どれかが違えば理由を返して止めます。ワーカーはファイルを `artifacts/imports/job_<ジョブID>.bgeo.sc` にコピーし（ここでも SHA-256 を照合）、File SOP がそのコピーを読みます。読み込みフォルダーの設定は要りません。 `part` に部品の id を書くと、前の `assembly_job` の部品（`parts/<id>.bgeo.sc`）を、`parts[].copy.converted.sha256`（.bgeo の部品なら `parts[].copy.sha256`）で読みます。骨付きの GLB・FBX を、ウェイトごと `sop_graph_job` で加工するときに使います。
 
 ```json
 {"id": "part_a", "type": "job_output", "params": {"job": "<ジョブID>", "sha256": "<geometry.bgeo.sc の SHA-256>", "max_points": 4000}}
@@ -546,11 +670,24 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 `assembly_job` は、検証済みの部品を最大32個、1つの新しい HIP（`artifacts/assembly.hip`）に並べます。各部品は前のジョブの出力（`{"job": ID, "sha256": ...}`）か、読み込みフォルダーの .bgeo/.bgeo.sc、またはスキン付きの .fbx/.glb（`{"file": 名前, "sha256": ...}`、下の「スキン付きの FBX・GLB を部品と骨格に使う」）で指定し、移動・回転・拡大と `max_points`（1部品300,000点まで、合計300,000点まで。読み込んで並べるだけのジョブの上限で、形を作るジョブの上限とは別です）を付けます。ワーカー起動前に出どころとハッシュを確かめ、コピー時にもう一度照合し、部品ごとに /obj のオブジェクトを作って保存し、開き直して点数・面数・トポロジーと位置のハッシュ・変換値を比べます。`assembly_estimate` は同じ引数で、Houdini を起動せずに各部品の記録済み点数と合計を返します。
 
+**進み具合と、失敗した段階。** `assembly_job` は、入力の検査（`input_check`）、組み立て（`assembly`）、保存した HIP の開き直し（`reopen`）、書き出し（`export`、指定したときだけ）、報告（`report`）、Houdini の外での最終照合（`final_check`）の順に進みます。成功した応答の `stages` に各段階の秒数が入ります。失敗や時間切れのときは、エラー文の最後に `Failed stage: reopen (...)` のように、止まった段階が付きます。クライアントが `tools/call` の `_meta.progressToken` を送ったときは、段階が変わるたびに MCP の `notifications/progress` を送ります。送らないクライアントへの動作は変わりません。
+
+**組み立てた HIP の中を調べる（inspect_assembly）。** `inspect_assembly` に `{"job": ジョブID}` を渡すと、前の `assembly_job` が作った HIP を新しい Houdini で開き、何に依存しているかと、どこを編集できるかを返します（ジョブ枠を1つ使います）。元のジョブのファイルは変えません。HIP だけを新しいフォルダーにコピーし、シーンが名前を出しているファイルだけを横に置いて、全部の部品とバリアントを調理し直します。点の数・面・位置が元のジョブと同じでなければ失敗にします。
+
+- `dependencies.files`：`$HIP` からの場所、SHA-256、それを読むパラメータ。`external` と `external_count` は外のファイルや HDA への依存です。0 なら `self_contained` が `true` で、別のフォルダーに移しても開けます
+- `parts`：部品ごとのオブジェクト、元の入力、ノードの順番と役割。`edit: false` のノードはスキンの対応を保つためのもので、触らないほうがよい場所です
+- `editable`：編集に向くパラメータと今の値（部品の位置・回転・大きさ、部品のファイル、モーフの重み）
+- `bones.listed`：骨の親・位置・回転。`variants`：それぞれが見せる部品
+- `probes`：モーフの重み1つと骨1本を試しに動かし、形が付いてくるかを見た結果です。値は元に戻します
+
 #### 既存の骨とスキンウェイトを引き継ぐ（rig と skin）
 
 骨は `/obj/Rig` の Bone オブジェクトとして作り直します。骨の情報は次のどちらかから取ります。
 
-- `rig.skeleton`：読み込みフォルダーの骨格 JSON（`{"file": 名前, "sha256": ...}`）。骨のリスト、`{"bones": [...]}`、`{骨名: 骨}` のどれでもよく、各骨は `id` か `name`、位置（`head`・`position`・`origin`・`translate` のどれか）、任意で `tail`・`parent`（親のない骨は複数可）・`basis` を持ちます。ほかのキーは無視します。位置の単位（m・cm・mm）は、引数の `rig.unit` か、骨格 JSON のトップレベルの `"unit"`（`{"unit": "cm", "bones": [...]}` のように骨と同じ階層）で指定します。両方あって食い違うときは、ワーカーを起動する前に `rig.unit` の場所つきで拒否します。どちらも無ければ m です。結果の `unit` と `unit_from` に、使った単位とその出どころが出ます。`basis`（3×3 の回転。行・列のどちらの並びでもよく、1つの軸が骨の向きに沿っていること）があれば、骨のロールをそれに合わせます。basis を持つ骨すべてが同じ並び（すべて行、またはすべて列）で読めるときだけ使います。1本でも読めない骨がある（回転でない、骨に沿う軸がない、行と列で違うロールになる）ときや、行と列が混ざるときは、ファイルの basis が別の決まり（親からの相対など）だと見なして、どの骨にも使いません。そのときは結果が `basis_used: false` になり、`basis_reason` に理由を出します（変形は捕捉変換を差し替えるので、ロールに関係なく正しく動きます）。英数字と `_` 以外を含む骨名（`mixamorig:Hips`、`spine.001` など）は `_` に置き換えた名前で Houdini に作ります（置き換えは結果の `renamed_bones` に出ます）。`tail` が無い骨は最初の子の位置へ向けます。
+- `rig.skeleton`：読み込みフォルダーの骨格 JSON（`{"file": 名前, "sha256": ...}`）。骨のリスト、`{"bones": [...]}`、`{骨名: 骨}` のどれでもよく、各骨は `id` か `name`、位置（`head`・`position`・`origin`・`translate` のどれか）、任意で `tail`・`parent`（親のない骨は複数可）・`basis` を持ちます。ほかのキーは無視します。位置の単位（m・cm・mm）は、引数の `rig.unit` か、骨格 JSON のトップレベルの `"unit"`（`{"unit": "cm", "bones": [...]}` のように骨と同じ階層）で指定します。両方あって食い違うときは、ワーカーを起動する前に `rig.unit` の場所つきで拒否します。どちらも無ければ m です。結果の `unit` と `unit_from` に、使った単位とその出どころが出ます。`basis`（3×3 の回転。行・列のどちらの並びでもよく、1つの軸が骨の向きに沿っていること）があれば、骨のロールをそれに合わせます。basis を持つ骨すべてが同じ並び（すべて行、またはすべて列）で読めるときだけ使います。1本でも読めない骨がある（回転でない、骨に沿う軸がない、行と列で違うロールになる）ときや、行と列が混ざるときは、ファイルの basis が別の決まり（親からの相対など）だと見なして、どの骨にも使いません。そのときは結果が `basis_used: false` になり、`basis_reason` に理由を出します（変形は捕捉変換を差し替えるので、ロールに関係なく正しく動きます）。
+  `rig.parametric` を付けると、関節の表から体の比率を変えます（`rig.skeleton` が必要で、`add_chains` とは別のジョブにします）。`joints` に骨ごとの新しい静止時の `head`・`tail`（m、片方だけでも可）、`sections` に骨のまわりの太さの倍率（0.1〜10）、`mirror` に `{"axis": "x", "pairs": [[左, 右], ...]}` か `{"axis": "x", "replace": ["_L", "_R"]}` を書くと、片側だけ書いた骨の反対側を鏡写しで埋めます。表に無い骨は親に運ばれます（head は親の写像で動き、長さは保ったまま親と一緒に向きを変えます）。骨の名前や本数は決めていないので、どの骨格でも使えます。
+  骨ごとに、古い向きから新しい向きへの最小の回転、骨の向きの伸び（新しい長さ ÷ 古い長さ）、まわりの倍率からなるアフィン写像を作り、各点は自分のウェイトでその写像を混ぜて動きます。delta のモーフは写像の線形部分で、position のモーフと捕捉変換は写像そのもので動きます。ウェイトと面の構成は変えず、書き直したあとで確かめます。同じ処理を変化なしの表でも走らせ、どの点も動かないこと（1e-9 以下）を確かめます。そのあと表を骨格の静止時として骨を作り、捕捉変換を作り直すので、静止時に点が動かないこと、ウェイトのハッシュ、`test_pose`、GLB の逆バインドの検査はすべて新しい比率で行います。応答の `rig.parametric` に、動いた骨、長さの比、鏡写しの差、部品ごとのいちばん大きい移動、骨の親・向き・行列式の検査が入ります。英数字と `_` 以外を含む骨名（`mixamorig:Hips`、`spine.001` など）は `_` に置き換えた名前で Houdini に作ります（置き換えは結果の `renamed_bones` に出ます）。`tail` が無い骨は最初の子の位置へ向けます。
+  読み方を推測に任せたくないときは、`rig.basis` に `{"read_as": "rows" か "columns", "along": "+X"〜"-Z"}` を書いて決まりを明示します。`rows` はファイルの各行が1本の軸（X・Y・Z の順）、`columns` は各列が1本の軸で、`along` は head から tail へ向けるつもりの軸です。明示すると、basis を持つ骨はすべてそこからロールを取ります。関節の軸が骨の向きからずれている骨（人型の関節表によくあります）も使い、骨は tail を向いたまま、ずれの角度を `basis_off_axis_examples`・`basis_max_along_angle_deg` に出します。`export.joint_axes: "skeleton"` も同じ読み方を使い、ずれていても断りません（`joint_axes_detail.off_axis_bones`）。明示しないときに見つけた読み方は、`joint_axes_detail.as_rig_basis` に `rig.basis` の決まりで書いた形でも出ます（`joint_axes_detail.read_as` は内部の名前で、`rows` と `columns` が逆になっています）。そのまま `rig.basis` に写せます。英数字と `_` 以外を含む骨名（`mixamorig:Hips`、`spine.001` など）は `_` に置き換えた名前で Houdini に作ります（置き換えは結果の `renamed_bones` に出ます）。`tail` が無い骨は最初の子の位置へ向けます。
 - 骨格ファイルなし：形状の捕捉領域から、領域ごとに1本の骨（階層なし）を置きます。**捕捉領域（cregion）を既定のまま使った形状だけ**に使えます。領域の中心・回転・拡大を変えた形状は骨を置けないので、「only capture regions left at their defaults can be used; give a skeleton file」と拒否します。そのときは骨格ファイルを渡してください。
 
 骨は先端へ向かって -Z を向くので、`test_pose` で腕を振るときは X か Y 軸まわりに回します。捕捉領域の書式は `<骨>/cregion` または `<骨>/cregion N`、捕捉ルートは `../..`（骨と同じネットワーク）に対応します。`skin: true` の部品は、形状に入っている boneCapture ウェイトをそのまま使って Bone Deform で変形します（移動・回転・拡大は指定できません）。変形の前に、捕捉変換を作り直した骨に合わせて差し替えます。Rig の中に作った較正用の形状（`capture_calibration`）で Capture Proximity が骨の既定の領域を測り、部品ごとに固定の SOP（Capture Attribute Unpack → Attribute Copy でディテール属性をコピー → Capture Attribute Pack）でその変換を写します。点ごとの領域番号とウェイトは変えず、ハッシュで変わっていないことを確かめます（結果の `recaptured: true`・`weights_unchanged`）。これで、元の形状を捕捉したときの領域の形や骨のロールが違っても、点は骨の静止姿勢からの動きどおりに動きます。元の捕捉変換のままだったら静止姿勢でどれだけずれたかは `original_capture_rest_max_error` に出ます（参考値）。確かめる内容は、捕捉領域の骨がすべて骨格にあること、各領域が骨の近くにあること（骨格の位置や単位の誤りを拒否）、静止姿勢で点が動かないこと（1e-4 以内）、ウェイトの合計・影響数・ハッシュです。`test_pose`（1本の骨を最大90度回す）を付けると、Houdini の変形結果を同じウェイトから計算した線形ブレンドスキニングと比べます（1e-3 以内）。`names` を付けると、その name 値のプリミティブだけを残します（無い名前は拒否）。`groups` を付けると、元の形状に入っているプリミティブグループのどれかに属するプリミティブだけを残します（無いグループや空のグループは拒否）。`names` と一緒に書くと、どちらかに当てはまるものを残します。Core 17.5.460 で、箱と円柱の形状から上面のグループだけ（1面・4点）、上面のグループと円柱の name（15面・28点）を残せること、無いグループを断ることを確かめました。1部品は300,000点までです。
@@ -567,6 +704,8 @@ GLB のメッシュの primitive が、それぞれ自分の頂点の配列を�
 - **モーフ**：ファイルにブレンドシェイプがあるのに部品に `morphs` が無いときは、どのメッシュのどのモーフかを書いて断ります（黙って捨てません）。`"morphs": {"prefix": "morph_"}` を付けると、各ターゲットを `morph_<名前>` の点属性（休止形からのずれ）として取り込み、下の「形状に入っているモーフを使う」と同じ仕組みで Blend Shapes にします。
 - **FBX**：ワーカーの中で Houdini 17.5 の FBX 読み込み（`hou.hipFile.importFBX`。アニメーション・カメラ・ライト・マテリアルは読まない）を使います。スキンの付いたメッシュごとに、捕捉済みの休止形（Capture Override の出力）を点の順番のまま取り出し、メッシュ名を `name` に入れてまとめます。骨はファイルの骨（null）の位置と向きで作ります。骨のワールド変換がファイルのバインド行列（Cluster の TransformLink）と 1e-3 より違うとき（バインド姿勢で保存されていないとき）は断ります。取り込んだウェイトはファイルの値と点ごとに比べます（1e-5 以内、結果の `copy.converted.meshes[].weight_max_error`）。
 - **GLB**：サーバーの GLB 読み取り（`glb_io`）で、skin・joints・weights・inverseBindMatrices を読みます。骨の休止姿勢とバインド行列が 1e-3 より違うときは断ります。三角形はファイルの順番のまま（Houdini の時計回りに向きを直して）作り、ウェイトは Capture Attribute Pack で捕捉属性にします。こちらも点ごとにファイルと比べます。
+- **使う骨が違う部品**：同じ骨格から書き出したスキン付きファイルでも、ウェイトのある骨だけを持つことがよくあります（剣は手の骨だけ、兜は頭の骨だけ）。部品どうしで捕捉の表が違うときは、Houdini で組み立てる前に、骨の名前で1つの表にそろえます。表の順番は、最初のスキン付き部品の骨の順番のあとに、ほかの部品が足す骨を部品の順に並べたものです（最初の部品の番号は変わりません）。書き直した部品は `artifacts/aligned/<id>.bgeo.sc` に置き、点ごとの（骨, ウェイト）の組が書き直す前と同じことを確かめます。結果の `rig.aligned_regions` に、表の骨の数と、部品ごとの書き直しの有無・足した骨の数・ファイルの SHA-256 が入ります。体と装備を別々のファイルにして、1つのシーン・1つの FBX/GLB にまとめ、`variants` で表示を切り替えられます。
+- 確かめた例（汎用の試験データ）：骨17本の人型の体（814点）と、同じ骨格で頭・胸・右手・左前腕だけにウェイトを持つ装備4つ（1〜4本、24〜208点）の FBX を、5つの部品として1つのジョブにまとめました。装備4つの表を17本にそろえ、ウェイトは書き直しの前後で同じ、休止姿勢のずれ 1.3e-7 以下、右手を30度回した `test_pose` は Houdini 1.7e-7・GLB 1.8e-7・FBX 2.1e-7 で、表示の組み合わせ3つ（体だけ、武器つき、全部）の `variants.json` も書き出せました。
 - スキンの無いメッシュは、スキン付きの部品には入れず、`static_meshes_left_out` に名前を出します。`skin` を付けない部品にすると、すべてのメッシュをオブジェクトの変換を反映した形で読みます（捕捉は捨てます）。
 - 取り込んだ形状は `artifacts/parts/<id>.bgeo.sc` に、元のファイルは `artifacts/sources/<id>.fbx` などにコピーし、両方のハッシュを結果に書きます。単位はファイルのもの（FBX は Houdini の読み込みが変換した値、GLB はメートル）なので、`rig.unit` は付けられません。骨名が Houdini のノード名に使えない文字を含むときは、ノード名を直し、元の名前を `renamed_bones` に出します。
 - 確かめた例（汎用の試験データ）：3本の骨の円柱の腕と先端の板2枚（428点）の FBX・GLB をそれぞれ部品と骨格にして、ウェイトの差 0、休止姿勢のずれ 1.2e-7、`test_pose` 1.6e-7。モーフ2つの付いたバイナリ FBX（336点）はモーフを保ち、各モーフの差 2.6e-9 以下。モーフ指定なしと点数超過は Houdini を起動する前に断りました。
@@ -605,6 +744,10 @@ GLB のメッシュの primitive が、それぞれ自分の頂点の配列を�
 
 部品に `morphs` を付けると、形状にすでにある3成分の点属性からブレンドシェイプを作ります。属性は `{"attributes": ["delta_smile", ...]}` で名前を並べるか、`{"prefix": "delta_"}` で接頭辞を指定します（モーフ名は接頭辞を除いた残り）。`kind` は `delta`（P からの差分、既定）か `position`（目標の位置）で、1部品16個までです。モーフごとに中身固定の Attribute VOP（Bind と Add だけ、リクエストのコードは使いません）を作り、Blend Shapes（ウェイト `blend1`〜、保存時はすべて 0）にまとめ、スキンより前に置きます。各モーフをウェイト 1 にしたときに属性どおりになること（1e-5 m 以内）と、ウェイト 0 で形が動かないことを確かめ、結果にモーフ名・属性名・最大の差分・誤差を出します。
 
+`parts[].morph_faces` には、モーフを1つずつ、2つずつ、全部同時にウェイト 1 で効かせたときに、面が裏返る・折れる・つぶれる組み合わせ（`bad`）が入ります。
+
+`"morphs": {"from": {"job", "sha256"}}`（または読み込みフォルダの .bgeo の `{"file", "sha256"}`）と書くと、別の形状が持つ差分を部品に付けます。骨付きの GLB・FBX の部品に、骨の無い形で彫った差分を付けるときに使います。近い点から移すので（`shape_transfer` と同じ方法）、頂点の分かれ方や面の構成が違ってもかまいません。部品は4万点までで、部品の座標（移動・回転・拡大の前）で重なっている必要があります。どれだけ離れていたかは `parts[].morphs_from` に入ります。
+
 
 #### 表示の組み合わせとルール（variants と rules）
 
@@ -633,6 +776,17 @@ ROP FBX は 1e-6 ほどより小さいずれを書かないので、それは許
 
 `export.colliders` を付けると、揺れ骨の当たり判定に使う形を骨ごとに書き出します（64個まで）。形は `{"bone", "shape": "sphere", "radius", "center": [x, y, z]}` か `{"bone", "shape": "capsule", "radius", "start", "end"}` で、点は休止姿勢のワールド座標（m）です。骨は既存の骨でも足した骨でもかまいません。GLB では、その骨のノードの `extras.colliders` に骨のローカル座標へ直した形（`shape`・`radius`・`offset`・カプセルなら `tail`）を入れ、書いたあとで読み直して、ローカルの点を読んだ骨の行列でワールドへ戻すと要求の点に 1e-5 m 以内で戻ることを確かめます（`export.colliders.glb_max_error`）。どの形式でも `colliders.json`（骨・ワールドの点・GLB のローカルの点）を同じフォルダに書くので、FBX を使うエンジンはこれを読みます。どのエンジンの揺れ骨の形式に合わせるかは決めていないので、取り込み側で読み替えてください。リグに無い骨は断ります。Core 17.5.460 で、円柱の腕の骨に球、足した骨にカプセルを付けて書き出し、読み直しの差が 8e-16 であることを確かめました。
 
+`export.attachments` を付けると、部品の表面に固定した取り付け点（武器や装飾を付ける位置）を、骨から見た位置と向きで書き出します（64個まで、骨は増やしません）。各点は `{"name", "part", "primitive", "barycentric": [a, b, c], "bone"}` と、任意の `corners`（その多角形の頂点番号 3 つ、既定 `[0, 1, 2]`）・`offset`（面の法線方向の m）です。`primitive` は、部品の `names`・`groups` で絞ったあとのジオメトリのプリミティブ番号です。位置は 3 つの角の重み付き平均（＋法線方向の offset）、向きは右手系で、Y が面の法線（Houdini の多角形の法線の側）、X が角 0 から角 1 への辺を法線に垂直にしたもの、Z = X × Y です。骨の向きは書いた GLB を読み直した関節の行列（`joint_axes` の選び方がそのまま効きます。FBX だけのときは Houdini の骨）で、`local` = 骨のワールドの逆 × 取り付け点のワールド です。`export/attachments.json` に、点ごとのワールドと骨ローカルの位置・四元数 `[x, y, z, w]`・行列、角の位置を書きます。三角形の中にあること、面からの距離が offset に等しいこと、行列式が +1、骨のワールド × ローカルがワールドに戻ること、読み直した GLB の関節の数がリグの骨の数のままであることを確かめます（応答の `export.attachments`）。
+
+`export.hierarchy` を付けると、GLB の静的なメッシュごとに原点（回転の中心）と親を決められます（64個まで、GLB だけ）。留め具や粒のように、ゲーム側で別々に動かす部品に使います。各要素は `{"mesh"}` と、任意の `origin`（ワールドの m `[x, y, z]`、または外形の中心 `"center"`）・`rotate`（ワールドの度、X → Y → Z の順）・`parent`（別の静的メッシュ）または `parent_bone`（リグの骨）です。`mesh` と `parent` は `"部品 id"`、`split_names` のときは `"部品 id:名前"` で書きます。`origin`・`rotate` を省くと部品自身の位置と向きを使います。メッシュの見た目の位置は変わりません：頂点を新しい原点からの座標に書き直し、部品の `scale` は頂点に焼き込みます。書いた GLB を読み直して、親の名前、親から見たローカル変換、親子をたどって戻した全頂点のワールド位置を、要求と Houdini のシーンに比べます。応答の `export.glb.hierarchy.nodes` に、メッシュごとの `parent`・`origin_world`・`local`（位置と四元数）・`local_max_error`・`world_position_max_error` が入ります。スキン付きの部品（骨が動かす）とモーフ付きの部品は指定できず、親の循環や無い名前は断ります。
+
+`export.accessories` を付けると、揺れる付属品を、独立した骨格を持つ GLB に分けて書き出せます（16個まで、GLB だけ）。`rig.add_chains` で足した骨の列を、付属品の骨格として使います。各要素は `{"id", "bone", "parts"}` と任意の `chains` です：`bone` は付ける先の本体の骨（列の親）、`parts` は付属品へ移すスキン付きの部品、`chains` は `add_chains` の番号（省くと、その骨から出る列すべて）です。
+
+- `accessory_<id>.glb`：付ける先の骨の代わりになる根元の関節 `accessory_<id>_root`（原点、回転なし）と、選んだ列の骨だけを持ちます。座標は、書き出した本体のその骨から見たものです。ゲーム側で本体の骨の下に、ずらさずに置けば、シーンと同じ位置になります。読み直したファイルをその骨の下に置いて、全頂点と関節をシーンと比べます（`export.glb.accessories[]` の `scene_position_max_error`・`scene_joint_max_error`）。`test_pose` の骨がその付属品にあれば、曲げた形も Houdini と比べます。
+- `assembly.glb`：残りの部品と、本体の骨だけを持ちます。関節の順番を `rig.skeleton` のファイルの順番に合わせ、読み直して、順番・親・休止位置をそのファイルと比べます。違えばジョブを止めます（`export.glb.body_skeleton`）。サーバー側でも、出来たファイルを読んでもう一度比べます。
+- 休止の回転まで比べるのは、`rig.skeleton` が .glb で、`export.joint_axes` が `"skeleton"` か参照 GLB のときだけです。ほかの `joint_axes` は関節の回転を書き換えるので、比べた数（`rotations_compared`）は 0 になります。JSON の骨格は、親が先に来る順に並べ直した順番と比べます。.fbx の骨格の休止位置は、Houdini が読み込んだ値と比べます。
+- 付属品の部品のウェイトは、付ける先の骨と自分の列だけに限ります。ほかの骨にあれば、骨の名前と点の数を示して断ります（`chain_weights` の `"from": "parent"` なら、この条件に合います）。`colliders`・`attachments`・`hierarchy` で、付属品に移した骨は使えません。FBX も一緒に書き出す場合、FBX には全部が1つに入ります。
+
 `export.render` を付けると、書き出したファイルを読み直したあとで、組み立てたシーンを Mantra で1枚描き、`render.png` を書き出しフォルダに置きます。設定は sop_graph_job の `render` と同じ（カメラ・ライト・追加ライト3つまで・環境光・解像度 640×480 まで・サンプル 4 まで）で、エンジンは raytrace か pbrraytrace です。ターンテーブル・AOV・環境マップはここでは使えません。`pose` に最大16本の `{"bone", "rotate": [x, y, z]}`（度、休止の回転に足す）を書くと、その姿勢で描きます。書き出すファイルは休止姿勢のままで、描いたあとは骨を元に戻します。親プロセスは画像の大きさと、真っ黒でないことを確かめます。Core 17.5.460 で、円柱の腕の骨 b1 を z に 35° 回して描いた画像と休止の画像が違い、どちらのジョブの GLB も同じハッシュであること、リグに無い骨を断ることを確かめました。
 
 #### GLB（glTF 2.0 バイナリ）
@@ -644,6 +798,11 @@ Houdini 17.5 の glTF ROP は骨もモーフも書けないので、GLB はサ�
 - 法線（N）と UV（uv）があれば書きます。点と角（vertex）の値ごとに1つの頂点にします。UV の v は glTF の向き（上が 0）に直します。
 - スキンのある部品は JOINTS_0 / WEIGHTS_0 を持ちます。影響が5つ以上の点は大きい順に4つを残して合計 1 にし直し、そうした点の数（`trimmed_points`）と、捨てたウェイトの割合の最大（`largest_trimmed_share`）を書きます。
 - モーフは POSITION の morph target になります。名前は `mesh.extras.targetNames` に入れます。
+- `"morph_normals"`（GLB だけ）を付けると、モーフごとに NORMAL の差分も書きます（既定は false で、POSITION の差分だけです）。「ベースの NORMAL + 差分 = モーフ後の形の単位法線」になるようにします。Blend Shapes は P しか動かさないので、モーフ後の法線は、モーフの形のノードの後ろに一時的な Normal SOP を置いて、ベースの法線と同じ設定で計算し直します。組み立てたシーンはジオメトリのファイルから読み込むため、ベースの法線を作った Normal SOP とその設定は残っていません。そこで次のどちらかで決めます。
+  - `true`: 設定（法線を付ける先：点か角、カスプ角、重みの付け方）を変えた Normal SOP でベースの法線を計算し直し、保存されているベースの法線と 1e-4 以内で一致する設定をすべて残します。残った設定がすべて同じモーフ後の法線を出すとき（1e-4 以内）はそれを使います。違うモーフ後の法線を出す設定が混ざるときは、設定を見分けられないので断ります。立方体や球のように角のある形や滑らかな形では、たいてい見分けられないので、次の書き方で設定を指定してください。
+  - `{`add_normals_to`: `vertices` か `points`, `cusp_angle`: 0〜180, `weighting`: `angle`・`uniform`・`area`}`（省略したキーは Normal SOP の既定：`vertices`、60、`angle`）: その設定を使います。その設定で計算し直したベースの法線が、保存されているベースの法線と 1e-4 以内で一致しないときは断ります。
+  - `"turn"`：ベースの法線を、面の向きの変化と同じだけ回します。ほかのツールで作った GLB・FBX の部品や、手で直した法線など、Normal SOP の設定では再現できない法線に使います。UV の切れ目で分かれた頂点は、同じ場所で同じ側を向くものをまとめて計算するので、切れ目が見えません。
+  メッシュに法線が無いときも断ります。出力の頂点はベースと同じ (点, uv, uv2, 法線) で分けるので、1つの点の複製ごとに違う頂点法線を持てます。使った設定（または残った設定）と一致の差は報告の `export.glb.morph_normals` に、モーフごとの読み直しの差は `morphs[].normal_max_error` に書きます。
 - スキンの無い部品は、オブジェクトの変換を持つ動かないメッシュです。
 - 単位はメートル、Y が上です（Houdini と同じなので変換しません）。
 - `uv2` 属性（2つ目の UV）があれば TEXCOORD_1 にします。
@@ -656,6 +815,8 @@ Houdini 17.5 の glTF ROP は骨もモーフも書けないので、GLB はサ�
 - `{"reference": {"file": "<読み込みフォルダの .glb>", "sha256": "..."}}`：既にある GLB の骨に合わせます。同じ名前の骨のワールドの回転をそのまま使い、骨格の根より上にあるノード（骨でない親、たとえば Armature）もその変換ごと引き継いで、メッシュをその下に置きます。名前が合わない骨（`unmatched_bones`、これらは `"bone"` の向きのまま）、参照にしか無い骨（`reference_only_joints`）、骨の位置の差の最大（`position_max_difference`）と 1e-4 を超えた骨（`bones_over_tolerance`）を `joint_axes_detail` に書きます。参照の位置は比べるだけで、骨の位置はこのシーンのものです。
 
 どの向きでも、inverseBindMatrices は骨の静止時の行列の逆にするので、静止時にはどの点も動きません（骨の行列と inverseBindMatrices の積が単位行列であることを確かめます）。`rig.test_pose` があれば GLB でもポーズを確かめます。Houdini で骨を回したのと同じだけ、GLB ではその骨のローカルの回転だけを変え、子の骨は階層でついてきます。読み直した頂点・JOINTS_0・WEIGHTS_0・inverseBindMatrices でスキンをかけた位置を、Houdini の Bone Deform の結果と比べます（`test_pose.vertex_max_error`、影響を4つに減らした点が無ければ 1e-3 以内）。
+
+GLB を書き出すと、`export/joint_axes.json` も書きます。関節ごとに、Houdini の骨の向き（`houdini_bone`）、GLB から読み直した関節の向き（`joint`）、その差の行列 `rest_delta`（関節 = 骨 × D）とその角度、親の関節から見た静止時の回転（`joint_local_rest`）、head の位置が入ります。行列はすべて 3 行 3 列で、列ベクトルの決まり（各列がワールドでのローカル X・Y・Z 軸、右手系、Y が上、メートル）です。Houdini の骨は自分の -Z の向きに伸びます。応答の `glb.rest_deltas` に、この決まりの説明、関節の数、差が単位行列の関節の数、いちばん大きい角度とその上位 8 本が入ります。
 
 #### マテリアル
 
@@ -804,6 +965,7 @@ Core 17.5.460 で次の動きを確認しました。
 - `bones`：骨の木構造（64本まで）。各骨は `id`、ワールド座標の `head`（付け根）と `tail`（先端）、`parent`（先に書いた骨の `id`）を持ちます。最初の骨が根で、`parent` を持ちません。根は1つだけです。長さ 0.001 未満の骨は受け付けません。
 - `skin`：`node` に骨を入れるポリゴンのノード、`max_influences` に1点あたりの骨の数の上限（1〜4、既定2）、`dropoff` にウェイトの減衰（0.1〜10、既定1）を指定します。
   `node` の代わりに `parts` を書くと、部位ごとに動かす骨を絞れます。`parts` は `{"node": ..., "bones": [...]}` の並び（16個まで）で、各ノードの点はそこに書いた骨だけでウェイトが付きます（例：服の胴は腰と背骨だけ、袖は腕の骨だけ）。照合でも、各点のウェイトがその部位の骨だけであることを確かめます。
+  `meshes` に `"parts"` を書くと、部位ごとに別のスキン付きメッシュ（オブジェクト名は部位のノードの id）にして FBX に書き出します。既定の `"one"` はすべての部位を1つのメッシュ `skin` にまとめます。体と装備を部位に分けておくと、ゲーム側でメッシュごとに表示を切り替えられ、`assembly_job` に読み込んだときもメッシュの名前が name の値になります（`"部品:ノードid"` で表示を選べます）。部位のノードの id は骨の id や `skin` と同じにできません。読み直しでは、メッシュの名前と数が要求どおりかを確かめ、点の並びをメッシュの順に合わせてウェイトと形を比べます。
 
 ワーカーは `/obj/job_rig` に骨を作ります。スキンは Object Merge でノードを読み込み、Capture Proximity でウェイトを付け、Bone Deform で動かします。FBX は `/out` の ROP FBX で書き出します。これらは保存した HIP に入ります。HIP を開き直したあと、次を確かめます。
 
@@ -874,9 +1036,29 @@ Core 17.5.460 で、素の HIP、Python エクスプレッション、Python SOP
 
 Core 17.5.460 で、移動（t）、メニュー（Sphere の type）、Mountain の高さ、ライトの強さを変えて保存し、開き直しの確認と 160×120 のレンダーまで通ることを確かめました（約 13 秒）。範囲外の値と Python 式つきのパラメータは理由つきで断り、書き出しモードの File SOP があるシーンは保存だけしてレンダーを断りました。
 
+### 自分の HIP のリグに骨の列を足す（hip_rig_job）
+
+`hip_rig_job` は、HIP フォルダの .hip のコピーを開き、今あるリグに骨の列を足して、選んだ点だけのウェイトを書き換え、`artifacts/edited.hip` に保存します。元のファイルは変えません。安全チェックと承認の決まりは `hip_inspect_job` と同じです。
+
+- `capture`：キャプチャのウェイトを出している SOP のパス（Bone Deform の直前）。`rig`：骨が並んでいるネットワークのパス。どちらも `hip_inspect_job` で調べられます
+- `chains`：`{"parent": 今ある骨などの名前, "bones": [{"name", "head", "tail"}]}`。位置はキャプチャしたときの姿勢での、ワールドの座標です
+- `weights`：`group`（点か面のグループ）か `names`（面の name の値）で選んだ範囲。`chains`・`root_blend`・`from`・`radius`・`max_influences` は `assembly_job` の `rig.chain_weights` と同じ意味です
+- `frame`（任意）：リグがキャプチャしたときの姿勢になっているフレーム
+
+指定したキャプチャ SOP のすぐ後ろに、決まった SOP をいくつか入れます。新しいウェイトは、固定した（ハードロックした）ノード `mcp_chain_weights` から範囲の点だけにコピーします。このため、元のキャプチャのノードはそのまま使え、範囲の外の点のウェイトは元のノードの結果のままです。キャプチャの骨の一覧そのものを上流で変えたときは、このジョブをもう一度実行してください。
+
+保存の前と、保存したファイルを開き直したあとに、次を確かめます。違っていれば失敗にします。
+
+- 今あるオブジェクトの親とワールドの位置・向きが変わっていない
+- 元のキャプチャ SOP のウェイトと、範囲の外の点の（骨、重み）の組が、ビット単位で同じ
+- キャプチャの姿勢で、スキンが動かない
+- 足した列の最初の骨を回すと、範囲の点だけが動く（`checks.probes`）
+
+元のキャプチャ SOP をパスで直接読んでいるノードは付け替えないので、`still_refer_to_the_old_capture` に並べます。ロックされた HDA の中、キャプチャの姿勢になっていないリグ、調理するとファイルを書くノードがあるシーンは断ります。
+
 #### .hiplc（Houdini Indie のファイル）
 
-`list_hip_files`・`hip_inspect_job`・`hip_edit_job` は .hiplc も扱えます。安全チェックと承認の決まりは .hip と同じです。.hipnc は対象外です。
+`list_hip_files`・`hip_inspect_job`・`hip_edit_job`・`hip_rig_job` は .hiplc も扱えます。安全チェックと承認の決まりは .hip と同じです。.hipnc は対象外です。
 .hiplc を開いたワーカーは Houdini の決まりで Indie に切り替わるので、編集結果は `artifacts/edited.hiplc` として .hiplc のまま保存されます（.hip には変換できません）。
 
 Core 17.5.460 で .hiplc を開き、移動を変えて edited.hiplc に保存し、開き直しの確認と 160×120 のレンダーまで通ることを確かめました（約 48 秒）。
@@ -892,11 +1074,13 @@ GUI で保存したシーンに入る画面レイアウトの行と、自動保�
 - `label`：表示名です。
 - `nodes`：まとめるノードの id を並べます。
 - `output`：HDA の出力にするノードです。
-- `promote`：HDA の外に出すパラメータです。中のノードの数値パラメータ（`sizey`、`strength` など）を、名前と範囲をつけて外に出します。
+- `promote`：HDA の外に出すパラメータです。中のノードの数値パラメータ（`sizey`、`strength` など）を、名前と範囲をつけて外に出します。必須のキーは `node`・`parm`・`name`・`min`・`max` で、`label` は省けます。例：`{"node": "b", "parm": "sizey", "name": "height", "min": 0.1, "max": 10}`
+
+`promote` の1項目に誤りがあると、`make_hda.promote[2].parm` のように項目とキーの位置を返します。足りないキー、知らないキー、そのノードで使えるパラメータの一覧（`allowed`）と、そのジョブで実際に通る項目の例（`example`）も付きます。Houdini は起動しません。
 
 まとめたノードに外のノードからつながっていた線は、HDA の入力（4本まで、グラフの順）になります。外に出したパラメータの初期値はジョブの値です。中のパラメータには `ch("../<名前>")` が入るので、HDA を使う側で値を変えると中のノードが動きます。
 
-ジョブのネットワーク自体は変えません。ノードを別の場所にコピーして HDA を作ります。保存した HIP を開き直したあと、作った HDA をインストールし、同じ入力で調理して、元の出力ノードと点の数・面の数・大きさが同じかを確かめます。作った HDA を `BOUNDED_MCP_HDA_DIR` のフォルダに置けば、`hda_library_job` で調べて `user_hda` として使えます。
+ジョブのネットワーク自体は変えません。ノードを別の場所にコピーして HDA を作ります。保存した HIP を開き直したあと、作った HDA をインストールし、同じ入力で調理して、元の出力ノードと点の数・面の数・大きさが同じかを確かめます。次に、外に出したパラメータを1つずつ範囲内の別の値に変え、元のノードにも同じ値を入れて両方を調理し、点の数・面の数・全点の位置を比べます。違えばジョブは失敗します。結果は `make_hda.changed_value_checks` に、試した値（`value`）、最大の差（`max_difference`）、出力が変わったか（`output_changed`）で入ります。`output_changed` が `false` のパラメータは、出力に効いていません。確認は約10秒までで、残りは `checked: false` と理由を返します。作った HDA を `BOUNDED_MCP_HDA_DIR` のフォルダに置けば、`hda_library_job` で調べて `user_hda` として使えます。
 
 Core 17.5.460 で次の3つを確認しました。
 - 箱1つの高さを外に出す。HDA 側で 5 にすると高さが 5 になります。
@@ -924,36 +1108,139 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 1つのチャンネルはキーか CHOP のどちらか一方でしか動かせません。保存したHIPを開き直し、キーの値と補間、CHOPの値・接続・エクスポートの印が要求どおりで、範囲内の数フレームで評価した値が保存前と同じことを確かめ、その値を結果に入れます。Core 17.5.460 で補間6種と CHOP 10種すべてを動かし、`render_frame` を変えるとレンダー画像が変わることを確認しました。例は [example_animation.json](example_animation.json) です。
 
-### 布・ソフトボディ・粒・Solver SOP（sim_cloth・sim_softbody・sim_grains・sim_solver）
+### 付属品を曲面に沿わせる（surface_fit）
 
-`sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並びで、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
+`surface_fit` ノードは、輪・帯・鎖などの付属品（入力0）を、体などの曲面（入力1）に沿わせます。入力2はガイド列で、付属品の断面の中心を通る1本の折れ線か閉じた多角形です（`circle`・`curve`・`resample` など、256点まで）。付属品の各点は、ガイドに沿った位置（断面）ごとにまとめて、断面の形を保ったまま（移動と回転だけで）曲面の上へ移します。変わるのは断面どうしの間隔だけです。
+
+- 取り付け点：`origin`（ワールドの m）と `orient`（単位四元数 `[x, y, z, w]`）。`assembly_job` の `export/attachments.json` の `world.position`・`world.quaternion` をそのまま使えます。`space` が `attachment`（既定）なら、付属品とガイドは取り付け点の座標系で作ったものとして置き、`world` なら置き済みとして扱います。
+- `method`：`around`（既定）は、取り付け点を通る `axis`（既定 y）の軸からガイドの点へ向かう線が最初に当たる面を使います（腕輪・ベルト・首輪。軸は体の中を通す）。`nearest` は一番近い面を使い、取り付け点の Y を付属品の上側とします（面に載せる帯）。
+- `clearance`（m、既定 0.002）：面と、断面の一番低い所とのすき間。`max_distance`（m、既定 1）以内に面が無いガイドの点があれば止めます。`smooth_normals`（0〜20、既定 2）は、粗い面で断面がねじれないよう、面の法線をガイドに沿ってならす回数です。
+- `follow_skin: 1`：曲面の `boneCapture` を、断面ごとに1組のウェイトとして付属品へ写します。あとで `assembly_job` のスキン付き部品にすると、断面が形を保ったまま肌と一緒に動きます。
+- 法線は消すので、あとに `normal` をつなぎます。
+
+結果の `surface_fits` に、すき間の範囲（`gap_min`・`gap_max`・`gap_mean`）、ガイドの点ごとのすき間と曲面の位置（`sections`、`surface_local` は取り付け点の座標系で読んだ断面）、`contact_distance`（既定 0.001 m）以下の接触箇所（`contacts`：ガイドの範囲、一番近い所のすき間・位置・面の番号）、めり込んだ点の数と深さ（`penetrating_samples`・`deepest`）が入ります。すき間は、付属品の点と面の中心から曲面までの距離で測り、めり込みは負の値です。測るのは沿わせた直後の静止した形だけで、骨で動かしたあとのすき間は測りません。
+
+- `gap_max` は、ガイドの点ごとのすき間に加えて、付属品自身の断面（ガイド上の同じ位置に3点以上あるもの）も調べた最大値です。場所は `widest`（`along` はガイドの点番号で、小数は点の間）に入ります。ガイドの点が付属品の断面より少ないと、点の間で付属品が浮きやすいので、断面の列数に合わせてください。
+- めり込みの向きは曲面の面の向きで決まります。面が裏返った曲面では、外側にある付属品も全部めり込みと数えます。`inward_hits` がガイドの点数と同じなら、曲面の向きを確かめてください（筒の内側に沿わせたときも同じ値になります）。
+- `follow_skin` は、断面ごとに一番近い曲面の点のウェイトを1つ写します（点の間は補間しません）。骨を大きく曲げたときにめり込まないかは、組み立てたあとに確かめてください。
+- ジョブが止まったときは、応答に理由（どのガイドの点が、なぜ曲面に届かないかなど）が入ります。
+
+中身は、サーバーが書いた決まった VEX のサブネットです（要求からは検証済みの数値しか入りません）。ワーカーは、当たった点が面の上にあること、Python で計算し直した位置と 1e-4 m 以内で合うこと、断面の中の辺の長さが変わらないこと（`section_max_change`）を確かめます。
+
+### 軽い閉じた形に部品を追従させる（shape_follow）
+
+`shape_follow` ノードは、細かい部品（入力0）を、軽い閉じた形の動きに付いて行かせます。入力1が動く前、入力2が動いた後の形で、点と面が同じ順の同じ形にします（5000点まで。`sim_softbody` の入力と出力など）。部品の各点には、軽い形の全部の点から、近い点ほど重く見た最小二乗の回転と移動を1つ決めて与えます。`rigid_group` の部品は、部品ごとに1つの回転と移動だけで動くので形が変わりません。`pin_group` の点は動きません。どちらも `rigid_falloff`・`pin_falloff` で周りになじませられます。
+
+結果の `shape_follows` に、硬い部品の中の距離の変化（`rigid`）、固定した端（`pins`）、部品どうしのすき間の始めと終わり（`joints`）、辺の伸び（`edges`）が入ります。ワーカーは、点と面が変わらないこと、滑らかな動きを一部の点について Python で計算し直した値と合うこと、硬い部品の中の距離と固定点が変わらないことを確かめます。使い方は [CLOSED_BODY.md](CLOSED_BODY.md) にあります。
+
+### 形を彫り、細部を画像に焼き込む（sculpt・voxel_build・voxel_remesh・sculpt_detail・uv_auto・bake）
+
+`sculpt` は、位置・半径・強さ・通り道で書いた筆（盛る・クレイ・クレイビルドアップ・ムーブ・へこませる・ならす・つまむ・膨らませる・溝・マスク）を最大40筆、順に行います。`sculpt_mirror` は片側の変形を反対側に写し、`voxel_build` と `voxel_remesh` は形をボリュームとして足し引きし、均一なメッシュに作り直します。`sculpt_detail` はしわ・毛穴・布目・ノイズ・画像の細かい起伏、`uv_auto` は切れ目探し・展開・配置をまとめて行います。結果の `sculpts` に、筆ごとの動いた点数と距離、体積、UVの島の数と、警告が入ります。
+
+`uv_auto` の `tries` は案を8つまで作って一番良いものを使い、`uv_view` は2DのUVマップと3Dモデルを並べたページをブラウザーで開きます。使用率などの読み方は [UV_LAYOUT.md](UV_LAYOUT.md) にあります。
+
+`bake` ブロックは、軽いメッシュ（`low`、既定は出力）に、細かい形（`high`）のノーマル・AO・高さ・曲率と、角の擦れ・くぼみの汚れから作った色・粗さ・金属感を焼き、`artifacts/bake/` にPNGで書きます。解像度は128〜1024、解像度の2乗×`samples` は1024×1024×32までです。親プロセスはPNGをもう一度読み、記録と合うことを確かめます。使い方は [SCULPTING.md](SCULPTING.md) にあります。
+
+### 注釈とパーツ名（review_*・part_group・part_names）
+
+人がブラウザーの画面でモデルに書いた注釈とパーツ名を、AI が読んで直しに使います。`part_group` は1つのパーツを面のグループに、`part_names` は全部のパーツを `name` 属性にします。手順、画面、JSON でのやり取りは [MODEL_REVIEW.md](MODEL_REVIEW.md) にあります。
+
+### 変形の差分を保存し、強さを変えて使う（shape_save・shape_apply・shape_transfer・shape_compare）
+
+`shape_save` は、変える前（入力0）と変えた後（入力1）の差を、名前を付けて点属性に保存します。`shape_apply` は、`weights` に書いた強さ（-1〜2、16個まで）で差分を足します。強さは `w_<名前>` のスライダーになり、`wedge` や `node_ops` で動かせます。`shape_transfer` は面の構成が違う形へ差分を移し、`shape_compare` は変化の量を色で見せます。点の色（`Cd`）の差も保存・適用します。
+
+結果の `shape_keys` に、動いた距離、裏返った面・折れた辺・つぶれた面の数、面が裏返らない強さの割合（`safe_share`）と、警告が入ります。ワーカーは、適用した位置と色を Python で計算し直した値と比べ、強さがすべて 0 のときに元と完全に同じであることを確かめます。使い方は [SHAPE_KEYS.md](SHAPE_KEYS.md) にあります。
+
+### 見た目を保って、四角形のままポリゴンを減らす（quad_reduce）
+
+`quad_reduce` は、元の形からのずれが `max_deviation`（一番長い辺に対する%、既定0.3）に収まる最小の面数を自動で探すか、`count` のおよその面数まで減らします。四角形、UV、材質の境目、折れ目、陰影、ウェイトを保ち、三角形だけのモデルは先に四角形へ組み直します。応答の `quad_reduces` に、前後の面数、四角形の割合、両方向で測ったずれ、UVのずれと警告が入ります。使い方は [QUAD_REDUCE.md](QUAD_REDUCE.md) にあります。
+
+### 素材を重ねて質感を作る（surface と、模様・マスク・合成の COP2 ノード）
+
+`surface` ブロックは、28種の素材から選んだ層を1〜6枚積み、`base_color`・`normal`・`roughness`・`metallic`・`ao`・`height`・`orm` の PNG を `artifacts/cop/` に書きます。2枚目からの層には、斑点・角・くぼみ・高い所・低い所・模様・画像のマスクを付けます。`bake` の曲率・AO・ノーマルを、同じジョブからも、検証済みの前のジョブからも（ジョブ番号と sha256 で）使えます。中身は `textures` と同じ COP2 ネットワークに展開されるので、保存・再読み込み・画素の照合も同じように行います。`apply: 1` で材質を作って出力に割り当てます。
+
+`textures` には、継ぎ目のない模様（`cop_tile_noise`・`cop_cells`・`cop_bricks`・`cop_weave`・`cop_scratches`・`cop_scatter`）、マスクと合成（`cop_gradient_map`・`cop_scan`・`cop_warp`・`cop_mask_mix`・`cop_height_mix`・`cop_normal_mix`・`cop_height_ao`・`cop_height_curvature`・`cop_wear_mask`・`cop_make_tile`）、画像の読み込み（`cop_image`）があります。計算式は固定で、値だけを受け取ります。使い方は [SURFACES.md](SURFACES.md) にあります。
+
+### 布・ソフトボディ・粒・Solver SOP・剛体（sim_cloth・sim_softbody・sim_grains・sim_solver・sim_rigid）
+
+`sim_cloth` ノードは、入力0の形状を Vellum の布として落とし、`frame`（2〜120、既定48）の時点の形を出します。入力1につないだ形状は動かない衝突物になります（省略可）。中身は `vellumconstraints`（cloth）→ `vellumsolver` → `timeshift` → `attribdelete` の決まった並び（下の項目を使うと、その分のノードが決まった位置に入ります）で、パラメータは `bend_stiffness`（曲げの硬さ 0.0001〜100）、`thickness`（厚み 0.001〜0.2 m）、`ground`（y=0 の地面、既定あり）、`substeps`（1〜5、既定2）、`self_collisions`（自己衝突、既定あり）です。出力には P と、元にあった N・uv・Cd だけを残し、解法の途中の属性（速度や質量など）は消します。
 
 `pin_group` に上流の `group_box`・`group_normal`・`group_combine`・`group_every` ノードの id を書くと、そのグループの点（面のグループなら、その面の点）に `stopped`=1 を付けて動かさずに残します（布を肩などに留めるとき。17.5 の `vellumconstraints` の pin 設定では留まらなかったので、この方法にしています）。グループが1点も含まないときは止まります。固定と自己衝突を一緒に使うと、保存した HIP から計算し直したときに同じ形にならなかったので、`pin_group` には `self_collisions: 0` が要ります。`keep_attributes` に点属性の名前を8つまで（英数字と _、空白1つで区切る）書くと、N・uv・Cd に加えてそれも残します（たとえば `boneCapture` を残すと、シミュレーション後の形をそのままスキンの部品に使えます。`stopped` は残しません）。Core 17.5.460 で、円柱の腕（428点、boneCapture 付き）の付け根を点グループと面グループで留め、留めた点が 0 m 動き、ほかの点は最大 1.24 m 垂れ、boneCapture が元と同じであること、空のグループと自己衝突付きの指定を断ることを確かめました。
 
+重ね着や細かい服のための項目です（どれも省略でき、指定しなければ中身は変わりません）。手順・値の選び方・注意点は [重ね着と細かい布の作り方](LAYERED_CLOTH.md) にまとめています。
+
+- `pin_strength`：入力0の点にある、0〜1の数値の属性の名前。1の点は動かず、0の点は自由、その間の点は元の位置へ、強さに応じた硬さで引き戻されます（Vellum の soft pin。硬さは1の手前で1000、強さが0.25下がるごとに1/10）。属性を作るには `vex_wrangle`（承認が要ります）か、属性を持つ前のジョブの出力を使います。
+- `pin_falloff`：属性の代わりに、`pin_group` のまわりのこの距離（m）で、強さを1から0へなだらかに下げます。どちらも `self_collisions: 0` が要ります。
+- `proxy_points`（50〜4000、0 で使わない）：布を多くてもこの点数に減らした軽い布で解き、元の点を動かします。元の布は20000点まで、点の数 × `frame` は軽い布の点の数で数えます。離れた部分が複数あれば、点数は PolyReduce が全体で配分し、部分が1つでも消えるときは止めます。軽い布の点は元の布の点から選ばれ、出力の点属性 `cloth_src`（従う元の点の番号3つ）と `cloth_weight`（その重み。合計1）が対応を表します。`subdivide`・`smooth`・`thicken` とは一緒に使えません（後ろのノードで行います）。
+- `seam_distance`（既定0.0005 m）：始めにこの距離以内にある、別々の部分の点の組を縫い目とみなし、終わりのすき間を調べます。4 cm 離したパネルのように、始めから離れている組は数えません（`stitch_group` で寄せたすき間は報告されません）。離れるのを防ぐには `stitch_group`・`stitch_target` を使うか、先に `fuse` でつなぎます。
+
+`sim_cloth` と `sim_solver` の結果の `simulations` には、`cloth` と `seconds` が入ります。
+
+- `pins`：固定（`fixed`）・部分固定（`partial`）・自由（`free`）の点数、強さの分布（`strength_histogram`、0から1まで0.1ずつの10区間）、固定点の最大移動量（`fixed_max_move`）、部分固定の最大と平均の移動量。
+- `edges`：元の形に対する辺の長さの変化の割合（`max_stretch` 0.05 は5%の伸び、`max_shrink`、`mean_change`）と、5%を超えて変わった辺の割合（`over_5_percent`、0〜1）。最大値は1本の辺だけでも大きくなるので、割合と合わせて見ます。`proxy_points` を使うと、軽い布の折り目をまたぐ細かい辺は短く出ます。
+- `motion`：最後の2フレームの点の速さの最大と平均（m/s）。最後のフレームの最大が0.05 m/s 以下なら `settled` が true です。
+- `contacts`：衝突物に触れた点（`collider_points`）、地面に触れた点、衝突物の内側にある点（`points_inside`）、面を突き抜けた辺の数（`crossings`）、一番近い距離（`min_gap`、内側なら負）。衝突物がなければ、地面以外は null です。内外は衝突物の面の向きで決めるので、面を外向きにしておきます。
+- `seams`：離れた部分の数、縫い目の点の組の数、すき間の最大と平均、厚みの2倍より開いた組の数（`opened`）。
+- `proxy`：軽い布の点数、部分ごとの元の点数と軽い布の点数、元の点と軽い布の面の最大距離（使わなければ null）。
+- `warnings`：使う前に確かめてほしいこと。`edge_stretched_over_50_percent`（辺が元より5割を超えて伸びた。形が壊れている可能性が高い）、`cuts_into_collider`（衝突物に食い込んでいる）、`seam_opened`、`still_moving` のうち、当てはまるもの。
+- `seconds`：準備（`setup`）、計算（`solve`）、保存した HIP を開き直しての再計算（`reload`。ジョブ全体で1つの値）。
+
+グループが空、属性がない、軽い布にできないなどでシミュレーションのノードが止まったときは、応答にそのノードと理由が入ります。
+
+`sop_graph_estimate` の `simulations[].group_points` は、留める・貼る・縫うグループの点数を Houdini を起動せずに数えます。数えられるのは、`grid`・`box`・`xform`・`merge`・`triangulate`・`attribcreate`・色や UV のノードと、点を選ぶ `group_box`・`group_every`・`group_combine`・`group_rename` だけでできた流れです。ほかのノード（`remesh` やファイルの読み込みなど）があるときは `points` が null になり、`reason` に理由が入ります。0点のグループは `hints` で知らせます。
+
+布を体に沿わせる・縫う・仕上げるための項目もあります（どれも省略でき、指定しなければ中身は上のままです）。
+
+- `attach_group`：上流の group_* ノードの id。そのグループの点（面のグループならその面の点）を、入力1の衝突物の一番近い面の上に Vellum の attach 拘束で貼り付けます。入力1の衝突物が要ります。最大距離は付けません（17.5.460 では、最大距離が布と体のすき間より小さいと何も言わずに拘束が0本になるため）。
+- `stitch_group` と `stitch_target`：上流の group_* ノードの id を2つ。`stitch_group` の各点を `stitch_target` の一番近い点に Vellum の stitch 拘束で縫い合わせます。縫い目の長さは縫う前の距離 × `stitch_rest_scale`（0〜1、既定1）で、1 ではすき間を保ったまま留め、0 で引き寄せて閉じます（布の厚みの2倍で止まります）。
+- attach と stitch は、解く前に拘束が増えたかを数え、1本もできないとき（グループが空など）は止めます。
+- `drape`：1 にすると Vellum Solver の代わりに Vellum Drape で解きます。中身は時間を 1/5（time scale 0.2）に遅くした静かな解き方で、布が暴れずに体へ落ち着きますが、同じフレーム数では 1/5 しか進まないので `frame` を多めにします。
+- Post-Process（最後のフレームの形に Vellum Post-Process をかけます）：`subdivide`（`none` 既定・`catmull`・`loop`）と `subdivide_depth`（1〜2）で細かくし、`smooth`（0〜2、spatial blur）でならし、`thicken`（0〜4、0 で使わない）で布の厚み × `thicken` の厚みを付けます。Post-Process は法線を出さないので、その後に頂点法線（cusp 60 度）を付け直します。点の数が増えるので、見積もりは subdivide 1段につき6倍、thicken で3倍として上限（1ノード20000点）と比べます。`keep_attributes` の属性は Post-Process で補間されます。
+
+Vellum Rest Blend は入れていません。出力では P・N・uv・Cd 以外を消すので、落ち着いた形を2つ目の `sim_cloth` の入力0につなぐと、その拘束は落ち着いた形を元の形として作られます。Core 17.5.460 で、球に掛けて48フレーム落とした布を、重力なしで拘束を作り直して24フレーム回すと最大 0.00005 m しか動きませんでした（Rest Blend を通した拘束では 0.059 m、元の拘束のままでは 0.76 m 戻ります）。
+
+Core 17.5.460 で、閉じた円柱（体）の外側に開いた筒の布（640点）を置き、上端40点を `attach_group` で貼ると、上端は体から約 0.02 m（厚みの2倍）で止まり、布は y 0.88〜1.68 に留まりました（貼らないと地面まで落ちます。OBJ とレンダーつきで約27秒）。0.05 m 離した2枚の grid（450点）の端どうしを `stitch_rest_scale: 0` で縫うと、端のすき間は 0.020〜0.021 m に閉じました（約15秒）。25×25 の grid（625点）を `drape: 1`・`frame: 120` で球に掛け、`subdivide: catmull`・`smooth: 0.1`・`thicken: 1` で仕上げると 4994点・4992面になり、頂点法線つきで GLB でも通りました（レンダーつきで約43秒）。点のない `attach_group` や `stitch_target` は止まり、`subdivide: loop`・`subdivide_depth: 2` の 625点は見積もり 22500点で断ります。attach と stitch のジョブは、保存した HIP を開き直して計算し直した形が返した形と一致しました（最大誤差 5e-9 m）。Drape は hython で保存・開き直し・再計算して差が 0 でした。
+
 上限は、布の点が4000まで、点の数 × `frame` が150000まで、衝突物の点が5000まで、1つのジョブに2つまでです。シミュレーションを含むジョブは240秒まで動きます。保存した HIP を開き直して中のノード・値・配線が要求どおりかを確かめ、結果の `simulations` に点の数と、そのフレームでの外接箱を入れます。
 
-同じ形で、剛体の代わりに次の2つも使えます。`frame`・`ground`・`substeps` と入力1の衝突物は共通です。
+同じ形で、布の代わりに次の2つも使えます。`frame`・`ground`・`substeps` と入力1の衝突物は共通です。
 
-- `sim_softbody`：入力0の閉じた形を、布の皮（`bend_stiffness` 既定1、`thickness`）と中の圧力（`pressure` 0.5〜3、1で元の体積、1より大きいと膨らむ）で、弾むかたまりとして落とします。上限は布と同じです。
+- `sim_softbody`：入力0の閉じた形を、布の皮（`bend_stiffness` 既定1、`thickness`）と中身で、弾むかたまりとして落とします。中身は `interior` で選びます。
+  - `pressure`（既定）：中の圧力（`pressure` 0.5〜3、1で元の体積、1より大きいと膨らむ）で支える、空気の入ったボールのような中空の体です。
+  - `struts`：Vellum のストラット（各点から体の内側へ張る支柱）で中身を支える、グミのように詰まった体です。`strut_stiffness`（1〜10000、既定30）、`struts_per_point`（1点あたりの本数 1〜4、既定1）、`strut_damping`（揺れの減衰 0〜1、既定0.1）を決められ、`pressure` は使いません。ストラットは法線の向きで内側へ張るので、外向きの法線を持つ閉じた形が要ります。1本もできないときは止めます。Core 17.5.460 で、642点の球を既定値で落とすと着地で約11%潰れ、120フレームで元の高さの約96%まで戻って落ち着きました（硬さ1000ではほとんど変形せず、1〜10では潰れたまま戻りません）。
+  - 一部を留める：`pin_group`・`pin_strength`・`pin_falloff`・`keep_attributes` を `sim_cloth` と同じ書き方で使えます（`pressure` でも `struts` でも）。留めるときは `self_collisions: 0`（既定は1）が要ります。グループが空なら止まります。
+  - 結果の `body` に、固定点の数と移動（`pins`）、支柱の本数（`struts`）、体積比（`volume`）、面の反転と折れ（`faces`）、自己交差（`self_intersections`）、固定点を除いた速度（`motion`）、接触（`contacts`）、辺の伸び（`edges`）、`warnings` が入ります。手順と読み方は [閉じた柔らかい形の一部を固定し、部品を追従させる](CLOSED_BODY.md) にあります。
+  - 上限は布と同じです。
+  - 結果の `simulations` には当たり判定も入ります。`contacts` は、このノードの id と、触れた相手（`ground` か、衝突物の面の `name` の値、`name` が無ければ `collider`）の組を並べ替えたもの、`first_contact_frames` はそれぞれ最初に触れたフレーム、`contact_count` は組の数です（500組まで、超えると `contacts_truncated`）。衝突物は、体の点が一番近い面から厚みの2倍以内にあれば触れたとみなし（Ray SOP の最小距離）、地面は Vellum が当たりを報告し、かつ y が厚みの2倍以下の点があれば触れたとみなします。`end_intersections` は、最後のフレームで体が衝突物にめり込んでいる箇所の数です（Intersection Analysis SOP、三角形にした衝突物と比べます）。
 - `sim_grains`：入力0の閉じた形の中を `grain_size`（0.02〜0.5 m、既定0.1）の粒で埋めて、砂のように崩します。粒は2000個まで（細かすぎると解く前に断ります）で、ポリゴンを返すために粒1つを正八面体1つ（6点）にして出します。
 
-- `sim_solver`：Solver SOP です。前のフレームの形に、毎フレーム同じ決まった3段（`translate`・`rotate`・`scale` の移動、`smooth` のならし、`push` の法線方向の押し出し）をかけ続け、`frame` の時点の形を出します。値はどれも1フレームあたりの量で、`translate` は各軸 −1〜1、`rotate` は −30〜30 度、`scale` は 0.9〜1.1、`smooth` は 0〜5、`push` は −0.05〜0.05 です。中に置く SOP は点の数を変えないこの3つだけで、入力は0だけ（衝突物なし）、点は10000まで、点の数 × `frame` は600000までです。保存した HIP では、Solver SOP の中の決まったノード群と3段の値・配線も確かめます。
+- `sim_solver`：Solver SOP です。前のフレームの形に、毎フレーム同じ決まった3段（`translate`・`rotate`・`scale` の移動、`smooth` のならし、`push` の法線方向の押し出し）をかけ続け、`frame` の時点の形を出します。値はどれも1フレームあたりの量で、`translate` は各軸 −1〜1、`rotate` は −30〜30 度、`scale` は 0.9〜1.1、`smooth` は 0〜5、`push` は −0.05〜0.05 です。中に置くのは点の数を変えないこの3つの SOP と、使うときだけ入る下の層の段です。点は10000まで、点の数 × `frame` は600000までです。保存した HIP では、Solver SOP の中の決まったノード群と3段の値・配線も確かめます。
+  - 内側の層を避けながら伸びを戻す：入力1に下の層（体や内側の服。5000点まで、面は外向き）、入力2に休止形（入力0と点と面が同じ形。省略すると始めの形）をつなぐと、上の3段のあとに、決まった VEX が毎フレーム、辺の長さを休止形へ戻す計算を `stretch_iterations` 回（0〜50、既定0）くり返し、そのつど点を下の層から `collide_gap`（既定0.002 m）だけ外へ出します。`stretch_strength` は1回に直す割合、`collide_depth`（既定0.05 m）は、これより深く内側にある点を別の側の面とみなして動かさない距離です。`pin_group`・`pin_strength`・`pin_falloff`・`keep_attributes` も `sim_cloth` と同じ書き方で使え、部分固定の点は強さの分だけ動きが小さくなります。点の数 × `frame` × `stretch_iterations` は1500000までです。伸びと層どうしの交差は、上の `cloth` の `edges` と `contacts` に出ます。
 
-Houdini Core 17.5 では DOP Network 自体が編集禁止なので、Bullet の剛体や Pyro の煙は作れません（Solver SOP の中の DOP は Houdini が作る既定のままなので動きます）。Core 17.5.460 で、球を Solver SOP で48フレーム回しながら持ち上げて約14秒（OBJ とレンダーつき）、32×32 の布を球に掛けて60フレームで約34秒（OBJ とレンダーつき）、GLB でも通ること、球のソフトボディを段に落として60フレーム約53秒（OBJ とレンダーつき）、同じ球から506粒を崩して約17秒（GLB）で通ることを確かめました。
+- `sim_rigid`：パックした剛体です。入力0の形状をピース（`pieces` が `connected`（既定）ならつながった部分ごと、`name` なら面の `name` 属性の値ごと。文字列でも、17.5 の `voronoifracture` が出す整数でもよい）に分けて Pack SOP で1ピース1つのパック済みプリミティブにし、Solver SOP の中で毎フレーム、決まった VEX（サーバーが書いたもの。リクエストからは検証済みの数値とグループ名しか入りません）で各ピースの位置・向き・速度・角速度を進めます。重力（`gravity` 0〜20 m/s²、既定9.81）、y=0 の地面（`ground`）、ピースどうしと入力1の動かない衝突物（任意のポリゴン、5000点まで）との当たり判定と、跳ね返り（`bounce` 0〜1、既定0.2）・摩擦（`friction` 0〜2、既定0.6）を解きます。当たり判定の形はピースごとの向き付き外接箱（世界軸・主軸・大きい面6枚の向きから体積が一番小さいもの）で、`sphere_group` の面を含むピースは外接球です。`static_group` の面を含むピースは動かない土台になります（どちらも上流の `group_box`・`group_normal`・`group_combine`・`group_every` の id）。ほかに `density`（1〜20000 kg/m³、既定1000）、`initial_velocity`（初速、各軸 −20〜20 m/s）、`substeps`（1〜10、既定4）、`frame`（2〜120、既定48）があります。最初から重なっているピースどうし（割ったばかりの破片）は、離れるまでお互いを無視します。出力はアンパックしたポリゴンで、P と元の N・uv・Cd と、ピースの名前を文字列にした面の `name`（`connected` なら `piece0`・`piece1`…、整数の name なら `piece<番号>`）だけを残します。上限は入力の点が20000まで、ピースが200まで、ピースの数 × `frame` × `substeps` が120000までで、ピースの数は解く前に数えて断ります。結果の `simulations` には、ふつうの項目に加えて `pieces`（ピースの数）と `moving`（最後のフレームで 0.05 m/s より速いピースの数）と、何が何に当たったかが入ります。`contacts` はシミュレーション中に 0.01 m 以内に触れた組 `[a, b]`（ピース名か `ground`・`collider`、組の中も全体も並べ替え済み）、`first_contact_frames` はそれぞれが最初に触れたフレーム、`contact_count` は組の数で、500組を超えると先頭500組だけを返して `contacts_truncated` が true になります。`end_intersections` は最後のフレームで本当にめり込んでいる組（ピースどうし、ピースと地面、ピースと衝突物）の数で、`max_penetration` はいちばん深いめり込み（m）です。サーバーの決まった VEX が、各ピースの角・辺の中点・面の中心が、ほかの閉じたピースの中（凸なピースは面の平面で、それ以外は最も近い面までの距離で判定）や y=0 より下、衝突物の裏側にどれだけ入っているかを測ります。触れているだけの面や、割ったばかりの破片の接している面は深さがほぼ0なので数えず、0.005 m より深い組だけを `end_intersections` に数えます（`max_penetration` はそれより浅くても報告します。静かに積んだ箱でもおよそ 0.001 m になります）。割ったばかりの破片は最初から隣と触れているので、その組は最初のフレームから入ります。箱・球より複雑な形は外接箱で当たるので、くぼみには入り込みません。
+
+Houdini Core 17.5 では DOP Network 自体が編集禁止なので、Bullet の剛体や Pyro の煙は作れません（Solver SOP の中の DOP は Houdini が作る既定のままなので動きます）。剛体は上のとおり、Pack SOP と Solver SOP だけで動かします。Core 17.5.460 で、球を Solver SOP で48フレーム回しながら持ち上げて約14秒（OBJ とレンダーつき）、32×32 の布を球に掛けて60フレームで約34秒（OBJ とレンダーつき）、GLB でも通ること、球のソフトボディを段に落として60フレーム約53秒（OBJ とレンダーつき）、同じ球から506粒を崩して約17秒（GLB）で通ることを確かめました。`sim_rigid` は、少しずつずらして積んだ箱5つと球3つ（球は `sphere_group`）を傾けた板（入力1）の上に落として48フレーム約5秒（OBJ、GLB でも通る）、30個に割った立方体（`voronoifracture`、`pieces: name`、初速 x 1 m/s）を48フレーム落として約9秒（OBJ）、レンダーつきでそれぞれ約18秒・約22秒で通り、どのピースも形が変わらず（点の間の距離の誤差 1e-6 m 未満）、地面へのめり込みが 2 mm 以内に収まり、積んだ箱どうし・箱と地面・球と板・球どうしの16組が当たりとして返ることを確かめました。めり込みの判定は、静かに積んだ箱2つで `end_intersections` 0（`max_penetration` 0.001 m）、箱の上に小さい箱を落としても 0（0.001 m）、0.2 m 重ねて置いた箱2つで 1（0.2 m）、解く前の200個の破片で 0（2e-7 m、約0.5秒）でした。破片を解くと、外接箱が床から押し上げた破片が無視している隣にめり込むので、30個で57組（最大 0.16 m）が返ります（ソルバーの限界で、判定の誤りではありません）。hython だけの計測では、200個の破片で48フレーム×4サブステップが約12秒、120フレーム×10サブステップが約64秒でした。
 
 ### COP2で画像を作る（textures）
 
-`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。使えるのは次の42種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
+`sop_graph_job` に任意の `textures` を付けると、`/img/job_textures` に COP2 のネットワークを作り、`outputs` に挙げたノードの画像を `artifacts/cop/<id>.png`（8bit RGBA、色はsRGB）に保存します。任意の `output_options` で、出力ごとに PNG の形式を変えられます。`{"<出力の id>": {`color_space`: `srgb` か `linear`, `opaque`: true か false}}` の形で、`outputs` に無い id や知らないキーは断ります。`"color_space": "linear"` にすると、RGB を sRGB の曲線に通さず、0〜1 に収めて `round(255 × 値)` で 8bit にし、sRGB チャンクを付けずに書きます（法線・ラフネス・高さなどのデータ用の画像向け）。`"opaque": true` にすると、すべての画素のアルファを 255 にします。書かない出力、書かないキーは従来どおり（sRGB、アルファは COP の A 面、A 面が無ければ 1）です。ただし `cop_height_to_normal` と `cop_channel_pack` の出力はデータ用なので、`color_space` を書かなければ `linear` になります。使えるのは次の44種で、パラメータは型・範囲つきのリテラル値とメニュー値だけです。
 
 - 生成（入力0）：`cop_color`、`cop_colorwheel`、`cop_font`、`cop_noise`、`cop_ramp`、`cop_shape`
-- フィルタ（入力1）：`cop_blur`、`cop_bright`、`cop_clamp`、`cop_colorcorrect`、`cop_contrast`、`cop_defocus`、`cop_edge`、`cop_emboss`、`cop_expand`、`cop_flip`、`cop_gamma`、`cop_grain`、`cop_hsv`、`cop_invert`、`cop_levels`、`cop_median`、`cop_mono`、`cop_quantize`、`cop_radialblur`、`cop_sharpen`、`cop_streak`、`cop_transform`
+- フィルタ（入力1）：`cop_blur`、`cop_bright`、`cop_clamp`、`cop_colorcorrect`、`cop_contrast`、`cop_defocus`、`cop_edge`、`cop_emboss`、`cop_expand`、`cop_flip`、`cop_gamma`、`cop_grain`、`cop_height_to_normal`、`cop_hsv`、`cop_invert`、`cop_levels`、`cop_median`、`cop_mono`、`cop_quantize`、`cop_radialblur`、`cop_sharpen`、`cop_streak`、`cop_transform`
 - 合成（入力2、入力0が前景A・入力1が背景B）：`cop_add`、`cop_atop`、`cop_blend`、`cop_diff`、`cop_inside`、`cop_max`、`cop_min`、`cop_multiply`、`cop_outside`、`cop_over`、`cop_screen`、`cop_subtract`、`cop_under`、`cop_xor`
+- チャンネル合成（入力1〜4）：`cop_channel_pack`
+
+`cop_height_to_normal` は、高さの画像を接空間の法線マップ（正規化済み、`0.5 + 0.5 × n`、平らな所は `[0.5, 0.5, 1]`、アルファ1）に1ノードで変えます。`height_scale`（0〜10、既定 0.05）は「値1の高さが画像の幅の何倍か」で、解像度を変えても傾きは同じです（1画素あたりの強さ s で考えるなら `s / resolution`）。`source`（`lum`・`red`・`green`・`blue`・`alpha`）は高さに使うチャンネル、`method` は `sobel`（既定）か `central`、`wrap` は端で反対側を読む `repeat`（既定、繰り返し模様向け）か端の画素を使う `clamp` です。`cop_noise` のように端がつながらない高さに `repeat` を使うと、外周1画素の傾きが急になって線が出ます。`clamp` にするか、`cop_flip` で左右（と上下）を反転した画像を `cop_blend`（`factor` 0.5）で重ね、端がつながる高さにしてから渡してください（`cop_transform` の縮小と `mirror` では、折り返しに線が出ます）。緑は +V（OpenGL・glTF 向き）で、`flip_green: 1` にすると −V（DirectX 向き）になります。`cop_emboss` は光を当てた浮き彫りの画像を作るノードで、法線マップ用ではありません。
+
+`cop_channel_pack` は、1〜4枚の画像のチャンネルを1枚の RGBA にまとめます。`red`・`green`・`blue`・`alpha` のそれぞれに `"<入力番号>.<lum|red|green|blue|alpha>"` か `"zero"`・`"one"` を書きます。既定は ORM 用（入力0が AO、入力1がラフネス、入力2がメタリック、アルファ1）です。メタリックの画像が無ければ `"blue": "zero"` にして入力を2つにします。入力は0から順につなぎ、つないだ入力はどれかのチャンネルで使います。
+
+この2つは標準の VOP COP2 Filter の中に、サーバーが決めた固定の VEX を入れて作ります。要求からコードは受け取らないので、VEX の承認は要りません。albedo・normal・ORM の端がつながる3枚を11ノードで作る例は [example_pbr_textures.json](example_pbr_textures.json) です。Core 17.5.460 の実ジョブで、`source`・`method`・`wrap`・`flip_green` を変えた法線と4入力の合成を、Python で計算し直した値と比べて差が 0.00025 以下（8bit の1段階より小さい）であること、平らな高さが `[128, 128, 255]` になること、1024px の法線と合成の2枚で約24秒かかることを確認しました。
 
 `resolution` は 64・128・256・512・1024 のどれか（正方形、既定256）。ノードは24個まで、出力は4枚までで、ノード数×画素数は 24×512×512 までです（1024なら6ノード）。`cop_font` の文字は32文字までの記号つき英数字だけで、`$` や `` ` `` は使えません。COP2 の Tile は画像の大きさを変えるので入れていません。繰り返し模様は `cop_transform` の `scale` を1未満にし `wrap` を `repeat` にして作ります。
 
 作った画像はマテリアルのテクスチャにできます。`materials` の各項目に `base_color_texture`・`roughness_texture`・`metallic_texture`・`emission_texture` として出力IDを入れると、`$HIP/cop/<id>.png` を読みます（値は各項目の数値に掛かります）。形には `uv` が必要です（`uv_project` など）。
 
-保存したHIPを開き直し、全ノードの値と接続が要求どおりで、出力を計算し直すと画素が同じになることを確かめます。親プロセスはPNGを Houdini の外で読み直し、大きさとSHA-256を照合します。Core 17.5.460 で最初の35種すべて（あとから足した7種も同じ流れで）を「作る→保存→開き直し→同じ画素か」で確かめ、COPのテクスチャを貼った球をレンダーして無地のときと画像が変わること、1024px の出力4枚で約39秒かかることを確認しました。`textures` を含むジョブの時間上限は105秒です。例は [example_textures.json](example_textures.json) です。
+保存したHIPを開き直し、全ノードの値と接続が要求どおりで、出力を計算し直すと画素が同じになることを確かめます。親プロセスはPNGを Houdini の外で読み直し、大きさとSHA-256、sRGB チャンクの有無と `opaque` が要求どおりかを照合します。応答の `textures.<id>` には、読み直した PNG から求めた `width`、`height`、`has_srgb_chunk`、`min_alpha`（0〜255 の整数）、`mean_rgba`（R・G・B・A それぞれの平均、0〜1）が入るので、クライアント側でPNGを開き直さずに確かめられます。平均は保存した 8bit の値のままで、sRGB の出力をリニアに戻してはいません。Core 17.5.460 で最初の35種すべて（あとから足した7種も同じ流れで）を「作る→保存→開き直し→同じ画素か」で確かめ、COPのテクスチャを貼った球をレンダーして無地のときと画像が変わること、1024px の出力4枚で約39秒かかることを確認しました。`textures` を含むジョブの時間上限は105秒です。例は [example_textures.json](example_textures.json) です。
 
 ### 手続き型ノイズのテクスチャ材質（noise_material）
 

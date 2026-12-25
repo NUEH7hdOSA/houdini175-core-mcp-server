@@ -81,14 +81,18 @@ def retained_readbacks(job, worker_pid, result_bytes=None, native_only=False):
     return retained
 
 
+# sim_rigid's contact report (up to MAX_CONTACTS pairs of names, two simulations) alone can pass 32 KiB.
+MAX_RESULT_BYTES = 131072
+
+
 def read_result_bytes(job):
     path = os.path.join(job, 'artifacts', 'RESULT.json')
     check_path(job, path)
     with open(path, 'rb') as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= 32768:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not 0 < info.st_size <= MAX_RESULT_BYTES:
             raise ValueError('Invalid SOP result file')
-        raw = stream.read(32769)
+        raw = stream.read(MAX_RESULT_BYTES + 1)
         if len(raw) != info.st_size:
             raise ValueError('SOP result changed')
     return raw
@@ -141,12 +145,16 @@ def verified_native_delivery(job, worker_pid, request):
             listed = listed - {'turntable', 'contact_sheet.png'}
         if (json.loads(request)['render'] or {}).get('aovs'):
             listed = listed - {'aov'}
-    if 'textures' in json.loads(request):
+    if set(('textures', 'surface')) & set(json.loads(request)):
         listed = listed - {'cop'}
+    if 'bake' in json.loads(request):
+        listed = listed - {'bake'}
+    if any(n.get('type') == 'uv_auto' for n in json.loads(request).get('nodes', [])):
+        listed = listed - {'uv'}
     if 'make_hda' in json.loads(request):
         listed = listed - {'hda'}
-    if any(n.get('type') in ('file_import', 'alembic_import', 'job_output') for n in json.loads(request).get('nodes', [])) \
-            or __import__('render_spec').map_import(json.loads(request).get('render')):
+    from schema import validate_sop_request
+    if validate_sop_request(json.loads(request))[0].get('imports'):
         listed = listed - {'imports'}
     if 'exports' in json.loads(request):
         listed = listed - {'exports'}
@@ -298,6 +306,7 @@ def verified_textures(job, request, report):
     """Re-read every artifacts/cop/<id>.png outside Houdini and tie it to the report and the request."""
     from render_png import read_png
     from schema import validate_sop_request
+    from cop_spec import output_format
     textures = validate_sop_request(json.loads(request))[0].get('textures')
     folder = os.path.join(job, 'artifacts', 'cop')
     claimed = report.get('textures')
@@ -318,12 +327,15 @@ def verified_textures(job, request, report):
         with open(path, 'rb') as stream:
             data = stream.read()
         entry = claimed[output]
-        png = read_png(data)
+        png = read_png(data, statistics=True)
+        color_space, opaque = output_format(textures, output)
         if (not isinstance(entry, dict) or entry.get('bytes') != len(data) or entry.get('sha256') != hashlib.sha256(data).hexdigest()
+                or png['has_srgb_chunk'] != (color_space == 'srgb') or (opaque and png['min_alpha'] != 255)
                 or entry.get('file') != 'cop/' + output + '.png'
                 or [png['width'], png['height']] != [textures['resolution']] * 2 or png['channels'] != 4 or png['bit_depth'] != 8):
             raise ValueError('Texture evidence differs from ' + output + '.png')
-        result[output] = dict(entry, width=png['width'], height=png['height'], mean=png['mean'], verified_outside_houdini=True)
+        result[output] = dict(entry, width=png['width'], height=png['height'], mean=png['mean'], has_srgb_chunk=png['has_srgb_chunk'],
+                              min_alpha=png['min_alpha'], mean_rgba=png['mean_rgba'], verified_outside_houdini=True)
     return result
 
 

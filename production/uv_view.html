@@ -1,0 +1,26 @@
+<header>
+  <div class="use"><span data-text="use"></span><br><b id="use"></b><div class="bar"><i id="bar"></i></div></div>
+  <div><h1 id="title"></h1>
+    <dl>
+      <div><dt data-text="islands"></dt><dd id="islands"></dd></div>
+      <div><dt data-text="overlap"></dt><dd id="overlap"></dd></div>
+      <div><dt data-text="stretched"></dt><dd id="stretched"></dd></div>
+      <div><dt data-text="seam"></dt><dd id="seam"></dd></div>
+    </dl><span id="warn" class="bad" role="status"></span></div>
+  <div class="tools">
+    <label><span data-text="part"></span> <select id="part"></select></label>
+    <span id="scale" hidden>1<i class="ramp"></i><span data-text="scale"></span></span>
+    <label><span data-text="show"></span> <select id="mode"><option value="island" data-text="byIsland"></option><option value="checker" data-text="checker"></option><option value="stretch" data-text="byStretch"></option></select></label>
+    <button type="button" id="again" data-text="again"></button>
+    <button type="button" id="take" class="main" data-text="take"></button>
+  </div>
+</header>
+<main>
+  <div class="pane"><canvas id="map"></canvas><p data-text="hint2"></p></div>
+  <div class="pane"><canvas id="model"></canvas><p id="hint3" data-text="hint3"></p></div>
+</main>
+<div class="chosen" id="chosen" role="status"></div>
+<p class="why" id="why" data-text="why"></p>
+<div class="patterns" id="patterns"></div>
+<dialog id="tell" aria-labelledby="tellTitle"><h2 id="tellTitle"></h2><p id="tellText"></p><textarea id="tellAsk" readonly></textarea>
+  <div><button type="button" id="close" data-text="close"></button><button type="button" id="copy" class="main"></button></div></dialog>

@@ -131,6 +131,10 @@
      "n": 1,
      "type": "Toggle"
     },
+    "newname": {
+     "n": 1,
+     "type": "String"
+    },
     "srcgroup": {
      "n": 1,
      "type": "String"
@@ -2463,6 +2467,86 @@
     "stepsize": {
      "n": 1,
      "type": "Float"
+    },
+    "updateaffectednmls": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "detangle": {
+   "inputs": [
+    1,
+    3
+   ],
+   "parms": {
+    "capdisplace": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "disableexternalattr": {
+     "n": 1,
+     "type": "String"
+    },
+    "disableselfattr": {
+     "n": 1,
+     "type": "String"
+    },
+    "domark": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "doresolve": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "doself": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "externalfriction": {
+     "n": 1,
+     "type": "Float"
+    },
+    "maxdisplace": {
+     "n": 1,
+     "type": "Float"
+    },
+    "prevpos": {
+     "n": 1,
+     "type": "String"
+    },
+    "resolveall": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "resolveallmax": {
+     "n": 1,
+     "type": "Int"
+    },
+    "selffriction": {
+     "n": 1,
+     "type": "Float"
+    },
+    "sharedcache": {
+     "n": 1,
+     "type": "String"
+    },
+    "thickness": {
+     "n": 1,
+     "type": "Float"
+    },
+    "updatedisable": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "updateoverlap": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "weldattr": {
+     "n": 1,
+     "type": "String"
     }
    }
   },
@@ -4084,6 +4168,80 @@
     }
    }
   },
+  "groupdelete": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "enable1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group1": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype1": {
+     "menu": [
+      "any",
+      "points",
+      "prims",
+      "edges",
+      "vertices"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "removegrp": {
+     "n": 1,
+     "type": "Toggle"
+    }
+   }
+  },
+  "groupexpression": {
+   "inputs": [
+    1,
+    4
+   ],
+   "parms": {
+    "enable1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "groupname1": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype": {
+     "menu": [
+      "primitive",
+      "point",
+      "vertex"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "mergeop1": {
+     "menu": [
+      "replace",
+      "union",
+      "intersect",
+      "subtract"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "snippet1": {
+     "n": 1,
+     "type": "String"
+    },
+    "vex_cwdpath": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
   "grouppromote": {
    "inputs": [
     1,
@@ -4247,6 +4405,102 @@
     "start1": {
      "n": 1,
      "type": "Int"
+    }
+   }
+  },
+  "grouprename": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "enable1": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "group1": {
+     "n": 1,
+     "type": "String"
+    },
+    "grouptype1": {
+     "menu": [
+      "any",
+      "points",
+      "prims",
+      "edges",
+      "vertices"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "newname1": {
+     "n": 1,
+     "type": "String"
+    }
+   }
+  },
+  "grouptransfer": {
+   "inputs": [
+    2,
+    2
+   ],
+   "parms": {
+    "edgegroups": {
+     "n": 1,
+     "type": "String"
+    },
+    "edgenameprefix": {
+     "n": 1,
+     "type": "String"
+    },
+    "edges": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "groupnameconflict": {
+     "menu": [
+      "skipgroup",
+      "overwrite",
+      "addsuffix"
+     ],
+     "n": 1,
+     "type": "String"
+    },
+    "keepifempty": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "pointgroups": {
+     "n": 1,
+     "type": "String"
+    },
+    "pointnameprefix": {
+     "n": 1,
+     "type": "String"
+    },
+    "points": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "primgroups": {
+     "n": 1,
+     "type": "String"
+    },
+    "primitives": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "primnameprefix": {
+     "n": 1,
+     "type": "String"
+    },
+    "threshold": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "thresholddist": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
@@ -5741,6 +5995,38 @@
     }
    }
   },
+  "mirror": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "consolidatepts": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "consolidatetol": {
+     "n": 1,
+     "type": "Float"
+    },
+    "dir": {
+     "n": 3,
+     "type": "Float"
+    },
+    "dist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "keepOriginal": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "origin": {
+     "n": 3,
+     "type": "Float"
+    }
+   }
+  },
   "mountain::2.0": {
    "inputs": [
     1,
@@ -5794,6 +6080,45 @@
     "name1": {
      "n": 1,
      "type": "String"
+    }
+   }
+  },
+  "normal": {
+   "inputs": [
+    1,
+    1
+   ],
+   "parms": {
+    "cuspangle": {
+     "n": 1,
+     "type": "Float"
+    },
+    "docompute": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "method": {
+     "menu": [
+      "uniform",
+      "angle",
+      "area"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "reverse": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "type": {
+     "menu": [
+      "typepoint",
+      "typevertex",
+      "typeprim",
+      "typedetail"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },
@@ -7009,13 +7334,61 @@
     3
    ],
    "parms": {
+    "boundaryweight": {
+     "n": 1,
+     "type": "Float"
+    },
+    "equalizelengths": {
+     "n": 1,
+     "type": "Float"
+    },
+    "finalcount": {
+     "n": 1,
+     "type": "Int"
+    },
     "group": {
      "n": 1,
      "type": "String"
     },
+    "hardfeatureedges": {
+     "n": 1,
+     "type": "String"
+    },
+    "hardfeaturepoints": {
+     "n": 1,
+     "type": "String"
+    },
+    "originalpoints": {
+     "n": 1,
+     "type": "Toggle"
+    },
     "percentage": {
      "n": 1,
      "type": "Float"
+    },
+    "preservequads": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "qualitytolerance": {
+     "n": 1,
+     "type": "Float"
+    },
+    "reducepassedtarget": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "seamattribs": {
+     "n": 1,
+     "type": "String"
+    },
+    "softfeatureedges": {
+     "n": 1,
+     "type": "String"
+    },
+    "softfeaturepoints": {
+     "n": 1,
+     "type": "String"
     },
     "target": {
      "menu": [
@@ -7026,6 +7399,14 @@
      ],
      "n": 1,
      "type": "Menu"
+    },
+    "useretainattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "vattribseamweight": {
+     "n": 1,
+     "type": "Float"
     }
    }
   },
@@ -7209,6 +7590,10 @@
     2
    ],
    "parms": {
+    "bias": {
+     "n": 1,
+     "type": "Float"
+    },
     "collision": {
      "n": 1,
      "type": "String"
@@ -7238,13 +7623,29 @@
      "n": 1,
      "type": "Menu"
     },
+    "getptattribs": {
+     "n": 1,
+     "type": "Toggle"
+    },
     "group": {
+     "n": 1,
+     "type": "String"
+    },
+    "hitgrp": {
      "n": 1,
      "type": "String"
     },
     "lift": {
      "n": 1,
      "type": "Float"
+    },
+    "maxraydist": {
+     "n": 1,
+     "type": "Float"
+    },
+    "maxraydistcheck": {
+     "n": 1,
+     "type": "Toggle"
     },
     "method": {
      "menu": [
@@ -7255,6 +7656,38 @@
      "type": "Menu"
     },
     "newgrp": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "primnumattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "primuvwattrib": {
+     "n": 1,
+     "type": "String"
+    },
+    "putdist": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "putnml": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "reverserays": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "scale": {
+     "n": 1,
+     "type": "Float"
+    },
+    "useprimnumattrib": {
+     "n": 1,
+     "type": "Toggle"
+    },
+    "useprimuvwattrib": {
      "n": 1,
      "type": "Toggle"
     }
@@ -8145,6 +8578,50 @@
     "inset": {
      "n": 1,
      "type": "Float"
+    }
+   }
+  },
+  "subdivide": {
+   "inputs": [
+    1,
+    2
+   ],
+   "parms": {
+    "algorithm": {
+     "menu": [
+      "houdini",
+      "mantra",
+      "osdcc",
+      "osdloop",
+      "osdbilinear"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "fvarlinear": {
+     "menu": [
+      "none",
+      "corner",
+      "corner1",
+      "corner2",
+      "sharp",
+      "bilinear"
+     ],
+     "n": 1,
+     "type": "Menu"
+    },
+    "iterations": {
+     "n": 1,
+     "type": "Int"
+    },
+    "vtxboundary": {
+     "menu": [
+      "none",
+      "edge",
+      "corner"
+     ],
+     "n": 1,
+     "type": "Menu"
     }
    }
   },

@@ -1,16 +1,35 @@
 """Export a verified, job-local SOP with Houdini Core 17.5's built-in glTF ROP."""
 import hashlib
 import json
+import math
 import os
+
+
+def unit_normal(normal):
+    """The direction glTF stores: the ROP writes every NORMAL at length 1, while SOPs such as PolyReduce leave N
+    at other lengths (0.7-2.1 seen), so the reference is compared by direction. A zero N stays as it is."""
+    if normal is None:
+        return None
+    length = math.sqrt(sum(c * c for c in normal))
+    return [c / length for c in normal] if length > 0 else list(normal)
 
 
 def export_glb(hou, node, job, geometry, materials=False):
     from file_security import check_path
+    from sculpt_vex import MASK
+    from shape_keys import shape_attributes, tint_attributes
 
     path = os.path.join(job, 'artifacts', 'geometry.glb')
     if os.path.lexists(path):
         raise ValueError('GLB destination already exists')
     check_path(job, os.path.dirname(path))
+    # The sculpting mask and saved shapes are not part of a static GLB; the saved HIP and BGEO keep them.
+    extra = ([MASK] if geometry.findPointAttrib(MASK) is not None else []) + shape_attributes(geometry) + tint_attributes(geometry)
+    if extra:
+        plain = node.parent().createNode('attribdelete', 'glb_plain', run_init_scripts=False)
+        plain.setInput(0, node)
+        plain.parm('ptdel').set(' '.join(extra))
+        node = plain
     driver = hou.node('/out').createNode('gltf', 'sop_glb', exact_type_name=True)
     if driver.type().nameWithCategory() != 'Driver/gltf':
         raise ValueError('Expected built-in glTF driver')
@@ -41,7 +60,7 @@ def export_glb(hou, node, job, geometry, materials=False):
             uv = (vertex if vertex_uv else point).attribValue(uv_attr) if uv_attr is not None else None
             normal = (vertex if vertex_normal else point).attribValue(normal_attr) if normal_attr is not None else None
             color = (vertex if vertex_color else point).attribValue(color_attr) if color_attr is not None else None
-            corners.append([list(point.position()), [uv[0], 1.0-uv[1]] if uv is not None else None, normal,
+            corners.append([list(point.position()), [uv[0], 1.0-uv[1]] if uv is not None else None, unit_normal(normal),
                             list(color) if color is not None else None, material or None])
         faces.append(corners)
     record = {'schema': 1, 'job': os.path.basename(job), 'pid': os.getpid(), 'faces': faces}

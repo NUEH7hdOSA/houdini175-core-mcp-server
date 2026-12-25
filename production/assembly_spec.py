@@ -18,11 +18,11 @@ IDENT = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
 MAX_PARTS = 32
 MAX_PART_POINTS = 300000
 MAX_SCENE_POINTS = 300000
-PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'groups', 'skin', 'morphs'))
+PART_KEYS = set(('id', 'source', 'translate', 'rotate', 'scale', 'max_points', 'names', 'groups', 'skin', 'morphs', 'min_size'))
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,47}\Z')
 MAX_NAMES = 64
 MAX_BONES = 256
-RIG_KEYS = set(('skeleton', 'test_pose', 'unit', 'add_chains', 'chain_weights'))
+RIG_KEYS = set(('skeleton', 'test_pose', 'unit', 'add_chains', 'chain_weights', 'parametric', 'basis'))
 BONE_NAME = re.compile(u'^[^/\\x00-\\x1f]{1,64}\\Z')
 UNITS = {'m': 1., 'cm': .01, 'mm': .001}
 HEAD_KEYS = ('head', 'position', 'origin', 'translate')
@@ -44,6 +44,16 @@ def _vector(value, lo, hi, default, where):
                              allowed_min=lo, allowed_max=hi)
         out.append(float(x))
     return out
+
+
+def _final_check(part, scale, here):
+    """What the worker measures at the part's own scale (final_scale.py)."""
+    from final_scale import MIN_SIZE, SIZE_RANGE
+    size = part.get('min_size', MIN_SIZE)
+    if type(size) not in (int, float) or not SIZE_RANGE[0] <= size <= SIZE_RANGE[1]:
+        raise InputError(here + '.min_size', 'needs a number from %g to %g (metres)' % SIZE_RANGE,
+                         allowed_min=SIZE_RANGE[0], allowed_max=SIZE_RANGE[1])
+    return {'scale': scale, 'min_size': float(size)}
 
 
 def _source(value, where):
@@ -76,7 +86,7 @@ def validate_assembly(args):
     for index, part in enumerate(parts):
         here = 'parts[%d]' % index
         if not isinstance(part, dict) or set(part) - PART_KEYS or not set(('id', 'source', 'max_points')) <= set(part):
-            raise InputError(here, 'a part needs id, source and max_points; optional translate, rotate, scale')
+            raise InputError(here, 'a part needs id, source and max_points; optional translate, rotate, scale, min_size')
         if not isinstance(part['id'], TEXT) or not IDENT.match(part['id']):
             raise InputError(here + '.id', 'needs a lowercase id of 1-24 letters, digits or _ starting with a letter')
         if part['id'] in seen:
@@ -108,6 +118,8 @@ def validate_assembly(args):
                     'translate': _vector(part.get('translate'), -1000, 1000, (0., 0., 0.), here + '.translate'),
                     'rotate': _vector(part.get('rotate'), -360, 360, (0., 0., 0.), here + '.rotate'),
                     'scale': float(scale), 'max_points': points,
+                    'final_check': None if scale == 1. and 'min_size' not in part else
+                    _final_check(part, float(scale), here),
                     'morphs': _morphs(part.get('morphs'), here + '.morphs')})
     if total > MAX_SCENE_POINTS:
         raise InputError('parts', 'the parts declare %d points together, at most %d for the scene' % (total, MAX_SCENE_POINTS),
@@ -134,7 +146,9 @@ def validate_assembly(args):
                 raise InputError('variants', 'variant %s shows nothing after the rules' % item['id'])
     if 'export' in args:
         from assembly_fbx import validate_export
-        spec['export'] = validate_export(args['export'], [p['id'] for p in spec['parts']], spec.get('rig'))
+        spec['export'] = validate_export(args['export'], [p['id'] for p in spec['parts']], spec.get('rig'),
+                                         [p['id'] for p in spec['parts'] if p['skin']],
+                                         [p['id'] for p in spec['parts'] if p['morphs']])
         if 'glb_patch' in args['export']:
             from assembly_glb_patch import validate_glb_patch
             spec['export']['glb_patch'] = validate_glb_patch(args['export']['glb_patch'], spec['parts'], spec.get('rig'))
@@ -196,7 +210,7 @@ def _rig(value):
     from job_outputs import SHA_RE
     from file_io import FILE_RE
     if not isinstance(value, dict) or set(value) - RIG_KEYS:
-        raise InputError('rig', 'takes optional skeleton, unit, test_pose, add_chains and chain_weights')
+        raise InputError('rig', 'takes optional skeleton, unit, parametric, basis, test_pose, add_chains and chain_weights')
     rig = {}
     skeleton = value.get('skeleton')
     if skeleton is not None:
@@ -213,6 +227,19 @@ def _rig(value):
         if unit != 'm' and skeleton is None:
             raise InputError('rig.unit', 'unit applies to a skeleton file')
         rig['unit'] = str(unit)
+    if 'parametric' in value:
+        from assembly_parametric import validate_parametric
+        if skeleton is None:
+            raise InputError('rig.parametric', 're-proportions the bones of a skeleton file: give rig.skeleton')
+        if 'add_chains' in value:
+            raise InputError('rig.parametric', 'cannot be combined with add_chains in one job: re-proportion first, '
+                                               'then add chains to its output')
+        rig['parametric'] = validate_parametric(value['parametric'])
+    if 'basis' in value:
+        from assembly_joints import validate_declared
+        if skeleton is None:
+            raise InputError('rig.basis', 'declares how the basis of a skeleton file reads: give rig.skeleton')
+        rig['basis'] = validate_declared(value['basis'])
     pose = value.get('test_pose')
     if pose is not None:
         if not isinstance(pose, dict) or set(pose) != set(('bone', 'rotate')) or \
@@ -388,14 +415,18 @@ def resolve_sources(spec, runs, import_folder=None):
             raise InputError('parts[%d].max_points' % index, 'source has %d points, more than max_points %d'
                              % (record['points'], part['max_points']), part=part['id'], projected_points=record['points'])
         records.append(dict(dict((k, v) for k, v in record.items() if k == 'skinned_file'), id=part['id'], path=record['path'],
-                            bytes=record['bytes'], points=record['points'], primitives=record['primitives']))
+                            bytes=record['bytes'], points=record['points'], primitives=record['primitives'],
+                            bounds=record.get('bounds')))
     _check_weight_sources(spec, records, runs, import_folder)
+    from assembly_morph_source import check_sources
+    check_sources(spec, runs, import_folder)
     if 'skeleton' in spec.get('rig', {}):
         bones = skeleton_bones(spec, import_folder or import_dir())
-        if 'export' in spec and spec['export']['joint_axes'] == 'skeleton':
+        # Before the worker converts a .fbx/.glb skeleton its bones are names and parents only; the worker reads their rotations.
+        if 'export' in spec and spec['export']['joint_axes'] == 'skeleton' and all('head' in b for b in bones):
             from assembly_joints import skeleton_frames
             try:
-                skeleton_frames(bones)
+                skeleton_frames(bones, spec['rig'].get('basis'))
             except ValueError as error:
                 raise InputError('export.joint_axes', '"skeleton": %s' % error)
     if 'export' in spec:
@@ -487,6 +518,15 @@ def skeleton_bones(spec, folder, info=None):
     else:
         with open(skeleton_path(spec, folder), 'rb') as handle:
             bones = parse_skeleton(handle.read(), spec['rig'].get('unit'), info)
+    if 'parametric' in spec['rig']:
+        from assembly_parametric import plan, check_names
+        try:
+            if all('head' in b for b in bones):
+                plan(bones, spec['rig']['parametric'])
+            else:
+                check_names(bones, spec['rig']['parametric'])
+        except ValueError as error:
+            raise InputError('rig.parametric', str(error))
     known = [b['id'] for b in bones]
     if 'add_chains' in spec['rig']:
         from assembly_chains import chain_bones
@@ -500,6 +540,9 @@ def skeleton_bones(spec, folder, info=None):
     export = spec.get('export') or {}
     named = [('export.colliders[%d].bone' % i, c['bone']) for i, c in enumerate(export.get('colliders') or [])]
     named += [('export.render.pose[%d].bone' % i, p['bone']) for i, p in enumerate((export.get('render') or {}).get('pose', []))]
+    named += [('export.attachments[%d].bone' % i, a['bone']) for i, a in enumerate(export.get('attachments') or [])]
+    named += [('export.hierarchy[%d].parent_bone' % i, h['parent_bone']) for i, h in enumerate(export.get('hierarchy') or [])
+              if h['parent_bone'] is not None]
     for where, bone in named:
         if node_name(bone) not in known:
             raise InputError(where, 'no bone %s in the skeleton or rig.add_chains (bones: %s)'
@@ -536,7 +579,9 @@ def estimate(spec, records):
     known = sum(r['points'] for r in records if r['points'] is not None)
     return {'valid': True, 'started_houdini': False,
             'parts': [dict({'id': r['id'], 'points': r['points'], 'primitives': r['primitives'], 'bytes': r['bytes'],
-                            'max_points': p['max_points'], 'part_limit': MAX_PART_POINTS},
+                            'max_points': p['max_points'], 'part_limit': MAX_PART_POINTS,
+                            'final_size': None if not isinstance(r.get('bounds'), list) or p['names'] or p['groups'] else
+                            [v * p['scale'] for v in r['bounds']]},
                            **dict((k, r[k]) for k in ('skinned_file',) if k in r))
                       for r, p in zip(records, spec['parts'])],
             'totals': {'recorded_points': known, 'declared_points': spec['declared_points'],
@@ -546,7 +591,8 @@ def estimate(spec, records):
             'variants': spec.get('variants'),
             'export': spec.get('export'),
             'note': 'points is the count the earlier job recorded (null for import files: their max_points is checked '
-                    'after loading).'}
+                    'after loading). final_size is the recorded size times the part scale, before rotation; the faces of a '
+                    'scaled part are measured at that size by the job (parts[].final_check in its reply).'}
 
 
 def _render_schema():
@@ -627,7 +673,7 @@ def copy_parts(spec, out, runs, import_folder):
             bones, info = convert(hou, os.path.join(out, SOURCES, part['id'] + ext), target, part['skin'])
             converted[source['sha256']] = bones
             record = dict(record, converted=dict(_copy_record(target), **info))
-        copied.append(dict(record, id=part['id']))
+        copied.append(dict(record, id=part['id'], source=dict(source)))  # record names the copy, source what was asked for
     if 'skeleton' in spec.get('rig', {}):
         from skinned_files import kind
         ext = kind(spec['rig']['skeleton']['file']) or '.json'
@@ -668,6 +714,8 @@ def geometry_digest(geo):
 
 def assembly_schema():
     from assembly_materials import materials_schema
+    from assembly_hierarchy import hierarchy_schema
+    from assembly_accessory import accessories_schema
     vec = {'type': 'array', 'items': {'type': 'number'}, 'minItems': 3, 'maxItems': 3}
     sha = {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}
     source = {'oneOf': [
@@ -686,6 +734,10 @@ def assembly_schema():
                                     'items': {'type': 'string', 'pattern': '^[A-Za-z][A-Za-z0-9_]{0,47}$'},
                                     'description': 'keep only primitives in one of these primitive groups of the source; with names, '
                                                    'a primitive is kept when it matches either (empty = all)'}
+    part['properties']['min_size'] = {
+        'type': 'number', 'minimum': 1e-9, 'maximum': 1, 'default': 1e-5,
+        'description': 'metres: a part with scale other than 1 (or with this given) is measured at its scaled size, and faces '
+                       'thinner than this count as lost (reply parts[].final_check: ok, thinnest, too_small, turned, collapsed_points)'}
     part['properties']['morphs'] = {
         'type': 'object', 'additionalProperties': False,
         'description': 'blend shapes from point attributes already in the geometry: a list of attributes or a prefix '
@@ -693,7 +745,13 @@ def assembly_schema():
         'properties': {'attributes': {'type': 'array', 'minItems': 1, 'maxItems': 16,
                                       'items': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,31}$'}},
                        'prefix': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,23}$'},
-                       'kind': {'type': 'string', 'enum': ['delta', 'position']}}}
+                       'kind': {'type': 'string', 'enum': ['delta', 'position']},
+                       'from': {'type': 'object', 'required': ['sha256'], 'additionalProperties': False,
+                                'properties': {'job': {'type': 'string', 'pattern': '^[0-9a-f]{32}$'}, 'sha256': sha,
+                                               'file': {'type': 'string', 'maxLength': 96}},
+                                'description': 'take the morphs from another geometry that lies on this part (a sop_graph_job '
+                                               'whose output has shapes kept by shape_save, or a .bgeo): by nearest points, exact '
+                                               'where they coincide; the polygons may differ. prefix is morph_ when left out'}}}
     part['properties']['skin'] = {'type': 'boolean', 'description': 'deform with the rig by the boneCapture weights already in the geometry'}
     rig = {'type': 'object', 'additionalProperties': False, 'properties': {
         'unit': {'type': 'string', 'enum': ['m', 'cm', 'mm'],
@@ -701,6 +759,34 @@ def assembly_schema():
                                 '"unit" (refused when the two differ; m when neither)'},
         'skeleton': {'type': 'object', 'required': ['file', 'sha256'], 'additionalProperties': False,
                      'properties': {'file': {'type': 'string', 'maxLength': 96}, 'sha256': sha}},
+        'parametric': {
+            'type': 'object', 'additionalProperties': False,
+            'description': 're-proportion the skinned parts from a joint table (needs rig.skeleton, not with add_chains): '
+                           'joints give new rest head/tail in metres, sections a radial scale around a bone, mirror fills '
+                           'the other side; bones not given are carried by their parent. Points, morphs and capture '
+                           'transforms follow each bone\'s map by their own weights (unchanged), and the table becomes the rig rest',
+            'properties': {
+                'joints': {'type': 'array', 'maxItems': 256, 'items': {
+                    'type': 'object', 'required': ['bone'], 'additionalProperties': False,
+                    'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'head': vec, 'tail': vec,
+                                   'head_offset': vec, 'tail_offset': vec}}},
+                'sections': {'type': 'array', 'maxItems': 256, 'items': {
+                    'type': 'object', 'required': ['bone', 'scale'], 'additionalProperties': False,
+                    'properties': {'bone': {'type': 'string', 'maxLength': 64},
+                                   'scale': {'type': 'number', 'minimum': 0.1, 'maximum': 10}}}},
+                'mirror': {'type': 'object', 'required': ['axis'], 'additionalProperties': False,
+                           'properties': {'axis': {'type': 'string', 'enum': ['x', 'y', 'z']},
+                                          'pairs': {'type': 'array', 'maxItems': 256, 'items': {
+                                              'type': 'array', 'items': {'type': 'string'}, 'minItems': 2, 'maxItems': 2}},
+                                          'replace': {'type': 'array', 'items': {'type': 'string'}, 'minItems': 2, 'maxItems': 2}}}}},
+        'basis': {'type': 'object', 'required': ['read_as', 'along'], 'additionalProperties': False,
+                  'description': 'declares how the basis/rotation of each skeleton bone reads, instead of guessing it: '
+                                 'read_as rows (each row one local axis in world) or columns, and along, the local axis '
+                                 'meant to point from head to tail (+X..-Z). Every bone with a basis then takes its '
+                                 'roll from it even where that axis does not follow the bone (reported per bone as '
+                                 'along_angle_deg); export.joint_axes "skeleton" reads it the same way',
+                  'properties': {'read_as': {'type': 'string', 'enum': ['rows', 'columns']},
+                                 'along': {'type': 'string', 'enum': ['+X', '-X', '+Y', '-Y', '+Z', '-Z']}}},
         'test_pose': {'type': 'object', 'required': ['bone', 'rotate'], 'additionalProperties': False,
                       'properties': {'bone': {'type': 'string', 'maxLength': 64}, 'rotate': vec}},
         'add_chains': {
@@ -816,6 +902,21 @@ def assembly_schema():
                                                      'textures': {'type': 'string', 'enum': ['embed', 'file'],
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
+                                                     'morph_normals': {'default': False, 'oneOf': [
+                                                         {'type': 'boolean'}, {'type': 'string', 'enum': ['turn']},
+                                                         {'type': 'object', 'additionalProperties': False, 'properties': {
+                                                             'add_normals_to': {'type': 'string', 'enum': ['vertices', 'points'], 'default': 'vertices'},
+                                                             'cusp_angle': {'type': 'number', 'minimum': 0, 'maximum': 180, 'default': 60},
+                                                             'weighting': {'type': 'string', 'enum': ['angle', 'uniform', 'area'], 'default': 'angle'}}}],
+                                                                       'description': 'GLB only: writes NORMAL deltas for every morph target '
+                                                                                      '(base NORMAL + delta = the unit normal of the morphed shape, '
+                                                                                      'recomputed with the Normal SOP settings of the base normals; one '
+                                                                                      'delta per output vertex). true recovers those settings from the '
+                                                                                      'base normals and refuses when they cannot be told apart; an object '
+                                                                                      'gives them explicitly (checked against the base normals). turn '
+                                                                                      'turns the base normals with the surface instead: for a mesh of '
+                                                                                      'another tool (a .glb or .fbx part) or custom normals. '
+                                                                                      'Default false: POSITION deltas only'},
                                                      'render': _render_schema(),
                                                      'glb_patch': {'type': 'object', 'required': ['reference'], 'additionalProperties': False,
                                                                    'properties': {'reference': {'type': 'object', 'required': ['file', 'sha256'],
@@ -826,6 +927,26 @@ def assembly_schema():
                                                                                   'its skin replaced (joints plus a node per added bone, inverse binds, '
                                                                                   'JOINTS_0/WEIGHTS_0 per original vertex); every other buffer view, '
                                                                                   'node, mesh, material and image stays byte-identical, checked on read-back'},
+                                                     'hierarchy': hierarchy_schema(),
+                                                     'accessories': accessories_schema(),
+                                                     'attachments': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
+                                                         'type': 'object', 'required': ['name', 'part', 'primitive', 'barycentric', 'bone'],
+                                                         'additionalProperties': False,
+                                                         'properties': {'name': {'type': 'string', 'maxLength': 64},
+                                                                        'part': {'type': 'string', 'description': 'a part id'},
+                                                                        'primitive': {'type': 'integer', 'minimum': 0,
+                                                                                      'description': 'primitive number of the part geometry after its names/groups filter'},
+                                                                        'corners': {'type': 'array', 'items': {'type': 'integer', 'minimum': 0},
+                                                                                    'minItems': 3, 'maxItems': 3,
+                                                                                    'description': 'vertices of that polygon making the triangle, default [0, 1, 2]'},
+                                                                        'barycentric': {'type': 'array', 'items': {'type': 'number', 'minimum': 0},
+                                                                                        'minItems': 3, 'maxItems': 3, 'description': 'weights of the 3 corners, sum 1'},
+                                                                        'offset': {'type': 'number', 'minimum': -1, 'maximum': 1,
+                                                                                   'description': 'metres along the face normal'},
+                                                                        'bone': {'type': 'string', 'maxLength': 64, 'description': 'the parent bone'}}},
+                                                                     'description': 'points fixed on a part surface (rest pose): position and right-handed frame '
+                                                                                    '(Y face normal, X edge corner 0 to 1) in world and local to the bone (the GLB joint '
+                                                                                    'read back, so joint_axes applies), in export/attachments.json; no bones are added'},
                                                      'colliders': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
                                                          'type': 'object', 'required': ['bone', 'shape', 'radius'], 'additionalProperties': False,
                                                          'properties': {'bone': {'type': 'string', 'maxLength': 64, 'description': 'a bone of the rig (an added one too)'},
@@ -889,8 +1010,13 @@ def finish_assembly(run, args):
             morphs = item.get('morphs') or []
             if not morphs or any(not m.get('max_error', 1.) <= TOLERANCE for m in morphs):
                 raise ValueError('part %s morphs were not checked' % part['id'])
+        if part['final_check']:
+            from final_scale import check_claim
+            check_claim(item.get('final_check'), part['final_check'])
         if not 0 < item['points'] <= part['max_points']:
             raise ValueError('part %s point count is outside its max_points' % part['id'])
+    from assembly_morph_source import finish as finish_morph_sources
+    finish_morph_sources(spec, listed, out)
     if report['points'] > MAX_SCENE_POINTS:
         raise ValueError('scene exceeds its point limit')
     if 'variants' in spec and [v.get('id') for v in report.get('variants') or []] != [v['id'] for v in spec['variants']]:
