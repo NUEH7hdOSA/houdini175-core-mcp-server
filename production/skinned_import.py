@@ -214,6 +214,24 @@ def convert_fbx(hou, path, target, skin, info):
         net.destroy()
 
 
+GLB_ORIGIN = ('glb_mesh', 'glb_primitive', 'glb_vertex')
+
+
+def _glb_origin(hou, geo, mesh):
+    """Point attributes naming the GLB vertex each point came from: mesh index, primitive index (0 when the mesh's
+    primitives share one vertex array) and vertex index within that primitive's (or the shared) array."""
+    count = len(mesh['POSITION']) // 3
+    starts = mesh.get('vertex_starts') or [0]
+    ends = starts[1:] + [count]
+    primitive, vertex = [], []
+    for k, (a, b) in enumerate(zip(starts, ends)):
+        primitive.extend([k] * (b - a))
+        vertex.extend(range(b - a))
+    for name, values in zip(GLB_ORIGIN, ([mesh.get('mesh_index', 0)] * count, primitive, vertex)):
+        geo.addAttrib(hou.attribType.Point, name, 0)
+        geo.setPointIntAttribValues(name, values)
+
+
 def convert_glb(hou, path, target, skin, info):
     import glb_io
     from skinned_files import GLB_WEIGHT_TOLERANCE
@@ -260,6 +278,7 @@ def convert_glb(hou, path, target, skin, info):
             geo.addAttrib(hou.attribType.Point, 'uv', (0., 0., 0.))
             geo.setPointFloatAttribValues('uv', [x for i in range(count) for x in (uv[2 * i], 1. - uv[2 * i + 1], 0.)])
         _named(hou, geo, name)
+        _glb_origin(hou, geo, mesh)
         morphs = [(t, offsets) for t, offsets in mesh['targets']] if skin else []
         _add_offsets(hou, geo, morphs)
         if skin:

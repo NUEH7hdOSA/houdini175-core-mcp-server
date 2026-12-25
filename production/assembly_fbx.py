@@ -19,7 +19,7 @@ GLB_FILE = 'assembly.glb'
 FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments', 'morph_normals', 'hierarchy', 'accessories'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments', 'morph_normals', 'hierarchy', 'accessories', 'glb_patch'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
@@ -133,6 +133,9 @@ def export_inputs(spec):
     axes = spec['export']['joint_axes']
     if isinstance(axes, dict):
         found[axes['reference']['file']] = axes['reference']['sha256']
+    if 'glb_patch' in spec['export']:
+        ref = spec['export']['glb_patch']['reference']
+        found[ref['file']] = ref['sha256']
     return found
 
 
@@ -156,7 +159,8 @@ def expected_files(spec):
         + (['attachments.json'] if spec['export'].get('attachments') else []) \
         + ([RENDER] if 'render' in spec['export'] else []) + sorted(texture_files(spec)) \
         + ['accessory_%s.glb' % a['id'] for a in spec['export'].get('accessories') or []] \
-        + (['joint_axes.json'] if 'glb' in spec['export']['formats'] and 'rig' in spec else [])
+        + (['joint_axes.json'] if 'glb' in spec['export']['formats'] and 'rig' in spec else []) \
+        + (['patched.glb'] if 'glb_patch' in spec['export'] else [])
 
 
 def naming(mode):
@@ -282,6 +286,12 @@ def check_report(spec, report, folder):
             from skinned_files import kind
             skeleton = os.path.join(os.path.dirname(folder), 'rig', 'skeleton' + (kind(spec['rig']['skeleton']['file']) or '.json'))
             check_accessories(spec, export['glb'], folder, skeleton)
+    if 'glb_patch' in spec['export']:
+        from glb_io import read_glb
+        with open(os.path.join(folder, 'patched.glb'), 'rb') as handle:
+            read_glb(handle.read())
+        if (export.get('glb_patch') or {}).get('checked') is not True:
+            raise ValueError('the patched GLB was not read back')
     if 'render' in spec['export']:
         from assembly_render import FILE as RENDER
         from render_png import read_png
@@ -416,6 +426,10 @@ def export_assembly(hou, spec, nodes, bones, regions, out, build_part, cook, var
     for name in texture_files(spec):
         files[name] = os.path.join(folder, name)
     report['mesh_names'] = export['mesh_names']
+    if 'glb_patch' in export:
+        from assembly_glb_patch import FILE as PATCHED, write_patch
+        files[PATCHED] = os.path.join(folder, PATCHED)
+        report['glb_patch'] = write_patch(hou, spec, nodes, bones, regions, cook, skeleton, import_folder, files[PATCHED])
     if 'render' in export:
         from assembly_render import FILE as RENDER, render_assembly
         report['render'] = render_assembly(hou, export['render'], bones, out, folder)
