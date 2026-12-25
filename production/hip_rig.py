@@ -26,7 +26,7 @@ from hip_library import FILE_RE, STRING
 from input_errors import InputError
 
 KEYS = set(('file', 'capture', 'rig', 'chains', 'weights', 'frame'))
-RANGE_KEYS = set(('group', 'names', 'chains', 'root_blend', 'from', 'radius', 'max_influences'))
+RANGE_KEYS = set(('group', 'names', 'chains', 'root_blend', 'from', 'radius', 'max_influences', 'blend_chains'))
 MAX_POINTS = 300000
 REST_TOLERANCE = 1e-4
 STILL_TOLERANCE = 1e-5
@@ -74,7 +74,7 @@ def validate(args):
         for k, item in enumerate(weights):
             if not isinstance(item, dict) or set(item) - RANGE_KEYS or len([n for n in ('group', 'names') if n in item]) != 1:
                 raise InputError('weights[%d]' % k, 'takes group (a point or primitive group) or names (primitive name values), and '
-                                                    'optional chains, root_blend, from, radius, max_influences')
+                                                    'optional chains, root_blend, from, radius, max_influences, blend_chains')
         weights = [dict(item, part='capture') for item in weights]
     try:
         out['chains'] = validate_chains(args['chains'])
@@ -107,7 +107,9 @@ def tool_schema():
             'root_blend': {'type': 'number', 'minimum': 0, 'maximum': 100, 'default': 0},
             'from': {'type': 'string', 'enum': ['parent', 'original'], 'default': 'parent'},
             'radius': {'type': 'number', 'minimum': 0, 'maximum': 100, 'default': 0},
-            'max_influences': {'type': 'integer', 'enum': [4, 8], 'default': 4}}),
+            'max_influences': {'type': 'integer', 'enum': [4, 8], 'default': 4},
+            'blend_chains': {'type': 'boolean', 'default': False,
+                             'description': 'mix the two nearest chains by inverse distance, as in assembly_job rig.chain_weights'}}),
             'description': 'the points to weight: one of group or names, as in assembly_job rig.chain_weights'}})
 
 

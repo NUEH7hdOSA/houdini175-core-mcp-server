@@ -823,6 +823,11 @@ def assembly_schema():
                            'description': 'metres; full effect up to half of it from the nearest chain, fading to the '
                                           'point\'s own weights at it (0 = no limit, default)'},
                 'max_influences': {'type': 'integer', 'enum': [4, 8], 'description': 'largest weights kept, renormalised'},
+                'blend_chains': {'type': 'boolean', 'description': 'mix the two nearest chains by inverse distance '
+                                                                   'instead of following the nearest only (default false)'},
+                'keep_attribute': {'type': 'string', 'pattern': '^[A-Za-z_][A-Za-z0-9_]{0,63}$',
+                                   'description': 'a float point attribute 0..1 of the part: the share of the imported '
+                                                  'weights each point keeps (keep*original + (1-keep)*chains)'},
                 'weights_from': {
                     'type': 'object', 'additionalProperties': False,
                     'description': 'copy weights point by point (same count and positions) from an earlier job output '

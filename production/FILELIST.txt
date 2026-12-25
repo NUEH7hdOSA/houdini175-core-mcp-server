@@ -179,6 +179,7 @@ skinned_files.py
 skinned_import.py
 test_skinned_files.py
 test_glb_patch.py
+test_chain_blend.py
 test_cloth_pins.py
 test_assembly_chains.py
 test_chain_export.py
