@@ -138,7 +138,10 @@ class LayoutTests(unittest.TestCase):
         entry, = self.verified()
         self.assertEqual((entry['node'], entry['seed'], entry['different_patterns'], entry['page']), ('x', 1, 2, 'artifacts/uv/x.html'))
         with open(os.path.join(self.folder, 'artifacts', 'uv', 'x.html'), 'rb') as stream:
-            self.assertEqual(hashlib.sha256(stream.read()).hexdigest(), entry['page_sha256'])
+            text = stream.read()
+        self.assertEqual(hashlib.sha256(text).hexdigest(), entry['page_sha256'])
+        shown = json.loads(text.decode().split('id="uv">')[1].split('</script>')[0])['parts'][0]
+        self.assertEqual(([p['seed'] for p in shown['patterns']], shown['next'], shown['tries']), ([0, 1], 3, 4))  # seed 2 was a repeat
 
     def test_a_wrong_number_or_file_is_refused(self):
         for change in (lambda r: r['sculpts'][0]['patterns'][0].update(usage=.9), lambda r: r['uv_layouts'][0].update(sha256='0' * 64),

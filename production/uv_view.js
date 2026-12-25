@@ -282,8 +282,7 @@
       var next = (pattern.index + i) % part.patterns.length;
       if (!seen[next]) { select(next); $('patterns').children[next].scrollIntoView({block: 'nearest', inline: 'nearest'}); return; }
     }
-    var top = Math.max.apply(null, part.patterns.map(function (p) { return p.seed; }));
-    tell(TEXT.moreTitle, TEXT.moreText, Object.assign({}, part.settings, {seed: top + 1, tries: Math.max(4, part.patterns.length)}));
+    tell(TEXT.moreTitle, TEXT.moreText, Object.assign({}, part.settings, {seed: part.next, tries: part.tries}));
   });
   $('take').addEventListener('click', function () { tell(TEXT.takeTitle, TEXT.takeText, Object.assign({}, part.settings, {seed: pattern.seed, tries: 1})); });
   $('close').addEventListener('click', function () { $('tell').close(); });

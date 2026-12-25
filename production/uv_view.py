@@ -34,8 +34,9 @@ def pattern(faces, rings, points, seed, measured=None):
             'borders': packed('I', [v for pair in uv_measure.borders(faces, rings) for v in pair])}
 
 
-def part(name, faces, points, patterns, chosen=0, node='', settings=None):
-    return {'name': name, 'node': node, 'settings': settings or {}, 'chosen': chosen, 'patterns': patterns,
+def part(name, faces, points, patterns, chosen=0, node='', settings=None, tried=(0, 1)):
+    """tried: seed and tries of the node; the seeds after them are new, also when the last ones only repeated others."""
+    return {'next': min(9999, sum(tried)), 'tries': max(4, tried[1]), 'name': name, 'node': node, 'settings': settings or {}, 'chosen': chosen, 'patterns': patterns,
             'sizes': packed('I', [len(f) for f in faces]), 'corners': packed('I', [p for f in faces for p in f]),
             'points': packed('f', [v for p in points for v in p])}
 

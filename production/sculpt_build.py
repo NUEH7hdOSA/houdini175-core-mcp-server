@@ -75,7 +75,7 @@ def volume(faces, points):
     return sum(dot(points[f[0]], cross(points[f[k + 1]], points[f[k]])) for f in faces for k in range(1, len(f) - 1)) / 6.
 
 
-ALIKE = .01         # of the square: islands whose boxes differ less than this lie in the same place
+ALIKE = .02         # of the square: islands whose boxes differ less than this lie in the same place
 
 
 def _boxes(faces, rings):

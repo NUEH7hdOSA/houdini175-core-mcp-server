@@ -108,7 +108,8 @@ def verified_layouts(job, request, report):
             if not _same(mine['measure'], theirs):
                 raise ValueError('uv pattern %d of %s does not measure as reported' % (theirs['seed'], node['id']))
         settings = dict((k, v) for k, v in node['params'].items() if k not in ('seed', 'tries'))
-        text = build_page('UV: ' + node['id'], [part(node['id'], faces, points, drawn, picked, node['id'], settings)]).encode('utf-8')
+        text = build_page('UV: ' + node['id'], [part(node['id'], faces, points, drawn, picked, node['id'], settings,
+                                                     (node['params']['seed'], node['params']['tries']))]).encode('utf-8')
         page = node['id'] + '.html'
         with open(os.path.join(folder, page), 'xb') as stream:
             stream.write(text)
