@@ -62,6 +62,7 @@ def limits():
     import bake_spec
     import clothes_check
     import character_rig
+    import hair_locks
     import look_mesh
     import picture_trace
     import picture_views
@@ -117,6 +118,8 @@ def limits():
         'picture_trace': {'lines': picture_trace.MAX_LINES, 'points_per_line': picture_trace.MAX_POINTS, 'points_returned_per_line': picture_trace.MAX_COUNT},
         'character_rig': {'parts': character_rig.MAX_PARTS, 'vertices': character_rig.MAX_VERTICES, 'chains': character_rig.MAX_CHAINS,
                           'bones_per_chain': character_rig.MAX_LINKS, 'bones': character_rig.MAX_BONES},
+        'hair_locks': {'locks': hair_locks.MAX_LOCKS, 'locks_with_fill': hair_locks.MAX_ALL, 'triangles': hair_locks.MAX_TRIANGLES,
+                       'points_per_path': hair_locks.MAX_PATH},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},

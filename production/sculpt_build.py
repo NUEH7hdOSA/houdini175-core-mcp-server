@@ -190,14 +190,9 @@ def _positions(geo):
 
 
 def _rings(geo):
-    """The uv corners of every face."""
-    values, at, out = geo.vertexFloatAttribValues('uv'), 0, []
-    size = geo.findVertexAttrib('uv').size()
-    for prim in geo.prims():
-        count = prim.numVertices()
-        out.append([(values[size * k], values[size * k + 1]) for k in range(at, at + count)])
-        at += count
-    return out
+    """The uv corners of every face, by vertex number: after polyextrude with a back the values do not lie in the order of the faces."""
+    values, size = geo.vertexFloatAttribValues('uv'), geo.findVertexAttrib('uv').size()
+    return [[(values[size * k], values[size * k + 1]) for k in (v.linearNumber() for v in prim.vertices())] for prim in geo.prims()]
 
 
 def _strokes(item, subnet, faces, start):

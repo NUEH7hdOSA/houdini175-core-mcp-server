@@ -325,3 +325,5 @@ test_picture_tools.py
 test_character_rig.py
 test_job_budget.py
 CHARACTER_FROM_PICTURES.md
+hair_locks.py
+test_hair_locks.py
