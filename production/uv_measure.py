@@ -62,6 +62,22 @@ def ring_area(ring):
     return sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(ring, ring[1:] + ring[:1])) / 2.
 
 
+def borders(faces, rings):
+    """(face, corner) of every polygon edge where an island ends: a seam or an open border of the mesh.
+
+    The edge runs from that corner to the next one of the polygon."""
+    out, uses = [], {}
+    for f, (face, ring) in enumerate(zip(faces, rings)):
+        for k, a in enumerate(face):
+            n = (k + 1) % len(face)
+            one, two = (a, _key(ring[k])), (face[n], _key(ring[n]))
+            uses.setdefault((min(one, two), max(one, two)), []).append((f, k))
+    for found in uses.values():
+        if len(found) == 1:
+            out += found
+    return sorted(out)
+
+
 def seams(faces, rings):
     """Point pairs of the edges that are cut: two faces meet there but not in the uv.  Open borders are no seams."""
     return [pair for pair, uses in sorted(edges(faces, rings).items()) if len(set(u[1:] for u in uses)) > 1]
@@ -78,26 +94,32 @@ def _crossing(a, b, y):
     return a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1])
 
 
-def raster(faces, rings, size=GRID):
+def raster(rings, size=GRID):
     """(share of the square with a face on it, share of the used texels that carry more than one face).
 
-    A texel counts when its middle lies in a triangle; edges belong to one side only, so neighbours do not overlap."""
+    A texel counts when its middle lies in a face; edges belong to one side only, so neighbours do not overlap."""
     rows = [bytearray(size) for _ in range(size)]
     used = doubled = 0
-    for f, i, j, k in fan(faces):
-        t = [(rings[f][c][0] * size - .5, rings[f][c][1] * size - .5) for c in (i, j, k)]
-        low, high = min(p[1] for p in t), max(p[1] for p in t)
-        for y in range(max(0, int(math.ceil(low))), min(size, int(math.ceil(high)))):
-            cut = [_crossing(a, b, y) for a, b in ((t[0], t[1]), (t[1], t[2]), (t[2], t[0])) if min(a[1], b[1]) <= y < max(a[1], b[1])]
-            if len(cut) != 2:
-                continue
-            left, right = max(0, int(math.ceil(min(cut)))), min(size, int(math.ceil(max(cut))))
-            if right > left:
-                span = rows[y][left:right]
+    for ring in rings:
+        t = [(c[0] * size - .5, c[1] * size - .5) for c in ring]
+        sides = [(a, b, min(a[1], b[1]), max(a[1], b[1])) for a, b in zip(t, t[1:] + t[:1]) if a[1] != b[1]]
+        if not sides:
+            continue
+        for y in range(max(0, int(math.ceil(min(s[2] for s in sides)))), min(size, int(math.ceil(max(s[3] for s in sides))))):
+            cut = sorted(_crossing(a, b, y) for a, b, low, high in sides if low <= y < high)
+            row = rows[y]
+            for k in range(0, len(cut) - 1, 2):
+                left, right = max(0, int(math.ceil(cut[k]))), min(size, int(math.ceil(cut[k + 1])))
+                if right <= left:
+                    continue
+                span = row[left:right]
                 free = span.count(b'\x00')
                 used += free
-                doubled += span.count(b'\x01')
-                rows[y][left:right] = bytearray(b'\x01' * len(span)) if free == len(span) else bytearray(2 if v else 1 for v in span)
+                if free == len(span):
+                    row[left:right] = b'\x01' * free
+                else:
+                    doubled += span.count(b'\x01')
+                    row[left:right] = bytearray(2 if v else 1 for v in span)
     return used / float(size * size), doubled / float(max(1, used))
 
 
@@ -151,17 +173,17 @@ def measure(faces, rings, points):
     overlap    share of the used texels that carry more than one face
     stretched  share of the surface whose texels are more than STRETCH times too long, too large or too small
     seam_length  metres of cut edges
-    empty_faces  faces without area in the uv
+    empty_faces  faces without area in the uv, not counting those without area in the mesh
     outside    True when a corner leaves the square
     score      usage less what spoils it; only for ranking patterns of the same mesh"""
-    usage, overlap = raster(faces, rings)
+    usage, overlap = raster(rings)
     areas, factors = face_areas(faces, points), stretch(faces, rings, points)
     whole = sum(areas) or 1.
     cut = sum(_distance(points[a], points[b]) for a, b in seams(faces, rings))
     stretched = sum(a for a, s in zip(areas, factors) if s > STRETCH) / whole
     corners = [c for ring in rings for c in ring]
     outside = min(min(c) for c in corners) < -1e-4 or max(max(c) for c in corners) > 1.0001
-    empty = sum(1 for ring in rings if abs(ring_area(ring)) < TINY)
-    score = usage - .5 * stretched - 5. * overlap - .01 * cut / math.sqrt(whole) - (1. if empty or outside else 0.)
+    empty = sum(1 for ring, size in zip(rings, areas) if abs(ring_area(ring)) < TINY and size > 1e-6 * whole / len(faces))
+    score = usage - .5 * stretched - 5. * overlap - .01 * cut / math.sqrt(whole) - (1. if outside else min(1., 10. * empty / len(faces)))
     return {'islands': max(islands(faces, rings)) + 1, 'usage': _r(usage), 'overlap': _r(overlap), 'stretched': _r(stretched),
             'seam_length': _r(cut), 'empty_faces': empty, 'outside': outside, 'score': _r(score)}

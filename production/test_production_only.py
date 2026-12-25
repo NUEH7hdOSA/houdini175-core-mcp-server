@@ -25,7 +25,7 @@ class ProductionOnlyContract(unittest.TestCase):
         tools = self.request("tools/list", 2)["result"]["tools"]
         self.assertCountEqual(
             [tool["name"] for tool in tools],
-            ["sop_graph_job", "cop2_soil_job", "textured_soil_job", "hda_library_job", "list_import_files", "list_hip_files", "inspect_assembly", "hip_inspect_job", "hip_edit_job", "hip_rig_job", "server_status", "job_result", "sop_graph_estimate", "assembly_job", "assembly_estimate", "sop_graph_examples", "usage_guide", "session_library", "compare_skinned", "compare_rebind", "motion_check", "measurement_report", "assembly_controls_job", "review_open", "review_read", "review_edit", "review_carry", "review_export", "review_import"],
+            ["sop_graph_job", "cop2_soil_job", "textured_soil_job", "hda_library_job", "list_import_files", "list_hip_files", "inspect_assembly", "hip_inspect_job", "hip_edit_job", "hip_rig_job", "server_status", "job_result", "sop_graph_estimate", "assembly_job", "assembly_estimate", "sop_graph_examples", "usage_guide", "session_library", "compare_skinned", "compare_rebind", "motion_check", "measurement_report", "uv_view", "assembly_controls_job", "review_open", "review_read", "review_edit", "review_carry", "review_export", "review_import"],
         )
         self.assertEqual(self.worker_calls, [])
 

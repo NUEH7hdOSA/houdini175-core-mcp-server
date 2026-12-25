@@ -564,6 +564,9 @@ def inner_nodes(item, collider, rest=False):
     if kind in SCULPT_KINDS:
         from sculpt_spec import inner_nodes as sculpt_nodes
         return sculpt_nodes(item)
+    if kind == 'quad_reduce':
+        from quad_reduce import inner_nodes as reduce_nodes
+        return reduce_nodes(item)
     if kind in SHAPE_KINDS:
         from shape_keys import inner_nodes as shape_nodes
         return shape_nodes(item, collider)

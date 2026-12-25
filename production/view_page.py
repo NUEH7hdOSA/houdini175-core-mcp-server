@@ -1,20 +1,16 @@
 """One self-contained HTML file from scripts, styles and data: no network, no other files, opened from disk.
 
-Data goes in as JSON that cannot end its script element, numbers as base64 arrays; the page has no way to load anything.
+Data goes in as JSON that cannot end its script element, numbers as number_arrays.packed(); the page has no way to load anything.
 Python 3 (parent).
 """
-import array
-import base64
 import html
 import json
 import os
-import sys
 
 BASE = os.path.dirname(os.path.abspath(__file__))
 POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; "
           "base-uri 'none'; form-action 'none'")
-CODES = {'f': 4, 'I': 4, 'H': 2, 'B': 1}
-# reads what packed() wrote
+# reads what number_arrays.packed() wrote
 UNPACK = """function unpackArray(a) {
   var s = atob(a.base64), b = new Uint8Array(s.length);
   for (var i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
@@ -22,16 +18,6 @@ UNPACK = """function unpackArray(a) {
 }
 function pageData(id) { return JSON.parse(document.getElementById(id).textContent); }
 """
-
-
-def packed(kind, values):
-    """A little-endian number array as {'type', 'base64'}: f float32, I uint32, H uint16, B uint8."""
-    out = array.array(kind, values)
-    if out.itemsize != CODES[kind]:
-        raise ValueError('this Python stores %s in %d bytes' % (kind, out.itemsize))
-    if sys.byteorder == 'big':
-        out.byteswap()
-    return {'type': kind, 'base64': base64.b64encode(out.tobytes()).decode('ascii')}
 
 
 def script_text(value):
