@@ -25,6 +25,9 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `compare_rebind` | 骨の位置だけを変えて付け直した GLB を元の GLB と比べ、元の位置、変わった関節の行列、非ゼロの影響と重み、古いままの逆バインドをまとめて返します。Houdini は起動しません |
 | `motion_check` | スキン付き GLB を動きの各時点の姿勢にして、接地の高さ、裏返った面・折れた辺・面積のない面、関節の回転行列式を返します。Houdini は起動しません |
 | `clothes_check` | スキン付き GLB を歩く・跳ぶ・しゃがむなどの姿勢にして、服や装飾が体を突き抜ける場所を返します。任意で、ウェイトの調整と服の下の体の面の削除で直した GLB を書き、再検査します。Houdini は起動しません |
+| `picture_compare` | 参考画像（正面・横・背面・30度ずつの角度・上下など、最大12方向）をモデルに重ね、輪郭と色が違う場所を、モデル上の座標と差の厚みで返します。画像・モデル・差を並べた絵も付きます。Houdini は起動しません。[使い方](production/CHARACTER_FROM_PICTURES.md) |
+| `picture_trace` | 参考画像の上の線（毛束、縫い目、ベルト、服のふちなど）を、モデルの表面や空間の線に変えます。ブラシの道筋・カーブ・揺れ用の骨にそのまま使えます。Houdini は起動しません |
+| `character_rig` | 素体の形から関節の位置を見つけ、骨とスキンウェイトを付け、体・髪・服・装飾を1つのスキン付き GLB にまとめます。骨の名前は Mixamo・Unreal・VRM 式も選べます。Houdini は起動しません |
 | `measurement_report` | 外部で測った値を対象ファイルの SHA-256 と結び付け、期待値と比べます。PNG の組は画素の差とシルエットの重なりも数えます。Houdini は起動しません |
 | `review_open`・`review_read`・`review_edit`・`review_carry`・`review_export`・`review_import` | 3Dモデルの決まった場所に、注釈（指示・指摘）とパーツ名を付けます。使用者はブラウザーの画面でモデルをクリックして書き、AI はツールで読んで直し、状態と返信を付けます。形を変えた後も同じ場所に付いていき、JSON でほかの AI とやり取りできます。パーツは `part_group`・`part_names` で Houdini のグループと名前になります。Houdini は起動しません。[使い方](production/MODEL_REVIEW.md) |
 | `uv_view` | UVの2Dマップと3Dモデルを並べたページをブラウザーで開きます。島や面をクリックすると両方で光り、テクスチャ使用率・重なり・伸びと、`uv_auto` の別案を見比べられます。Houdini は起動しません |
@@ -41,7 +44,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 
 初めて使う AI 向けに、初期化応答の `instructions` の先頭に、最初に呼ぶツールと目的別のツールの選び方を短くまとめ、その後に詳しい手順を入れています。長い文を先頭の約 2048 文字で切るクライアント（Claude Code など）でも、先頭だけで使い始められ、続きは `usage_guide` で読めます。`sop_graph_job` の型定義では、すべてのノードの種類に入力の意味（入力0・入力1が何か）の説明を、数値とメニューのパラメータに省略したときの既定値を付けています。
 
-重ね着や細かい布の作り方（手順、そのまま使える要求、値の選び方、注意点）は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md) にあります。閉じた柔らかい形の一部を留めて吊り、部品を追従させる方法は [production/CLOSED_BODY.md](production/CLOSED_BODY.md) に、形の彫り方と画像への焼き込みは [production/SCULPTING.md](production/SCULPTING.md) に、変形の差分の保存・再適用とシェイプキーは [production/SHAPE_KEYS.md](production/SHAPE_KEYS.md) に、素材を重ねた質感の作り方は [production/SURFACES.md](production/SURFACES.md) に、動いても服が体を突き抜けないようにする方法は [production/CLOTHES_IN_MOTION.md](production/CLOTHES_IN_MOTION.md) にあります。
+重ね着や細かい布の作り方（手順、そのまま使える要求、値の選び方、注意点）は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md) にあります。閉じた柔らかい形の一部を留めて吊り、部品を追従させる方法は [production/CLOSED_BODY.md](production/CLOSED_BODY.md) に、形の彫り方と画像への焼き込みは [production/SCULPTING.md](production/SCULPTING.md) に、変形の差分の保存・再適用とシェイプキーは [production/SHAPE_KEYS.md](production/SHAPE_KEYS.md) に、素材を重ねた質感の作り方は [production/SURFACES.md](production/SURFACES.md) に、動いても服が体を突き抜けないようにする方法は [production/CLOTHES_IN_MOTION.md](production/CLOTHES_IN_MOTION.md) にあります。参考画像に合わせてモデルを直し、骨を付ける方法は [production/CHARACTER_FROM_PICTURES.md](production/CHARACTER_FROM_PICTURES.md) にあります。
 
 ## 使い方
 
@@ -119,17 +122,18 @@ AI のツール呼び出しからは変えられません。MCP クライアン�
 | `BOUNDED_MCP_HDA_AUTO_APPROVE=1` | コードやファイル参照を含む自分の HDA を承認画面なしで使う |
 | `BOUNDED_MCP_HIP_AUTO_APPROVE=1` | コードを含む自分の HIP を承認画面なしで開く |
 | `BOUNDED_MCP_OCL_DEVICETYPE=GPU` | 布・ソフトボディ・粒（Vellum）の OpenCL を GPU で動かす。CPU の OpenCL で失敗する PC（ログに `clBuildProgram` の失敗が出る）で使います |
+| `BOUNDED_MCP_JOB_BUDGET` | 1つのサーバープロセスで Houdini を起動できる回数（1〜1000、未指定なら6）。起動時に一度だけ読み、AI からは変えられません |
 | `BOUNDED_MCP_IDLE_TIMEOUT_SECONDS` | 何もしない時間がこの秒数（60〜604800）続いたらサーバーを終了。未指定なら、クライアントが接続を閉じるまで動き続けます |
 
 自動承認は、誰もコードを読まずに実行することになります。信頼できる用途だけで使ってください。
 
-Houdini を起動するジョブは、1つのサーバープロセスにつき6回までです（一覧・見積り・状態のツールは数えません）。残りは `server_status` で確かめられ、使い切ったら MCP クライアントからサーバーを起動し直します。入力の誤りは、Houdini を起動する前に `error.data.path`（例：`parts[0].max_points`）で場所を示して拒否し、ジョブ枠は使いません。
+Houdini を起動するジョブは、1つのサーバープロセスにつき6回までです（一覧・見積り・状態のツールは数えません。長い作業では、環境変数 `BOUNDED_MCP_JOB_BUDGET` で1〜1000に変えられます）。残りは `server_status` で確かめられ、使い切ったら MCP クライアントからサーバーを起動し直します。入力の誤りは、Houdini を起動する前に `error.data.path`（例：`parts[0].max_points`）で場所を示して拒否し、ジョブ枠は使いません。
 
 ## 確認済みの範囲
 
 Houdini Core 17.5.460 / 同梱 Python 2.7.15 / Python 3.12 で確認しています。
 
-- 単体・回帰試験 956 件（Windows の Python 3.12 ですべて合格。うち 27 件は Windows 専用で、Linux では実行できません）
+- 単体・回帰試験 980 件（うち 27 件は Windows 専用で、Linux では実行できません。956 件の時点では Windows の Python 3.12 ですべて合格。参考画像の比較・線の写し取り・骨付け・ジョブ上限の試験は、まだ Linux だけで確認）
 - 各機能は、追加のたびに実機の Core 17.5.460 でジョブを走らせ、保存したファイルを開き直して確かめています。`assembly_job` の骨・ウェイト・モーフ・表示の組み合わせ・FBX・GLB は、汎用の試験データ（Mixamo 風の骨名と cm 単位、骨のロール、既定外の捕捉領域を含む）と、手元の実際のキャラクターデータ（リポジトリには含めません）で確かめました。結果は [production/README.md](production/README.md) の各節に書いています。
 
 ## 注意

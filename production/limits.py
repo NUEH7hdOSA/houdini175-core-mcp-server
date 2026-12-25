@@ -60,6 +60,10 @@ def limits():
     import sculpt_spec
     import bake_spec
     import clothes_check
+    import character_rig
+    import look_mesh
+    import picture_trace
+    import picture_views
     import surface_spec
     import shape_follow
     import shape_keys
@@ -106,6 +110,10 @@ def limits():
                          'vertices_and_faces_x_times': motion_check.MAX_WORK, 'motion_file_bytes': motion_check.MAX_MOTION_BYTES},
         'clothes_check': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
                           'vertices_x_times': clothes_check.MAX_WORK},
+        'picture_compare': {'views': picture_views.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'pixels_per_picture': measurement_report.MAX_PIXELS},
+        'picture_trace': {'lines': picture_trace.MAX_LINES, 'points_per_line': picture_trace.MAX_POINTS, 'points_returned_per_line': picture_trace.MAX_COUNT},
+        'character_rig': {'parts': character_rig.MAX_PARTS, 'vertices': character_rig.MAX_VERTICES, 'chains': character_rig.MAX_CHAINS,
+                          'bones_per_chain': character_rig.MAX_LINKS, 'bones': character_rig.MAX_BONES},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},

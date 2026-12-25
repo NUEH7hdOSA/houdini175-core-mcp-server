@@ -9,8 +9,8 @@ CLIENT_TEXT_LIMIT = 2048  # characters a client may keep of the instructions or 
 
 START = (
         'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file '
-        'paths.\n1. server_status: folders ready or not, limits, jobs left (6 Houdini jobs per server '
-        'process).\n2. usage_guide: call order for your goal by topic, and full tool descriptions; '
+        'paths.\n1. server_status: folders ready or not, limits, jobs left (6 per server '
+        'process unless the user set more).\n2. usage_guide: call order for your goal by topic, and full tool descriptions; '
         'sop_graph_examples: ready requests to adapt. Both start no Houdini. This text may be cut by your '
         'client, those replies are not.\n3. Before each job send the same arguments to its estimate tool, fix '
         'what it names (error.data.path), then send the job once.\n4. Lost reply: job_result with '
@@ -18,7 +18,7 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body, and the fix: clothes_check\n- show a uv layout to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body, and the fix: clothes_check\n- match reference pictures: picture_compare, picture_trace; bones and weights for a new character: character_rig\n- show a uv layout to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- notes from the user on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -27,7 +27,7 @@ START = (
 STEPS = (
         '1. First call server_status: it shows the folder libraries (import, hip, hda, export, labs) and '
         'what the user must do for one that is not ready, limits (the largest accepted counts and job '
-        'seconds of each tool), the Houdini job budget left (6 per server process; list, estimate, examples, '
+        'seconds of each tool), the Houdini job budget left (6 per server process, or what the user set at start; list, estimate, examples, '
         'usage_guide, status and job_result calls do not count), the tools and feature keys this process '
         'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
@@ -249,6 +249,15 @@ TOPICS = {
         'where a limb folds sharply some touching stays. Long skirts and capes: weights carry them through walking, but for deep '
         'squats add swinging bones (assembly_job rig.add_chains, colliders) and check a motion recorded in the game. The ready '
         'motions are tests, no animations to deliver.'),
+    'pictures': ('make a model match reference pictures, trace lines from them, give a new character bones and weights',
+        'Work from pictures: put PNGs with a plain background into the import folder (one picture per view, or a sheet) -> list_import_files -> '
+        'picture_compare {model, pictures} -> read views[].outline (where, how thick, on which side: only_in picture = the model is too thin there) and the image -> '
+        'change the model: sculpt move or clay_buildup at those places for the form, other nodes for size -> picture_compare again with the new job. Work from the large '
+        'differences to the small ones; look at the face with close_up. The outlines cannot show hollows: compare the image too. Lines (a hem, a belt, a lock of hair, a '
+        'seam): picture_compare close_up for the square, then picture_trace with points in that square -> path for sculpt strokes, curve -> sweep, or chains. '
+        'Bones: character_rig with the body alone and write false -> look at the image, correct with joints -> then all parts with bind -> clothes_check, one garment per '
+        'call -> picture_compare of the finished .glb. Raise all parts to their final place first; character_rig moves nothing. Materials: textures of earlier jobs '
+        '(paint, bake, surface) go into parts[].material.'),
     'hip': ('read or edit an existing .hip, add bones to its rig',
         'Look at or change an existing .hip: list_hip_files -> hip_inspect_job (node paths and parms) -> '
         'hip_edit_job (numeric/menu parms only, saved as a new file, optional render) or hip_rig_job (new '
@@ -260,8 +269,8 @@ TOPICS = {
         'Folders: the user sets them when the server starts. When a library in server_status is not ready, '
         'tell the user its action. When the user listed several folders (libraries.<name>.choices), '
         'session_library switches to one of them by name for this server process after the user approves it. '
-        'Never ask for or send a path. When the 6 Houdini jobs are used up, the user restarts the server (or '
-        'reconnects it in the client); files of earlier jobs stay usable by job_id and sha256.'),
+        'Never ask for or send a path. When the Houdini jobs (6, or BOUNDED_MCP_JOB_BUDGET) are used up, the user restarts the server (or '
+        'reconnects it in the client); before long work ask them to start it with a higher number; files of earlier jobs stay usable by job_id and sha256.'),
 }
 
 # The first part of a tool description that is longer than CLIENT_TEXT_LIMIT.

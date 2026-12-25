@@ -192,6 +192,7 @@ class _Builder(object):
 
 
 PNG_SIGNATURE = b'\x89PNG\r\n\x1a\n'
+JPEG_SIGNATURE = b'\xff\xd8\xff'
 URI = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}\.png\Z')
 
 
@@ -203,6 +204,12 @@ def _material(material, textures):
         pbr['baseColorTexture'] = {'index': textures[material['base_color_image']]}
     if any(material.get('emissive', (0., 0., 0.))):
         item['emissiveFactor'] = [float(v) for v in material['emissive']]
+    if material.get('normal_image') is not None:
+        item['normalTexture'] = {'index': textures[material['normal_image']]}
+    if material.get('orm_image') is not None:
+        pbr['metallicRoughnessTexture'] = {'index': textures[material['orm_image']]}
+        if material.get('occlusion', True):
+            item['occlusionTexture'] = {'index': textures[material['orm_image']]}
     if material.get('emissive_image') is not None:
         item['emissiveTexture'] = {'index': textures[material['emissive_image']]}
         item.setdefault('emissiveFactor', [1., 1., 1.])
@@ -270,14 +277,15 @@ def write_glb(scene):
                 raise ValueError('image %s needs a plain .png file name as its uri' % image['name'])
             images.append({'name': image['name'], 'mimeType': 'image/png', 'uri': image['uri']})
             continue
-        if not bytes(image['data'][:8]) == PNG_SIGNATURE:
+        jpeg = bytes(image['data'][:3]) == JPEG_SIGNATURE
+        if not jpeg and not bytes(image['data'][:8]) == PNG_SIGNATURE:
             raise ValueError('image %s is not a PNG' % image['name'])
         view = len(b.views)
         if len(b.blob) % 4:
             b.blob.extend(b'\0' * (4 - len(b.blob) % 4))
         b.views.append({'buffer': 0, 'byteOffset': len(b.blob), 'byteLength': len(image['data'])})
         b.blob.extend(image['data'])
-        images.append({'name': image['name'], 'mimeType': 'image/png', 'bufferView': view})
+        images.append({'name': image['name'], 'mimeType': 'image/jpeg' if jpeg else 'image/png', 'bufferView': view})
     materials = [_material(m, textures) for m in scene.get('materials', [])]
     places = _mesh_places(scene, joints)
     for mesh in scene['meshes']:

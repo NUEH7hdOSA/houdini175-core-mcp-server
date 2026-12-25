@@ -209,6 +209,8 @@ def _file_bytes(source, where, runs, import_folder):
             raise CompareRefused(where + '.file', '%s is not a kind of file list_import_files shows' % source['file'])
         return cs.source_bytes(source, where, runs, import_folder)
     run = os.path.join(runs, source['job'])
+    if cs.written_record(run):
+        return cs.source_bytes(source, where, runs, import_folder)
     try:
         process = cs._read_json(os.path.join(run, 'PROCESS.json'))
     except (IOError, OSError, ValueError):
