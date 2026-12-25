@@ -688,7 +688,10 @@ def _fixed(fixer, found, times, spec, ready, data, runs, began, args):
     changes = fixer.solve(found, times, lambda: clock.monotonic() - began > FIX_SECONDS)
     if not changes['weights'] and not changes['hidden']:
         done = not any(f['inside'] or f['showing'] for f in found)
-        return {'written': False, 'reason': 'nothing fails, so nothing was changed' if done else 'no change made it better',
+        reason = 'no change made it better' if not done else 'nothing fails, so nothing was changed' if _passed(
+            fixer.clothes, found, spec['tolerance']) else ('most of a garment lies in the body at rest or past an edge of the body mesh, so it '
+                                                           'could not be judged: correct the shape at rest first')
+        return {'written': False, 'reason': reason,
                 'warnings': fixer.warnings}
     new = write(data, fixer.read, changes)
     again = _load(new)
