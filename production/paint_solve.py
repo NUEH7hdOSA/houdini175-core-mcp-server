@@ -342,7 +342,7 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
           keep_misfits=False):
     """points (n, 3), faces: lists of point numbers (any winding, outward normals follow from the volume), corner_uv: one
     uv per face corner in order, pictures {'front', 'back', 'side' or 'left' and 'right': (rgb, mask)}; further views
-    are named in slanted {view: (turn, up) degrees}.
+    are named in slanted {view: ((turn, up) degrees or None: search it, degrees it may differ)}.
     Returns sRGB (resolution, resolution, 3) 0-1 with row 0 at v = 0, and facts for the report."""
     points = np.asarray(points, float)
     triangles, corners = corners_of(faces)
@@ -385,10 +385,20 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
             flank = turn if by_turn and len(turns) == 2 else name
             views = (-1, 1) if len(turns) == 1 else (-1,) if flank == 'right' else (1,)
             looks += [Look(shown[name], flank_axes(turn, view), height, everything) for view in views]
-    first = list(looks)
+    first, directions = list(looks), {}
     for name in sorted(slanted or {}):
-        turn, up = slanted[name]
-        shot = Shot(name, largest(pictures[name][1]), turn, up, tilted=True).fit(everything[::max(1, len(everything) // SAMPLES)])
+        where, slack = slanted[name]
+        samples, inside = everything[::max(1, len(everything) // SAMPLES)], largest(pictures[name][1])
+        shots = [Shot(name, inside, turn, up, tilted=True, slack=slack)
+                 for turn, up in ([where] if where else Shot(name, inside, 0, 0).likely(samples))]
+        for shot in shots:
+            shot.free = where is None
+            shot.fit(samples)
+        if where is None:           # of the outlines that fit the one whose hues agree with the first pictures
+            thin = max(1, len(places) // 10000)
+            shot = min(shots, key=lambda s: other_hue(Look(shown[name], s.axes, height, everything, s), first, places[::thin], slants[::thin])
+                       + 5 * max(0, max(t.overlap for t in shots) - .03 - s.overlap))
+        directions[name] = [round(float(shot.turn) % 360, 1), round(float(shot.up), 1)]
         matches[name] = shot.overlap
         look = Look(shown[name], shot.axes, height, everything, shot)
         step = max(1, len(places) // 40000)
@@ -451,5 +461,5 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
         filled |= new
     image[~filled] = blank
     facts = {'covered': len(on) / float(resolution ** 2), 'unseen': float((np.max(base, axis=0) < .05).mean()),
-             'outline_match': matches, 'side_faces': side_turn, 'left_out': left_out}
+             'outline_match': matches, 'side_faces': side_turn, 'left_out': left_out, 'directions': directions}
     return image, facts

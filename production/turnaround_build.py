@@ -7,13 +7,13 @@ import json
 import os
 import re
 
-from turnaround_spec import FILE, FOLDER, KIND, SIDES, SPARE, VIEWS, direction, extras, mesh_file, nodes_of, sheet_views, views_of
+from turnaround_spec import FILE, FOLDER, KIND, SIDES, SPARE, VIEWS, direction, extras, mesh_file, nodes_of, sheet_views, slack, views_of
 
 MAX_PIXELS = 40000000
 KEYS = ('id', 'type', 'quads', 'points', 'closed', 'handles', 'regular_points', 'corner_angles', 'edge_lengths', 'size', 'views',
         'side_faces', 'side_sure', 'front_back_overlap', 'normal_miss', 'dropped_parts', 'seconds', 'warnings')
 PAINT_KEYS = ('mesh', 'resolution', 'remove_lighting', 'covered', 'unseen', 'outline_match', 'side_faces', 'file', 'bytes', 'sha256',
-              'mean_rgb', 'left_out', 'seconds', 'warnings')
+              'mean_rgb', 'left_out', 'directions', 'seconds', 'warnings')
 VIEW_KEYS = ('box', 'flips', 'rim_match', 'normal_share', 'turn', 'up', 'roll', 'overlap', 'used', 'looks_like')
 
 
@@ -89,6 +89,13 @@ def view_rows(mask):
     return int(ROWS * min(1., 1.6 * (ys.max() + 1 - ys.min()) / max(xs.max() + 1. - xs.min(), 1.))) if len(ys) else ROWS
 
 
+def other_side(name):
+    """The view from the mirrored place: turn30 -> turn330, frontleft -> frontright."""
+    if name.startswith('turn'):
+        return re.sub(r'\d+', lambda m: str(360 - int(m.group())), name, count=1)
+    return name.replace('left', 'RIGHT').replace('right', 'left').replace('RIGHT', 'right')
+
+
 def fitted(points, quads, views, facing, p):
     """The mesh moved to agree with all views, {view: how it lies} and {view: degrees between drawn and real normals}."""
     import quad_mesh
@@ -99,19 +106,27 @@ def fitted(points, quads, views, facing, p):
         samples = view_fit.cloud(points, quads)
         normals = quad_mesh.point_normals(points, quad_mesh.triangles_of(points, quads))
 
-        def attempt(name, turn, up):
+        def attempt(name, turn, up, free=False):
             view = views[name]
-            shot = view_fit.Shot(name, view.inside, turn, up, tilted=name not in VIEWS).fit(samples)
+            shot = view_fit.Shot(name, view.inside, turn, up, tilted=name not in VIEWS, slack=slack(name))
+            shot.free = free
+            shot.fit(samples)
             view_fit.settle(shot, view.cover, points, quads)
             shot.overlap = shot.match(samples)
             angle = round(view_fit.miss_of(shot, view.n, view_fit.DepthMap(shot, samples), points, normals), 2)
             return shot, angle, shot.overlap >= view_fit.POOR_OVERLAP and angle <= most
         for name in names:
-            turn, up = facing.get(name) or direction(name)
-            shot, miss[name], good = attempt(name, turn, up)
             hints[name] = ''
-            if not good and name.startswith('turn') and turn % 180 and attempt(name, 360 - turn, up)[2]:
-                hints[name] = name.replace('turn%d' % turn, 'turn%d' % (360 - turn), 1)       # left and right mixed up
+            where = facing.get(name) or direction(name)
+            if where is None:                      # auto: of the likely directions the one whose normals agree best
+                tries = [attempt(name, turn, up, True) for turn, up in view_fit.Shot(name, views[name].inside, 0, 0).likely(samples)]
+                shot, miss[name], good = min(tries, key=lambda t: t[1] + 200 * max(0, view_fit.POOR_OVERLAP + .05 - t[0].overlap))
+                shots[name] = shot, good or p['misfits'] == 'use'
+                continue
+            turn, up = where
+            shot, miss[name], good = attempt(name, turn, up)
+            if not good and name not in VIEWS and turn % 180 and attempt(name, 360 - turn, up)[2]:
+                hints[name] = other_side(name)       # left and right mixed up
             shots[name] = shot, good or (p['misfits'] == 'use' and name not in VIEWS)
 
     def drawn():
@@ -288,7 +303,7 @@ def build_paint(hou, graph, out):
     try:
         pictures = cut_views(p, lambda name: read_picture(hou, os.path.join(folder, name)))
         image, facts = paint(points, faces, uv, pictures, p['resolution'], p['remove_lighting'], p['padding'], p['side_faces'],
-                             dict((k, direction(k)) for k in pictures if k not in VIEWS), p['misfits'] == 'use')
+                             dict((k, (direction(k), slack(k))) for k in pictures if k not in VIEWS), p['misfits'] == 'use')
     except ValueError as error:
         raise ValueError('paint: %s' % error)
     rgba = np.full((p['resolution'], p['resolution'], 4), 255, np.uint8)
@@ -303,7 +318,7 @@ def build_paint(hou, graph, out):
     info = {'mesh': p['mesh'], 'resolution': p['resolution'], 'remove_lighting': p['remove_lighting'], 'covered': round(facts['covered'], 4),
             'unseen': round(facts['unseen'], 4), 'outline_match': dict((k, round(v, 3)) for k, v in facts['outline_match'].items()),
             'side_faces': facts['side_faces'], 'file': FILE, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
-            'left_out': facts['left_out'], 'mean_rgb': [round(float(v), 4) for v in image.reshape(-1, 3).mean(axis=0)], 'seconds': round(time.time() - began, 3)}
+            'left_out': facts['left_out'], 'directions': facts['directions'], 'mean_rgb': [round(float(v), 4) for v in image.reshape(-1, 3).mean(axis=0)], 'seconds': round(time.time() - began, 3)}
     info['warnings'] = paint_warnings(info)
     return info
 

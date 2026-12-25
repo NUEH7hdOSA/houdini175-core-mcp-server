@@ -42,8 +42,9 @@ def cloud(points, quads, count=SAMPLES):
 class Shot(object):
     """How one picture lies on the body: pixel = middle + world / size, row 0 at the top."""
 
-    def __init__(self, name, mask, turn, up=0., roll=0, tilted=False):
+    def __init__(self, name, mask, turn, up=0., roll=0, tilted=False, slack=TURN_SLACK):
         self.name, self.mask, self.turn, self.up, self.roll, self.tilted = name, mask, float(turn), float(up), roll, tilted
+        self.slack, self.free = slack, False
         ys, xs = np.nonzero(mask)
         self.box = (ys.min(), ys.max() + 1, xs.min(), xs.max() + 1)
         self.overlap = 0.
@@ -90,15 +91,15 @@ class Shot(object):
         """Best overlap near the named direction; upright views of a flank or the front keep their direction."""
         rolls = (0, 90, 180, 270) if abs(self.up) > 80 else (0,)
         named = self.turn, self.up
-        turns = np.arange(-TURN_SLACK, TURN_SLACK + 1, 4.) if self.tilted and not len(rolls) > 1 else (0.,)
-        ups = (-8., -4., 0., 4., 8.) if self.tilted and len(rolls) == 1 and named[1] else (0.,)
+        turns = np.arange(-self.slack, self.slack + 1, 4. if self.slack <= TURN_SLACK else 5.) if self.tilted and not len(rolls) > 1 else (0.,)
+        ups = (-8., -4., 0., 4., 8.) if self.tilted and len(rolls) == 1 and (named[1] or self.free) else (0.,)
         best = None
         for roll in rolls:
             for t in turns:
                 for u in ups:
                     self.lay(samples, named[0] + t, named[1] + u, roll)
                     # what is drawn as named wins when nothing speaks against it
-                    score = self.match(samples) - .0004 * (abs(t) + abs(u)) - (.01 if roll else 0)
+                    score = self.match(samples) - .0004 * (abs(t) * TURN_SLACK / self.slack + abs(u)) - (.01 if roll else 0)
                     if best is None or score > best[0]:
                         best = score, self.state()
         self.back_to(best[1])
@@ -118,7 +119,7 @@ class Shot(object):
                         else:
                             of_turn = k == 3 and len(turns) > 1
                             t, u = self.turn + (sign * step if of_turn else 0), self.up + (0 if of_turn else sign * step)
-                            if abs(t - named[0]) > TURN_SLACK or abs(u - named[1]) > UP_SLACK:
+                            if abs(t - named[0]) > self.slack or abs(u - named[1]) > (UP_SLACK if not self.free else 16.):
                                 break
                             self.lay(samples, t, u, self.roll)
                         now = self.match(samples)
@@ -128,6 +129,22 @@ class Shot(object):
                         self.overlap = now
             steps = [s / 2 for s in steps]
         return self
+
+    def likely(self, samples, keep=8):
+        """The directions, of all, whose outlines look most like the picture: [(turn, up)], best first.  A body that is alike
+        left and right has the same outline from the opposite side, so the caller must compare normals or colours too."""
+        found, thin = [], samples[::max(1, len(samples) // 20000)]
+        for up in (0, 25, 50, -25, -50, 90, -90):
+            for turn in ((0,) if abs(up) == 90 else range(0, 360, 15)):
+                for roll in ((0, 180) if abs(up) == 90 else (0,)):
+                    self.lay(thin, turn, up, roll)
+                    found.append((self.match(thin, 90) - .0002 * abs(up), turn, up))
+        found.sort(reverse=True)
+        out = []
+        for _, turn, up in found:
+            if all(axes(turn, up)[2].dot(axes(t, u)[2]) < .94 for t, u in out):
+                out.append((turn, up))
+        return out[:keep]
 
     def mirrored(self, normals):
         """The picture the other half of a symmetric body would give."""

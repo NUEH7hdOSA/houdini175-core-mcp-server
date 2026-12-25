@@ -76,7 +76,11 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(p['imports'], ['n.png', 'a 1.png', 'b.png', 'c.png', 'd.png', 'turnaround_body.obj'])
         self.assertEqual([spec.direction(v) for v in ('turn30', 'turn330up20', 'turn5down80', 'left', 'top')],
                          [(30, 0), (330, 20), (5, -80), (90, 0), (0, 90)])
-        for params, word in (({'order': 'front_side_side'}, 'twice'), ({'extra': 'turn90=a.png'}, 'call it left'), ({'extra': 'turn360=a.png'}, 'extra'),
+        ten = 'front_left_back_right_frontleft_backleft_backright_frontright_top_bottom'
+        self.assertEqual(len(spec.views_of(validate_sop_request(request({'order': ten}))[0]['nodes'][0]['params'])), 10)
+        self.assertEqual([spec.direction(v) for v in ('frontleft', 'backright', 'auto1')], [(45, 0), (225, 0), None])
+        self.assertEqual([build.other_side(v) for v in ('turn30up20', 'frontleft', 'backright')], ['turn330up20', 'frontright', 'backleft'])
+        for params, word in (({'extra': 'auto5=a.png'}, 'extra'), ({'order': 'front_side_side'}, 'twice'), ({'extra': 'turn90=a.png'}, 'call it left'), ({'extra': 'turn360=a.png'}, 'extra'),
                              ({'extra': 'turn30=a.obj'}, 'extra'), ({'extra': 'turn30=../a.png'}, 'extra'), ({'extra': 'turn30=a.png,'}, 'extra'),
                              ({'extra': 'front=a.png'}, 'extra'), ({'order': 'front_side_left'}, 'both flanks'), ({'order': 'side_back'}, 'front'),
                              ({'order': 'front_side_turn30up95'}, 'order'), ({'misfits': 'x'}, 'misfits')):
@@ -229,6 +233,17 @@ class PictureTests(unittest.TestCase):
         self.assertLess(miss, plain + .0002)      # pictures this small gain little; it must not get worse
         self.assertLess(miss, .002)
 
+    def test_the_direction_of_an_unnamed_view_is_found(self):
+        info, _ = self.with_slanted('auto1')
+        seen = info['views']['auto1']
+        self.assertTrue(seen['used'])
+        self.assertAlmostEqual(seen['turn'], 35, delta=4)
+        self.assertAlmostEqual(seen['up'], 0, delta=4)
+
+    def test_a_diagonal_view_needs_no_angle(self):
+        info, _ = self.with_slanted('frontleft')
+        self.assertAlmostEqual(info['views']['frontleft']['turn'], 35, delta=4)
+
     def test_a_view_named_wrongly_is_left_out(self):
         info, miss = self.with_slanted('turn325')
         seen = info['views']['turn325']
@@ -236,17 +251,18 @@ class PictureTests(unittest.TestCase):
 
     def test_paint_takes_slanted_views(self):
         pictures = dict(self.color, turn35=self.slanted['color'])
-        colors, middle, facts = self.paint(1., pictures, {'turn35': (35, 0)})
+        colors, middle, facts = self.paint(1., pictures, {'turn35': ((35, 0), 12.)})
         self.assertEqual((facts['left_out'], set(facts['outline_match'])), ([], set(pictures)))
         self.assertGreater(facts['outline_match']['turn35'], .85)
         _, _, less = self.paint(1.)
         self.assertLess(facts['unseen'], less['unseen'] + 1e-9)
+        self.assertEqual(facts['directions']['turn35'][1], 0)
         wrong = dict(self.color, top=self.slanted['color'])
-        _, _, facts = self.paint(1., wrong, {'top': (0, 90)})
+        _, _, facts = self.paint(1., wrong, {'top': ((0, 90), 12.)})
         self.assertEqual(facts['left_out'], ['top'])
         # the right outline with other colours: the picture shows another side of the body
         painted = np.where(solve.cut_out(self.slanted['color'])[:, :, None], np.array(CLOTH), 1.)
-        _, _, facts = self.paint(1., dict(self.color, turn35=painted), {'turn35': (35, 0)})
+        _, _, facts = self.paint(1., dict(self.color, turn35=painted), {'turn35': ((35, 0), 12.)})
         self.assertEqual(facts['left_out'], ['turn35'])
 
     def test_pictures_that_cannot_be_used(self):

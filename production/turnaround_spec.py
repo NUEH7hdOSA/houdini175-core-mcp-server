@@ -18,11 +18,12 @@ VIEWS = ('front', 'side', 'back', 'left', 'right')
 SIDES = ('side', 'left', 'right')      # left and right: the body's own; side: either one, used for both flanks
 # Further views by where the viewer stands: degrees around the body from its front towards its left hand, and above the ground.
 # turn30: half way round to the left flank; turn330: the same on the right; turn30up20: from slightly above.
-SLANTED = r'(?:turn(?:[0-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9])(?:(?:up|down)(?:[1-9]|[1-7][0-9]|80))?|top|bottom)'
+# frontleft, frontright, backleft, backright: slanted by an angle nobody measured (15-75 degrees); auto1-auto4: any direction (a search of some seconds each).
+SLANTED = r'(?:turn(?:[0-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9])(?:(?:up|down)(?:[1-9]|[1-7][0-9]|80))?|(?:front|back)(?:left|right)|auto[1-4]|top|bottom)'
 VIEW = r'(?:front|side|back|left|right|%s)' % SLANTED
 ORDER = r'^%s(?:_%s){0,11}$' % (VIEW, VIEW)
 FILE_NAME = r'[A-Za-z0-9][A-Za-z0-9 _.-]{0,95}'
-EXTRA = r'^$|^%s=%s(?:,%s=%s){0,7}$' % (SLANTED, FILE_NAME, SLANTED, FILE_NAME)
+EXTRA = r'^$|^%s=%s(?:,%s=%s){0,8}$' % (SLANTED, FILE_NAME, SLANTED, FILE_NAME)
 MAX_VIEWS = 12
 MISFITS = ('leave_out', 'use')
 PICTURES = ('.png', '.jpg', '.jpeg', '.tif', '.tiff')
@@ -38,9 +39,9 @@ PARAMS = {KIND: {
     'height': ('float', .01, 100, 1.7), 'target_quads': ('int', 700, MAX_QUADS, 8000), 'adaptivity': ('float', 0, 1, .5),
     'symmetry': ('int', 0, 1, 0), 'background_tolerance': ('float', .01, .4, .06)}}
 ORDER_NOTE = ('what the sheet shows from left to right (then the next row), joined by _: front, side (or left and right), back, and further '
-              'views top, bottom, turn<degrees>, turn<degrees>up<degrees> or down<degrees>. Degrees count from the front towards the left hand '
-              'of the body: turn30 shows front and left flank, turn330 front and right flank, turn150 back and left flank')
-EXTRA_NOTE = 'further views as pictures of their own, besides the sheet or front, side and back: turn30=a.png,turn330up20=b.png,top=c.png'
+              'views top, bottom, frontleft, frontright, backleft, backright (left and right of the body; the angle is found), turn<degrees>, turn<degrees>up<degrees> or down<degrees>. Degrees count from the front towards the left hand '
+              'of the body: turn30 shows front and left flank, turn330 front and right flank, turn150 back and left flank. auto1 to auto4: a view whose direction is searched')
+EXTRA_NOTE = 'further views as pictures of their own, besides the sheet or front, side and back: frontleft=a.png,turn330up20=b.png,top=c.png,auto1=d.png'
 MISFIT_NOTE = 'what happens to a further view that does not show the same body or pose: leave_out (named in warnings) or use it anyway'
 PREFIX = 'turnaround_'    # the mesh the worker makes: artifacts/imports/turnaround_<node id>.obj
 FOLDER = 'paint'
@@ -64,11 +65,19 @@ def views_of(p):
     return (sheet_views(p) or tuple(v for v in VIEWS if p[v])) + tuple(name for name, _ in extras(p))
 
 
+def slack(view):
+    """Degrees round the body that a picture may differ from its name."""
+    return 30. if view in ('frontleft', 'frontright', 'backleft', 'backright') else 12.
+
+
 def direction(view):
-    """(turn, up) in degrees of a named view; side: None, since it may show either flank."""
+    """(turn, up) in degrees of a named view; side: None, since it may show either flank; auto: None, it is searched."""
     named = {'front': (0, 0), 'left': (90, 0), 'back': (180, 0), 'right': (270, 0), 'side': None, 'top': (0, 90), 'bottom': (0, -90)}
+    named.update({'frontleft': (45, 0), 'backleft': (135, 0), 'backright': (225, 0), 'frontright': (315, 0)})
     if view in named:
         return named[view]
+    if view.startswith('auto'):
+        return None
     turn, sign, up = re.match(r'^turn(\d+)(?:(up|down)(\d+))?$', view).groups()
     return int(turn), int(up or 0) * (-1 if sign == 'down' else 1)
 
