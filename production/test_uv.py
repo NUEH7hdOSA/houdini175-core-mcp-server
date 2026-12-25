@@ -78,7 +78,8 @@ class MeasureTests(unittest.TestCase):
 class PatternTests(unittest.TestCase):
     def test_seed_0_is_the_settings_as_given_and_seeds_repeat(self):
         p = node(one('uv_auto', {'merge_threshold': .4}))['params']
-        self.assertEqual(spec.uv_recipe(p, 0), {'merge_threshold': .4, 'method': 'scp', 'rotstep': 'PI2', 'wobble': 0.})
+        self.assertEqual(spec.uv_recipe(p, 0), {'merge_threshold': .4, 'method': 'scp', 'rotstep': 'PI2', 'align': 'intrinsic',
+                                                  'iterations': 1, 'wobble': 0.})
         seen = [json.dumps(spec.uv_recipe(p, s), sort_keys=True) for s in range(43)]
         self.assertEqual(seen, [json.dumps(spec.uv_recipe(p, s), sort_keys=True) for s in range(43)])
         self.assertGreater(len(set(seen)), 20)

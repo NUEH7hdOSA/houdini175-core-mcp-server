@@ -288,20 +288,25 @@ def _voxel(kind, p):
 UV_LEFTOVERS = 'curvature coverage numnonpacked'   # attributes uvautoseam and uvlayout leave behind; a GLB would carry them
 
 
-# What the seeds 1, 2, ... change, in turn: merge_threshold by this much, rotation step, the other way to unfold.
-# Seed 0 is the settings as given.  Simple hard shapes only change with the threshold, round ones also with the wobble.
-UV_SHIFTS = (.1, 0., .15, .05, -.1, .2, .1)
-UV_STEPS = ('PI4', 'PI4', 'PI2')
+# What the seeds 1, 2, ... change, in turn: merge_threshold by this much, rotation step, alignment, the other way to unfold,
+# and the order the islands are laid out in.  Seed 0 is the settings as given.  Simple hard shapes mostly change with the
+# threshold, round ones also with the wobble.  uvlayout only looks at its random seed when it has more than one iteration.
+UV_SHIFTS = (.1, .05, .15, 0., -.1, .2, .05)
+UV_STEPS = ('PI2', 'PI4')
+UV_ALIGN = ('intrinsic', 'extrinsic', 'intrinsic')
 UV_WOBBLE = .02      # of the size of the mesh: how far it is bent, smoothly, while its seams are looked for
+UV_SEARCH = 1024     # texels uvlayout packs with; padding counts in them
 
 
 def uv_recipe(p, seed):
     """The settings of one pattern: the same seed always gives the same ones."""
     if seed == 0:
-        return {'merge_threshold': float(p['merge_threshold']), 'method': p['method'], 'rotstep': 'PI2', 'wobble': 0.}
+        return {'merge_threshold': float(p['merge_threshold']), 'method': p['method'], 'rotstep': 'PI2', 'align': 'intrinsic',
+                'iterations': 1, 'wobble': 0.}
     other = 'abf' if p['method'] == 'scp' else 'scp'
     return {'merge_threshold': round(max(0., min(1., p['merge_threshold'] + UV_SHIFTS[(seed - 1) % len(UV_SHIFTS)])), 6),
-            'method': other if seed % 2 == 0 else p['method'], 'rotstep': UV_STEPS[(seed - 1) % len(UV_STEPS)], 'wobble': UV_WOBBLE}
+            'method': other if seed % 2 == 0 else p['method'], 'rotstep': UV_STEPS[seed % 4 == 3], 'align': UV_ALIGN[seed % len(UV_ALIGN)],
+            'iterations': 3, 'wobble': UV_WOBBLE}
 
 
 def uv_seeds(p):
@@ -334,7 +339,9 @@ def _uv(p, pick):
         nodes += [('flat' + end, 'uvflatten::3.0', [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('method', 'menu', r['method']),
                                                     ('seamgroup', 'text', 'uv_seams')], [(0, source, 0)]),
                   ('packed' + end, 'uvlayout::3.0', [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('padding', 'scalar', p['padding']),
-                                                     ('rotstep', 'menu', r['rotstep'])], [(0, 'flat' + end, 0)])]
+                                                     ('rotstep', 'menu', r['rotstep']), ('axisalignislands', 'menu', r['align']),
+                                                     ('resolution', 'menu', 'custom'), ('customresolution', 'scalar', UV_SEARCH),
+                                                     ('iterations', 'scalar', r['iterations']), ('randseed', 'scalar', seed)], [(0, 'flat' + end, 0)])]
     last = 'packed'
     if p['tries'] > 1:
         nodes.append(('pick', 'switch', [('input', 'scalar', pick)], [(i, name, 0) for i, name in enumerate(uv_names(p))]))
