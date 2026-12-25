@@ -24,7 +24,7 @@
 
 そのまま使える要求は、`sop_graph_examples` の `quad_light` です。
 
-- **ゲーム用の GLB など、三角形だけのモデル**：骨付きの `.glb` は `assembly_job` に入れ、その出力を `job_output` で読みます。`.obj`・`.fbx`・`.bgeo` は `file_import` で読めます。UVの切れ目、材質の境目、鋭い折れ目をまたいで四角形にはしません。
+- **ゲーム用の GLB など、三角形だけのモデル**：骨付きの `.glb`・`.fbx` は、まず `assembly_job` に入れます（`skin: true`）。その応答の `parts[].copy.converted.sha256` と部品の id を `job_output` の `sha256`・`part` に書くと、ウェイトごと読めます。減らしたら、その出力を同じ骨格の `assembly_job` に戻します。骨のない`.obj`・`.fbx`・`.bgeo` は `file_import` で読めます。UVの切れ目、材質の境目、鋭い折れ目をまたいで四角形にはしません。
 - **減らして消える起伏**：元の形を `bake` の `high`、減らした形を `low` にして、ノーマルマップへ移します（[SCULPTING.md](SCULPTING.md)）。`max_deviation` を大きくして面をもっと減らすときに合います。
 - **段階的なLOD**：`quad_reduce` を、`max_deviation` を変えて何個かつなぎます。ずれは、それぞれの入力に対して測ります。
 - 左右対称のモデルでも、結果の面の並びは左右で同じになるとは限りません。
@@ -33,11 +33,12 @@
 
 - `faces_before`・`faces`・`kept_percent`、減らす前後の四角形・三角形の数（`before`・`after`、`quad_share` は四角形の割合）、四角形に組み直した三角形の数（`joined_triangles`）。
 - `deviation`：元の形とのずれ。減らした形の点と面の中心から元の面までと、元の点から減らした形までの両方向で、全部の点を測ります。`max`・`mean` は m、`max_percent` は一番長い辺に対する%です。
+- `weights`（骨付きのときだけ）：点ごとのウェイトの合計（`sum_min`・`sum_max`）と、元との差（`p95_change`・`max_change`）。ウェイトは、元の面の同じ場所から骨ごとに読み直します。`goal: "look"` では、95%の点で差が0.05以内に収まる面数を選びます。
 - `uv_shift`：同じ場所の絵がどれだけ滑ったか（テクスチャの幅が1）。`border_mismatch`：材質・名前・グループが下の面と違う面の割合。`open_edges`：開いた辺の数。
 - `warnings`：
   - `hardly_reduced`：許したずれの中では、ほとんど減らせませんでした。`try_deviation` に、1割以上減らせる `max_deviation` が入ります。
   - `not_all_quads`：三角形などが残りました。もとの形にあった三角形（球の極など）は残ることがあります。
-  - `over_max_deviation`・`far_from_count`（`goal: "count"`）、`uv_moved`、`border_moved`、`flipped_faces`、`opened`（閉じた形に隙間ができた）、`lost_attributes`。
+  - `over_max_deviation`・`far_from_count`（`goal: "count"`）、`uv_moved`、`border_moved`、`flipped_faces`、`opened`（閉じた形に隙間ができた）、`weights_changed`、`weights_do_not_sum_to_1`、`lost_attributes`。
 
 ## 仕組み
 

@@ -9,6 +9,8 @@ PolyReduce 2.0 in its quad mode does the collapsing. This node puts around it wh
   crease   edges sharper than crease_angle hold on to their place
   reduce   goal look: the worker looks for the smallest count of faces that stays within max_deviation (and max_uv_shift);
            goal count: about the asked number of faces
+  carry    bone weights are read again from the old surface bone by bone, because PolyReduce mixes the pairs by their place in the
+           list and not by their bone
   shade    every corner takes the normal of the old surface at its place, so light falls on it as before
 
 The worker measures the result against the input in both directions (quad_measure.py).  The number of faces it chose is the
@@ -29,7 +31,7 @@ PARAMS = {KIND: {'goal': ('enum', ('look', 'count'), None, 'look'), 'max_deviati
                  'detail_group': ('groupref', GROUP_MAKERS, 'optional', ''), 'detail_weight': ('float', .1, 100, 10.),
                  'keep_normals': ('int', 0, 1, 1)}}
 KEYS = ('id', 'type', 'points_before', 'faces_before', 'before', 'joined_triangles', 'before_joined', 'points', 'faces', 'after', 'kept_percent',
-        'deviation', 'uv_shift', 'flipped_faces', 'border_mismatch', 'lost_attributes', 'open_edges', 'tries', 'try_deviation', 'warnings')
+        'deviation', 'uv_shift', 'flipped_faces', 'border_mismatch', 'lost_attributes', 'weights', 'open_edges', 'tries', 'try_deviation', 'warnings')
 OPEN = ('before', 'after')
 SIDES = ('quads', 'triangles', 'others', 'quad_share')
 MIN_FACES = 4
@@ -37,6 +39,9 @@ SEARCH = 12           # cooks of the search
 STEP = 1.06           # goal count: how much more to ask for when the exact number brings triangles or turned faces
 JOIN_ANGLE = 30       # degrees two triangles may bend and still become one quad
 CREASE_WEIGHT = 5.
+INFLUENCES = 4        # bones a point may always have; more when the points around it had more
+WEIGHT_CHANGE = .05   # how much bone weights may differ from the input at 95 percent of its points (goal look)
+WEIGHTS_KEYS = ('sum_min', 'sum_max', 'p95_change', 'max_change')
 MISMATCH = .01        # share of faces on another material, name or group than the surface under them
 
 SIDE = '// fixed borders to keep: vertex wrangle\n' + measure.BELONGS + '''i@qr_side = random_shash(belongs(0, @primnum, 0)) % 1000003;
@@ -121,7 +126,7 @@ for (int pr = 0; pr < n; pr++) {
         for (int c = 0; c < 4; c++) {
             vector back = normalize(q[(c + 3) %% 4] - q[c]), on = normalize(q[(c + 1) %% 4] - q[c]);
             worst = max(worst, abs(dot(back, on)));
-            if (dot(cross(on, back), up) < .15) good = 0;
+            if (dot(cross(on, back), up) < .03) good = 0;
         }
         if (!good) continue;
         push(costs, worst + 1 - dot(one, two));
@@ -197,6 +202,70 @@ for (int pr = 0; pr < nprimitives(0); pr++) {
 DETAIL = r'''// fixed density: point wrangle
 f@qr_detail = %(chosen)s;
 '''
+# Bone weights at a place of input 1, whose corners carry qr_corner (which of the first four corners a vertex is).
+GATHER = r'''function void gather(int face; vector where, at; int bones[]; float sums[]; int most) {
+    int pts[] = primpoints(1, face), many = len(pts);
+    vector4 share = primuv(1, "qr_corner", face, where);
+    float shares[], whole = 0;
+    resize(shares, many);
+    for (int k = 0; k < many; k++) {
+        vector place = point(1, "P", pts[k]);
+        shares[k] = many > 4 ? 1 / (distance(place, at) + 1e-9) : max(share[k], 0.0);
+        whole += shares[k];
+    }
+    most = 0;
+    for (int k = 0; k < many; k++) {
+        int names[] = point(1, "boneCapture_index", pts[k]);
+        float values[] = point(1, "boneCapture_data", pts[k]);
+        int used = 0;
+        for (int i = 0; i < min(len(names), len(values)); i++) {
+            if (names[i] < 0 || values[i] <= 0) continue;
+            used++;
+            int found = find(bones, names[i]);
+            if (found < 0) { push(bones, names[i]); push(sums, 0.0); found = len(bones) - 1; }
+            sums[found] += values[i] * shares[k] / whole;
+        }
+        most = max(most, used);
+    }
+}
+'''
+CORNER = r'''// fixed: vertex wrangle; which corner of its face a vertex is
+int k = vertexprimindex(0, @vtxnum);
+p@qr_corner = set(k == 0, k == 1, k == 2, k == 3);
+'''
+CARRY = '// fixed bone weights of the old surface: point wrangle; input 1 the mesh before, unpacked\n' + GATHER + r'''
+int face = -1, most, names[];
+vector where = 0;
+float sums[], total = 0, kept = 0, values[];
+xyzdist(1, @P, face, where);
+gather(face, where, @P, names, sums, most);
+int order[] = reverse(argsort(sums)), bones[];
+foreach (float w; sums) total += w;
+foreach (int i; order) {
+    if (len(bones) >= max(most, %(influences)d)) break;
+    push(bones, names[i]);
+    push(values, sums[i]);
+    kept += sums[i];
+}
+for (int i = 0; i < len(values); i++) values[i] *= total / max(kept, 1e-9);
+i[]@boneCapture_index = bones;
+f[]@boneCapture_data = values;
+'''
+WEIGHTS = '// fixed measuring of bone weights: point wrangle; input 0 the mesh before, input 1 the light mesh, both unpacked\n' + GATHER + r'''
+int face = -1, most, bones[], mine[] = point(0, "boneCapture_index", @ptnum);
+vector where = 0;
+float sums[], own[] = point(0, "boneCapture_data", @ptnum);
+xyzdist(1, @P, face, where);
+gather(face, where, @P, bones, sums, most);
+for (int i = 0; i < min(len(mine), len(own)); i++) {
+    if (mine[i] < 0) continue;
+    int found = find(bones, mine[i]);
+    if (found < 0) { push(bones, mine[i]); push(sums, 0.0); found = len(bones) - 1; }
+    sums[found] -= own[i];
+}
+f@qr_change = 0;
+foreach (float w; sums) f@qr_change = max(f@qr_change, abs(w));
+'''
 SHADE = r'''// fixed normals of the old surface: vertex wrangle; input 1 the mesh before
 if (haspointattrib(1, "N") || hasvertexattrib(1, "N")) {
     vector middle = 0;
@@ -231,7 +300,8 @@ def hints(index, node, given):
 
 
 def inner_nodes(item):
-    """The fixed subnet, in the form of sim_spec.inner_nodes(). finalcount is left out: the worker sets it."""
+    """The fixed subnet, in the form of sim_spec.inner_nodes(). The worker sets two things that are left out here:
+    finalcount of reduce, and input of the switch skinned (1 when the mesh has bone weights)."""
     p = item['params']
     wrangle = lambda name, over, code, links: (name, 'attribwrangle', [('class', 'menu', over), ('snippet', 'text', code)], links)
     cosine = lambda degrees: '%.9f' % math.cos(math.radians(degrees))
@@ -255,8 +325,14 @@ def inner_nodes(item):
                   ('softfeatureedges', 'text', 'qr_crease'), ('softfeatureedgeweight', 'scalar', CREASE_WEIGHT),
                   ('useretainattrib', 'scalar', int(bool(p['detail_group']))), ('retainattrib', 'text', 'qr_detail'),
                   ('retainattribweight', 'scalar', float(p['detail_weight']))], [(0, 'detail', 0)]),
+              ('caps_old', 'captureattribunpack', [], [(0, 'IN', 0)]),
+              wrangle('corners_old', 'vertex', CORNER, [(0, 'caps_old', 0)]),
+              ('caps', 'captureattribunpack', [], [(0, 'reduce', 0)]),
+              wrangle('carry', 'point', CARRY % {'influences': INFLUENCES}, [(0, 'caps', 0), (1, 'corners_old', 0)]),
+              ('packed', 'captureattribpack', [], [(0, 'carry', 0)]),
+              ('skinned', 'switch', [], [(0, 'reduce', 0), (1, 'packed', 0)]),
               ('bare', 'attribdelete', [('ptdel', 'text', 'N qr_*'), ('vtxdel', 'text', 'N qr_*'), ('primdel', 'text', 'qr_*'),
-                                        ('dtldel', 'text', 'qr_*')], [(0, 'reduce', 0)])]
+                                        ('dtldel', 'text', 'qr_*')], [(0, 'skinned', 0)])]
     last = 'bare'
     if p['keep_normals']:
         nodes.append(wrangle('shade', 'vertex', SHADE, [(0, 'bare', 0), (1, 'IN', 0)]))
@@ -264,7 +340,9 @@ def inner_nodes(item):
     # Side branch, not part of the output: the distances between the mesh before and after, for the search and the report.
     nodes += [wrangle('gap_points', 'point', measure.POINTS, [(0, 'reduce', 0), (1, 'IN', 0)]),
               wrangle('gap_faces', 'primitive', measure.FACES, [(0, 'gap_points', 0), (1, 'IN', 0)]),
-              wrangle('gap_lost', 'point', measure.LOST, [(0, 'IN', 0), (1, 'reduce', 0)])]
+              wrangle('gap_lost', 'point', measure.LOST, [(0, 'IN', 0), (1, 'reduce', 0)]),
+              wrangle('corners_new', 'vertex', CORNER, [(0, 'carry', 0)]),
+              wrangle('gap_weights', 'point', WEIGHTS, [(0, 'corners_old', 0), (1, 'corners_new', 0)])]
     return nodes + [('clean', 'groupdelete', [('enable1', 'scalar', 1), ('grouptype1', 'menu', 'any'), ('group1', 'text', 'qr_*'),
                                               ('removegrp', 'scalar', 0)], [(0, last, 0)]),
                     ('output0', 'output', [], [(0, 'clean', 0)])]
@@ -280,6 +358,8 @@ def passes(p, start, found):
     if p['goal'] == 'count':
         return True
     shift = found['uv_shift']
+    if found['weights'] and found['weights']['p95_change'] > WEIGHT_CHANGE:
+        return False
     return found['deviation']['max_percent'] <= p['max_deviation'] and found['border_mismatch'] <= MISMATCH and (shift is None or 100 * shift['p95'] <= p['max_uv_shift'])
 
 
@@ -327,6 +407,10 @@ def warnings(p, info):
         out.append('far_from_count')
     if info['uv_shift'] and 100 * info['uv_shift']['p95'] > p['max_uv_shift']:
         out.append('uv_moved')
+    if info['weights'] and info['weights']['p95_change'] > WEIGHT_CHANGE:
+        out.append('weights_changed')
+    if info['weights'] and not .99 <= info['weights']['sum_min'] <= info['weights']['sum_max'] <= 1.01:
+        out.append('weights_do_not_sum_to_1')
     if info['flipped_faces']:
         out.append('flipped_faces')
     if info['border_mismatch'] > MISMATCH:
@@ -355,6 +439,9 @@ def check_reduce_cook(hou, item, subnet):
         raise ValueError('detail_group %s holds no points of the input (it must be a point group)' % p['detail_group'])
     size, has_uv = measure.size_of(before[1]), bool(old.findVertexAttrib('uv') or old.findPointAttrib('uv'))
 
+    skinned = old.findPointAttrib('boneCapture') is not None
+    subnet.node('skinned').parm('input').set(int(skinned))
+
     def cooked(node):
         try:
             node.cook(force=True)
@@ -379,7 +466,11 @@ def check_reduce_cook(hou, item, subnet):
             raise ValueError('gave points without a place')
         found = measure.summary(size, far, geo.primIntAttribValues('qr_turned'), geo.primIntAttribValues('qr_other'),
                                 geo.primFloatAttribValues('qr_slide') if has_uv else None)
-        found.update(after=measure.sides(faces), points=len(geo.points()), faces=len(faces))
+        found.update(weights=None, after=measure.sides(faces), points=len(geo.points()), faces=len(faces))
+        if skinned:
+            changes = cooked(subnet.node('gap_weights')).pointFloatAttribValues('qr_change')
+            sums = [sum(q.floatListAttribValue('boneCapture_data')) for q in subnet.node('carry').geometry().points()]
+            found['weights'] = dict((k, round(v, 6)) for k, v in zip(WEIGHTS_KEYS, (min(sums), max(sums), measure.share_value(changes, .95), max(changes))))
         return found
 
     seen = []
@@ -446,6 +537,7 @@ def _valid(node, info):
             return False
     return (keys(info['deviation'], measure.DEVIATION) and all(amount(v) for v in info['deviation'].values())
             and (info['uv_shift'] is None or (keys(info['uv_shift'], measure.SHIFT) and all(amount(v) for v in info['uv_shift'].values())))
+            and (info['weights'] is None or (keys(info['weights'], WEIGHTS_KEYS) and all(amount(v) for v in info['weights'].values())))
             and keys(info['open_edges'], OPEN) and all(count(v) for v in info['open_edges'].values())
             and (info['try_deviation'] is None or amount(info['try_deviation'])) and amount(info['kept_percent']) and amount(info['border_mismatch']) and isinstance(info['lost_attributes'], list)
             and all(isinstance(n, type(u'')) or isinstance(n, str) for n in info['lost_attributes'])

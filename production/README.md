@@ -656,7 +656,7 @@ Core 17.5.460 では、車体に金、車輪にゴムを付けた配置をPBRで
 
 ### 前のジョブの出力を使う（job_output）
 
-`job_output` ノードは、このサーバーで先に成功したジョブの `geometry.bgeo.sc` を、ジョブID（32桁の16進）と、そのジョブの応答の `files` にある SHA-256（64桁の16進）だけで指定して読み込みます。パスは受け取りません。ワーカーを起動する前に、そのジョブの PROCESS.json の `sop_readback_verified` が true、RESULT.json の `own_bgeo_reloaded` が true で同じ SHA-256 を記録していること、ファイルがいまも同じ SHA-256 であること、記録された点数が `max_points` 以下であることを確かめます。どれかが違えば理由を返して止めます。ワーカーはファイルを `artifacts/imports/job_<ジョブID>.bgeo.sc` にコピーし（ここでも SHA-256 を照合）、File SOP がそのコピーを読みます。読み込みフォルダーの設定は要りません。
+`job_output` ノードは、このサーバーで先に成功したジョブの `geometry.bgeo.sc` を、ジョブID（32桁の16進）と、そのジョブの応答の `files` にある SHA-256（64桁の16進）だけで指定して読み込みます。パスは受け取りません。ワーカーを起動する前に、そのジョブの PROCESS.json の `sop_readback_verified` が true、RESULT.json の `own_bgeo_reloaded` が true で同じ SHA-256 を記録していること、ファイルがいまも同じ SHA-256 であること、記録された点数が `max_points` 以下であることを確かめます。どれかが違えば理由を返して止めます。ワーカーはファイルを `artifacts/imports/job_<ジョブID>.bgeo.sc` にコピーし（ここでも SHA-256 を照合）、File SOP がそのコピーを読みます。読み込みフォルダーの設定は要りません。 `part` に部品の id を書くと、前の `assembly_job` の部品（`parts/<id>.bgeo.sc`）を、`parts[].copy.converted.sha256`（.bgeo の部品なら `parts[].copy.sha256`）で読みます。骨付きの GLB・FBX を、ウェイトごと `sop_graph_job` で加工するときに使います。
 
 ```json
 {"id": "part_a", "type": "job_output", "params": {"job": "<ジョブID>", "sha256": "<geometry.bgeo.sc の SHA-256>", "max_points": 4000}}

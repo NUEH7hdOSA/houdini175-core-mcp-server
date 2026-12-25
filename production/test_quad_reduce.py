@@ -20,8 +20,8 @@ def request(params=None, **more):
             'connections': [{'src': 'ball', 'dst': 'top', 'input': 0}, {'src': 'top', 'dst': 'light', 'input': 0}]}
 
 
-def found(quads=100, triangles=0, percent=.1, shift=None, flipped=0, border=0.):
-    return {'border_mismatch': border, 'after': {'quads': quads, 'triangles': triangles, 'others': 0, 'quad_share': 1.}, 'flipped_faces': flipped,
+def found(quads=100, triangles=0, percent=.1, shift=None, flipped=0, border=0., weights=None):
+    return {'weights': weights, 'border_mismatch': border, 'after': {'quads': quads, 'triangles': triangles, 'others': 0, 'quad_share': 1.}, 'flipped_faces': flipped,
             'deviation': {'max': .001, 'mean': .0005, 'max_percent': percent}, 'uv_shift': shift}
 
 
@@ -116,7 +116,7 @@ class SearchTests(unittest.TestCase):
     def test_triangles_turned_faces_and_slid_uv_do_not_pass(self):
         p = self.params()
         self.assertTrue(reduce.passes(p, self.start, found(shift={'p95': .005, 'max': .3})))
-        for bad in (found(triangles=1), found(flipped=1), found(percent=.31), found(border=.05), found(shift={'p95': .02, 'max': .3})):
+        for bad in (found(triangles=1), found(flipped=1), found(percent=.31), found(border=.05), found(weights={'sum_min': 1., 'sum_max': 1., 'p95_change': .2, 'max_change': .3}), found(shift={'p95': .02, 'max': .3})):
             self.assertFalse(reduce.passes(p, self.start, bad))
         self.assertTrue(reduce.passes(p, dict(self.start, triangles=5), found(triangles=5)))
 
@@ -132,7 +132,7 @@ class ReportTests(unittest.TestCase):
         info = {'id': 'light', 'type': 'quad_reduce', 'points_before': 500, 'faces_before': 996, 'before': measure.sides([[0, 1, 2]] * 996),
                 'joined_triangles': 996, 'before_joined': 498, 'points': 102, 'faces': 100, 'after': measure.sides([[0, 1, 2, 3]] * 100),
                 'kept_percent': 20.08, 'deviation': {'max': .001, 'mean': .0002, 'max_percent': .1}, 'uv_shift': None, 'flipped_faces': 0,
-                'border_mismatch': 0., 'lost_attributes': [], 'open_edges': {'before': 0, 'after': 0}, 'tries': 9, 'try_deviation': None}
+                'border_mismatch': 0., 'lost_attributes': [], 'weights': None, 'open_edges': {'before': 0, 'after': 0}, 'tries': 9, 'try_deviation': None}
         info.update(more)
         info['warnings'] = reduce.warnings(validate_graph(request(params))['nodes'][-1]['params'], info)
         return info
@@ -159,6 +159,10 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(self.good(uv_shift={'p95': .2, 'max': .2}, border_mismatch=.1, lost_attributes=['point w'], flipped_faces=1, open_edges={'before': 0, 'after': 4})['warnings'],
                          ['uv_moved', 'flipped_faces', 'border_moved', 'opened', 'lost_attributes'])
         self.assertEqual(self.good(faces=498, after=measure.sides([[0, 1, 2]] * 498))['warnings'], ['hardly_reduced', 'not_all_quads'])
+
+    def test_broken_weights_are_named(self):
+        weights = {'sum_min': .25, 'sum_max': 1., 'p95_change': .13, 'max_change': .2}
+        self.assertEqual(self.good({'goal': 'count', 'count': 100}, weights=weights)['warnings'], ['weights_changed', 'weights_do_not_sum_to_1'])
 
     def test_refusals_reach_the_client(self):
         reason = 'quad_reduce node light: detail_group top holds no points of the input'

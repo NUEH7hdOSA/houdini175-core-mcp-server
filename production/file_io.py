@@ -103,7 +103,7 @@ def display_name(item):
     """The file a node reads, as named inside artifacts/imports."""
     if item['type'] == 'job_output':
         from job_outputs import copy_name
-        return copy_name(item['params']['job'])
+        return copy_name(item['params']['job'], item['params'].get('part'))
     return item['params']['file']
 
 
@@ -209,7 +209,7 @@ def copy_imports(hou, graph, out):
         if item['type'] != 'job_output' or os.path.exists(os.path.join(folder, display_name(item))):
             continue
         p = item['params']
-        record = _copy(worker_source(out, p['job'], p['sha256']), os.path.join(folder, display_name(item)))
+        record = _copy(worker_source(out, p['job'], p['sha256'], p.get('part')), os.path.join(folder, display_name(item)))
         if record['sha256'] != p['sha256']:
             raise ValueError('job_output %s: the copied BGEO does not have the requested SHA-256' % item['id'])
         copied.append(record)

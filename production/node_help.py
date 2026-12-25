@@ -155,7 +155,8 @@ SUMMARY = {
                        'it); writes an integer primitive name per piece (sim_rigid reports piece<n>).',
     'rbd_fracture': 'Fractures a closed mesh into about pieces pieces with a primitive name per piece.',
     'file_import': 'Reads a file the list_import_files tool lists; declare max_points.',
-    'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply).',
+    'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply). '
+                  'With part it reads one part of an earlier assembly_job, bone weights included: so a skinned .glb or .fbx gets here.',
     'test_rubbertoy': 'Built-in rubber toy test model (about 13000 points).',
 }
 
@@ -210,6 +211,8 @@ PARAMETERS = {
                                     'moves each section as a whole with the skin under it',
     ('fuse', 'distance'): 'm',
     ('remesh', 'target_edge'): 'edge length m',
+    ('job_output', 'part'): 'id of a part of an earlier assembly_job, in its own place before translate, rotate and scale; sha256 is then '
+                            'parts[].copy.converted.sha256 of that reply (parts[].copy.sha256 for a .bgeo). Empty: the output of a sop_graph_job',
     ('remesh', 'max_points'): 'declared upper bound of the points remesh makes (about 1.2 x surface area / '
                               'target_edge^2, plus some margin); later limits use it, and a job whose remesh makes '
                               'more stops',

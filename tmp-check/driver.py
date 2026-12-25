@@ -19,7 +19,8 @@ def rigged(source): return 'assembly_job', {'delivery': 'hip_bgeo', 'parts': [{'
 def example(): return 'sop_graph_job', dict(copy.deepcopy(EXAMPLES['quad_light']['request']), render={'camera': {'position': [2, 1.6, 2.6], 'look_at': [0, 0, 0]}, 'resolution': [480, 480]})
 def skin(): return rigged(glb())
 def reduce():
-    s = earlier()
+    value = json.loads(json.load(io.open(sys.argv[4], encoding='utf-8'))['full'])
+    s = {'job': value['job_id'], 'part': 'head', 'sha256': value['parts'][0]['copy']['converted']['sha256']}
     return 'sop_graph_job', {'delivery': 'hip_bgeo', 'nodes': [{'id': 'model', 'type': 'job_output', 'params': dict(s, max_points=5000)}, {'id': 'light', 'type': 'quad_reduce', 'params': {'max_deviation': .5}}],
                              'connections': [{'src': 'model', 'dst': 'light', 'input': 0}], 'output': 'light'}
 def back(): return rigged(earlier())

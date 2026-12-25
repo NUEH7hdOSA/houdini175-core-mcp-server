@@ -40,7 +40,7 @@ MAX_IMPORT_POINTS=300000
 PARAMS['file_import']={'file':('text',96,IMPORT_FILE,''),'max_points':('int',1,MAX_IMPORT_POINTS,5000)}
 PARAMS['alembic_import']={'file':('text',96,IMPORT_FILE,''),'frame':('int',1,240,1),'max_points':('int',1,20000,5000)}
 from job_outputs import JOB as _JOB, SHA256 as _SHA256
-PARAMS['job_output']={'job':('text',32,_JOB,''),'sha256':('text',64,_SHA256,''),'max_points':('int',1,20000,5000)}
+PARAMS['job_output']={'part':('text',24,r'^$|^[a-z][a-z0-9_]{0,23}\Z',''),'job':('text',32,_JOB,''),'sha256':('text',64,_SHA256,''),'max_points':('int',1,20000,5000)}
 GENERATORS+=('file_import','alembic_import','job_output')
 DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import','job_output')
 # Bounded Vellum cloth, soft bodies and grains (sim_spec.py): input 0 simulated, optional input 1 a static collider.

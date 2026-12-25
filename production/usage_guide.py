@@ -151,7 +151,8 @@ TOPICS = {
     'lod': ('fewer polygons with the same look, levels of detail',
         'Fewer polygons, still quads, same look: quad_reduce (goal look; max_deviation in percent of the size, .3 is hardly visible; '
         'goal count for a number). It keeps uv seams, materials, normals, weights and saved shapes, and puts triangulated GLB/FBX '
-        'models back into quads. Read quad_reduces in the reply: warnings (hardly_reduced: try_deviation is the value that would work), after.quad_share, deviation.max_percent, uv_shift. '
+        'models back into quads. A skinned model: assembly_job with the .glb or .fbx (skin true) -> job_output with part and '
+        'parts[].copy.converted.sha256 -> quad_reduce -> assembly_job again (skin true, the same skeleton); weights are carried bone by bone. Read quad_reduces in the reply: warnings (hardly_reduced: try_deviation is the value that would work), after.quad_share, deviation.max_percent, uv_shift. '
         'detail_group keeps more faces where a character bends. For even fewer faces bake the lost relief into a normal map: '
         'topic bake, with quad_reduce instead of polyreduce. The example quad_light does it. '
         'Levels of detail: chain polyreduce nodes (percentage of their input, or target poly_count with '

@@ -75,7 +75,7 @@ def run(name, src, params, change=None):
         for c in n.children(): c.destroy()
         sim_build.build_sim(n, item, False)
         n.setInput(0, src)
-        for k, v in (change or {}).items(): n.node('reduce').parm(k).set(v)
+        for k, v in (change or {}).items(): (n.node(k.split('/')[0]).parm(k.split('/')[1]) if '/' in k else n.node('reduce').parm(k)).set(v)
         del trail[:]
         t0 = time.time()
         row['info'] = quad_reduce.check_reduce_cook(hou, item, n)
@@ -87,7 +87,7 @@ def run(name, src, params, change=None):
         row['input_N'] = carried(src.geometry(), src.geometry()).get('N_dot_face_min')
         row['carried'] = carried(src.geometry(), n.geometry())
         g = n.geometry()
-        if g.findPointGroup('top'): row['top_faces'] = sum(1 for q in g.prims() if q.boundingBox().center()[1] > .5)
+        if g.findPointGroup('top'): row['top_faces'] = sum(1 for q in g.prims() if q.boundingBox().center()[1] < -.5)
         row['edge_groups'] = [e.name() for e in g.edgeGroups()]
     except:
         row['failed'] = traceback.format_exc()[-900:]
@@ -107,7 +107,7 @@ def bones(src):
         m = hou.hmath.buildRotate(90, 0, 0) * hou.hmath.buildTranslate(0, y, 0); b.setWorldTransform(m); ids.append(b)
     c = root.createNode('captureproximity', 'cap'); c.setInput(0, src)
     row = {'capture_parms': [q.name() for q in c.parms()][:40]}
-    for nm, v in (('rootpath', net.path()), ('extraregions', ' '.join(b.path() + '/cregion*' for b in ids)), ('maxinfluences', 2), ('usecaptpose', 1)):
+    for nm, v in (('rootpath', ''), ('extraregions', ' '.join(b.path() + '/cregion' for b in ids)), ('maxinfluences', 2), ('usecaptpose', 1)):
         if c.parm(nm): c.parm(nm).set(v)
     c.cook(force=True)
     row.update(capture_errors=list(c.errors()), capture_warnings=list(c.warnings())); rows.append(row)
@@ -133,6 +133,7 @@ def glb(src, name):
         if f.parm('useattrib'): f.parm('useattrib').set(1)
     g = make('attribwrangle', name + '_p', {'snippet': 'int v = pointvertex(0, @ptnum); vector a = vertex(0, "puv", v), b = vertex(0, "pn", v); v@uv = a; v@N = b;'}, f)
     return make('attribdelete', name + '_x', {'vtxdel': '*', 'ptdel': 'puv pn'}, g)
+if os.environ.get('ONLY'): shapes = [q for q in shapes if q[0] in os.environ['ONLY'].split()]
 for name, src in shapes:
     for tris in (0, 1):
         try:
@@ -150,12 +151,14 @@ for name, src in shapes:
             except:
                 rows.append({'shape': name + '_g', 'failed': traceback.format_exc()[-600:]}); save()
         if name == 'limb':
-            top = make('groupcreate', 'top', {'groupname': 'top', 'grouptype': 1, 'groupbase': 0, 'groupbounding': 1, 'size': (4, 1, 4), 't': (0, 1, 0)}, d)
-            for w in (1, 10, 100): run('limb_detail', top, {'detail_group': 'top', 'goal': 'count', 'count': 600, 'detail_weight': w})
+            top = make('groupcreate', 'top', {'groupname': 'top', 'grouptype': 1, 'groupbase': 0, 'groupbounding': 1, 'size': (4, 1.4, 4), 't': (0, -1.2, 0)}, d)
+            for w in (.1, 1, 2, 3, 5): run('limb_detail', top, {'detail_group': 'top', 'goal': 'count', 'count': 600, 'detail_weight': w})
+            for w in (.01, .1, .3, 2, 5, 20): run('limb_detail', top, {'detail_group': 'top', 'goal': 'count', 'count': 600, 'detail_weight': 1}, {'detail/snippet': 'f@qr_detail = inpointgroup(0, "top", @ptnum) ? %r : 1;' % w})
+            run('limb_plain', d, {'goal': 'count', 'count': 600}); run('limb_detail_look', top, {'detail_group': 'top'})
             n = make('attribwrangle', 'cnt', {'class': 'detail', 'snippet': 'f@x = 0;'}, top)
-            rows.append({'limb_top_faces_before': sum(1 for q in top.geometry().prims() if q.boundingBox().center()[1] > .5)})
+            rows.append({'limb_top_faces_before': sum(1 for q in top.geometry().prims() if q.boundingBox().center()[1] < -.5)})
             try:
-                c = bones(d); run('limb_bones', c, {})
+                c = bones(d); run('limb_bones', c, {}); run('limb_bones', c, {'max_deviation': 1.}); run('limb_bones', c, {'goal': 'count', 'count': 200})
                 p = dict((k, v[3]) for k, v in quad_reduce.PARAMS['quad_reduce'].items()); item = {'id': 'rb', 'type': 'quad_reduce', 'params': p}
                 sn = root.createNode('subnet', 'rb', run_init_scripts=False); [x.destroy() for x in sn.children()]
                 sim_build.build_sim(sn, item, False); sn.setInput(0, c); info = quad_reduce.check_reduce_cook(hou, item, sn)
