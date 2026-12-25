@@ -5,7 +5,7 @@
   voxel_build     adds, takes away or intersects two shapes as volumes, rounded where they meet
   voxel_remesh    welds everything into one even mesh (like DynaMesh)
   sculpt_detail   wrinkles, pores, weave, noise or an image as fine relief; the bake block draws it per texel
-  uv_auto         seams, unfolding and packing in one node
+  uv_auto         seams, unfolding and packing in one node; seed and tries make other patterns and keep the best
 
 sculpt_build.py checks the cooked nodes and writes the report.  Python 2.7 and 3, no Houdini imports.
 """
@@ -52,7 +52,7 @@ PARAMS = {
                       'direction': ('v3', -1, 1, [1., 0., 0.]), 'coords': ('enum', ('position', 'uv'), None, 'position'),
                       'image': ('text', 96, IMAGE, ''), 'mask': ('enum', ('off', 'inside', 'outside'), None, 'off')},
     'uv_auto': {'merge_threshold': ('float', 0, 1, .3), 'method': ('enum', ('scp', 'abf'), None, 'scp'),
-                'padding': ('int', 0, 64, 4)}}
+                'padding': ('int', 0, 64, 4), 'seed': ('int', 0, 9999, 0), 'tries': ('int', 1, 8, 1)}}
 KINDS = tuple(sorted(PARAMS))
 INPUTS = {'sculpt': 1, 'sculpt_mirror': 2, 'voxel_build': 2, 'voxel_remesh': 1, 'sculpt_detail': 1, 'uv_auto': 1}
 VOXEL_KINDS = ('voxel_build', 'voxel_remesh')
@@ -303,17 +303,67 @@ def _voxel(kind, p):
 UV_LEFTOVERS = 'curvature coverage numnonpacked'   # attributes uvautoseam and uvlayout leave behind; a GLB would carry them
 
 
-def _uv(p):
-    return [('seams', 'uvautoseam', [('group', 'text', ''), ('basesplit', 'menu', 'curvature'),
-                                     ('mergethreshold', 'scalar', float(p['merge_threshold'])), ('seamsgroupname', 'text', 'uv_seams'),
-                                     ('useoutputislandattr', 'scalar', 0)], [(0, 'IN', 0)]),
-            ('flat', 'uvflatten::3.0', [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('method', 'menu', p['method']),
-                                        ('seamgroup', 'text', 'uv_seams')], [(0, 'seams', 0)]),
-            ('packed', 'uvlayout::3.0', [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('padding', 'scalar', p['padding']),
-                                         ('rotstep', 'menu', 'PI2')], [(0, 'flat', 0)]),
-            _delete('plain', 'packed', UV_LEFTOVERS, UV_LEFTOVERS, UV_LEFTOVERS, UV_LEFTOVERS),
-            ('clean', 'groupdelete', [('enable1', 'scalar', 1), ('grouptype1', 'menu', 'any'), ('group1', 'text', 'uv_seams'),
-                                      ('removegrp', 'scalar', 0)], [(0, 'plain', 0)])]
+# What the seeds 1, 2, ... change, in turn: merge_threshold by this much, rotation step, alignment, the other way to unfold,
+# and the order the islands are laid out in.  Seed 0 is the settings as given.  Simple hard shapes mostly change with the
+# threshold, round ones also with the wobble.  uvlayout only looks at its random seed when it has more than one iteration.
+UV_SHIFTS = (.1, .05, .15, 0., -.1, .2, .05)
+UV_STEPS = ('PI2', 'PI4')
+UV_ALIGN = ('intrinsic', 'extrinsic', 'intrinsic')
+UV_WOBBLE = .02      # of the size of the mesh: how far it is bent, smoothly, while its seams are looked for
+UV_SEARCH = 1024     # texels uvlayout packs with; padding counts in them
+
+
+def uv_recipe(p, seed):
+    """The settings of one pattern: the same seed always gives the same ones."""
+    if seed == 0:
+        return {'merge_threshold': float(p['merge_threshold']), 'method': p['method'], 'rotstep': 'PI2', 'align': 'intrinsic',
+                'iterations': 1, 'wobble': 0.}
+    other = 'abf' if p['method'] == 'scp' else 'scp'
+    return {'merge_threshold': round(max(0., min(1., p['merge_threshold'] + UV_SHIFTS[(seed - 1) % len(UV_SHIFTS)])), 6),
+            'method': other if seed % 2 == 0 else p['method'], 'rotstep': UV_STEPS[seed % 4 == 3], 'align': UV_ALIGN[seed % len(UV_ALIGN)],
+            'iterations': 3, 'wobble': UV_WOBBLE}
+
+
+def uv_seeds(p):
+    return range(p['seed'], p['seed'] + p['tries'])
+
+
+def uv_names(p):
+    """The packed node of every pattern, in the order of uv_seeds()."""
+    return ['packed' + _uv_suffix(p, i) for i in range(p['tries'])]
+
+
+def _uv_suffix(p, index):
+    return '' if p['tries'] == 1 else str(index)
+
+
+def _uv(p, pick):
+    nodes = []
+    for index, seed in enumerate(uv_seeds(p)):
+        r, end, source = uv_recipe(p, seed), _uv_suffix(p, index), 'IN'
+        if r['wobble']:
+            nodes.append(_wrangle('wobble' + end, 'point', vex.wobble_code(r['wobble'], seed), [(0, 'IN', 0)]))
+            source = 'wobble' + end
+        nodes.append(('seams' + end, 'uvautoseam', [('group', 'text', ''), ('basesplit', 'menu', 'curvature'),
+                                                    ('mergethreshold', 'scalar', r['merge_threshold']), ('seamsgroupname', 'text', 'uv_seams'),
+                                                    ('useoutputislandattr', 'scalar', 0)], [(0, source, 0)]))
+        source = 'seams' + end
+        if r['wobble']:
+            nodes.append(_wrangle('back' + end, 'point', vex.BACK, [(0, source, 0), (1, 'IN', 0)]))
+            source = 'back' + end
+        nodes += [('flat' + end, 'uvflatten::3.0', [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('method', 'menu', r['method']),
+                                                    ('seamgroup', 'text', 'uv_seams')], [(0, source, 0)]),
+                  ('packed' + end, 'uvlayout::3.0', [('group', 'text', ''), ('uvattrib', 'text', 'uv'), ('padding', 'scalar', p['padding']),
+                                                     ('rotstep', 'menu', r['rotstep']), ('axisalignislands', 'menu', r['align']),
+                                                     ('resolution', 'menu', 'custom'), ('customresolution', 'scalar', UV_SEARCH),
+                                                     ('iterations', 'scalar', r['iterations']), ('randseed', 'scalar', seed)], [(0, 'flat' + end, 0)])]
+    last = 'packed'
+    if p['tries'] > 1:
+        nodes.append(('pick', 'switch', [('input', 'scalar', pick)], [(i, name, 0) for i, name in enumerate(uv_names(p))]))
+        last = 'pick'
+    return nodes + [_delete('plain', last, UV_LEFTOVERS, UV_LEFTOVERS, UV_LEFTOVERS, UV_LEFTOVERS),
+                    ('clean', 'groupdelete', [('enable1', 'scalar', 1), ('grouptype1', 'menu', 'any'), ('group1', 'text', 'uv_seams'),
+                                              ('removegrp', 'scalar', 0)], [(0, 'plain', 0)])]
 
 
 def inner_nodes(item):
@@ -324,7 +374,7 @@ def inner_nodes(item):
     elif kind in VOXEL_KINDS:
         nodes = _voxel(kind, p)
     elif kind == 'uv_auto':
-        nodes = _uv(p)
+        nodes = _uv(p, item.get('pick', 0))  # pick: set by the worker once it has measured the patterns
     elif kind == 'sculpt_mirror':
         nodes = [_wrangle('copy', 'point', vex.mirror_code(p), [(0, 'IN', 0), (1, 'IN', 1)]), _delete('clean', 'copy', 'N sc_*', 'N')]
     else:

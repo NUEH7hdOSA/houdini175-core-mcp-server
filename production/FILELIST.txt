@@ -258,6 +258,17 @@ test_shape_follow.py
 test_softbody_pins.py
 sculpt_vex.py
 sculpt_spec.py
+number_arrays.py
+uv_measure.py
+uv_layouts.py
+uv_view.py
+uv_view.html
+uv_view.css
+uv_view.js
+view3d.js
+view_page.py
+test_uv.py
+UV_LAYOUT.md
 sculpt_build.py
 bake_vex.py
 bake_spec.py

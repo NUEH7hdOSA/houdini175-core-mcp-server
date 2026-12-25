@@ -5,6 +5,19 @@ Houdini imports.
 """
 from string import Template
 
+# uv_auto: a smooth bend of the whole mesh while the seams are looked for, and back again
+WOBBLE = '''vector low, high;
+getbbox(0, low, high);
+float size = max(high - low);
+v@P += (vector(noise((v@P - low) / (.3 * size) + set(%(seed)d * 17.31, %(seed)d * 5.77, %(seed)d * 11.13))) - .5) * %(amount).9g * size;
+'''
+BACK = 'v@P = point(1, "P", @ptnum);\n'
+
+
+def wobble_code(amount, seed):
+    return WOBBLE % {'amount': amount, 'seed': seed}
+
+
 MASK = 'sculpt_mask'   # point attribute 0-1: the painted area
 PASSES = 8             # most passes of one clay_buildup stroke that add up
 CORES = 96             # most samples of one stroke path

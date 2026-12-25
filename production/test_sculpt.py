@@ -56,7 +56,7 @@ REQUESTS = [
     one('sculpt_mirror', {'axis': 'z', 'from_side': 'negative'}, True),
     one('voxel_build', {'operation': 'subtract', 'blend': .1, 'grow': -.05, 'smooth': 2}, True),
     one('voxel_build', {'close_holes': 0}, True), one('voxel_remesh', {}),
-    one('uv_auto', {})] + [one('sculpt_detail', dict({'pattern': p, 'mask': 'inside'}, **({'image': 'a.png', 'coords': 'uv'} if p == 'image' else {})))
+    one('uv_auto', {}), one('uv_auto', {'seed': 3}), one('uv_auto', {'tries': 8, 'method': 'abf'})] + [one('sculpt_detail', dict({'pattern': p, 'mask': 'inside'}, **({'image': 'a.png', 'coords': 'uv'} if p == 'image' else {})))
                            for p in ('wrinkles', 'pores', 'weave', 'noise', 'image')]
 
 
@@ -173,10 +173,6 @@ class MeasureTests(unittest.TestCase):
         inside_out = [(1 - x, y, z) for x, y, z in CUBE]
         self.assertGreater(build.folded(CUBE_FACES, CUBE, inside_out), 0)
         self.assertEqual(build.change(CUBE_FACES, CUBE, [(x + 1, y, z) for x, y, z in CUBE])['max_move'], 1)
-
-    def test_uv_report(self):
-        value = build.uv_report([[(0, 0), (.5, 0), (.5, .5), (0, .5)], [(.6, 0), (1, 0), (1, 1)], [(0, 0), (0, 0), (0, 0)]])
-        self.assertEqual((value['islands'], value['faces_without_uv_area'], value['uv_area']), (2, 1, .45))
 
     def summary(self, item):
         info = {'id': 'x', 'type': 'sculpt', 'points': 8, 'faces': 6, 'bounds_min': [0] * 3, 'bounds_max': [1] * 3, 'edge_length': .05,

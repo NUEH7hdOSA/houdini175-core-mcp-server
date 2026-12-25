@@ -342,6 +342,31 @@ BAKE_DETAIL = {
     },
 }
 
+UV_LAYOUTS = {
+    'goal': 'Automatic uv for a shape: seams, islands and packing, several patterns, the best one kept, and a page to compare them.',
+    'steps': [
+        'A smooth shape is welded into one mesh by voxel_remesh; polyreduce makes it light. Put uv_auto after the last node that changes the shape, normal after it.',
+        'tries 6 makes the patterns of seed 0 to 5 and keeps the one with the best score.',
+        'Read sculpts (the uv_auto entry): usage, overlap, stretched, islands, patterns, warnings.',
+        'Then uv_view {"job": the job id, "node": "uv"} opens the page for the user: 2D map and 3D model, click to find a place in both, reroll.',
+        'When the user chose a pattern, send the job again with its seed and tries 1.',
+    ],
+    'adapt': 'Put your own shape in place of body, arm and whole. Fewer islands: merge_threshold 0.4 to 0.5. Hard-edged parts: leave voxel_remesh and polyreduce out.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'body', 'type': 'sphere', 'params': {'radius': 0.5, 'rows': 24, 'cols': 32}},
+            {'id': 'arm', 'type': 'sphere', 'params': {'radius': 0.28, 'center': [0.5, 0.3, 0.1], 'rows': 20, 'cols': 24}},
+            {'id': 'whole', 'type': 'voxel_build', 'params': {'voxel_size': 0.03, 'blend': 0.08}},
+            {'id': 'light', 'type': 'polyreduce', 'params': {'percentage': 40}},
+            {'id': 'uv', 'type': 'uv_auto', 'params': {'tries': 6}},
+            {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 180}},
+        ],
+        'connections': [_link('body', 'whole', 0), _link('arm', 'whole', 1)] + _chain('whole', 'light', 'uv', 'shade'),
+        'output': 'shade',
+    },
+}
+
 RIGID_DROP = {
     'goal': 'Drop boxes and balls onto the ground so they collide and come to rest, with a contact report.',
     'steps': [
@@ -578,7 +603,7 @@ WORN_PROP = {
 
 EXAMPLES = {'layered_surface': LAYERED_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
             'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG,
-            'sculpt_form': SCULPT_FORM, 'shape_keys': SHAPE_KEYS, 'bake_detail': BAKE_DETAIL, 'rigid_drop': RIGID_DROP, 'lod': LOD, 'quad_light': QUAD_LIGHT,
+            'sculpt_form': SCULPT_FORM, 'shape_keys': SHAPE_KEYS, 'bake_detail': BAKE_DETAIL, 'uv_layouts': UV_LAYOUTS, 'rigid_drop': RIGID_DROP, 'lod': LOD, 'quad_light': QUAD_LIGHT,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}
 
 

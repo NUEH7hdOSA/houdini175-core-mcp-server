@@ -10,9 +10,10 @@ import re
 import cloth_report
 from body_report import is_closed
 from rigid_fit import cross, dot, length, sub
-from sculpt_spec import KINDS, PARAMS, VOXEL_KINDS, stroke_names
+from sculpt_spec import KINDS, PARAMS, VOXEL_KINDS, stroke_names, uv_names, uv_seeds
 from sculpt_vex import MASK
 from sop_catalog import VOXEL_LIMIT
+import uv_measure
 
 FEW = 6             # points a stroke must at least touch to have a shape
 COMMON = ('id', 'type', 'points', 'faces', 'bounds_min', 'bounds_max', 'warnings')
@@ -20,7 +21,8 @@ CHANGE = ('edge_length', 'max_move', 'moved_points', 'folded_faces')
 KEYS = {'sculpt': CHANGE + ('strokes', 'mask'), 'sculpt_mirror': CHANGE + ('max_miss',), 'sculpt_detail': CHANGE,
         'voxel_build': ('closed', 'parts', 'volume', 'inputs_closed', 'voxels_across'),
         'voxel_remesh': ('closed', 'parts', 'volume', 'inputs_closed', 'voxels_across'),
-        'uv_auto': ('islands', 'uv_min', 'uv_max', 'uv_area', 'faces_without_uv_area')}
+        'uv_auto': ('seed', 'usage', 'islands', 'overlap', 'stretched', 'seam_length', 'uv_min', 'uv_max', 'uv_area', 'faces_without_uv_area', 'patterns')}
+PATTERN_KEYS = ('seed', 'usage', 'islands', 'overlap', 'stretched', 'seam_length', 'empty_faces', 'outside', 'score', 'same_as')
 STROKE_KEYS = ('brush', 'touched', 'max_move', 'snap_distance', 'edge_length')
 
 
@@ -73,17 +75,51 @@ def volume(faces, points):
     return sum(dot(points[f[0]], cross(points[f[k + 1]], points[f[k]])) for f in faces for k in range(1, len(f) - 1)) / 6.
 
 
-def uv_report(rings):
-    """rings: the uv corners of every face."""
+ALIKE = .02         # of the square: islands whose boxes differ less than this lie in the same place
+
+
+def _boxes(faces, rings):
+    out = {}
+    for isle, ring in zip(uv_measure.islands(faces, rings), rings):
+        low, high = [min(c[k] for c in ring) for k in (0, 1)], [max(c[k] for c in ring) for k in (0, 1)]
+        old = out.get(isle)
+        out[isle] = low + high if old is None else [min(old[0], low[0]), min(old[1], low[1]), max(old[2], high[0]), max(old[3], high[1])]
+    return list(out.values())
+
+
+def _alike(one, two):
+    """The same boxes in the same places, whichever island lies in which: a user sees no other layout."""
+    left = list(two)
+    for box in one:
+        match = next((k for k, other in enumerate(left) if all(abs(a - b) <= ALIKE for a, b in zip(box, other))), None)
+        if match is None:
+            return False
+        del left[match]
+    return not left
+
+
+def uv_patterns(faces, points, seeds, layouts):
+    """[numbers of every layout] of one mesh; one that looks like an earlier layout names its seed in same_as."""
+    out, known = [], []
+    for seed, rings in zip(seeds, layouts):
+        boxes = _boxes(faces, rings)
+        same = next((other for other, theirs in known if len(theirs) == len(boxes) and _alike(boxes, theirs)), None)
+        if same is None:
+            known.append((seed, boxes))
+        out.append(dict(uv_measure.measure(faces, rings, points), seed=seed, same_as=same))
+    return out
+
+
+def best_pattern(patterns):
+    """Index of the highest score among the layouts that differ; the earlier one of equals."""
+    return max((i for i, q in enumerate(patterns) if q['same_as'] is None), key=lambda i: (patterns[i]['score'], -i))
+
+
+def uv_report(patterns, pick, rings):
     flat = [c for ring in rings for c in ring]
-    areas = [sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(r, r[1:] + r[:1])) / 2. for r in rings]
-    keys, welded = {}, []
-    for ring in rings:
-        welded.append([keys.setdefault((round(c[0], 5), round(c[1], 5)), len(keys)) for c in ring])
-    parts = cloth_report.part_of_points(len(keys), welded)
-    return {'islands': len(set(parts)), 'uv_min': [_r(min(c[k] for c in flat)) for k in (0, 1)],
-            'uv_max': [_r(max(c[k] for c in flat)) for k in (0, 1)], 'uv_area': _r(sum(abs(a) for a in areas)),
-            'faces_without_uv_area': sum(1 for a in areas if abs(a) < 1e-12)}
+    out = dict((k, patterns[pick][k]) for k in ('seed', 'usage', 'islands', 'overlap', 'stretched', 'seam_length'))
+    return dict(out, uv_min=[_r(min(c[k] for c in flat)) for k in (0, 1)], uv_max=[_r(max(c[k] for c in flat)) for k in (0, 1)],
+                uv_area=_r(sum(abs(uv_measure.ring_area(r)) for r in rings)), faces_without_uv_area=patterns[pick]['empty_faces'], patterns=patterns)
 
 
 def baked_nodes(graph):
@@ -129,6 +165,10 @@ def warnings(node, info, baked=False):
             out.append('faces_without_uv_area')
         if min(info['uv_min']) < -1e-4 or max(info['uv_max']) > 1.0001:
             out.append('uv_outside_0_1')
+        if info['overlap'] > .001:
+            out.append('uv_overlap')
+        if info['stretched'] > .1:
+            out.append('uv_stretched')
     return out
 
 
@@ -147,6 +187,17 @@ def _faces(hou, geo, label):
 
 def _positions(geo):
     return cloth_report.triples(geo.pointFloatAttribValues('P'))
+
+
+def _rings(geo):
+    """The uv corners of every face."""
+    values, at, out = geo.vertexFloatAttribValues('uv'), 0, []
+    size = geo.findVertexAttrib('uv').size()
+    for prim in geo.prims():
+        count = prim.numVertices()
+        out.append([(values[size * k], values[size * k + 1]) for k in range(at, at + count)])
+        at += count
+    return out
 
 
 def _strokes(item, subnet, faces, start):
@@ -222,7 +273,18 @@ def check_sculpt_cook(hou, item, subnet, baked=False):
         attrib = out.findVertexAttrib('uv')
         if attrib is None or after != shapes[0][1]:
             raise ValueError('gave no vertex uv or moved points')
-        info.update(uv_report([[tuple(v.attribValue(attrib)[:2]) for v in prim.vertices()] for prim in out.prims()]))
+        layouts = [_rings(subnet.node(name).geometry()) for name in uv_names(p)]
+        patterns = uv_patterns(faces, after, uv_seeds(p), layouts)
+        pick = best_pattern(patterns)
+        if pick:
+            item['pick'] = pick  # inner_nodes() then describes the subnet as it is saved
+            subnet.node('pick').parm('input').set(pick)
+            subnet.cook(force=True)
+            out = subnet.geometry()
+        if _rings(out) != layouts[pick] or _faces(hou, out, 'result') != faces or _positions(out) != after:
+            raise ValueError('the picked pattern did not reach the output')
+        info.update(uv_report(patterns, pick, layouts[pick]))
+        item['layouts'] = (faces, after, pick, [(q['seed'], rings) for q, rings in zip(patterns, layouts) if q['same_as'] is None])
     elif kind not in VOXEL_KINDS:
         info.update(change(faces, shapes[1 if kind == 'sculpt_mirror' else 0][1], after))
     if kind == 'sculpt':
@@ -264,6 +326,13 @@ def _valid(node, info, baked):
         return False
     if kind in VOXEL_KINDS and info['points'] > node['params']['max_points']:
         return False
+    if kind == 'uv_auto':
+        said = info['patterns']
+        if (not isinstance(said, list) or not said or said[0].get('same_as') is not None or any(not isinstance(q, dict) or set(q) != set(PATTERN_KEYS) for q in said)
+                or [q['seed'] for q in said] != list(uv_seeds(node['params']))
+                or any(type(q[k]) not in (int, float) or not 0 <= q[k] <= 1 for q in said for k in ('usage', 'overlap', 'stretched'))
+                or any(said[best_pattern(said)][k] != info[k] for k in ('seed', 'usage', 'islands', 'overlap', 'stretched', 'seam_length'))):
+            return False
     return info['warnings'] == warnings(node, info, baked)
 
 
