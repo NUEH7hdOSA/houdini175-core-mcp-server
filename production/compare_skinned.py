@@ -52,7 +52,7 @@ def _source(value, where):
             and JOB.match(value['job']) and isinstance(value['sha256'], str) and HEX.match(value['sha256']):
         return {'job': value['job'], 'sha256': value['sha256']}
     raise CompareRefused(where, 'needs {"file": a .glb name from list_import_files, "sha256"} or {"job": the 32-hex '
-                                'ID of an assembly_job or of a file clothes_check wrote, "sha256": the SHA-256 of a .glb its reply listed}')
+                                'ID of an assembly_job or of a file clothes_check or character_rig wrote, "sha256": the SHA-256 of a .glb its reply listed}')
 
 
 def _number(value, low, high, default, where):
@@ -102,7 +102,7 @@ def validate(args):
 def tool_schema():
     source = {'type': 'object', 'additionalProperties': False,
               'description': '{"file", "sha256"} of a .glb in the import folder, or {"job", "sha256"} of a .glb an '
-                             'earlier assembly_job listed under export.files or clothes_check wrote (fix.job, fix.sha256)',
+                             'earlier assembly_job listed under export.files, or clothes_check (fix.job, fix.sha256) or character_rig wrote',
               'properties': {'file': {'type': 'string', 'maxLength': 96}, 'job': {'type': 'string', 'pattern': JOB.pattern},
                              'sha256': {'type': 'string', 'pattern': HEX.pattern}}}
     name = {'type': 'string', 'maxLength': 128}
@@ -143,8 +143,9 @@ def source_bytes(source, where, runs, import_folder=None):
         label = source['file']
     else:
         run = os.path.join(runs, source['job'])
-        if os.path.isfile(os.path.join(run, 'CLOTHES.json')):  # a file clothes_check wrote
-            record = _read_json(os.path.join(run, 'CLOTHES.json'))
+        written = written_record(run)
+        if written:
+            record = _read_json(written)
             if record.get('sha256') != source['sha256'] or not FILE_RE.match(str(record.get('file'))):
                 raise CompareRefused(where + '.sha256', 'job %s lists no .glb with that SHA-256' % source['job'])
             return _checked_bytes(os.path.join(run, 'artifacts', 'export', record['file']),
@@ -164,6 +165,11 @@ def source_bytes(source, where, runs, import_folder=None):
         path = os.path.join(run, 'artifacts', 'export', names[0])
         label = 'job %s %s' % (source['job'], names[0])
     return _checked_bytes(path, label, source['sha256'], where)
+
+
+def written_record(run):
+    """The record of a .glb this server wrote without Houdini (clothes_check, character_rig), or None."""
+    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json')) if os.path.isfile(path)), None)
 
 
 def _checked_bytes(path, label, sha256, where):

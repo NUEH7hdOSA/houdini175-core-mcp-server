@@ -180,6 +180,10 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 頂点の集まりは、`mesh` と、`joints`（その骨の割合の合計が `min_weight` 以上）、`vertices`（番号の範囲）、`box`（静止時の位置の箱）で選びます。`findings` に見つかったことの名前、`summary` に最悪の時点と、その頂点・面・関節が入ります。1 回に 240 時点、（頂点数＋面数）×時点数で 200 万までです。モーフは反映しません。
 
+### 参考画像と比べる・線を写す・骨を付ける（picture_compare・picture_trace・character_rig）
+
+どれも Houdini を起動せず、ジョブ枠も使いません。手順・引数・測った精度・できないことは [CHARACTER_FROM_PICTURES.md](CHARACTER_FROM_PICTURES.md) にあります。
+
 ### 動きの中で服が体を突き抜けないか調べて直す（clothes_check）
 
 `clothes_check` は、スキン付き GLB の体と服を、歩く・跳ぶ・しゃがむなどの姿勢にして、服や装飾が体を突き抜ける場所を返します。`fix` を付けると、突き抜けた頂点に下の体のウェイトを移し、服が覆っている体の面を必要な分だけ取り除いた新しい GLB を `runs/<ジョブ>/artifacts/export/` に書き、読み直して再検査します。書き出しフォルダがあれば、そこにもコピーします。Houdini を起動せず、ジョブ枠も使いません。使い方と限界は [CLOTHES_IN_MOTION.md](CLOTHES_IN_MOTION.md) にあります。

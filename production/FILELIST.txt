@@ -314,3 +314,14 @@ motion_presets.py
 surface_query.py
 test_clothes_check.py
 CLOTHES_IN_MOTION.md
+look_mesh.py
+picture_views.py
+picture_compare.py
+picture_trace.py
+body_joints.py
+body_weights.py
+character_rig.py
+test_picture_tools.py
+test_character_rig.py
+test_job_budget.py
+CHARACTER_FROM_PICTURES.md
