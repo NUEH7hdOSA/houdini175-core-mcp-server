@@ -275,6 +275,10 @@ def run_admitted_job(name, args, job):
     sculpted = verified_sculpts(request, report)
     if sculpted is not None:
      info['sculpts'] = sculpted
+    from uv_layouts import verified_layouts
+    unfolded = verified_layouts(str(run), request, report)
+    if unfolded is not None:
+     info['uv_layouts'] = report['uv_layouts'] = unfolded
     from shape_keys import verified_shapes
     shaped = verified_shapes(request, report)
     if shaped is not None:

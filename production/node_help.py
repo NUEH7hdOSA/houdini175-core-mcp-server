@@ -104,7 +104,9 @@ SUMMARY = {
                      'per texel, so size may be far smaller than the edges of the mesh; on the mesh itself it needs edges of at '
                      'most a third of size.',
     'uv_auto': 'Finds seams, unfolds and packs uv in one step. Put it after the last node that changes the shape and before '
-               'normal; the reply (sculpts) has islands, uv_area and overlap.',
+               'normal. tries makes several patterns and keeps the best (texture use, less stretch, overlap and seams); the reply (sculpts) '
+               'has usage (share of the texture in use), islands, overlap, stretched and all patterns, and uv_layouts names a page '
+               'where the user compares them (tool uv_view).',
     'shape_save': 'Keeps the difference between two states of a mesh as the named shape (point attribute morph_<name>; the '
                   'difference of point colours too, as tint_<name>) and returns input 0 unmoved. Chain one node per shape. '
                   'assembly_job turns the shapes into GLB and FBX shape keys with morphs {"prefix": "morph_"}.',
@@ -292,6 +294,8 @@ PARAMETERS = {
     ('uv_auto', 'merge_threshold'): '0 many small islands, 1 few large ones with more stretch, which may fold over themselves: lower it when bake warns of uv_overlap',
     ('uv_auto', 'method'): 'scp or abf: two ways to unfold; try the other when the reply names stretched or empty islands',
     ('uv_auto', 'padding'): 'texels between islands (of a 1024 image)',
+    ('uv_auto', 'seed'): '0 the settings as given; every other number another pattern around them, always the same one (a reroll)',
+    ('uv_auto', 'tries'): 'how many patterns, seed, seed + 1, ...; the best is kept, the others stay in the page. 6 when the user may choose; 1 repeats one seed',
     ('sim_rigid', 'frame'): 'end frame at 24 fps; pieces x frame x substeps <= 120000',
     ('sim_rigid', 'substeps'): 'collision substeps per frame (more = fewer pieces sinking into each other)',
     ('sim_rigid', 'pieces'): 'connected: each connected part is a piece (named piece0, piece1...); name: one piece per '

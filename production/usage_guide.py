@@ -18,7 +18,7 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report\n- show a uv layout to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -32,7 +32,7 @@ STEPS = (
         'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
         'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, body_hang, rigid_drop, lod, '
-        'sculpt_form, shape_keys, bake_detail, '
+        'sculpt_form, shape_keys, bake_detail, uv_layouts, '
         'layered_surface, worn_prop, group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
         'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
         'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
@@ -138,6 +138,14 @@ TOPICS = {
         'Read bake in the reply: warnings, texel_size '
         '(keep details at least 4 texels wide), missed (raise max_distance), covered, uv_overlap (lower merge_threshold of uv_auto). The example bake_detail does it '
         'in one job.'),
+    'uv': ('automatic seams, uv islands and packing, compare layouts in a page',
+        'Unfold a mesh automatically: shape -> uv_auto -> normal as output, delivery hip_bgeo_glb. uv_auto finds the seams, cuts '
+        'the islands and packs them; with tries 6 it makes six patterns and keeps the best. Read sculpts in the reply: usage '
+        '(share of the texture in use, 0.65 = 65%), islands, overlap (0), stretched, seam_length, patterns (the same for every seed; same_as: '
+        'no different from that seed, common on simple boxes) and warnings. Then call uv_view {"job", "node"}: it opens a page in the browser of the user, '
+        '2D map and 3D model side by side, where they compare the patterns and click islands and faces. To use a pattern they '
+        'chose, or for more: run the job again with that seed and tries 1, or with a higher seed. Fewer, larger islands: raise '
+        'merge_threshold (0.4-0.5); overlap or stretch: lower it. uv_view also shows the uv of any .glb of the import folder. The example uv_layouts does it.'),
     'rigid': ('falling and colliding pieces with a contact report',
         'Rigid bodies (falling, stacking, colliding boxes, balls, fracture pieces): name each piece (name '
         'node, or box -> scatter -> voronoifracture, whose pieces report as piece<n>) -> merge -> sim_rigid '
