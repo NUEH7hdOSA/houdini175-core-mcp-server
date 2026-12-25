@@ -27,24 +27,16 @@ PARAMS = {KIND: {'goal': ('enum', ('look', 'count'), None, 'look'), 'max_deviati
                  'detail_group': ('groupref', GROUP_MAKERS, 'optional', ''), 'detail_weight': ('float', .1, 100, 10.),
                  'keep_normals': ('int', 0, 1, 1)}}
 KEYS = ('id', 'type', 'points_before', 'faces_before', 'before', 'joined_triangles', 'before_joined', 'points', 'faces', 'after', 'kept_percent',
-        'deviation', 'uv_shift', 'flipped_faces', 'material_mismatch', 'lost_attributes', 'tries', 'warnings')
+        'deviation', 'uv_shift', 'flipped_faces', 'border_mismatch', 'lost_attributes', 'tries', 'warnings')
 SIDES = ('quads', 'triangles', 'others', 'quad_share')
 MIN_FACES = 4
 SEARCH = 12           # cooks of the search
 STEP = 1.06           # goal count: how much more to ask for when the exact number brings triangles or turned faces
-SAMPLES = 2500        # places compared during the search; the final check takes FINAL
-FINAL = 20000
 JOIN_ANGLE = 30       # degrees two triangles may bend and still become one quad
 CREASE_WEIGHT = 5.
-MISMATCH = .02        # share of faces on another material than the surface under them
+MISMATCH = .01        # share of faces on another material, name or group than the surface under them
 
-SIDE = r'''// fixed borders to keep: vertex wrangle
-string key = "";
-foreach (string name; {"shop_materialpath", "name", "path"})
-    if (hasprimattrib(0, name)) { string value = prim(0, name, @primnum); key += value + "|"; }
-string groups[] = detailintrinsic(0, "primitivegroups");
-foreach (string name; groups) key += inprimgroup(0, name, @primnum) ? "1" : "0";
-i@qr_side = random_shash(key) % 1000003;
+SIDE = '// fixed borders to keep: vertex wrangle\n' + measure.BELONGS + '''i@qr_side = random_shash(belongs(0, @primnum, 0)) % 1000003;
 '''
 JOIN = r'''// fixed pairing of triangles: detail wrangle; marks the edges to take away as qr_join
 int n = nprimitives(0), uvs = hasvertexattrib(0, "uv");
@@ -67,7 +59,8 @@ for (int pr = 0; pr < n; pr++) {
         int a = hedge_srcpoint(0, here), b = hedge_dstpoint(0, here);
         if (hedge_srcpoint(0, there) != b) continue;
         int va = hedge_srcvertex(0, here), vb = hedge_dstvertex(0, here), wb = hedge_srcvertex(0, there), wa = hedge_dstvertex(0, there);
-        if (vertex(0, "qr_side", va) != vertex(0, "qr_side", wa)) continue;
+        int mine = vertex(0, "qr_side", va), its = vertex(0, "qr_side", wa);
+        if (mine != its) continue;
         if (uvs) {
             vector ua = vertex(0, "uv", va), ub = vertex(0, "uv", vb), ta = vertex(0, "uv", wa), tb = vertex(0, "uv", wb);
             if (distance(ua, ta) > 1e-5 || distance(ub, tb) > 1e-5) continue;
@@ -141,7 +134,7 @@ for (int pr = 0; pr < n; pr++) {
 }
 i@qr_joined = joined;
 '''
-CREASE = r'''// fixed sharp edges: detail wrangle; marks them as qr_crease
+CREASE = r'''// fixed edges to hold: detail wrangle; marks sharp edges and borders of materials, names and groups as qr_crease
 if (npoints(0) > 1) setedgegroup(0, "qr_crease", 0, 1, 0);
 for (int pr = 0; pr < nprimitives(0); pr++) {
     int h = primhedge(0, pr);
@@ -149,7 +142,8 @@ for (int pr = 0; pr < nprimitives(0); pr++) {
     for (int k = 0; k < primvertexcount(0, pr); k++) {
         if (hedge_equivcount(0, h) == 2) {
             int other = hedge_prim(0, hedge_nextequiv(0, h));
-            if (other > pr && dot(own, prim_normal(0, other, {.5, .5, 0})) < %(crease)s)
+            int mine = vertex(0, "qr_side", primvertex(0, pr, 0)), its = vertex(0, "qr_side", primvertex(0, other, 0));
+            if (other > pr && (mine != its || dot(own, prim_normal(0, other, {.5, .5, 0})) < %(crease)s))
                 setedgegroup(0, "qr_crease", hedge_srcpoint(0, h), hedge_dstpoint(0, h), 1);
         }
         h = hedge_next(0, h);
@@ -169,7 +163,7 @@ if (haspointattrib(1, "N") || hasvertexattrib(1, "N")) {
     xyzdist(1, lerp(@P, middle, .02), face, where);
     vector normal = primuv(1, "N", face, where);
     if (length(normal) < 1e-6 || dot(normal, own) < 0) normal = own;
-    setvertexattrib(0, "N", @primnum, @vtxnum - primvertex(0, @primnum, 0), normalize(normal));
+    setvertexattrib(0, "N", @primnum, vertexprimindex(0, @vtxnum), normalize(normal));
     setattribtypeinfo(0, "vertex", "N", "normal");
 }
 '''
@@ -218,6 +212,10 @@ def inner_nodes(item):
     if p['keep_normals']:
         nodes.append(wrangle('shade', 'vertex', SHADE, [(0, 'bare', 0), (1, 'IN', 0)]))
         last = 'shade'
+    # Side branch, not part of the output: the distances between the mesh before and after, for the search and the report.
+    nodes += [wrangle('gap_points', 'point', measure.POINTS, [(0, 'reduce', 0), (1, 'IN', 0)]),
+              wrangle('gap_faces', 'primitive', measure.FACES, [(0, 'gap_points', 0), (1, 'IN', 0)]),
+              wrangle('gap_lost', 'point', measure.LOST, [(0, 'IN', 0), (1, 'reduce', 0)])]
     return nodes + [('clean', 'groupdelete', [('enable1', 'scalar', 1), ('grouptype1', 'menu', 'any'), ('group1', 'text', 'qr_*'),
                                               ('removegrp', 'scalar', 0)], [(0, last, 0)]),
                     ('output0', 'output', [], [(0, 'clean', 0)])]
@@ -226,13 +224,14 @@ def inner_nodes(item):
 # ---- search ---------------------------------------------------------------------------------------------------------
 
 def passes(p, start, found):
-    """found: a measured try. No new triangles, nothing turned over; goal look also asks for the deviation and the uv."""
+    """found: a measured try. No new triangles, nothing turned over; goal look also asks for the deviation, the uv and
+    the borders."""
     if found['after']['triangles'] + found['after']['others'] > start['triangles'] + start['others'] or found['flipped_faces']:
         return False
     if p['goal'] == 'count':
         return True
     shift = found['uv_shift']
-    return found['deviation']['max_percent'] <= p['max_deviation'] and (shift is None or 100 * shift['p95'] <= p['max_uv_shift'])
+    return found['deviation']['max_percent'] <= p['max_deviation'] and found['border_mismatch'] <= MISMATCH and (shift is None or 100 * shift['p95'] <= p['max_uv_shift'])
 
 
 def search(p, start, attempt):
@@ -274,8 +273,8 @@ def warnings(p, info):
         out.append('uv_moved')
     if info['flipped_faces']:
         out.append('flipped_faces')
-    if info['material_mismatch'] > MISMATCH:
-        out.append('material_border_moved')
+    if info['border_mismatch'] > MISMATCH:
+        out.append('border_moved')
     if info['lost_attributes']:
         out.append('lost_attributes')
     return out
@@ -287,26 +286,6 @@ def _names(geo):
     return set(found + ['point group ' + g.name() for g in geo.pointGroups()] + ['primitive group ' + g.name() for g in geo.primGroups()])
 
 
-def _nearest(geo, attribute=None):
-    def nearest(place):
-        prim, u, v, far = geo.nearestPrim(place)
-        return prim.number(), far, prim.attribValueAtInterior(attribute, u, v) if attribute else None
-    return nearest
-
-
-def _uvs(geo, faces):
-    """The mean uv of every face, or None."""
-    if geo.findVertexAttrib('uv') is None:
-        return None
-    flat, out, at = geo.vertexFloatAttribValues('uv'), [], 0
-    size = geo.findVertexAttrib('uv').size()
-    for f in faces:
-        ring = [flat[(at + k) * size:(at + k) * size + 2] for k in range(len(f))]
-        at += len(f)
-        out.append((sum(c[0] for c in ring) / len(f), sum(c[1] for c in ring) / len(f)))
-    return out
-
-
 def check_reduce_cook(hou, item, subnet):
     from sculpt_build import _faces, _positions
     p = item['params']
@@ -316,9 +295,7 @@ def check_reduce_cook(hou, item, subnet):
     before = _faces(hou, old, 'input 0'), _positions(old)
     if p['detail_group'] and not (old.findPointGroup(p['detail_group']) and old.findPointGroup(p['detail_group']).points()):
         raise ValueError('detail_group %s holds no points of the input (it must be a point group)' % p['detail_group'])
-    has_uv = old.findVertexAttrib('uv') is not None
-    near_old = _nearest(old, 'uv' if has_uv else None)
-    reduce_node, target = subnet.node('reduce'), subnet.node('reduce').parm('finalcount')
+    size, has_uv = measure.size_of(before[1]), old.findVertexAttrib('uv') is not None
 
     def cooked(node):
         try:
@@ -330,41 +307,34 @@ def check_reduce_cook(hou, item, subnet):
                 raise ValueError('%s failed: %s' % (inner.name(), ' | '.join(' '.join(e.split()) for e in inner.errors())[:500]))
         return node.geometry()
 
-    ready = cooked(subnet.node('detail'))
-    joined = _faces(hou, ready, 'the joined mesh')
-    start = measure.sides(joined)
+    whole = len(_faces(hou, cooked(subnet.node('detail')), 'the joined mesh'))
+    start = measure.sides(_faces(hou, subnet.node('detail').geometry(), 'the joined mesh'))
 
-    def attempt(count, node=reduce_node, most=SAMPLES):
-        target.set(count)
-        geo = cooked(node)
+    def attempt(count):
+        subnet.node('reduce').parm('finalcount').set(count)
+        geo, lost = cooked(subnet.node('gap_faces')), cooked(subnet.node('gap_lost'))
         if not geo.prims():
             raise ValueError('PolyReduce gave no faces for %d' % count)
-        faces, points = _faces(hou, geo, 'the result'), _positions(geo)
-        if any(math.isnan(v) or math.isinf(v) for q in points for v in q):
+        faces = _faces(hou, geo, 'the result')
+        far = list(geo.pointFloatAttribValues('qr_far')) + list(geo.primFloatAttribValues('qr_far')) + list(lost.pointFloatAttribValues('qr_far'))
+        if any(math.isnan(v) or math.isinf(v) for v in far):
             raise ValueError('gave points without a place')
-        found, under = measure.compare(before, (faces, points), near_old, _nearest(geo), _uvs(geo, faces) if has_uv else None, most)
-        found.update(after=measure.sides(faces), points=len(points), faces=len(faces), under=under)
+        found = measure.summary(size, far, geo.primIntAttribValues('qr_turned'), geo.primIntAttribValues('qr_other'),
+                                geo.primFloatAttribValues('qr_slide') if has_uv else None)
+        found.update(after=measure.sides(faces), points=len(geo.points()), faces=len(faces))
         return found
 
     count, tries = search(p, start, attempt)
-    whole = len(joined)
-    while True:   # the closer look of the final check may find a little more than the search did
-        found = attempt(count, subnet, FINAL)
-        if passes(p, start, found) or p['goal'] == 'count' or count >= whole:
-            break
-        count, tries = min(whole, int(count * STEP) + 1), tries + 1
-    out = subnet.geometry()
-    under, wrong = found.pop('under'), 0
-    if old.findPrimAttrib('shop_materialpath') and out.findPrimAttrib('shop_materialpath'):
-        old_names, new_names = old.primStringAttribValues('shop_materialpath'), out.primStringAttribValues('shop_materialpath')
-        wrong = sum(1 for i, face in under.items() if old_names[face] != new_names[i]) / float(len(under))
+    found, light = attempt(count), _positions(subnet.node('reduce').geometry())
+    out = cooked(subnet)
+    if _positions(out) != light or measure.sides(_faces(hou, out, 'the result')) != found['after']:
+        raise ValueError('the result differs from the mesh that was measured')
     lost = _names(old) - _names(out) - set(('point N', 'vertex N'))
     if p['keep_normals'] and (old.findPointAttrib('N') or old.findVertexAttrib('N')) and not out.findVertexAttrib('N'):
         lost.add('vertex N')
     info = {'id': item['id'], 'type': KIND, 'points_before': len(before[1]), 'faces_before': len(before[0]),
             'before': measure.sides(before[0]), 'joined_triangles': 2 * (len(before[0]) - whole), 'before_joined': whole,
-            'kept_percent': round(100. * found['faces'] / whole, 2), 'material_mismatch': round(wrong, 6),
-            'lost_attributes': sorted(lost), 'tries': tries}
+            'kept_percent': round(100. * found['faces'] / whole, 2), 'lost_attributes': sorted(lost), 'tries': tries}
     info.update(found)
     info['warnings'] = warnings(p, info)
     return info
@@ -407,7 +377,7 @@ def _valid(node, info):
             return False
     return (keys(info['deviation'], measure.DEVIATION) and all(amount(v) for v in info['deviation'].values())
             and (info['uv_shift'] is None or (keys(info['uv_shift'], measure.SHIFT) and all(amount(v) for v in info['uv_shift'].values())))
-            and amount(info['kept_percent']) and amount(info['material_mismatch']) and isinstance(info['lost_attributes'], list)
+            and amount(info['kept_percent']) and amount(info['border_mismatch']) and isinstance(info['lost_attributes'], list)
             and all(isinstance(n, type(u'')) or isinstance(n, str) for n in info['lost_attributes'])
             and info['warnings'] == warnings(node['params'], info)
             and (node['params']['goal'] == 'count' or info['faces'] >= .98 * info['before_joined'] or passes(node['params'], info['before'], info)))

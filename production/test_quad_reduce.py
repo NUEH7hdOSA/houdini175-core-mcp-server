@@ -7,7 +7,6 @@ import quad_measure as measure
 import quad_reduce as reduce
 from limits import job_seconds
 from production_adapter import input_schema, sop_estimate
-from rigid_fit import dot, length, sub
 from schema import validate_graph
 from sim_spec import inner_nodes
 from sop_controls import houdini_type, settings
@@ -21,27 +20,14 @@ def request(params=None, **more):
             'connections': [{'src': 'ball', 'dst': 'top', 'input': 0}, {'src': 'top', 'dst': 'light', 'input': 0}]}
 
 
-def plane(cells, height=lambda x, y: 0.):
-    """A flat square of cells x cells quads, 1 m wide, wound like Houdini's grid (up is +z)."""
-    row = cells + 1
-    points = [(i % row / float(cells), i // row / float(cells), height(i % row / float(cells), i // row / float(cells))) for i in range(row * row)]
-    faces = [[a, a + row, a + row + 1, a + 1] for a in range(row * cells) if a % row < cells]
-    return faces, points
-
-
-def nearest(mesh, value=None):
-    """Nearest face centre or point: coarse, but enough for meshes that share their points."""
-    faces, points = mesh
-    middle = measure.centres(faces, points)
-
-    def found(place):
+def found(place):
         far, face = min((min([length(sub(place, middle[i]))] + [length(sub(place, points[k])) for k in f]), i) for i, f in enumerate(faces))
         return face, far, value(place) if value else None
     return found
 
 
-def found(quads=100, triangles=0, percent=.1, shift=None, flipped=0):
-    return {'after': {'quads': quads, 'triangles': triangles, 'others': 0, 'quad_share': 1.}, 'flipped_faces': flipped,
+def found(quads=100, triangles=0, percent=.1, shift=None, flipped=0, border=0.):
+    return {'border_mismatch': border, 'after': {'quads': quads, 'triangles': triangles, 'others': 0, 'quad_share': 1.}, 'flipped_faces': flipped,
             'deviation': {'max': .001, 'mean': .0005, 'max_percent': percent}, 'uv_shift': shift}
 
 
@@ -77,6 +63,7 @@ class RequestTests(unittest.TestCase):
             for name, kind, controls, links in nodes:
                 self.assertTrue(all(source in seen for _, source, _ in links), name)
                 self.assertNotIn('%(', repr(controls))
+                self.assertNotIn('%%', repr(controls))
                 seen.add(name)
             self.assertEqual(nodes[-1][0], 'output0')
             self.assertEqual('join' in seen, node['params']['join_triangles'] == 1)
@@ -91,33 +78,15 @@ class MeasureTests(unittest.TestCase):
         self.assertEqual(measure.sides([[0, 1, 2, 3], [0, 1, 2], [0, 1, 2, 3, 4], [4, 5, 6, 7]]),
                          {'quads': 2, 'triangles': 1, 'others': 1, 'quad_share': .5})
 
-    def test_a_flat_copy_does_not_deviate(self):
-        old, new = plane(8), plane(4)
-        uvs = [c[:2] for c in measure.centres(*new)]
-        info, under = measure.compare(old, new, nearest(old, lambda p: p[:2]), lambda p: (0, abs(p[2]), None), uvs)
-        self.assertEqual(info['deviation'], {'max': 0., 'mean': 0., 'max_percent': 0.})
-        self.assertEqual(info['uv_shift'], {'p95': 0., 'max': 0.})
-        self.assertEqual(info['flipped_faces'], 0)
-        self.assertEqual(sorted(under), list(range(16)))
+    def test_summary(self):
+        value = measure.summary(2., [0., .01, .02, .01], [0, 1, 0, 0], [0, 0, 0, 1], [0., .1, .2, .3])
+        self.assertEqual(value, {'deviation': {'max': .02, 'mean': .01, 'max_percent': 1.}, 'flipped_faces': 1, 'border_mismatch': .25,
+                                 'uv_shift': {'p95': .3, 'max': .3}})
+        self.assertIsNone(measure.summary(1., [0.], [0], [0])['uv_shift'])
 
-    def test_a_lost_horn_is_found_from_the_old_side(self):
-        old, new = plane(8, lambda x, y: .25 if (x, y) == (.5, .5) else 0.), plane(2)
-        new = new[0], [(x, y, 0.) for x, y, _ in new[1]]
-        info, _ = measure.compare(old, new, lambda p: (0, 0., None), lambda p: (0, abs(p[2]), None))
-        self.assertAlmostEqual(info['deviation']['max_percent'], 25.)
-        self.assertIsNone(info['uv_shift'])
-
-    def test_turned_faces_and_slid_uv(self):
-        old, new = plane(4), plane(2)
-        turned = [f[::-1] if i == 0 else f for i, f in enumerate(new[0])], new[1]
-        uvs = [(c[0] + .1, c[1]) for c in measure.centres(*new)]
-        info, _ = measure.compare(old, turned, nearest(old, lambda p: p[:2]), lambda p: (0, 0., None), uvs)
-        self.assertEqual(info['flipped_faces'], 1)
-        self.assertAlmostEqual(info['uv_shift']['p95'], .1)
-
-    def test_spread(self):
-        self.assertEqual(list(measure.spread(3, 10)), [0, 1, 2])
-        self.assertLessEqual(len(measure.spread(10001, 2500)), 2500)
+    def test_size_and_share(self):
+        self.assertEqual(measure.size_of([(0, 0, 0), (1, 3, 2)]), 3)
+        self.assertEqual(measure.share_value(list(range(100)), .95), 95)
 
 
 class SearchTests(unittest.TestCase):
@@ -144,7 +113,7 @@ class SearchTests(unittest.TestCase):
     def test_triangles_turned_faces_and_slid_uv_do_not_pass(self):
         p = self.params()
         self.assertTrue(reduce.passes(p, self.start, found(shift={'p95': .005, 'max': .3})))
-        for bad in (found(triangles=1), found(flipped=1), found(percent=.21), found(shift={'p95': .02, 'max': .3})):
+        for bad in (found(triangles=1), found(flipped=1), found(percent=.21), found(border=.05), found(shift={'p95': .02, 'max': .3})):
             self.assertFalse(reduce.passes(p, self.start, bad))
         self.assertTrue(reduce.passes(p, dict(self.start, triangles=5), found(triangles=5)))
 
@@ -160,7 +129,7 @@ class ReportTests(unittest.TestCase):
         info = {'id': 'light', 'type': 'quad_reduce', 'points_before': 500, 'faces_before': 996, 'before': measure.sides([[0, 1, 2]] * 996),
                 'joined_triangles': 996, 'before_joined': 498, 'points': 102, 'faces': 100, 'after': measure.sides([[0, 1, 2, 3]] * 100),
                 'kept_percent': 20.08, 'deviation': {'max': .001, 'mean': .0002, 'max_percent': .1}, 'uv_shift': None, 'flipped_faces': 0,
-                'material_mismatch': 0., 'lost_attributes': [], 'tries': 9}
+                'border_mismatch': 0., 'lost_attributes': [], 'tries': 9}
         info.update(more)
         info['warnings'] = reduce.warnings(validate_graph(request(params))['nodes'][-1]['params'], info)
         return info
@@ -184,8 +153,8 @@ class ReportTests(unittest.TestCase):
         far = {'max': .1, 'mean': .1, 'max_percent': 3.}
         self.assertEqual(self.good({'goal': 'count', 'count': 100}, deviation=far)['warnings'], ['over_max_deviation'])
         self.assertEqual(self.good({'goal': 'count', 'count': 50})['warnings'], ['far_from_count'])
-        self.assertEqual(self.good(uv_shift={'p95': .2, 'max': .2}, material_mismatch=.1, lost_attributes=['point w'], flipped_faces=1)['warnings'],
-                         ['uv_moved', 'flipped_faces', 'material_border_moved', 'lost_attributes'])
+        self.assertEqual(self.good(uv_shift={'p95': .2, 'max': .2}, border_mismatch=.1, lost_attributes=['point w'], flipped_faces=1)['warnings'],
+                         ['uv_moved', 'flipped_faces', 'border_moved', 'lost_attributes'])
         self.assertEqual(self.good(faces=498, after=measure.sides([[0, 1, 2]] * 498))['warnings'], ['hardly_reduced', 'not_all_quads'])
 
     def test_refusals_reach_the_client(self):

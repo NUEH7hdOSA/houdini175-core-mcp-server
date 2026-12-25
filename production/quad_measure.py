@@ -1,15 +1,45 @@
 """How much of a mesh is quads, and how far a light copy is from the shape it came from.
 
-The functions take plain lists and a nearest() function, so they work with hou.Geometry in the worker and with a small
-search in the tests: nearest(point) -> (face number, distance, value at that place or None).  Python 2.7 and 3, no Houdini
-imports.
+sides() and summary() take plain lists.  POINTS, FACES and LOST are fixed VEX for the three wrangles that find, for every
+point and face, the nearest place on the other mesh; summary() turns what they wrote into the report.  Distances go both
+ways, so a horn that got lost counts as much as a new bump.  Python 2.7 and 3, no Houdini imports.
 """
-from rigid_fit import dot, length
-from sculpt_build import normals
 
-FLIPPED = -.2     # cosine: a face that looks this far away from the surface under it has turned over
 DEVIATION = ('max', 'mean', 'max_percent')
 SHIFT = ('p95', 'max')
+
+# What a face belongs to besides its shape: material, name and primitive groups, named by geometry 'names'.
+BELONGS = r'''function string belongs(int geo; int pr; int names) {
+    string key = "";
+    foreach (string name; {"shop_materialpath", "name", "path"})
+        if (hasprimattrib(names, name)) { string value = prim(geo, name, pr); key += value + "|"; }
+    string groups[] = detailintrinsic(names, "primitivegroups");
+    foreach (string name; groups) key += inprimgroup(geo, name, pr) ? "1" : "0";
+    return key;
+}
+'''
+POINTS = r'''// fixed measuring: point wrangle; input 0 the light mesh, input 1 the shape it came from
+f@qr_far = xyzdist(1, @P);
+'''
+FACES = '// fixed measuring: primitive wrangle; input 0 the light mesh, input 1 the shape it came from\n' + BELONGS + r'''
+int corners[] = primvertices(0, @primnum), face = -1;
+vector middle = 0, slide = 0, where = 0;
+foreach (int corner; corners) { vector place = point(0, "P", vertexpoint(0, corner)); middle += place / len(corners); }
+f@qr_far = xyzdist(1, middle, face, where);
+i@qr_turned = dot(prim_normal(0, @primnum, {.5, .5, 0}), prim_normal(1, face, where)) < -0.2;
+i@qr_other = belongs(0, @primnum, 1) != belongs(1, face, 1);
+f@qr_slide = 0;
+if (hasvertexattrib(0, "uv") && hasvertexattrib(1, "uv")) {
+    foreach (int corner; corners) { vector uv = vertex(0, "uv", corner); slide += uv / len(corners); }
+    vector uv = primuv(1, "uv", face, where);
+    slide -= uv;
+    slide.z = 0;
+    f@qr_slide = length(slide);
+}
+'''
+LOST = r'''// fixed measuring: point wrangle; input 0 the shape before, input 1 the light mesh
+f@qr_far = xyzdist(1, @P);
+'''
 
 
 def _r(value):
@@ -23,16 +53,8 @@ def sides(faces):
             'quad_share': _r(float(quads) / max(1, len(faces)))}
 
 
-def centres(faces, points):
-    return [tuple(sum(points[i][k] for i in f) / float(len(f)) for k in range(3)) for f in faces]
-
-
-def spread(count, most):
-    """At most about `most` numbers below count, evenly spread."""
-    return range(0, count, max(1, -(-count // most)))
-
-
 def size_of(points):
+    """The longest side of the box around the points."""
     return max(max(p[k] for p in points) - min(p[k] for p in points) for k in range(3))
 
 
@@ -41,27 +63,10 @@ def share_value(values, share):
     return ordered[min(len(ordered) - 1, int(share * len(ordered)))]
 
 
-def compare(old, new, near_old, near_new, uvs=None, most=4000):
-    """old, new: (faces, points). near_old also gives the uv of the old surface when uvs, the mean uv of every new face, is
-    given.  Distances go both ways: from the new points and face centres to the old surface, and from the old points to the
-    new surface, so a lost horn counts as much as a new bump."""
-    faces, points = new
-    old_normals, new_normals, middle = normals(*old), normals(faces, points), centres(faces, points)
-    away, flipped, shifts, under = [], 0, [], {}
-    for i in spread(len(points), most):
-        away.append(near_old(points[i])[1])
-    for i in spread(len(faces), most):
-        face, far, value = near_old(middle[i])
-        away.append(far)
-        under[i] = face
-        a, b = old_normals[face], new_normals[i]
-        flipped += dot(a, b) < FLIPPED * length(a) * length(b)
-        if uvs is not None and value is not None:
-            shifts.append(((value[0] - uvs[i][0]) ** 2 + (value[1] - uvs[i][1]) ** 2) ** .5)
-    for i in spread(len(old[1]), most):
-        away.append(near_new(old[1][i])[1])
-    size = size_of(old[1])
-    return {'deviation': {'max': _r(max(away)), 'mean': _r(sum(away) / len(away)),
-                          'max_percent': _r(100. * max(away) / size) if size else 0.},
-            'flipped_faces': int(flipped),
-            'uv_shift': {'p95': _r(share_value(shifts, .95)), 'max': _r(max(shifts))} if shifts else None}, under
+def summary(size, distances, turned, other, slides=None):
+    """distances: of both directions, in metres; turned, other: one number per face, not 0 for a face that turned over or lies
+    on another material, name or group than the surface under it; slides: uv distance per face, or None without uv."""
+    return {'deviation': {'max': _r(max(distances)), 'mean': _r(sum(distances) / len(distances)),
+                          'max_percent': _r(100. * max(distances) / size) if size else 0.},
+            'flipped_faces': sum(1 for t in turned if t), 'border_mismatch': _r(sum(1 for o in other if o) / float(len(other))),
+            'uv_shift': {'p95': _r(share_value(slides, .95)), 'max': _r(max(slides))} if slides else None}

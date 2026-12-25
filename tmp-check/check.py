@@ -6,6 +6,13 @@ import quad_reduce, sim_build, cloth_report
 from sculpt_build import _faces, _positions
 OUT = sys.argv[2]
 rows = []
+trail = []
+plain_passes = quad_reduce.passes
+def passes(p, start, found):
+    ok = plain_passes(p, start, found)
+    trail.append([found['faces'], found['after']['triangles'], found['after']['others'], round(found['deviation']['max_percent'], 3), found['flipped_faces'], round(found['border_mismatch'], 4), round((found['uv_shift'] or {'p95': 0})['p95'], 5), ok])
+    return ok
+quad_reduce.passes = passes
 def save():
     with open(os.path.join(OUT, 'check.json'), 'w') as f: json.dump(rows, f, indent=1)
 root = hou.node('/obj').createNode('geo', 'p', run_init_scripts=False)
@@ -69,17 +76,18 @@ def run(name, src, params, change=None):
         sim_build.build_sim(n, item, False)
         n.setInput(0, src)
         for k, v in (change or {}).items(): n.node('reduce').parm(k).set(v)
+        del trail[:]
         t0 = time.time()
         row['info'] = quad_reduce.check_reduce_cook(hou, item, n)
         row['seconds'] = round(time.time() - t0, 2)
+        row['trail'] = list(trail)
         row['finalcount'] = n.node('reduce').evalParm('finalcount')
         row['warned'] = dict((c.name(), [w[:300] for w in c.warnings()]) for c in n.children() if c.warnings())
         if not change: sim_build.observe_sim(n, item, False)
+        row['input_N'] = carried(src.geometry(), src.geometry()).get('N_dot_face_min')
         row['carried'] = carried(src.geometry(), n.geometry())
         g = n.geometry()
         row['edge_groups'] = [e.name() for e in g.edgeGroups()]
-        with open(os.path.join(OUT, 'mesh_%d.json' % count[0]), 'w') as f:
-            json.dump({'shape': name, 'params': params, 'change': change, 'faces': _faces(hou, g, 'x'), 'points': [[round(c, 5) for c in q] for q in _positions(g)]}, f)
     except:
         row['failed'] = traceback.format_exc()[-900:]
     if n is not None:
@@ -95,9 +103,9 @@ for name, src in shapes:
             rows.append({'shape': name, 'failed': traceback.format_exc()[-600:]}); save(); continue
         run(name + ('_t' if tris else ''), d, {})
         if tris: continue
-        run(name, d, {'max_deviation': 1., 'max_uv_shift': 100})
-        run(name, d, {'goal': 'count', 'count': len(d.geometry().prims()) // 4})
-        if name in ('box_bevel', 'torus', 'limb', 'voxel'):
-            for ch in ({'softfeatureedgeweight': 1.}, {'softfeatureedgeweight': 50.}, {'vattribseamweight': 5.}, {'seamattribs': ''}, {'boundaryweight': 5.}):
-                run(name, d, {'goal': 'count', 'count': len(d.geometry().prims()) // 4}, ch)
+        for dev in (.1, .3, .5, 1.): run(name, d, {'max_deviation': dev})
+        whole = len(d.geometry().prims())
+        for share in (.9, .75, .6, .5, .4, .25, .1): run(name, d, {'goal': 'count', 'count': int(whole * share)})
+        for ch in ({'softfeatureedgeweight': 1.}, {'softfeatureedgeweight': 50.}, {'softfeatureedges': ''}):
+            run(name, d, {'goal': 'count', 'count': whole // 4}, ch)
 print('done', len(rows))
