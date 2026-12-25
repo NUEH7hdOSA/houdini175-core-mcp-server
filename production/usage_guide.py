@@ -32,7 +32,7 @@ STEPS = (
         'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
         'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, body_hang, rigid_drop, lod, '
-        'sculpt_form, shape_keys, bake_detail, '
+        'sculpt_form, shape_keys, bake_detail, quad_light, '
         'layered_surface, worn_prop, group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
         'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
         'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
@@ -148,7 +148,12 @@ TOPICS = {
         'Fit a ring, belt or strip to a body: model it around the origin with a guide curve along it -> '
         'surface_fit (input 1 the body, input 2 the guide, origin and orient from an attachment point) -> '
         'normal; the reply lists the gap around the whole guide and the contact places.'),
-    'lod': ('levels of detail',
+    'lod': ('fewer polygons with the same look, levels of detail',
+        'Fewer polygons, still quads, same look: quad_reduce (goal look; max_deviation in percent of the size, .2 is hardly visible; '
+        'goal count for a number). It keeps uv seams, materials, normals, weights and saved shapes, and puts triangulated GLB/FBX '
+        'models back into quads. Read quad_reduces in the reply: warnings, after.quad_share, deviation.max_percent, uv_shift. '
+        'detail_group keeps more faces where a character bends. For even fewer faces bake the lost relief into a normal map: '
+        'topic bake, with quad_reduce instead of polyreduce. The example quad_light does it. '
         'Levels of detail: chain polyreduce nodes (percentage of their input, or target poly_count with '
         'count), preserve_quads 1; exports writes the intermediate levels, the output node is the last level.'),
     'groups': ('select parts by group ids',
@@ -235,7 +240,7 @@ SUMMARIES = {
         'deliver); every node must feed the output. The nodes[].type schema lists every type with its '
         'inputs, params and defaults: modelling, UV, groups, VDB, heightfields, fracture, simulation '
         '(sim_cloth, sim_softbody, sim_grains, sim_solver, sim_rigid), surface_fit (lay a ring or belt on a '
-        'body), shape_follow (parts follow a simulated light shape), sculpt / sculpt_mirror / voxel_build / voxel_remesh / sculpt_detail (brushes, masks, voxels, fine relief), uv_auto, shape_save / shape_apply / shape_transfer / shape_compare (shape keys), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
+        'body), shape_follow (parts follow a simulated light shape), sculpt / sculpt_mirror / voxel_build / voxel_remesh / sculpt_detail (brushes, masks, voxels, fine relief), uv_auto, quad_reduce (fewer quads, same look), shape_save / shape_apply / shape_transfer / shape_compare (shape keys), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
         'job by job_id and sha256), user_hda0-2, labs_*, vex_wrangle (user approval).\nOptional blocks: '
         'delivery (hip_bgeo_glb adds a GLB), final_check (do faces survive when the piece is scaled down '
         'later), surface (stack of ready materials with masks -> PBR maps), textures (own COP2 graph -> PNG: patterns, masks, normal, ORM), '
