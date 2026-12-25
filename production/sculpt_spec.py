@@ -20,8 +20,10 @@ try:
 except NameError:
     STRINGS = (str,)
 
-BRUSHES = ('raise', 'dig', 'smooth', 'pinch', 'inflate', 'groove', 'mask', 'unmask')
-SHARES = ('smooth', 'pinch', 'mask', 'unmask')   # their strength is a share, 0-1; the others are metres
+BRUSHES = ('raise', 'clay', 'clay_buildup', 'move', 'dig', 'smooth', 'pinch', 'inflate', 'groove', 'mask', 'unmask')
+LAYING = ('raise', 'clay', 'clay_buildup', 'dig', 'inflate', 'groove')
+FLAT = ('clay', 'clay_buildup')                  # falloff flat unless the request says otherwise
+SHARES = ('smooth', 'pinch', 'move', 'mask', 'unmask')   # their strength is a share, 0-1; the others are metres
 # key: (kind, lo, hi, default); a default of None must be given
 STROKE = {'brush': ('enum', BRUSHES, None, None), 'radius': ('float', .0005, 50, None), 'strength': ('float', 0, 10, None),
           'falloff': ('enum', ('smooth', 'sharp', 'flat'), None, 'smooth'), 'taper': ('float', 0, 1, 0.),
@@ -73,6 +75,8 @@ def _stroke(item):
     out = {}
     for key in sorted(STROKE):
         kind, lo, hi, default = STROKE[key]
+        if key == 'falloff' and item.get('brush') in FLAT:
+            default = 'flat'
         value = item.get(key, default)
         if value is None:
             raise InputError('.' + key, 'is required: a stroke needs brush, path, radius and strength')
@@ -86,11 +90,15 @@ def _stroke(item):
         except ValueError as error:
             raise at('.' + key, error)
     if out['brush'] in SHARES and out['strength'] > 1:
-        raise InputError('.strength', 'is a share from 0 to 1 for the brush %s (metres only for raise, dig, inflate and groove)'
-                         % out['brush'], allowed_min=0, allowed_max=1)
+        raise InputError('.strength', 'is a share from 0 to 1 for the brush %s (metres only for %s)'
+                         % (out['brush'], ', '.join(LAYING)), allowed_min=0, allowed_max=1)
     path = item.get('path')
     if type(path) is not list or not 1 <= len(path) <= MAX_PATH:
         raise InputError('.path', 'needs a list of 1 to %d points [x, y, z] in metres; one point is a single dab' % MAX_PATH)
+    if out['brush'] == 'move' and len(path) != 2:
+        raise InputError('.path', 'needs exactly two points for the brush move: where it grabs and where that place goes')
+    if out['brush'] == 'move' and out['taper'] > 0:
+        raise InputError('.taper', 'is for strokes along a path, not for the brush move')
     out['path'] = []
     for i, point in enumerate(path):
         if type(point) is not list or len(point) != 3:
@@ -165,15 +173,19 @@ def strokes_schema():
     for key, (kind, lo, hi, default) in STROKE.items():
         props[key] = {'type': 'string', 'enum': list(lo)} if kind == 'enum' else \
             {'type': 'integer' if kind == 'int' else 'number', 'minimum': lo, 'maximum': hi}
-        if default is not None:
+        if default is not None and key != 'falloff':  # falloff: the default depends on the brush
             props[key]['default'] = default
     notes = {
-        'brush': 'raise: build up along the surface direction of the path; dig: the reverse; inflate: each point along its own '
+        'brush': 'raise: build up along the surface direction of the path; clay: lay a flat strip that fills hollows first and '
+                 'leaves what stands higher; clay_buildup: lay strips that add up where the path runs back over itself, for rough '
+                 'volume; move: grab the surface at path[0] and drag it to path[1], everything within radius follows softly; dig: the reverse; inflate: each point along its own '
                  'normal; smooth: even out; pinch: pull towards the path; groove: a narrow cut that also pinches (falloff sharp '
                  'is best); mask / unmask: paint the area that later strokes with mask inside / outside obey',
         'radius': 'm around the path; use at least 2-3 edge lengths of the mesh',
-        'strength': 'm at the middle for raise, dig, inflate and groove; a share 0-1 for smooth, pinch, mask and unmask',
-        'falloff': 'from the path to the radius: smooth (round), sharp (pointed), flat (a plateau with a soft border)',
+        'strength': 'm at the middle for raise, clay, clay_buildup (one pass), dig, inflate and groove; a share 0-1 for smooth, pinch, '
+                    'mask, unmask and move (1: all the way)',
+        'falloff': 'from the path to the radius: smooth (round; the default), sharp (pointed), flat (a plateau with a soft border; default of clay and '
+                   'clay_buildup)',
         'taper': 'share of the path over which the stroke fades in and out (1: strongest only in the middle)',
         'mask': 'inside: only where the mask is painted; outside: only where it is not; off: everywhere',
         'snap': '1 lays the path on the surface, so its points only need to be near it',
@@ -204,9 +216,12 @@ def hints(index, node, above):
             ready = ready or stroke['brush'] == 'mask'
             if stroke['strength'] == 0:
                 say('strokes[%d].strength' % i, 'strength 0 does nothing')
-            if stroke['brush'] in ('raise', 'dig', 'inflate', 'groove') and stroke['strength'] > stroke['radius']:
+            if stroke['brush'] in LAYING and stroke['strength'] > stroke['radius']:
                 say('strokes[%d].strength' % i, 'strength is in metres and larger than the radius: this makes a spike; repeat '
                                                 'softer strokes, or voxel_remesh between two sculpt nodes')
+            if stroke['brush'] == 'move' and math.sqrt(sum((a - b) ** 2 for a, b in zip(*stroke['path']))) * stroke['strength'] > stroke['radius']:
+                say('strokes[%d].path' % i, 'drags further than the radius: the border stretches or folds; use a larger radius, or '
+                                            'several shorter moves with voxel_remesh between them')
     if node['type'] == 'sculpt_detail' and abs(p['depth']) > p['size']:
         say('depth', 'deeper than the pattern is wide: this folds the surface; try a tenth to a quarter of size')
     return out
