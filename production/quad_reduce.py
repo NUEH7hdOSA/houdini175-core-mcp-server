@@ -28,7 +28,7 @@ KIND = 'quad_reduce'
 PARAMS = {KIND: {'goal': ('enum', ('look', 'count'), None, 'look'), 'max_deviation': ('float', .001, 20, .3),
                  'max_uv_shift': ('float', .01, 100, 1.), 'count': ('int', 4, 40000, 1000),
                  'weld': ('int', 0, 1, 1), 'join_triangles': ('int', 0, 1, 1), 'crease_angle': ('float', 1, 180, 40.),
-                 'detail_group': ('groupref', GROUP_MAKERS, 'optional', ''), 'detail_weight': ('float', .1, 100, 10.),
+                 'detail_group': ('groupref', GROUP_MAKERS, 'optional', ''), 'detail_weight': ('float', .1, 100, 2.),
                  'keep_normals': ('int', 0, 1, 1)}}
 KEYS = ('id', 'type', 'points_before', 'faces_before', 'before', 'joined_triangles', 'before_joined', 'points', 'faces', 'after', 'kept_percent',
         'deviation', 'uv_shift', 'flipped_faces', 'border_mismatch', 'lost_attributes', 'weights', 'open_edges', 'tries', 'try_deviation', 'warnings')
@@ -203,7 +203,7 @@ DETAIL = r'''// fixed density: point wrangle
 f@qr_detail = %(chosen)s;
 '''
 # Bone weights at a place of input 1, whose corners carry qr_corner (which of the first four corners a vertex is).
-GATHER = r'''function void gather(int face; vector where, at; int bones[]; float sums[]; int most) {
+GATHER = r'''function void qr_gather(int face; vector where, at; int bones[]; float sums[]; int most) {
     int pts[] = primpoints(1, face), many = len(pts);
     vector4 share = primuv(1, "qr_corner", face, where);
     float shares[], whole = 0;
@@ -238,7 +238,7 @@ int face = -1, most, names[];
 vector where = 0;
 float sums[], total = 0, kept = 0, values[];
 xyzdist(1, @P, face, where);
-gather(face, where, @P, names, sums, most);
+qr_gather(face, where, @P, names, sums, most);
 int order[] = reverse(argsort(sums)), bones[];
 foreach (float w; sums) total += w;
 foreach (int i; order) {
@@ -256,7 +256,7 @@ int face = -1, most, bones[], mine[] = point(0, "boneCapture_index", @ptnum);
 vector where = 0;
 float sums[], own[] = point(0, "boneCapture_data", @ptnum);
 xyzdist(1, @P, face, where);
-gather(face, where, @P, bones, sums, most);
+qr_gather(face, where, @P, bones, sums, most);
 for (int i = 0; i < min(len(mine), len(own)); i++) {
     if (mine[i] < 0) continue;
     int found = find(bones, mine[i]);

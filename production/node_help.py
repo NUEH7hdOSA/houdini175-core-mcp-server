@@ -184,7 +184,7 @@ PARAMETERS = {
     ('quad_reduce', 'join_triangles'): '1 pairs triangles into quads first, never across a uv seam, a material border or a sharp edge',
     ('quad_reduce', 'crease_angle'): 'degrees; edges sharper than this hold on to their place (180: none)',
     ('quad_reduce', 'detail_group'): 'points that keep more faces (face, hands, joints that bend). ' + _GROUP_NONE,
-    ('quad_reduce', 'detail_weight'): 'how much more detail_group holds on to its faces',
+    ('quad_reduce', 'detail_weight'): 'how much more detail_group holds on to its faces; with goal count stay at 1 to 2, more distorts the rest',
     ('quad_reduce', 'keep_normals'): '1 shades like the input (its normals are carried over); 0 drops N: put a normal node after it',
     ('polyreduce', 'target'): 'poly_percent / pt_percent use percentage; poly_count / pt_count use count',
     ('polyreduce', 'percentage'): 'percent to keep, 1-100 (25 = a quarter); only with a *_percent target',

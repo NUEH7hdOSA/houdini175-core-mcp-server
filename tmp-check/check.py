@@ -1,5 +1,5 @@
 """usage: hython check.py <production folder> <out folder>   quad_reduce on several shapes, without the MCP around it."""
-import json, os, sys, time, traceback
+import json, math, os, sys, time, traceback
 sys.path.insert(0, sys.argv[1])
 import hou
 import quad_reduce, sim_build, cloth_report
@@ -97,17 +97,17 @@ def run(name, src, params, change=None):
     rows.append(row); save()
 shapes = [('box_smooth', sub), ('box_bevel', hsub), ('box_flat', flat), ('torus', tor), ('limb', limb), ('uvsphere', sph), ('voxel', org), ('big', big)]
 
-def bones(src):
+def bones(src, ys=(-.5, .2)):
     """The limb with boneCapture of two bones, as a rig has it."""
     net = hou.node('/obj').createNode('subnet', 'bones', run_init_scripts=False)
     for c in net.children(): c.destroy()
     ids = []
-    for k, y in enumerate((-.5, .2)):
+    for k, y in enumerate(ys):
         b = net.createNode('bone', 'b%d' % k); b.parm('length').set(.7)
         m = hou.hmath.buildRotate(90, 0, 0) * hou.hmath.buildTranslate(0, y, 0); b.setWorldTransform(m); ids.append(b)
     c = root.createNode('captureproximity', 'cap'); c.setInput(0, src)
     row = {'capture_parms': [q.name() for q in c.parms()][:40]}
-    for nm, v in (('rootpath', ''), ('extraregions', ' '.join(b.path() + '/cregion' for b in ids)), ('maxinfluences', 2), ('usecaptpose', 1)):
+    for nm, v in (('rootpath', ''), ('extraregions', ' '.join(b.path() + '/cregion' for b in ids)), ('maxinfluences', len(ys)), ('usecaptpose', 1)):
         if c.parm(nm): c.parm(nm).set(v)
     c.cook(force=True)
     row.update(capture_errors=list(c.errors()), capture_warnings=list(c.warnings())); rows.append(row)
@@ -133,6 +133,35 @@ def glb(src, name):
         if f.parm('useattrib'): f.parm('useattrib').set(1)
     g = make('attribwrangle', name + '_p', {'snippet': 'int v = pointvertex(0, @ptnum); vector a = vertex(0, "puv", v), b = vertex(0, "pn", v); v@uv = a; v@N = b;'}, f)
     return make('attribdelete', name + '_x', {'vtxdel': '*', 'ptdel': 'puv pn'}, g)
+def final():
+    d = dress('fin', limb, 0)
+    top = make('groupcreate', 'top', {'groupname': 'top', 'grouptype': 1, 'groupbase': 0, 'groupbounding': 1, 'size': (4, 1.4, 4), 't': (0, -1.2, 0)}, d)
+    rows.append({'top_faces_before': sum(1 for q in top.geometry().prims() if q.boundingBox().center()[1] < -.5)})
+    for extra in ({}, {'detail_weight': 1}, {'detail_weight': 5}, {'goal': 'count', 'count': 600}): run('limb_detail', top, dict(extra, detail_group='top'))
+    c = bones(d, [-1.2, -.7, -.2, .3, .8, 1.3])
+    u = make('captureattribunpack', 'fu', {}, c)
+    w = make('attribwrangle', 'fw', {'snippet': '''int names[]; float values[], total = 0;
+for (int i = 0; i < 6; i++) { float far = abs(@P.y - (-1.2 + .5 * i)) + .3 * abs(@P.x - .1 * i); float x = exp(-far * far); push(names, i); push(values, x); total += x; }
+for (int i = 0; i < 6; i++) values[i] /= total;
+int turn = @ptnum % 6, a[]; float b[];
+for (int i = 0; i < 6; i++) { push(a, names[(i + turn) % 6]); push(b, values[(i + turn) % 6]); }
+i[]@boneCapture_index = a; f[]@boneCapture_data = b;'''}, u)
+    k = make('captureattribpack', 'fk', {}, w)
+    old = weights(k); rows.append({'six_bones_before': max(len(x[1]) for x in old), 'names': sorted(set(i for x in old for i in x[1]))})
+    for params in ({}, {'max_deviation': 1.}, {'goal': 'count', 'count': 200}):
+        run('six_bones', k, params)
+        p = dict((q, v[3]) for q, v in quad_reduce.PARAMS['quad_reduce'].items()); p.update(params); item = {'id': 'rs', 'type': 'quad_reduce', 'params': p}
+        sn = root.createNode('subnet', 'rs', run_init_scripts=False); [x.destroy() for x in sn.children()]
+        sim_build.build_sim(sn, item, False); sn.setInput(0, k); info = quad_reduce.check_reduce_cook(hou, item, sn)
+        worst, sums, most = [], [], 0
+        for pos, got in weights(sn):
+            v = [math.exp(-(abs(pos[1] - (-1.2 + .5 * i)) + .3 * abs(pos[0] - .1 * i)) ** 2) for i in range(6)]
+            worst.append(max(abs(got.get(i, 0) - v[i] / sum(v)) for i in range(6))); sums.append(sum(got.values())); most = max(most, len(got))
+        worst.sort(); rows.append({'six_bones': params, 'faces': info['faces'], 'error_max': worst[-1], 'error_p95': worst[int(.95 * len(worst))], 'sum_min': min(sums), 'sum_max': max(sums), 'most_influences': most}); save(); sn.destroy()
+if os.environ.get('ONLY') == 'final':
+    shapes = []
+    try: final()
+    except: rows.append({'shape': 'final', 'failed': traceback.format_exc()[-1500:]})
 if os.environ.get('ONLY'): shapes = [q for q in shapes if q[0] in os.environ['ONLY'].split()]
 for name, src in shapes:
     for tris in (0, 1):
