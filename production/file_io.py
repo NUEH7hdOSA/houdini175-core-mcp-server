@@ -140,6 +140,10 @@ def validate_imports(result):
             raise ValueError('alembic_import reads .abc files')
         if name not in names:
             names.append(str(name))
+    from sculpt_spec import images
+    for name in images(result['nodes']):
+        if name not in names:
+            names.append(name)
     return names
 
 

@@ -234,6 +234,81 @@ BODY_HANG = {
     },
 }
 
+SCULPT_FORM = {
+    'goal': 'Build a creature-like head from volumes, then sculpt it with symmetric brush strokes and a mask, with pictures.',
+    'steps': [
+        'voxel_build melts two rough shapes together (blend) into one even mesh; voxel_remesh can do it again after big changes.',
+        'sculpt runs its strokes in order: dig the eye sockets, raise a brow, cut a groove for the mouth, mask the top and inflate '
+        'the rest a little, smooth. symmetry x repeats each stroke on the other side; a path that starts a little across the '
+        'mirror plane (the mouth) leaves no gap in the middle.',
+        'Read sculpts: warnings first, then for each stroke touched (points) and max_move (m).',
+        'turntable gives contact_sheet.png with the shape from several sides: look at it, change the strokes, send it again.',
+    ],
+    'adapt': 'Start from your own mesh with job_output or file_import and voxel_remesh. Keep radius above 3 edges of the mesh. For '
+             'more than 40 strokes chain another sculpt node.',
+    'request': {
+        'nodes': [
+            {'id': 'skull', 'type': 'sphere', 'params': {'radius': 0.5, 'center': [0, 0.2, 0], 'rows': 24, 'cols': 32}},
+            {'id': 'jaw', 'type': 'sphere', 'params': {'radius': 0.32, 'center': [0, -0.2, 0.2], 'rows': 24, 'cols': 32}},
+            {'id': 'head', 'type': 'voxel_build', 'params': {'operation': 'add', 'blend': 0.12, 'voxel_size': 0.02, 'smooth': 4}},
+            {'id': 'form', 'type': 'sculpt', 'params': {'symmetry': 'x', 'strokes': [
+                {'brush': 'dig', 'path': [[0.18, 0.18, 0.48]], 'radius': 0.14, 'strength': 0.08},
+                {'brush': 'raise', 'path': [[0.05, 0.3, 0.5], [0.2, 0.36, 0.45], [0.33, 0.28, 0.36]], 'radius': 0.08,
+                 'strength': 0.05, 'taper': 0.5},
+                {'brush': 'raise', 'path': [[0, 0.26, 0.52], [0, 0.0, 0.56]], 'radius': 0.12, 'strength': 0.07, 'taper': 0.8},
+                {'brush': 'groove', 'path': [[-0.1, -0.19, 0.52], [0, -0.2, 0.55], [0.12, -0.19, 0.5], [0.2, -0.15, 0.42]], 'radius': 0.07,
+                 'strength': 0.04, 'falloff': 'sharp', 'taper': 0.4},
+                {'brush': 'mask', 'path': [[0, 0.75, 0]], 'radius': 0.6, 'strength': 1},
+                {'brush': 'inflate', 'path': [[0.3, -0.05, 0.35]], 'radius': 0.16, 'strength': 0.04, 'mask': 'outside'},
+                {'brush': 'smooth', 'path': [[0, 0, 0]], 'radius': 2, 'strength': 0.4, 'snap': 0, 'through': 1, 'iterations': 2},
+            ]}},
+            {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 180}},
+        ],
+        'connections': [_link('skull', 'head', 0), _link('jaw', 'head', 1)] + _chain('head', 'form', 'shade'),
+        'output': 'shade',
+        'render': {'camera': {'position': [0.35, 0.3, 2.4], 'look_at': [0, 0.05, 0]}, 'light': {'position': [1, 3, 5]},
+                   'resolution': [320, 320], 'turntable': 4},
+    },
+}
+
+BAKE_DETAIL = {
+    'goal': 'Give a light mesh automatic uv and the pores, folds, shading and worn edges of a detailed one as normal, AO and '
+            'colour maps, GLB.',
+    'steps': [
+        'The high branch (form, folds, pores) need not feed the output: bake.high names its end. sculpt_detail nodes at that end '
+        'are drawn per texel, so the pores are far finer than the mesh.',
+        'The light branch from the same shape: polyreduce, uv_auto, normal. It is the output and bake.low.',
+        'bake writes artifacts/bake/<map>.png. color, roughness and metallic follow the shape: bare metal where edges are worn, '
+        'dirt in the hollows (bake.wear).',
+        'Read bake in the reply: warnings, texel_size (details want 4 texels or more), missed (0), uv_overlap (0).',
+        'The material uses the maps as bake_<map>, so the picture and the HIP show them.',
+    ],
+    'adapt': 'Put your sculpted or remeshed shape in place of block and cut. For a DirectX normal map set flip_green 1. Final maps: '
+             'resolution 1024. Without wear leave color, roughness and metallic out of maps.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'block', 'type': 'box', 'params': {'size': [0.8, 0.8, 0.8]}},
+            {'id': 'ball', 'type': 'sphere', 'params': {'radius': 0.42, 'center': [0.4, 0.4, 0.4], 'rows': 24, 'cols': 32}},
+            {'id': 'cut', 'type': 'voxel_build', 'params': {'operation': 'subtract', 'voxel_size': 0.025, 'blend': 0.03}},
+            {'id': 'dents', 'type': 'sculpt_detail', 'params': {'pattern': 'noise', 'size': 0.15, 'depth': 0.008}},
+            {'id': 'pores', 'type': 'sculpt_detail', 'params': {'pattern': 'pores', 'size': 0.03, 'depth': 0.003}},
+            {'id': 'light', 'type': 'polyreduce', 'params': {'percentage': 15}},
+            {'id': 'uv', 'type': 'uv_auto', 'params': {}},
+            {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 180}},
+        ],
+        'connections': [_link('block', 'cut', 0), _link('ball', 'cut', 1)] + _chain('cut', 'dents', 'pores')
+                       + _chain('cut', 'light', 'uv', 'shade'),
+        'output': 'shade',
+        'bake': {'high': 'pores', 'resolution': 512, 'maps': ['normal', 'ao', 'curvature', 'color', 'roughness', 'metallic'],
+                 'edge_width': 0.05, 'wear': {'base_color': [0.05, 0.12, 0.16], 'edge_color': [0.7, 0.68, 0.65], 'edge_metallic': 1}},
+        'materials': [{'id': 'painted', 'base_color_texture': 'bake_color', 'roughness_texture': 'bake_roughness',
+                       'metallic_texture': 'bake_metallic', 'normal_texture': 'bake_normal'}],
+        'output_material': 'painted',
+        'render': {'camera': {'position': [1.6, 1.3, 1.9], 'look_at': [0, 0, 0]}, 'resolution': [480, 480]},
+    },
+}
+
 RIGID_DROP = {
     'goal': 'Drop boxes and balls onto the ground so they collide and come to rest, with a contact report.',
     'steps': [
@@ -374,7 +449,8 @@ PBR_TEXTURES = {
 }
 
 EXAMPLES = {'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
-            'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG, 'rigid_drop': RIGID_DROP, 'lod': LOD,
+            'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG,
+            'sculpt_form': SCULPT_FORM, 'bake_detail': BAKE_DETAIL, 'rigid_drop': RIGID_DROP, 'lod': LOD,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}
 
 

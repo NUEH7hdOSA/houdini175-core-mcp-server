@@ -16,11 +16,17 @@ def unit_normal(normal):
 
 def export_glb(hou, node, job, geometry, materials=False):
     from file_security import check_path
+    from sculpt_vex import MASK
 
     path = os.path.join(job, 'artifacts', 'geometry.glb')
     if os.path.lexists(path):
         raise ValueError('GLB destination already exists')
     check_path(job, os.path.dirname(path))
+    if geometry.findPointAttrib(MASK) is not None:  # the sculpting mask is not part of a GLB; the saved HIP and BGEO keep it
+        plain = node.parent().createNode('attribdelete', 'glb_plain', run_init_scripts=False)
+        plain.setInput(0, node)
+        plain.parm('ptdel').set(MASK)
+        node = plain
     driver = hou.node('/out').createNode('gltf', 'sop_glb', exact_type_name=True)
     if driver.type().nameWithCategory() != 'Driver/gltf':
         raise ValueError('Expected built-in glTF driver')

@@ -33,6 +33,12 @@ INPUTS = {
                    'closed polygon along the middle of the accessory (circle, curve, resample; at most 256 points)',
     'shape_follow': 'input 0 the parts to carry (polygons), input 1 the light closed surface at rest (<=5000 points), input 2 '
                     'the same surface, same points and faces, after it was simulated or moved',
+    'sculpt': 'input 0 the mesh to shape (polygons; its points move, the faces stay)',
+    'sculpt_mirror': 'input 0 the shape after one side was changed, input 1 the same points before the change',
+    'voxel_build': 'inputs 0 and 1: two closed shapes; subtract takes input 1 away from input 0',
+    'voxel_remesh': 'input 0 any polygons: overlapping parts are welded, holes are closed',
+    'sculpt_detail': 'input 0 the detailed mesh (polygons); usually the end of the bake.high branch',
+    'uv_auto': 'input 0 the light mesh (polygons)',
     'intersection_stitch': 'inputs 0 and 1 are cut along their intersection and stitched',
     'labs_uv_transfer': 'input 0 receives uv, input 1 the source with uv',
 }
@@ -80,6 +86,21 @@ SUMMARY = {
                     'node moved. One smooth motion for all parts, so touching parts stay together; rigid_group keeps hard '
                     'pieces undistorted; pin_group holds ends still. The reply (shape_follows) has the inner distance change '
                     'of each rigid piece, the gaps between parts and the stretch. Drops N: put a normal node after it.',
+    'sculpt': 'Brush strokes on a mesh: raise, dig, smooth, pinch, inflate, groove and mask, each with a path near the surface, '
+              'a radius and a strength; symmetry does both sides. Points move, none are added: use an even mesh whose edges are '
+              'at most a third of the radius (voxel_remesh or subdivide first). The reply (sculpts) says per stroke what it '
+              'touched and how far it moved, with warnings. Drops N: put a normal node after it.',
+    'sculpt_mirror': 'Copies the change made on one side of a symmetric shape to the other side, whatever node made it. The '
+                     'reply (sculpts) counts points without a partner.',
+    'voxel_build': 'Adds, subtracts or intersects two shapes as volumes, so overlaps do not matter; blend rounds the joint, '
+                   'grow thickens (minus: thins). One even new mesh without uv or groups.',
+    'voxel_remesh': 'Like DynaMesh: welds everything into one even closed mesh of about voxel_size m edges, so stretched places '
+                    'can be sculpted on. Parts thinner than two voxels are lost.',
+    'sculpt_detail': 'Fine relief along the normals: wrinkles, pores, weave, noise or an imported image. As bake.high it is drawn '
+                     'per texel, so size may be far smaller than the edges of the mesh; on the mesh itself it needs edges of at '
+                     'most a third of size.',
+    'uv_auto': 'Finds seams, unfolds and packs uv in one step. Put it after the last node that changes the shape and before '
+               'normal; the reply (sculpts) has islands, uv_area and overlap.',
     'pack': 'Packs each connected piece (or each name value) into a packed primitive; only unpack or sim_rigid read it.',
     'attribcopy': 'Copies one attribute from input 1 by element number; attribute P with new_name prevpos or rest '
                   'stores input-1 positions under that name (detangle needs prevpos).',
@@ -220,6 +241,32 @@ PARAMETERS = {
     ('shape_follow', 'locality'): 'how much the nearest surface points count: 1 smooth and wide, 4 follows the surface closely',
     ('shape_follow', 'joint_distance'): 'm; points of two parts this close at the start are a joint, whose gap before and after is '
                                         'reported',
+    ('sculpt', 'symmetry'): 'axis across which every stroke is repeated on the other side',
+    ('sculpt', 'symmetry_origin'): 'm; place of the mirror plane on that axis',
+    ('sculpt', 'mask_group'): 'points that start masked, for strokes with mask inside or outside. ' + _GROUP_NONE,
+    ('sculpt', 'mask_falloff'): 'm; the mask fades from 1 at mask_group to 0 at this distance',
+    ('sculpt_mirror', 'origin'): 'm; place of the mirror plane on axis',
+    ('sculpt_mirror', 'from_side'): 'the side that is copied',
+    ('voxel_build', 'blend'): 'm; how wide the two shapes melt into each other where they meet (0: a sharp edge)',
+    ('voxel_build', 'grow'): 'm; thicker, or thinner when negative',
+    ('voxel_build', 'voxel_size'): 'm; edge length of the new mesh, at most 100 voxels across the shape',
+    ('voxel_build', 'smooth'): 'rounds of evening out the volume',
+    ('voxel_build', 'close_holes'): '1 closes open edges first; an open shape has no inside without it',
+    ('voxel_build', 'adaptivity'): '0 even quads (best to sculpt on); more merges flat places into large faces',
+    ('voxel_remesh', 'grow'): 'm; thicker, or thinner when negative',
+    ('voxel_remesh', 'voxel_size'): 'm; edge length of the new mesh, at most 100 voxels across the shape',
+    ('voxel_remesh', 'smooth'): 'rounds of evening out the volume',
+    ('voxel_remesh', 'close_holes'): '1 closes open edges first; an open shape has no inside without it',
+    ('voxel_remesh', 'adaptivity'): '0 even quads (best to sculpt on); more merges flat places into large faces',
+    ('sculpt_detail', 'size'): 'm of one wrinkle, pore, thread or image tile (coords uv: a share of the uv square)',
+    ('sculpt_detail', 'depth'): 'm; minus turns it inside out. A tenth to a quarter of size looks natural',
+    ('sculpt_detail', 'direction'): 'the way wrinkles and threads run',
+    ('sculpt_detail', 'coords'): 'position: no seams, no uv needed; uv: weave and image follow the uv of this mesh',
+    ('sculpt_detail', 'image'): 'pattern image: a file of the import folder, as list_import_files names it; white is high',
+    ('sculpt_detail', 'mask'): 'inside or outside of the mask painted by an upstream sculpt node',
+    ('uv_auto', 'merge_threshold'): '0 many small islands, 1 few large ones with more stretch',
+    ('uv_auto', 'method'): 'scp or abf: two ways to unfold; try the other when the reply names stretched or empty islands',
+    ('uv_auto', 'padding'): 'texels between islands (of a 1024 image)',
     ('sim_rigid', 'frame'): 'end frame at 24 fps; pieces x frame x substeps <= 120000',
     ('sim_rigid', 'substeps'): 'collision substeps per frame (more = fewer pieces sinking into each other)',
     ('sim_rigid', 'pieces'): 'connected: each connected part is a piece (named piece0, piece1...); name: one piece per '

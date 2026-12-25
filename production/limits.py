@@ -3,6 +3,7 @@
 Also the time limit of a job, which job_runner uses. Python 3 (parent), no Houdini imports.
 """
 from sim_spec import has_simulation
+from sculpt_spec import has_sculpt
 from shape_follow import has_follow
 from surface_fit import has_fit
 
@@ -13,12 +14,12 @@ MAX_MESSAGE_BYTES = 32768
 
 def job_seconds(name, args):
     """Seconds the worker of this request may run before it is stopped."""
-    if has_simulation(args) or has_fit(args) or has_follow(args):
+    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args):
         return LONGEST_SECONDS
     if not isinstance(args, dict):
         return SHORT_SECONDS
     render = args.get('render')
-    if 'wedge' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(render, dict) and render.get('turntable')):
+    if 'wedge' in args or 'bake' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(render, dict) and render.get('turntable')):
         return LONGEST_SECONDS
     if name in LONG_JOBS or any(key in args for key in ('render', 'textures', 'rig')):
         return LONG_SECONDS
@@ -52,6 +53,8 @@ def limits():
     import scene_spec
     import schema
     import sim_spec
+    import sculpt_spec
+    import bake_spec
     import shape_follow
     import surface_fit
     import vex_policy
@@ -65,12 +68,15 @@ def limits():
             'surface_fit_guide_points': surface_fit.MAX_GUIDES, 'surface_fit_accessory_points_times_guide_points': surface_fit.MAX_WORK,
             'shape_follow_surface_points': shape_follow.MAX_SURFACE, 'shape_follow_part_points_times_surface_points': shape_follow.MAX_WORK,
             'shape_follow_rigid_pieces': shape_follow.MAX_PIECES,
+            'sculpt_strokes_per_node': sculpt_spec.MAX_STROKES, 'sculpt_path_points_per_stroke': sculpt_spec.MAX_PATH,
+            'voxels_across': sculpt_spec.VOXEL_LIMIT, 'bake_resolution': max(bake_spec.RESOLUTIONS),
+            'bake_texels_times_samples': bake_spec.MAX_WORK,
             'vex_nodes': vex_policy.MAX_VEX_NODES, 'texture_nodes': cop_spec.MAX_NODES,
             'materials': material_spec.MAX_MATERIALS, 'scene_objects': scene_spec.MAX_OBJECTS,
             'rig_bones': rig_spec.MAX_BONES, 'exports': file_export.MAX_EXPORTS,
             'make_hda_promoted_parms': make_hda.MAX_PROMOTED,
             'seconds': {'plain': SHORT_SECONDS, 'render_textures_or_rig': LONG_SECONDS,
-                        'simulation_surface_fit_wedge_or_turntable': LONGEST_SECONDS}},
+                        'simulation_surface_fit_sculpting_bake_wedge_or_turntable': LONGEST_SECONDS}},
         'assembly_job': {
             'parts': assembly_spec.MAX_PARTS, 'points_per_part': assembly_spec.MAX_PART_POINTS,
             'points_all_parts': assembly_spec.MAX_SCENE_POINTS, 'skeleton_bones': assembly_spec.MAX_BONES,
