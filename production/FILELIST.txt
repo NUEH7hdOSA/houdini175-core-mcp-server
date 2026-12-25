@@ -284,6 +284,14 @@ SHAPE_KEYS.md
 MODEL_REVIEW.md
 test_shape_keys.py
 assembly_morph_source.py
+turnaround_spec.py
+turnaround_solve.py
+quad_mesh.py
+view_fit.py
+paint_solve.py
+turnaround_build.py
+test_turnaround.py
+TURNAROUND.md
 review_mesh.py
 review_store.py
 local_page.py

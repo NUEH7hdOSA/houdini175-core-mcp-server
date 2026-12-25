@@ -151,6 +151,9 @@ def output_format(textures, output):
 
 
 def texture_file(output_id):
+    from turnaround_spec import FILE, TEXTURE
+    if output_id == TEXTURE:
+        return FILE
     from bake_spec import MAPS, PREFIX, map_file
     if output_id.startswith(PREFIX) and output_id[len(PREFIX):] in MAPS:
         return map_file(output_id[len(PREFIX):])

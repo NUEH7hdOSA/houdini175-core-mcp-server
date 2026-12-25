@@ -14,7 +14,7 @@ from collections import OrderedDict
 
 # name -> (environment variable, kind of entry, what the folder holds, tools that need it)
 LIBRARIES = OrderedDict([
-    ('import', ('BOUNDED_MCP_IMPORT_DIR', 'folder', 'geometry files', ['list_import_files', 'file_import', 'alembic_import'])),
+    ('import', ('BOUNDED_MCP_IMPORT_DIR', 'folder', 'geometry files', ['list_import_files', 'file_import', 'alembic_import', 'turnaround_body', 'paint'])),
     ('hip', ('BOUNDED_MCP_HIP_DIR', 'folder', '.hip files', ['list_hip_files', 'hip_inspect_job', 'hip_edit_job', 'hip_rig_job'])),
     ('hda', ('BOUNDED_MCP_HDA_DIR', 'folder', '.hda files', ['hda_library_job', 'user_hda0', 'user_hda1', 'user_hda2'])),
     ('export', ('BOUNDED_MCP_EXPORT_DIR', 'folder', 'exported files (written)', ['exports'])),
