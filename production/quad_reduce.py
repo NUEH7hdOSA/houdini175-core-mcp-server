@@ -2,6 +2,8 @@
 
 PolyReduce 2.0 in its quad mode does the collapsing. This node puts around it what keeps the look and proves it:
 
+  weld     a GLB has several points in one place along uv seams and hard normals; they become one again (only points on open
+           edges, and only when their saved shapes agree), so that no crack opens there; a point uv becomes a vertex uv
   side     where the material, the name or a primitive group changes, the border counts as a seam (so do uv seams)
   join     a triangulated model (GLB, FBX) is first put back into quads: two triangles that make a good convex quad
   crease   edges sharper than crease_angle hold on to their place
@@ -21,13 +23,14 @@ import quad_measure as measure
 from sop_catalog import GROUP_MAKERS
 
 KIND = 'quad_reduce'
-PARAMS = {KIND: {'goal': ('enum', ('look', 'count'), None, 'look'), 'max_deviation': ('float', .001, 20, .2),
+PARAMS = {KIND: {'goal': ('enum', ('look', 'count'), None, 'look'), 'max_deviation': ('float', .001, 20, .3),
                  'max_uv_shift': ('float', .01, 100, 1.), 'count': ('int', 4, 40000, 1000),
-                 'join_triangles': ('int', 0, 1, 1), 'crease_angle': ('float', 1, 180, 40.),
+                 'weld': ('int', 0, 1, 1), 'join_triangles': ('int', 0, 1, 1), 'crease_angle': ('float', 1, 180, 40.),
                  'detail_group': ('groupref', GROUP_MAKERS, 'optional', ''), 'detail_weight': ('float', .1, 100, 10.),
                  'keep_normals': ('int', 0, 1, 1)}}
 KEYS = ('id', 'type', 'points_before', 'faces_before', 'before', 'joined_triangles', 'before_joined', 'points', 'faces', 'after', 'kept_percent',
-        'deviation', 'uv_shift', 'flipped_faces', 'border_mismatch', 'lost_attributes', 'tries', 'warnings')
+        'deviation', 'uv_shift', 'flipped_faces', 'border_mismatch', 'lost_attributes', 'open_edges', 'tries', 'try_deviation', 'warnings')
+OPEN = ('before', 'after')
 SIDES = ('quads', 'triangles', 'others', 'quad_share')
 MIN_FACES = 4
 SEARCH = 12           # cooks of the search
@@ -37,6 +40,47 @@ CREASE_WEIGHT = 5.
 MISMATCH = .01        # share of faces on another material, name or group than the surface under them
 
 SIDE = '// fixed borders to keep: vertex wrangle\n' + measure.BELONGS + '''i@qr_side = random_shash(belongs(0, @primnum, 0)) % 1000003;
+'''
+WELD = r'''// fixed welding: detail wrangle; open edges whose points lie in one place
+int edge[], root[], most = npoints(0);
+resize(edge, most);
+resize(root, most);
+for (int pt = 0; pt < most; pt++) { edge[pt] = 0; root[pt] = pt; }
+for (int pr = 0; pr < nprimitives(0); pr++) {
+    int h = primhedge(0, pr);
+    for (int k = 0; k < primvertexcount(0, pr); k++) {
+        if (hedge_equivcount(0, h) == 1) { edge[hedge_srcpoint(0, h)] = 1; edge[hedge_dstpoint(0, h)] = 1; }
+        h = hedge_next(0, h);
+    }
+}
+string shapes[], all[] = detailintrinsic(0, "pointattributes");
+foreach (string name; all) if (startswith(name, "morph_")) push(shapes, name);
+vector size = getbbox_size(0);
+float reach = 1e-6 * max(size) + 1e-7;
+for (int pt = 0; pt < most; pt++) {
+    if (!edge[pt] || root[pt] != pt) continue;
+    vector place = point(0, "P", pt);
+    int near[] = nearpoints(0, place, reach);
+    foreach (int other; near) {
+        if (other <= pt || !edge[other] || root[other] != other) continue;
+        int same = 1;
+        foreach (string name; shapes) {
+            vector a = point(0, name, pt), b = point(0, name, other);
+            if (distance(a, b) > 10 * reach) same = 0;
+        }
+        if (same) { root[other] = pt; setpointattrib(0, "qr_gone", other, 1); }
+    }
+}
+addpointattrib(0, "qr_gone", 0);
+int lift = haspointattrib(0, "uv") && !hasvertexattrib(0, "uv");
+for (int corner = 0; corner < nvertices(0); corner++) {
+    int pt = vertexpoint(0, corner);
+    if (lift) { vector uv = point(0, "uv", pt); setvertexattrib(0, "uv", -1, corner, uv); }
+    if (root[pt] != pt) setvertexpoint(0, -1, corner, root[pt]);
+}
+'''
+GONE = r'''// fixed: point wrangle; takes away the points nothing uses after the welding
+if (i@qr_gone) removepoint(0, @ptnum);
 '''
 JOIN = r'''// fixed pairing of triangles: detail wrangle; marks the edges to take away as qr_join
 int n = nprimitives(0), uvs = hasvertexattrib(0, "uv");
@@ -157,7 +201,7 @@ SHADE = r'''// fixed normals of the old surface: vertex wrangle; input 1 the mes
 if (haspointattrib(1, "N") || hasvertexattrib(1, "N")) {
     vector middle = 0;
     int around[] = primpoints(0, @primnum);
-    foreach (int pt; around) middle += point(0, "P", pt) / len(around);
+    foreach (int pt; around) { vector place = point(0, "P", pt); middle += place / len(around); }
     int face;
     vector where, own = prim_normal(0, @primnum, {.5, .5, 0});
     xyzdist(1, lerp(@P, middle, .02), face, where);
@@ -191,7 +235,12 @@ def inner_nodes(item):
     p = item['params']
     wrangle = lambda name, over, code, links: (name, 'attribwrangle', [('class', 'menu', over), ('snippet', 'text', code)], links)
     cosine = lambda degrees: '%.9f' % math.cos(math.radians(degrees))
-    nodes, last = [wrangle('side', 'vertex', SIDE, [(0, 'IN', 0)])], 'side'
+    nodes, last = [], 'side'
+    if p['weld']:
+        nodes = [wrangle('weld', 'detail', WELD, [(0, 'IN', 0)]), wrangle('gone', 'point', GONE, [(0, 'weld', 0)]),
+                 ('welded', 'attribdelete', [('ptdel', 'text', 'uv qr_gone'), ('vtxdel', 'text', ''), ('primdel', 'text', ''),
+                                             ('dtldel', 'text', '')], [(0, 'gone', 0)])]
+    nodes.append(wrangle('side', 'vertex', SIDE, [(0, 'welded' if p['weld'] else 'IN', 0)]))
     if p['join_triangles']:
         nodes += [wrangle('pairs', 'detail', JOIN % {'join': cosine(min(JOIN_ANGLE, p['crease_angle']))}, [(0, 'side', 0)]),
                   ('join', 'dissolve::2.0', [('group', 'text', 'qr_join'), ('invertsel', 'menu', 'delete'), ('reminlinepts', 'scalar', 0),
@@ -257,6 +306,13 @@ def search(p, start, attempt):
     return high, tries
 
 
+def next_deviation(whole, seen):
+    """When hardly a face could go: the smallest max_deviation that would let a tenth of them go, or None."""
+    if not seen or min(f['faces'] for f in seen) > .9 * whole:
+        return None
+    return round(min(f['deviation']['max_percent'] for f in seen if f['faces'] <= .9 * whole) * 1.02 + .001, 3)
+
+
 # ---- worker ---------------------------------------------------------------------------------------------------------
 
 def warnings(p, info):
@@ -275,6 +331,8 @@ def warnings(p, info):
         out.append('flipped_faces')
     if info['border_mismatch'] > MISMATCH:
         out.append('border_moved')
+    if info['open_edges']['after'] and not info['open_edges']['before']:
+        out.append('opened')
     if info['lost_attributes']:
         out.append('lost_attributes')
     return out
@@ -295,7 +353,7 @@ def check_reduce_cook(hou, item, subnet):
     before = _faces(hou, old, 'input 0'), _positions(old)
     if p['detail_group'] and not (old.findPointGroup(p['detail_group']) and old.findPointGroup(p['detail_group']).points()):
         raise ValueError('detail_group %s holds no points of the input (it must be a point group)' % p['detail_group'])
-    size, has_uv = measure.size_of(before[1]), old.findVertexAttrib('uv') is not None
+    size, has_uv = measure.size_of(before[1]), bool(old.findVertexAttrib('uv') or old.findPointAttrib('uv'))
 
     def cooked(node):
         try:
@@ -307,8 +365,8 @@ def check_reduce_cook(hou, item, subnet):
                 raise ValueError('%s failed: %s' % (inner.name(), ' | '.join(' '.join(e.split()) for e in inner.errors())[:500]))
         return node.geometry()
 
-    whole = len(_faces(hou, cooked(subnet.node('detail')), 'the joined mesh'))
-    start = measure.sides(_faces(hou, subnet.node('detail').geometry(), 'the joined mesh'))
+    joined = _faces(hou, cooked(subnet.node('detail')), 'the joined mesh')
+    whole, start = len(joined), measure.sides(joined)
 
     def attempt(count):
         subnet.node('reduce').parm('finalcount').set(count)
@@ -324,19 +382,30 @@ def check_reduce_cook(hou, item, subnet):
         found.update(after=measure.sides(faces), points=len(geo.points()), faces=len(faces))
         return found
 
-    count, tries = search(p, start, attempt)
+    seen = []
+
+    def noted(count):
+        seen.append(attempt(count))
+        return seen[-1]
+
+    count, tries = search(p, start, noted)
     found, light = attempt(count), _positions(subnet.node('reduce').geometry())
     out = cooked(subnet)
-    if _positions(out) != light or measure.sides(_faces(hou, out, 'the result')) != found['after']:
+    result = _faces(hou, out, 'the result')
+    if _positions(out) != light or measure.sides(result) != found['after']:
         raise ValueError('the result differs from the mesh that was measured')
     lost = _names(old) - _names(out) - set(('point N', 'vertex N'))
+    if out.findVertexAttrib('uv'):
+        lost.discard('point uv')
     if p['keep_normals'] and (old.findPointAttrib('N') or old.findVertexAttrib('N')) and not out.findVertexAttrib('N'):
         lost.add('vertex N')
     info = {'id': item['id'], 'type': KIND, 'points_before': len(before[1]), 'faces_before': len(before[0]),
             'before': measure.sides(before[0]), 'joined_triangles': 2 * (len(before[0]) - whole), 'before_joined': whole,
-            'kept_percent': round(100. * found['faces'] / whole, 2), 'lost_attributes': sorted(lost), 'tries': tries}
+            'kept_percent': round(100. * found['faces'] / whole, 2), 'lost_attributes': sorted(lost),
+            'open_edges': {'before': measure.open_edges(joined), 'after': measure.open_edges(result)}, 'tries': tries}
     info.update(found)
     info['warnings'] = warnings(p, info)
+    info['try_deviation'] = next_deviation(whole, seen) if p['goal'] == 'look' and 'hardly_reduced' in info['warnings'] else None
     return info
 
 
@@ -377,7 +446,8 @@ def _valid(node, info):
             return False
     return (keys(info['deviation'], measure.DEVIATION) and all(amount(v) for v in info['deviation'].values())
             and (info['uv_shift'] is None or (keys(info['uv_shift'], measure.SHIFT) and all(amount(v) for v in info['uv_shift'].values())))
-            and amount(info['kept_percent']) and amount(info['border_mismatch']) and isinstance(info['lost_attributes'], list)
+            and keys(info['open_edges'], OPEN) and all(count(v) for v in info['open_edges'].values())
+            and (info['try_deviation'] is None or amount(info['try_deviation'])) and amount(info['kept_percent']) and amount(info['border_mismatch']) and isinstance(info['lost_attributes'], list)
             and all(isinstance(n, type(u'')) or isinstance(n, str) for n in info['lost_attributes'])
             and info['warnings'] == warnings(node['params'], info)
             and (node['params']['goal'] == 'count' or info['faces'] >= .98 * info['before_joined'] or passes(node['params'], info['before'], info)))

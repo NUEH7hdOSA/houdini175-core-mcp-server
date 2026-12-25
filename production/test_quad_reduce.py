@@ -78,6 +78,10 @@ class MeasureTests(unittest.TestCase):
                                  'uv_shift': {'p95': .3, 'max': .3}})
         self.assertIsNone(measure.summary(1., [0.], [0], [0])['uv_shift'])
 
+    def test_open_edges(self):
+        self.assertEqual(measure.open_edges([[0, 1, 2, 3], [3, 2, 4, 5]]), 6)
+        self.assertEqual(measure.open_edges([[0, 1, 2], [0, 2, 1]]), 0)
+
     def test_size_and_share(self):
         self.assertEqual(measure.size_of([(0, 0, 0), (1, 3, 2)]), 3)
         self.assertEqual(measure.share_value(list(range(100)), .95), 95)
@@ -104,10 +108,15 @@ class SearchTests(unittest.TestCase):
         count, _ = reduce.search(self.params(), self.start, lambda count: found(count, percent=5.))
         self.assertGreaterEqual(count, .98 * 4000)
 
+    def test_a_refused_reduction_says_what_would_do(self):
+        seen = [dict(found(percent=v), faces=n) for n, v in ((60, 4.), (320, .8), (1000, .23), (1470, .21))]
+        self.assertEqual(reduce.next_deviation(1536, seen), .236)
+        self.assertIsNone(reduce.next_deviation(1536, seen[-1:]))
+
     def test_triangles_turned_faces_and_slid_uv_do_not_pass(self):
         p = self.params()
         self.assertTrue(reduce.passes(p, self.start, found(shift={'p95': .005, 'max': .3})))
-        for bad in (found(triangles=1), found(flipped=1), found(percent=.21), found(border=.05), found(shift={'p95': .02, 'max': .3})):
+        for bad in (found(triangles=1), found(flipped=1), found(percent=.31), found(border=.05), found(shift={'p95': .02, 'max': .3})):
             self.assertFalse(reduce.passes(p, self.start, bad))
         self.assertTrue(reduce.passes(p, dict(self.start, triangles=5), found(triangles=5)))
 
@@ -123,7 +132,7 @@ class ReportTests(unittest.TestCase):
         info = {'id': 'light', 'type': 'quad_reduce', 'points_before': 500, 'faces_before': 996, 'before': measure.sides([[0, 1, 2]] * 996),
                 'joined_triangles': 996, 'before_joined': 498, 'points': 102, 'faces': 100, 'after': measure.sides([[0, 1, 2, 3]] * 100),
                 'kept_percent': 20.08, 'deviation': {'max': .001, 'mean': .0002, 'max_percent': .1}, 'uv_shift': None, 'flipped_faces': 0,
-                'border_mismatch': 0., 'lost_attributes': [], 'tries': 9}
+                'border_mismatch': 0., 'lost_attributes': [], 'open_edges': {'before': 0, 'after': 0}, 'tries': 9, 'try_deviation': None}
         info.update(more)
         info['warnings'] = reduce.warnings(validate_graph(request(params))['nodes'][-1]['params'], info)
         return info
@@ -147,8 +156,8 @@ class ReportTests(unittest.TestCase):
         far = {'max': .1, 'mean': .1, 'max_percent': 3.}
         self.assertEqual(self.good({'goal': 'count', 'count': 100}, deviation=far)['warnings'], ['over_max_deviation'])
         self.assertEqual(self.good({'goal': 'count', 'count': 50})['warnings'], ['far_from_count'])
-        self.assertEqual(self.good(uv_shift={'p95': .2, 'max': .2}, border_mismatch=.1, lost_attributes=['point w'], flipped_faces=1)['warnings'],
-                         ['uv_moved', 'flipped_faces', 'border_moved', 'lost_attributes'])
+        self.assertEqual(self.good(uv_shift={'p95': .2, 'max': .2}, border_mismatch=.1, lost_attributes=['point w'], flipped_faces=1, open_edges={'before': 0, 'after': 4})['warnings'],
+                         ['uv_moved', 'flipped_faces', 'border_moved', 'opened', 'lost_attributes'])
         self.assertEqual(self.good(faces=498, after=measure.sides([[0, 1, 2]] * 498))['warnings'], ['hardly_reduced', 'not_all_quads'])
 
     def test_refusals_reach_the_client(self):

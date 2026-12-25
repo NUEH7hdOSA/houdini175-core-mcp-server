@@ -175,9 +175,11 @@ PARAMETERS = {
     ('quad_reduce', 'goal'): 'look: as few faces as max_deviation and max_uv_shift allow; count: about count faces, whatever the deviation '
                              '(it is reported)',
     ('quad_reduce', 'max_deviation'): 'percent of the longest side of the model: the farthest the surface may move, both ways. .1 close-ups, '
-                                      '.2 hardly visible, .5 to 1 for models seen from afar',
+                                      '.3 hardly visible, .5 to 1 for models seen from afar',
     ('quad_reduce', 'max_uv_shift'): 'percent of the texture: how far the picture may slide on the surface (goal look)',
     ('quad_reduce', 'count'): 'faces to keep, only with goal count; a few more when the exact number would need triangles',
+    ('quad_reduce', 'weld'): '1 joins points that lie in one place on open edges first (uv seams of a GLB), so no crack opens there; 0 when '
+                             'loose pieces that touch must stay apart',
     ('quad_reduce', 'join_triangles'): '1 pairs triangles into quads first, never across a uv seam, a material border or a sharp edge',
     ('quad_reduce', 'crease_angle'): 'degrees; edges sharper than this hold on to their place (180: none)',
     ('quad_reduce', 'detail_group'): 'points that keep more faces (face, hands, joints that bend). ' + _GROUP_NONE,

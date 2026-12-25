@@ -29,7 +29,7 @@ f@qr_far = xyzdist(1, middle, face, where);
 i@qr_turned = dot(prim_normal(0, @primnum, {.5, .5, 0}), prim_normal(1, face, where)) < -0.2;
 i@qr_other = belongs(0, @primnum, 1) != belongs(1, face, 1);
 f@qr_slide = 0;
-if (hasvertexattrib(0, "uv") && hasvertexattrib(1, "uv")) {
+if (hasvertexattrib(0, "uv") && (hasvertexattrib(1, "uv") || haspointattrib(1, "uv"))) {
     foreach (int corner; corners) { vector uv = vertex(0, "uv", corner); slide += uv / len(corners); }
     vector uv = primuv(1, "uv", face, where);
     slide -= uv;
@@ -51,6 +51,16 @@ def sides(faces):
     quads, triangles = sum(1 for f in faces if len(f) == 4), sum(1 for f in faces if len(f) == 3)
     return {'quads': quads, 'triangles': triangles, 'others': len(faces) - quads - triangles,
             'quad_share': _r(float(quads) / max(1, len(faces)))}
+
+
+def open_edges(faces):
+    """Edges with a face on one side only: holes, cracks and rims."""
+    seen = {}
+    for f in faces:
+        for a, b in zip(f, f[1:] + f[:1]):
+            key = (min(a, b), max(a, b))
+            seen[key] = seen.get(key, 0) + 1
+    return sum(1 for n in seen.values() if n == 1)
 
 
 def size_of(points):

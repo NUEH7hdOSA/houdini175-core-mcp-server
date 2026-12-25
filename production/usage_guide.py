@@ -149,9 +149,9 @@ TOPICS = {
         'surface_fit (input 1 the body, input 2 the guide, origin and orient from an attachment point) -> '
         'normal; the reply lists the gap around the whole guide and the contact places.'),
     'lod': ('fewer polygons with the same look, levels of detail',
-        'Fewer polygons, still quads, same look: quad_reduce (goal look; max_deviation in percent of the size, .2 is hardly visible; '
+        'Fewer polygons, still quads, same look: quad_reduce (goal look; max_deviation in percent of the size, .3 is hardly visible; '
         'goal count for a number). It keeps uv seams, materials, normals, weights and saved shapes, and puts triangulated GLB/FBX '
-        'models back into quads. Read quad_reduces in the reply: warnings, after.quad_share, deviation.max_percent, uv_shift. '
+        'models back into quads. Read quad_reduces in the reply: warnings (hardly_reduced: try_deviation is the value that would work), after.quad_share, deviation.max_percent, uv_shift. '
         'detail_group keeps more faces where a character bends. For even fewer faces bake the lost relief into a normal map: '
         'topic bake, with quad_reduce instead of polyreduce. The example quad_light does it. '
         'Levels of detail: chain polyreduce nodes (percentage of their input, or target poly_count with '

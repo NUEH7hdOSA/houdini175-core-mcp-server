@@ -87,6 +87,7 @@ def run(name, src, params, change=None):
         row['input_N'] = carried(src.geometry(), src.geometry()).get('N_dot_face_min')
         row['carried'] = carried(src.geometry(), n.geometry())
         g = n.geometry()
+        if g.findPointGroup('top'): row['top_faces'] = sum(1 for q in g.prims() if q.boundingBox().center()[1] > .5)
         row['edge_groups'] = [e.name() for e in g.edgeGroups()]
     except:
         row['failed'] = traceback.format_exc()[-900:]
@@ -95,6 +96,43 @@ def run(name, src, params, change=None):
         except: pass
     rows.append(row); save()
 shapes = [('box_smooth', sub), ('box_bevel', hsub), ('box_flat', flat), ('torus', tor), ('limb', limb), ('uvsphere', sph), ('voxel', org), ('big', big)]
+
+def bones(src):
+    """The limb with boneCapture of two bones, as a rig has it."""
+    net = hou.node('/obj').createNode('subnet', 'bones', run_init_scripts=False)
+    for c in net.children(): c.destroy()
+    ids = []
+    for k, y in enumerate((-.5, .2)):
+        b = net.createNode('bone', 'b%d' % k); b.parm('length').set(.7)
+        m = hou.hmath.buildRotate(90, 0, 0) * hou.hmath.buildTranslate(0, y, 0); b.setWorldTransform(m); ids.append(b)
+    c = root.createNode('captureproximity', 'cap'); c.setInput(0, src)
+    row = {'capture_parms': [q.name() for q in c.parms()][:40]}
+    for nm, v in (('rootpath', net.path()), ('extraregions', ' '.join(b.path() + '/cregion*' for b in ids)), ('maxinfluences', 2), ('usecaptpose', 1)):
+        if c.parm(nm): c.parm(nm).set(v)
+    c.cook(force=True)
+    row.update(capture_errors=list(c.errors()), capture_warnings=list(c.warnings())); rows.append(row)
+    return c
+def weights(node):
+    u = root.createNode('captureattribunpack'); u.setInput(0, node); g = u.geometry()
+    out = []
+    for q in g.points():
+        d = dict((i, w) for i, w in zip(q.intListAttribValue('boneCapture_index'), q.floatListAttribValue('boneCapture_data')) if i >= 0)
+        out.append((tuple(q.position()), d))
+    u.destroy(); return out
+def split(src, name):
+    """Like a GLB: triangles, one point per corner value, point N and uv."""
+    t = make('divide', name + '_d', {}, src)
+    a = make('attribpromote', name + '_u', {'inname': 'uv', 'inclass': 3, 'outclass': 2}, t) if False else None
+    w = make('attribwrangle', name + '_s', {'class': 'vertex', 'snippet': 'v@puv = v@uv; v@pn = v@N;'}, t)
+    f = make('splitpoints', name + '_f', {}, w) if hou.nodeType(hou.sopNodeTypeCategory(), 'splitpoints') else make('facet', name + '_f', {'unique': 1}, w)
+    return f
+def glb(src, name):
+    f = split(src, name)
+    if f.type().name() == 'splitpoints':
+        f.parm('attribname').set('puv pn') if f.parm('attribname') else None
+        if f.parm('useattrib'): f.parm('useattrib').set(1)
+    g = make('attribwrangle', name + '_p', {'snippet': 'int v = pointvertex(0, @ptnum); vector a = vertex(0, "puv", v), b = vertex(0, "pn", v); v@uv = a; v@N = b;'}, f)
+    return make('attribdelete', name + '_x', {'vtxdel': '*', 'ptdel': 'puv pn'}, g)
 for name, src in shapes:
     for tris in (0, 1):
         try:
@@ -103,9 +141,31 @@ for name, src in shapes:
             rows.append({'shape': name, 'failed': traceback.format_exc()[-600:]}); save(); continue
         run(name + ('_t' if tris else ''), d, {})
         if tris: continue
-        for dev in (.1, .3, .5, 1.): run(name, d, {'max_deviation': dev})
-        whole = len(d.geometry().prims())
-        for share in (.9, .75, .6, .5, .4, .25, .1): run(name, d, {'goal': 'count', 'count': int(whole * share)})
-        for ch in ({'softfeatureedgeweight': 1.}, {'softfeatureedgeweight': 50.}, {'softfeatureedges': ''}):
-            run(name, d, {'goal': 'count', 'count': whole // 4}, ch)
-print('done', len(rows))
+        run(name, d, {'goal': 'count', 'count': len(d.geometry().prims()) // 4})
+        if name in ('limb', 'box_flat', 'torus', 'voxel'):
+            try:
+                g = glb(d, name + '_g'); g.cook(force=True)
+                rows.append({'input': name + '_g', 'points_with_split': len(g.geometry().points()), 'points_welded': len(d.geometry().points()), 'prims': len(g.geometry().prims())})
+                run(name + '_g', g, {}); run(name + '_g', g, {'weld': 0})
+            except:
+                rows.append({'shape': name + '_g', 'failed': traceback.format_exc()[-600:]}); save()
+        if name == 'limb':
+            top = make('groupcreate', 'top', {'groupname': 'top', 'grouptype': 1, 'groupbase': 0, 'groupbounding': 1, 'size': (4, 1, 4), 't': (0, 1, 0)}, d)
+            for w in (1, 10, 100): run('limb_detail', top, {'detail_group': 'top', 'goal': 'count', 'count': 600, 'detail_weight': w})
+            n = make('attribwrangle', 'cnt', {'class': 'detail', 'snippet': 'f@x = 0;'}, top)
+            rows.append({'limb_top_faces_before': sum(1 for q in top.geometry().prims() if q.boundingBox().center()[1] > .5)})
+            try:
+                c = bones(d); run('limb_bones', c, {})
+                p = dict((k, v[3]) for k, v in quad_reduce.PARAMS['quad_reduce'].items()); item = {'id': 'rb', 'type': 'quad_reduce', 'params': p}
+                sn = root.createNode('subnet', 'rb', run_init_scripts=False); [x.destroy() for x in sn.children()]
+                sim_build.build_sim(sn, item, False); sn.setInput(0, c); info = quad_reduce.check_reduce_cook(hou, item, sn)
+                a, b = weights(c), weights(sn)
+                worst, sums = [], []
+                for pos, d2 in b:
+                    q = min(a, key=lambda e: sum((x - y) ** 2 for x, y in zip(e[0], pos)))
+                    worst.append(max(abs(d2.get(i, 0) - q[1].get(i, 0)) for i in set(d2) | set(q[1]) or [0])); sums.append(sum(d2.values()))
+                worst.sort()
+                rows.append({'bones': info['faces'], 'weight_error_max': worst[-1], 'weight_error_p95': worst[int(.95 * len(worst))], 'sum_min': min(sums), 'sum_max': max(sums), 'most_influences': max(len(x[1]) for x in b)})
+            except:
+                rows.append({'shape': 'limb_bones', 'failed': traceback.format_exc()[-900:]}); save()
+print('done', len(rows)); save()
