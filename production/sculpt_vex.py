@@ -104,16 +104,26 @@ setdetailattrib(0, "sc_snap", far);
 
 STROKE = NORMAL + r'''// fixed stroke: point wrangle; how strongly each point is touched, and the brush
 function float st_weight(vector p; vector n; vector path[]; vector dirs[]; float levels[]; int from; int count; vector foot; vector dir; float level) {
-    float best = 1e30, at = 0;
+    float best = 1e30, at = 0, weight = 0, blend_level = 0;
+    vector blend_foot = 0, blend_dir = 0;
     for (int i = 0; i < max(count - 1, 1); i++) {
         int j = from + i, k = from + min(i + 1, count - 1);
         vector a = path[j], ab = path[k] - path[j];
         float t = dot(ab, ab) > 1e-20 ? clamp(dot(p - a, ab) / dot(ab, ab), 0, 1) : 0;
         float d = distance(p, a + ab * t);
         if (d < best) { best = d; foot = a + ab * t; dir = normalize(lerp(dirs[j], dirs[k], t)); level = lerp(levels[j], levels[k], t); at = (i + t) / max(count - 1, 1); }
+        if ($CLAY && d < $RADIUS) {
+            float near = pow(1.001 - d / $RADIUS, 2);
+            weight += near; blend_foot += near * (a + ab * t); blend_dir += near * lerp(dirs[j], dirs[k], t);
+            blend_level += near * lerp(levels[j], levels[k], t);
+        }
     }
     float t = best / $RADIUS;
     if (t >= 1) return 0;
+    if (weight > 0 && length(blend_dir) > 1e-6 * weight) {
+        // one common plane where parts of the stroke lie side by side, or neighbours would be pushed into each other
+        foot = blend_foot / weight; dir = normalize(blend_dir); level = blend_level / weight;
+    }
     float w = $PROFILE;
     if ($TAPER > 0 && count > 1) w *= smooth(0, $TAPER, at) * smooth(0, $TAPER, 1 - at);
     if (!$THROUGH) w *= smooth(-0.1, 0.4, dot(n, dir));
@@ -150,6 +160,7 @@ f@sc_weight = most;
 $APPLY
 '''
 PROFILES = {'smooth': '(1 - t * t) * (1 - t * t)', 'sharp': '(1 - t) * (1 - t)', 'flat': '1 - smooth(0.6, 1, t)'}
+SOFT_FLAT = '1 - smooth(0.3, 1, t)'   # passes side by side blend into one mass
 # clay fills up to a plane laid over the surface; clay_buildup lays the amount again with every pass and only leans to that plane
 STEPS = {'move': 'step = $DRAG * $S; if (s) step[$AXIS] = -step[$AXIS];',
          'clay': 'step = dir * clamp($S + level - dot(p - foot, dir), 0, 2 * $S);',
@@ -315,7 +326,8 @@ def stroke_code(stroke, axis):
         apply = 'f@sculpt_mask = max(f@sculpt_mask, most * %r);' % s
     elif brush == 'unmask':
         apply = 'f@sculpt_mask *= 1 - most * %r;' % s
-    return fill(STROKE, RADIUS=float(stroke['radius']), PROFILE=PROFILES[stroke['falloff']], TAPER=.5 * float(stroke['taper']),
+    profile = SOFT_FLAT if brush == 'clay_buildup' and stroke['falloff'] == 'flat' else PROFILES[stroke['falloff']]
+    return fill(STROKE, RADIUS=float(stroke['radius']), PROFILE=profile, CLAY=int(brush in ('clay', 'clay_buildup')), TAPER=.5 * float(stroke['taper']),
                 THROUGH=int(stroke['through'] or brush == 'move'), SIDES=1 if axis is None else 2, PASSES=float(PASSES),
                 STEP=fill(STEPS[brush], S=s, DRAG=vector(drag), AXIS=axis or 0),
                 MASKED=MASKED[stroke['mask']], APPLY=apply)
