@@ -218,20 +218,23 @@ def color_groups(rgb, weight):
     return np.unique(same.argmax(axis=1)[names], return_inverse=True)[1].reshape(-1)
 
 
-def light_terms(n, way):
-    """shape_terms, a lamp from one side with some light from everywhere, and the brightness of the whole picture."""
-    return np.concatenate([shape_terms(n), np.log(.3 + np.maximum(n.dot(way), 0))[:, None], np.ones((len(n), 1))], 1)
-
-
-TERMS = 10
+LAMP = .3             # light from everywhere, against 1 from the lamp
+TERMS = 13
 PAIRS = 1.            # weight of places that two pictures show, against 1 for places of one hue
+
+
+def light_terms(n, way):
+    """shape_terms, a lamp from one side with some light from everywhere, how that changes when the lamp moves a little, and
+    the brightness of the whole picture."""
+    lit = np.maximum(n.dot(way), 0)
+    return np.concatenate([shape_terms(n), np.log(LAMP + lit)[:, None], n * ((lit > 0) / (LAMP + lit))[:, None], np.ones((len(n), 1))], 1)
 
 
 def lights_of(pictures):
     """pictures: [(rgb, normals as the viewer sees them, weight)] of the same places in the same order.  Returns for each the
-    direction of its lamp and the coefficients of light_terms for the logarithm of its light.  All pictures are solved
-    together: a surface has the same colour in every picture that shows it, and places of the same hue are taken to be equally
-    bright, so a picture taken from the dark side comes out as bright as the others."""
+    direction of its lamp and the coefficients of light_terms for the logarithm of its light, and the usual light.  All
+    pictures are solved together: a surface has the same colour in every picture that shows it, and places of the same hue are
+    taken to be equally bright, so a picture taken from the dark side comes out as bright as the others."""
     used = [weight > .15 for _, _, weight in pictures]
     count = len(pictures)
     if sum(int(u.sum()) for u in used) < 100:
@@ -239,36 +242,58 @@ def lights_of(pictures):
     bright = [np.log(np.maximum(dot(rgb, np.array([.2126, .7152, .0722])), .003)) for rgb, _, _ in pictures]
     names = color_groups(np.concatenate([p[0][u] for p, u in zip(pictures, used)]), np.concatenate([p[2][u] for p, u in zip(pictures, used)]))
     groups, ends = names.max() + 1, np.cumsum([0] + [int(u.sum()) for u in used])
+    names = [names[ends[k]:ends[k + 1]] for k in range(count)]
     size, ways = TERMS * count + groups, [np.array([0, 0, 1.])] * count
-    for lamp in (False, True):
-        rows, values, weights = [], [], []
+    span = [slice(TERMS * k, TERMS * (k + 1)) for k in range(count)]
+    pairs = [(k, other, np.nonzero(used[k] & used[other])[0]) for k in range(count) for other in range(k)]
+    pairs = [p for p in pairs if len(p[2])]
+    total = sum(float(pictures[k][2][used[k]].sum()) for k in range(count))
+    found = np.zeros(size)
+    for turn in range(4):
+        lamp = turn > 0             # its direction is known roughly after the first round
         terms = [light_terms(p[1], way) for p, way in zip(pictures, ways)]
-        for k in range(count):
-            row = np.zeros((ends[k + 1] - ends[k], size))
-            row[:, TERMS * k:TERMS * (k + 1)] = terms[k][used[k]]
-            row[np.arange(len(row)), TERMS * count + names[ends[k]:ends[k + 1]]] = 1
-            rows.append(row)
-            values.append(bright[k][used[k]])
-            weights.append(pictures[k][2][used[k]])
-            for other in range(k):
-                both = np.nonzero(used[k] & used[other])[0]
-                row = np.zeros((len(both), size))
-                row[:, TERMS * k:TERMS * (k + 1)] = terms[k][both]
-                row[:, TERMS * other:TERMS * (other + 1)] = -terms[other][both]
-                rows.append(row)
-                values.append(bright[k][both] - bright[other][both])
-                weights.append(PAIRS / (count - 1) * np.minimum(pictures[k][2][both], pictures[other][2][both]))
-        design, value, weight = np.concatenate(rows), np.concatenate(values), np.concatenate(weights)
-        keep = np.concatenate([np.tile([1e-3] * 8 + [1e-3 if lamp else 1e3] + [1e-5], count), np.full(groups, 1e-6)]) * weight.sum()
-        trust = weight.copy()
-        for _ in range(8):
-            found = np.linalg.solve(design.T.dot(design * trust[:, None]) + np.diag(keep), design.T.dot(value * trust))
-            miss = np.abs(value - design.dot(found))
-            trust = weight / np.maximum(miss / max(1.5 * np.median(miss), .01), 1) ** 2
-        parts = [found[TERMS * k:TERMS * (k + 1)] for k in range(count)]
-        if not lamp:                # now that the bright side is known
-            ways = [unit(part[None, :3] + np.array([[0, 0, 1e-6]]))[0] for part in parts]
-    light = np.concatenate([terms[k][used[k]].dot(parts[k]) for k in range(count)])
+        own = [t[u] for t, u in zip(terms, used)]
+        keep = np.concatenate([np.tile([1e-3] * 8 + [1e-3 if lamp else 1e3] + [3e-3 if lamp else 1e3] * 3 + [1e-5], count), np.full(groups, 1e-6)]) * total
+        middle = None
+        for _ in range(4 if turn < 3 else 6):
+            miss_own = [bright[k][used[k]] - own[k].dot(found[span[k]]) - found[TERMS * count + names[k]] for k in range(count)]
+            miss_two = [bright[k][at] - bright[o][at] - terms[k][at].dot(found[span[k]]) + terms[o][at].dot(found[span[o]]) for k, o, at in pairs]
+            matrix, right = np.diag(keep), np.zeros(size)
+            if middle is not None:
+                middle = max(1.5 * float(np.median(np.abs(np.concatenate(miss_own + miss_two)))), .01)
+            trust = lambda miss, weight: weight if middle is None else weight / np.maximum(np.abs(miss) / middle, 1) ** 2
+            for k in range(count):
+                w = trust(miss_own[k], pictures[k][2][used[k]])
+                heavy = own[k] * w[:, None]
+                matrix[span[k], span[k]] += own[k].T.dot(heavy)
+                cross = np.stack([np.bincount(names[k], heavy[:, c], groups) for c in range(TERMS)])
+                matrix[span[k], TERMS * count:] += cross
+                matrix[TERMS * count:, span[k]] += cross.T
+                at = np.arange(TERMS * count, size)
+                matrix[at, at] += np.bincount(names[k], w, groups)
+                right[span[k]] += heavy.T.dot(bright[k][used[k]])
+                right[TERMS * count:] += np.bincount(names[k], w * bright[k][used[k]], groups)
+            for (k, o, at), miss in zip(pairs, miss_two):
+                w = trust(miss, PAIRS / (count - 1) * np.minimum(pictures[k][2][at], pictures[o][2][at]))
+                a, b, value = terms[k][at], terms[o][at], w * (bright[k][at] - bright[o][at])
+                matrix[span[k], span[k]] += a.T.dot(a * w[:, None])
+                matrix[span[o], span[o]] += b.T.dot(b * w[:, None])
+                cross = a.T.dot(b * w[:, None])
+                matrix[span[k], span[o]] -= cross
+                matrix[span[o], span[k]] -= cross.T
+                right[span[k]] += a.T.dot(value)
+                right[span[o]] -= b.T.dot(value)
+            found = np.linalg.solve(matrix, right)
+            middle = 0.
+        parts = [found[s] for s in span]
+        if turn < 3:
+            for k, part in enumerate(parts):
+                if not lamp:
+                    ways[k] = unit(part[None, :3] + np.array([[0, 0, 1e-6]]))[0]
+                elif part[8] > .2:
+                    step = part[9:12] / part[8]
+                    ways[k] = unit((ways[k] + step * min(1, .4 / max(np.sqrt(step.dot(step)), 1e-9)))[None])[0]
+    light = np.concatenate([own[k].dot(parts[k]) for k in range(count)])
     return list(zip(ways, parts)), float(np.percentile(light, 70))
 
 
@@ -415,7 +440,7 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     if remove_lighting > 0:
         # one picture drawn on both flanks has one light
         named = sorted(set(look.picture.name for look in looks))
-        step = max(1, len(on) // 12000)
+        step = max(1, len(on) // 9000)
         parts = []
         for name in named:
             mine = [(look, seen[1]) for look, seen in zip(looks, read) if look.picture.name == name]
