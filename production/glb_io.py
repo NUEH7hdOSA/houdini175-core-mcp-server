@@ -513,10 +513,13 @@ def read_glb(data, weight_tolerance=WEIGHT_SUM_TOLERANCE):
             if len(offsets) != 3 * count:
                 raise ValueError('mesh %s morph %s does not match its vertices' % (mesh['name'], name))
             out['targets'].append((name, offsets))
+            target = groups[0]['targets'][k]
             if 'NORMAL' in target:
                 if 'NORMAL' not in out:
                     raise ValueError('mesh %s morph %s has NORMAL deltas but the mesh has no NORMAL' % (mesh['name'], name))
-                deltas = _accessor(document, blob, target['NORMAL'], cache)[0]
+                if any('NORMAL' not in g['targets'][k] for g in groups):
+                    raise ValueError('mesh %s morph %s has NORMAL deltas in only some primitives' % (mesh['name'], name))
+                deltas = [v for g in groups for v in _accessor(document, blob, g['targets'][k]['NORMAL'], cache)[0]]
                 if len(deltas) != 3 * count:
                     raise ValueError('mesh %s morph %s NORMAL deltas do not match its vertices' % (mesh['name'], name))
                 out.setdefault('target_normals', []).append(deltas)
