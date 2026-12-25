@@ -363,11 +363,24 @@ def flank_axes(turn, view):
     return np.array([[0, 0, 1. if turn == 'right' else -1.], [0, 1., 0], [view, 0, 0]])
 
 
+def over_all(points, triangles, normals, count=60000):
+    """(places, normals) spread evenly over the whole surface."""
+    a, b, c = [points[triangles[:, k]] for k in range(3)]
+    area = np.sqrt((np.cross(b - a, c - a) ** 2).sum(axis=1))
+    dice = np.random.RandomState(0)
+    owner = np.minimum(np.searchsorted(np.cumsum(area), (np.arange(count) + .5) / count * area.sum()), len(area) - 1)
+    s, t = np.sqrt(dice.uniform(size=count)), dice.uniform(size=count)
+    share = np.stack([1 - s, s * (1 - t), s * t], 1)
+    blend = lambda values: sum(values[triangles[owner, k]] * share[:, k:k + 1] for k in range(3))
+    return blend(points), unit(blend(normals))
+
+
 def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., padding=8, side_faces='auto', slanted=None,
-          keep_misfits=False):
+          keep_misfits=False, chosen=None):
     """points (n, 3), faces: lists of point numbers (any winding, outward normals follow from the volume), corner_uv: one
     uv per face corner in order, pictures {'front', 'back', 'side' or 'left' and 'right': (rgb, mask)}; further views
     are named in slanted {view: ((turn, up) degrees or None: search it, degrees it may differ)}.
+    chosen: one bool per face, only these get texels; the pictures are still laid over the whole body and its light is found on all of it.
     Returns sRGB (resolution, resolution, 3) 0-1 with row 0 at v = 0, and facts for the report."""
     points = np.asarray(points, float)
     triangles, corners = corners_of(faces)
@@ -376,26 +389,33 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     a, b, c = [points[triangles[:, k]] for k in range(3)]
     if dot(a, np.cross(b, c)).sum() < 0:
         normals = -normals
-    owner, weights = raster(uv, triangles, resolution)
-    on = np.nonzero(owner >= 0)[0]
+    if chosen is None:
+        owner, weights = raster(uv, triangles, resolution)
+        on = np.nonzero(owner >= 0)[0]
+    else:
+        mine = np.nonzero(np.asarray(chosen, bool)[np.repeat(np.arange(len(faces)), [len(f) - 2 for f in faces])])[0]
+        owner, weights = raster(uv[mine], triangles[mine], resolution)
+        on = np.nonzero(owner >= 0)[0]
+        owner[on] = mine[owner[on]]
     if not len(on):
         raise ValueError('no texel lies on the uv')
     rings, w = triangles[owner[on]], weights[on]
     blend = lambda values: sum(values[rings[:, k]] * w[:, k:k + 1] for k in range(3))
     places, slants = blend(points), unit(blend(normals))
+    cover, cover_slants = (places, slants) if chosen is None else over_all(points, triangles, normals)
     low, high = points.min(axis=0), points.max(axis=0)
     shown = dict((name, Picture(name, *pictures[name])) for name in pictures)
-    everything = np.concatenate([places, points])
+    everything = np.concatenate([cover, points])
     height = float(high[1] - low[1])
     looks, matches, side_turn, left_out = [], {}, None, []
     for name, right, view in (('front', 1, 1), ('back', -1, -1)):
         if name in shown:
-            matches[name] = outline_match(shown[name], places, low, high, 0, right)
+            matches[name] = outline_match(shown[name], cover, low, high, 0, right)
             looks.append(Look(shown[name], axes(0 if view > 0 else 180, 0), height, everything))
     turns = {}
     for name in ('side', 'left', 'right'):
         if name in shown:
-            found = dict((turn, outline_match(shown[name], places, low, high, 2, right)) for turn, right in (('right', 1), ('left', -1)))
+            found = dict((turn, outline_match(shown[name], cover, low, high, 2, right)) for turn, right in (('right', 1), ('left', -1)))
             turns[name] = side_faces if name == 'side' and side_faces != 'auto' else 'right' if found['right'] >= found['left'] else 'left'
             matches[name] = found[turns[name]]
     if 'side' in turns:
@@ -420,14 +440,14 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
             shot.free = where is None
             shot.fit(samples)
         if where is None:           # of the outlines that fit the one whose hues agree with the first pictures
-            thin = max(1, len(places) // 10000)
-            shot = min(shots, key=lambda s: other_hue(Look(shown[name], s.axes, height, everything, s), first, places[::thin], slants[::thin])
+            thin = max(1, len(cover) // 10000)
+            shot = min(shots, key=lambda s: other_hue(Look(shown[name], s.axes, height, everything, s), first, cover[::thin], cover_slants[::thin])
                        + 5 * max(0, max(t.overlap for t in shots) - .03 - s.overlap))
         directions[name] = [round(float(shot.turn) % 360, 1), round(float(shot.up), 1)]
         matches[name] = shot.overlap
         look = Look(shown[name], shot.axes, height, everything, shot)
-        step = max(1, len(places) // 40000)
-        if not keep_misfits and (shot.overlap < POOR_OVERLAP or other_hue(look, first, places[::step], slants[::step]) > MOST_OTHER):
+        step = max(1, len(cover) // 40000)
+        if not keep_misfits and (shot.overlap < POOR_OVERLAP or other_hue(look, first, cover[::step], cover_slants[::step]) > MOST_OTHER):
             left_out.append(name)
         else:
             looks.append(look)
@@ -440,13 +460,14 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     if remove_lighting > 0:
         # one picture drawn on both flanks has one light
         named = sorted(set(look.picture.name for look in looks))
-        step = max(1, len(on) // 9000)
+        step = max(1, len(cover) // 9000)
+        whole = [seen for _, seen in read] if chosen is None else [look.read(cover, cover_slants) for look in looks]
         parts = []
         for name in named:
-            mine = [(look, seen[1]) for look, seen in zip(looks, read) if look.picture.name == name]
+            mine = [(look, seen) for look, seen in zip(looks, whole) if look.picture.name == name]
             best = np.argmax([facing[::step] for _, (_, facing) in mine], axis=0)
             pick = lambda values: np.stack(values)[best, np.arange(len(best))]
-            parts.append((pick([rgb[::step] for _, (rgb, _) in mine]), pick([slants[::step].dot(look.axes.T) for look, _ in mine]),
+            parts.append((pick([rgb[::step] for _, (rgb, _) in mine]), pick([cover_slants[::step].dot(look.axes.T) for look, _ in mine]),
                           pick([facing[::step] for _, (_, facing) in mine])))
         found, level = lights_of(parts)
         lights = dict(zip(named, found))

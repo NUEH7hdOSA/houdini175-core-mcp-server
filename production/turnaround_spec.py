@@ -48,7 +48,8 @@ FOLDER = 'paint'
 TEXTURE = 'paint_color'   # the name a materials entry uses
 FILE = FOLDER + '/color.png'
 RESOLUTIONS = (256, 512, 1024)
-PAINT = {'sheet', 'front', 'side', 'back', 'left', 'right', 'order', 'extra', 'misfits', 'side_faces', 'mesh', 'resolution', 'remove_lighting', 'padding', 'background_tolerance'}
+PAINT = {'sheet', 'front', 'side', 'back', 'left', 'right', 'order', 'extra', 'misfits', 'side_faces', 'mesh', 'group', 'group_side', 'resolution', 'remove_lighting', 'padding', 'background_tolerance'}
+GROUP_SIDES = ('inside', 'outside')
 
 
 def sheet_views(p):
@@ -189,6 +190,22 @@ def validate_paint(value, graph, geometry_class):
     if not isinstance(out['mesh'], STRINGS) or out['mesh'] not in nodes or geometry_class(nodes[out['mesh']]['type'], 'yields') != 'mesh':
         raise InputError('paint.mesh', 'needs the id of a node of this job that gives polygons, got %s' % shown(out['mesh']))
     out['mesh'] = str(out['mesh'])
+    from schema import group_name, makes_group
+    out['group'], out['group_side'] = value.get('group', ''), value.get('group_side', 'inside')
+    if out['group_side'] not in GROUP_SIDES or ('group_side' in value and not out['group']):
+        raise InputError('paint.group_side', 'needs inside or outside, together with group')
+    if out['group'] != '':
+        maker = nodes.get(out['group']) if isinstance(out['group'], STRINGS) else None
+        if maker is None or not makes_group(maker):
+            raise InputError('paint.group', 'needs the id of a node of this job that makes a primitive group, got %s' % shown(out['group']))
+        above, wait = set(), [out['mesh']]
+        while wait:
+            here = wait.pop()
+            above.add(here)
+            wait += [link['src'] for link in graph['connections'] if link['dst'] == here and link['src'] not in above]
+        if out['group'] not in above:
+            raise InputError('paint.group', '%s is not upstream of %s, the mesh of paint' % (out['group'], out['mesh']))
+        out['group'] = group_name(maker)
     try:
         check_pictures(out)
     except ValueError as error:
@@ -207,6 +224,9 @@ def paint_schema():
         side_faces={'type': 'string', 'enum': list(FACES), 'default': 'auto', 'description': 'where the body looks in the side view'},
         mesh={'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}$', 'description': 'node of the mesh with a uv (uv_auto), upright and '
               'facing +z; default: the output'},
+        group={'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}$', 'description': 'id of a node that makes a primitive group: only these faces of mesh get '
+               'colour, while the pictures are laid over the whole mesh. For a head and a body with a uv each (example head_split), one job per part'},
+        group_side={'type': 'string', 'enum': list(GROUP_SIDES), 'default': 'inside', 'description': 'outside: all faces but those of group'},
         resolution={'type': 'integer', 'enum': list(RESOLUTIONS), 'default': 1024},
         remove_lighting={'type': 'number', 'minimum': 0, 'maximum': 1, 'default': 1, 'description': '1 takes the painted light and '
                          'shade out of the colours, 0 keeps them'},

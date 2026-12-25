@@ -48,6 +48,20 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(list(controls['basecolor']), [1., 1., 1.])
         self.assertEqual(job_seconds('sop_graph_job', request()), 240)
 
+    def test_paint_only_one_group(self):
+        value = request()
+        value['nodes'].insert(1, {'id': 'head', 'type': 'group_box', 'params': {'element': 'primitive', 'group_name': 'top_part'}})
+        first = value['connections'][0]
+        value['connections'][0:1] = [{'src': first['src'], 'dst': 'head', 'input': 0}, dict(first, src='head')]
+        paint = lambda **extra: validate_sop_request(dict(value, paint=dict({'sheet': 'c.png'}, **extra)))[0]['paint']
+        self.assertEqual((paint()['group'], paint()['group_side']), ('', 'inside'))
+        self.assertEqual((paint(group='head', group_side='outside')['group'], paint(group='head', group_side='outside')['group_side']), ('top_part', 'outside'))
+        for extra, word in (({'group': 'shade'}, 'group'), ({'group': 'nobody'}, 'group'), ({'group_side': 'outside'}, 'group_side'),
+                            ({'group': 'head', 'mesh': 'body'}, 'group')):
+            with self.subTest(extra=extra), self.assertRaises(ValueError) as caught:
+                paint(**extra)
+            self.assertEqual(caught.exception.path, 'paint.' + word)
+
     def test_refusals_name_the_field(self):
         for params, word in (({'sheet': ''}, 'sheet'), ({'front': 'a.png'}, 'sheet'), ({'sheet': '', 'side': 'a.png'}, 'front'),
                              ({'sheet': '', 'front': 'a.png'}, 'side'), ({'sheet': 'a.obj'}, 'sheet'), ({'sheet': '../a.png'}, 'sheet'),
@@ -294,13 +308,13 @@ class PictureTests(unittest.TestCase):
                 self.assertTrue((colors[leg].argmax(axis=1) == channel).all())
         self.assertEqual(set(facts['outline_match']), {'left', 'right'})
 
-    def paint(self, remove, colors=None, slanted=None):
+    def paint(self, remove, colors=None, slanted=None, chosen=None):
         n = len(self.quads)
         g = int(np.ceil(np.sqrt(n)))
         corner = np.stack([np.arange(n) % g, np.arange(n) // g], 1) / float(g)
         uv = np.stack([corner + (np.array(c) * .9 + .05) / g for c in ((0, 0), (1, 0), (1, 1), (0, 1))], 1).reshape(-1, 2)
         pictures = dict((k, (v, solve.cut_out(v))) for k, v in (colors or self.color).items())
-        image, facts = paint_solve.paint(self.points, self.quads.tolist(), uv, pictures, 512, remove, slanted=slanted)
+        image, facts = paint_solve.paint(self.points, self.quads.tolist(), uv, pictures, 512, remove, slanted=slanted, chosen=chosen)
         at = ((corner + .5 / g) * 512).astype(int)
         return paint_solve.to_linear(image[at[:, 1], at[:, 0]]), self.points[self.quads].mean(axis=1), facts
 
@@ -317,6 +331,16 @@ class PictureTests(unittest.TestCase):
         self.assertLess(spread_of(clean, middle), .5 * spread_of(plain, middle))
         cloth = clean[(middle[:, 1] > .8) & (middle[:, 1] < .92) & (np.abs(middle[:, 0]) < .2)]
         self.assertTrue((np.median(cloth, axis=0).argmax() == 2) and np.median(cloth, axis=0)[2] > 3 * np.median(cloth, axis=0)[0])
+
+    def test_one_part_keeps_the_place_and_light_of_the_whole_body(self):
+        height = self.points[self.quads].mean(axis=1)[:, 1]
+        head = height > .8 * height.max()
+        whole, _, facts = self.paint(1., chosen=np.ones(len(head), bool))
+        alone, _, found = self.paint(1., chosen=head)       # and the body is painted by the same light, so the neck shows no line
+        self.assertLess(np.abs(alone[head] - whole[head]).max(), .01)
+        self.assertLess(np.median(np.abs(alone[head] - self.paint(1.)[0][head])), .05)
+        self.assertGreater(min(found['outline_match'].values()), min(facts['outline_match'].values()) - .05)
+        self.assertLess(found['covered'], .5 * facts['covered'])
 
     def test_a_back_in_the_shade_becomes_as_bright_as_the_front(self):
         def back_and_front(remove):

@@ -609,30 +609,33 @@ HEAD_SPLIT = {
         'Give head and body their own uv_auto, so each can have a texture of its own.',
         'Change what you like on either branch, but no point of the cut edge: keep brushes and smooth groups away from it, and use the same '
         'subdivide on both.',
-        'merge, then fuse with a small distance closes the cut, and normal shades across it, so no line shows at the neck later.',
+        'merge, then fuse with a tiny distance closes the cut (its points lie in the same places; a larger distance would also eat short edges and their uv), and normal shades across it, so no line shows at the neck later.',
         'The last blast takes one part out again, with these normals: send the request once with keep_selected 1 in part (head) and once with 0 (body). '
         'The two uv both fill the whole texture, so each file gets its own material: two parts with bind body in character_rig, each with its textures.',
+        'Colours from pictures: paint in the same two jobs with mesh shade, group above_neck and group_side inside (head) or outside (body). Never paint the '
+        'head alone: the pictures of the whole figure would be laid over it.',
         'Need one closed mesh instead: leave part out and make shade the output.',
     ],
-    'adapt': 'Replace trunk, skull and whole with file_import or job_output of your model; put the lower side of the box at the middle of the neck. fuse distance must stay '
-             'far below the shortest edge.',
+    'adapt': 'Replace trunk, skull and whole with file_import or job_output of your model; put the lower side of the box at the middle of the neck. tidy takes out the tiny edges voxel_build can '
+             'leave; other models do not need it.',
     'request': {
         'delivery': 'hip_bgeo_glb',
         'nodes': [
             {'id': 'trunk', 'type': 'tube', 'params': {'radius': [0.16, 0.14], 'height': 0.6, 'rows': 10, 'cols': 24, 'caps': 1, 'center': [0, 1.2, 0]}},
             {'id': 'skull', 'type': 'sphere', 'params': {'radius': 0.12, 'center': [0, 1.62, 0], 'rows': 16, 'cols': 24}},
             {'id': 'whole', 'type': 'voxel_build', 'params': {'operation': 'add', 'voxel_size': 0.02, 'blend': 0.04, 'max_points': 6000}},
+            {'id': 'tidy', 'type': 'fuse', 'params': {'distance': 0.0005}},
             {'id': 'above_neck', 'type': 'group_box', 'params': {'element': 'primitive', 'center': [0, 1.77, 0], 'size': [0.6, 0.5, 0.6]}},
             {'id': 'head', 'type': 'blast', 'params': {'group': 'above_neck', 'keep_selected': 1}},
             {'id': 'body', 'type': 'blast', 'params': {'group': 'above_neck', 'keep_selected': 0}},
             {'id': 'head_uv', 'type': 'uv_auto', 'params': {}},
             {'id': 'body_uv', 'type': 'uv_auto', 'params': {}},
             {'id': 'both', 'type': 'merge', 'params': {}},
-            {'id': 'closed', 'type': 'fuse', 'params': {'distance': 0.0005}},
+            {'id': 'closed', 'type': 'fuse', 'params': {'distance': 0.00001}},
             {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 180}},
             {'id': 'part', 'type': 'blast', 'params': {'group': 'above_neck', 'keep_selected': 1}},
         ],
-        'connections': [_link('trunk', 'whole', 0), _link('skull', 'whole', 1)] + _chain('whole', 'above_neck', 'head', 'head_uv')
+        'connections': [_link('trunk', 'whole', 0), _link('skull', 'whole', 1)] + _chain('whole', 'tidy', 'above_neck', 'head', 'head_uv')
                        + _chain('above_neck', 'body', 'body_uv') + [_link('head_uv', 'both', 0), _link('body_uv', 'both', 1)]
                        + _chain('both', 'closed', 'shade', 'part'),
         'output': 'part',
@@ -644,7 +647,8 @@ CLOTHES_FROM_BODY = {
     'steps': [
         'group_box marks the faces the garment covers and keep_groups keeps them; several boxes join with group_combine. max_points of keep_groups states how many points the garment has: the later nodes are estimated from it and not from the whole body (up to about 1600 with two clips and polyextrude; reduce a denser body first). The garment has the edge flow of the body and '
         'later takes its weights well.',
-        'The box is a little larger than the garment and two clip nodes cut the hems straight; without them the hems follow the faces of the body in zigzags.',
+        'The box is a little larger than the garment; two clip nodes cut the hems straight after the cloth has its form, and a small fuse takes out the slivers they leave. '
+        'Without clip the hems follow the faces of the body in zigzags.',
         'peak lifts it off the skin (3 to 8 mm for tight cloth, more for loose). sculpt adds folds and looser places along paths, such as those '
         'of picture_trace.',
         'polyextrude with output_back 1 gives it thickness, so the hems are closed.',
@@ -658,16 +662,17 @@ CLOTHES_FROM_BODY = {
             {'id': 'body', 'type': 'tube', 'params': {'radius': [0.16, 0.14], 'height': 0.8, 'rows': 32, 'cols': 48, 'caps': 0, 'center': [0, 1.2, 0]}},
             {'id': 'covered', 'type': 'group_box', 'params': {'element': 'primitive', 'center': [0, 1.2, 0], 'size': [1, 0.6, 1]}},
             {'id': 'cloth', 'type': 'keep_groups', 'params': {'names': 'covered', 'max_points': 1600}},
-            {'id': 'lower_hem', 'type': 'clip', 'params': {'keep': 'above', 'origin': [0, 0.95, 0], 'dir': [0, 1, 0]}},
-            {'id': 'upper_hem', 'type': 'clip', 'params': {'keep': 'below', 'origin': [0, 1.45, 0], 'dir': [0, 1, 0]}},
             {'id': 'lifted', 'type': 'peak', 'params': {'distance': 0.006}},
             {'id': 'folds', 'type': 'sculpt', 'params': {'symmetry': 'x', 'strokes': [
                 {'brush': 'raise', 'path': [[0.05, 1.05, 0.16], [0.12, 1.1, 0.1]], 'radius': 0.05, 'strength': 0.006}]}},
+            {'id': 'lower_hem', 'type': 'clip', 'params': {'keep': 'above', 'origin': [0, 0.95, 0], 'dir': [0, 1, 0]}},
+            {'id': 'upper_hem', 'type': 'clip', 'params': {'keep': 'below', 'origin': [0, 1.45, 0], 'dir': [0, 1, 0]}},
+            {'id': 'no_slivers', 'type': 'fuse', 'params': {'distance': 0.0003}},
             {'id': 'thick', 'type': 'polyextrude', 'params': {'distance': 0.003, 'output_back': 1}},
             {'id': 'uv', 'type': 'uv_auto', 'params': {}},
             {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 60}},
         ],
-        'connections': _chain('body', 'covered', 'cloth', 'lower_hem', 'upper_hem', 'lifted', 'folds', 'thick', 'uv', 'shade'),
+        'connections': _chain('body', 'covered', 'cloth', 'lifted', 'folds', 'lower_hem', 'upper_hem', 'no_slivers', 'thick', 'uv', 'shade'),
         'output': 'shade',
     },
 }

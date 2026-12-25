@@ -12,7 +12,7 @@ from turnaround_spec import FILE, FOLDER, KIND, SIDES, SPARE, VIEWS, direction, 
 MAX_PIXELS = 40000000
 KEYS = ('id', 'type', 'quads', 'points', 'closed', 'handles', 'regular_points', 'corner_angles', 'edge_lengths', 'size', 'views',
         'side_faces', 'side_sure', 'front_back_overlap', 'normal_miss', 'dropped_parts', 'seconds', 'warnings')
-PAINT_KEYS = ('mesh', 'resolution', 'remove_lighting', 'covered', 'unseen', 'outline_match', 'side_faces', 'file', 'bytes', 'sha256',
+PAINT_KEYS = ('mesh', 'group', 'group_side', 'faces', 'resolution', 'remove_lighting', 'covered', 'unseen', 'outline_match', 'side_faces', 'file', 'bytes', 'sha256',
               'mean_rgb', 'left_out', 'directions', 'seconds', 'warnings')
 VIEW_KEYS = ('box', 'flips', 'rim_match', 'normal_share', 'turn', 'up', 'roll', 'overlap', 'used', 'looks_like')
 
@@ -296,6 +296,12 @@ def build_paint(hou, graph, out):
         vertices = prim.vertices()
         faces.append([v.point().number() for v in vertices])
         corners += [(v.attribValue(by_vertex) if by_vertex is not None else v.point().attribValue(by_point))[:2] for v in vertices]
+    chosen = None
+    if p['group']:
+        group = geo.findPrimGroup(str(p['group']))
+        numbers = set(prim.number() for prim in group.prims()) if group is not None else set()
+        chosen = [(k in numbers) == (p['group_side'] == 'inside') for k in range(len(faces))]
+        _need(numbers and any(chosen), 'paint', 'group %s (%s) holds no faces of %s: it must be a primitive group that reaches this node' % (p['group'], p['group_side'], p['mesh']))
     points = np.array(geo.pointFloatAttribValues('P')).reshape(-1, 3)
     uv = np.array(corners, float)
     _need(uv.min() > -1e-3 and uv.max() < 1.001, 'paint', 'the uv of %s leaves the 0-1 square' % p['mesh'])
@@ -303,7 +309,7 @@ def build_paint(hou, graph, out):
     try:
         pictures = cut_views(p, lambda name: read_picture(hou, os.path.join(folder, name)))
         image, facts = paint(points, faces, uv, pictures, p['resolution'], p['remove_lighting'], p['padding'], p['side_faces'],
-                             dict((k, (direction(k), slack(k))) for k in pictures if k not in VIEWS), p['misfits'] == 'use')
+                             dict((k, (direction(k), slack(k))) for k in pictures if k not in VIEWS), p['misfits'] == 'use', chosen)
     except ValueError as error:
         raise ValueError('paint: %s' % error)
     rgba = np.full((p['resolution'], p['resolution'], 4), 255, np.uint8)
@@ -315,7 +321,7 @@ def build_paint(hou, graph, out):
     write_png(path, bytearray(rgba.tobytes()), p['resolution'], True)
     with open(path, 'rb') as stream:
         data = stream.read()
-    info = {'mesh': p['mesh'], 'resolution': p['resolution'], 'remove_lighting': p['remove_lighting'], 'covered': round(facts['covered'], 4),
+    info = {'mesh': p['mesh'], 'group': p['group'], 'group_side': p['group_side'], 'faces': len(faces) if chosen is None else sum(chosen), 'resolution': p['resolution'], 'remove_lighting': p['remove_lighting'], 'covered': round(facts['covered'], 4),
             'unseen': round(facts['unseen'], 4), 'outline_match': dict((k, round(v, 3)) for k, v in facts['outline_match'].items()),
             'side_faces': facts['side_faces'], 'file': FILE, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
             'left_out': facts['left_out'], 'directions': facts['directions'], 'mean_rgb': [round(float(v), 4) for v in image.reshape(-1, 3).mean(axis=0)], 'seconds': round(time.time() - began, 3)}
@@ -368,7 +374,7 @@ def verified_paint(job, request, report):
         return None
     p = validate_sop_request(json.loads(request))[0]['paint']
     if (not isinstance(claimed, dict) or set(claimed) != set(PAINT_KEYS) or os.listdir(folder) != ['color.png']
-            or any(claimed[k] != p[k] for k in ('mesh', 'resolution', 'remove_lighting')) or claimed['file'] != FILE
+            or any(claimed[k] != p[k] for k in ('mesh', 'group', 'group_side', 'resolution', 'remove_lighting')) or claimed['file'] != FILE
             or set(claimed['outline_match']) != set(views_of(p)) or claimed['warnings'] != paint_warnings(claimed)):
         raise ValueError('Paint evidence is missing or inconsistent')
     path = os.path.join(folder, 'color.png')

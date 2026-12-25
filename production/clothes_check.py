@@ -27,6 +27,7 @@ MAX_MESHES = 8
 MAX_MOTIONS = 8
 MAX_TIMES = 240
 MAX_WORK = 1500000  # (body + clothes vertices) x times
+LOWER_FPS = (10., 8., 6.)
 SEEN = .1  # a covered body vertex shows as soon as it is in front of the cloth, so far less than tolerance counts there
 FIX_SECONDS = 110.  # no new correction round is started after this
 LEVELS = (.25, .5, .75, 1.)
@@ -364,6 +365,8 @@ class Garment(Part):
             if best is None or best[3] * (-1 if self.flipped else 1) >= 0:
                 continue
             q = surface.point(best[1], best[2])
+            if _beyond(p, q, surface.normal(best[1])):
+                continue  # skin beside the hem, seen at rest already
             cell = tuple(math.floor(c / step) for c in q)
             hem = min([math.dist(q, s) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)
                        for s in spots.get((cell[0] + x, cell[1] + y, cell[2] + z), ())] + [step])
@@ -379,6 +382,14 @@ def _still(surface, p, face, limit, side):
         return False
     n, q = surface.normal(face), P[a]
     return side * ((p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1] + (p[2] - q[2]) * n[2]) > 0.
+
+
+def _beyond(p, q, normal):
+    """Whether p lies past the edge of the cloth and not in front of or behind it: q, the nearest place of the cloth, is
+    then on its hem, and the way to p runs more along the cloth than across it."""
+    way = [a - b for a, b in zip(p, q)]
+    across = abs(sum(a * b for a, b in zip(way, normal)))
+    return across < .7 * math.sqrt(sum(c * c for c in way))
 
 
 def _depth(p, got, tolerance):
@@ -474,6 +485,8 @@ def _scan(read, body, clothes, times, spec, targets=None):
                 got = garment.surface.among(body.surface.P[v], near, reach)
                 if got is None or got[3] * (-1 if garment.flipped else 1) <= 0 or got[0] <= SEEN * tolerance:
                     continue
+                if _beyond(body.surface.P[v], garment.surface.point(got[1], got[2]), garment.surface.normal(got[1])):
+                    continue  # it slid out past the hem, not through the cloth
                 showing += 1
                 big = max(big, got[0])
                 found['poke'].add(v)
@@ -626,8 +639,12 @@ def _model(read, spec):
     return body, clothes, spec
 
 
+def _work(body, clothes, times):
+    return (len(body.rows) + sum(len(g.rows) for g in clothes)) * len(times)
+
+
 def _fits(body, clothes, times):
-    work = (len(body.rows) + sum(len(g.rows) for g in clothes)) * len(times)
+    work = _work(body, clothes, times)
     if work > MAX_WORK:
         raise CompareRefused('', '%d vertices x times are more than %d: use fewer motions, a lower fps, a lighter mesh, or one '
                                  'garment per call' % (work, MAX_WORK))
@@ -654,6 +671,13 @@ def run(args, runs, import_folder=None):
         raise CompareRefused('skin', 'the .glb has no skin')
     body, clothes, ready = _model(read, spec)
     times, came, parts = _times(read, skin, spec, load)
+    asked = spec['fps']
+    if args.get('fps') is None:
+        for fps in LOWER_FPS:      # nobody asked for the usual fps: look a little less often instead of refusing
+            if _work(body, clothes, times) <= MAX_WORK:
+                break
+            spec['fps'] = ready['fps'] = fps
+            times, came, parts = _times(read, skin, spec, load)
     _fits(body, clothes, times)
     missing = sorted(set().union(body.needs(), *[g.needs() for g in clothes]) - set(times[0][2]))
     for _, _, worlds in times:
@@ -677,6 +701,8 @@ def run(args, runs, import_folder=None):
                      'in the body mesh) are not judged; ok is false when that is more than half of a garment (mostly_not_judged). '
                      'pressed_between_body_parts: one limb pushed into another, which happens without clothes too. own_bones: '
                      'vertices on bones that carry no part of the body; a game moves those by physics, so check them with a recorded motion.'}
+    if spec['fps'] != asked:
+        reply['note'] += ' The meshes are heavy, so fps was lowered from %g to %g; give fps to choose it yourself.' % (asked, spec['fps'])
     if fixer:
         reply['fix'] = _fixed(fixer, found, times, spec, ready, data, runs, began, args)
         reply['note'] += ' The top level describes the file as it was; fix.after describes the written file, read back.'

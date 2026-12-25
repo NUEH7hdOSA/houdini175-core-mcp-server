@@ -97,6 +97,26 @@ class ClothesTests(unittest.TestCase):
         self.assertEqual(caught.exception.path, path, str(caught.exception))
         return str(caught.exception)
 
+    def test_skin_beside_the_hem_is_no_finding(self):
+        flat = lambda p: clothes_check._beyond(p, (0., 0., 0.), (0., 0., 1.))
+        self.assertFalse(flat((0., 0., -.01)))
+        self.assertFalse(flat((.004, 0., .01)))
+        self.assertTrue(flat((0., -.01, .002)))
+
+    def test_heavy_meshes_lower_the_usual_fps(self):
+        times = lambda **extra: self.check('trousers', **extra)
+        usual = times(fps=None)
+        limit = clothes_check.MAX_WORK
+        try:
+            vertices = 19 * 10 * 2 + 4 + 14 * 10
+            clothes_check.MAX_WORK = vertices * (usual['times_checked'] - 1)
+            lowered = times(fps=None)
+            self.assertLess(lowered['settings']['fps'], usual['settings']['fps'])
+            self.assertIn('fps was lowered', lowered['note'])
+            self.refused('', 'trousers', fps=12)
+        finally:
+            clothes_check.MAX_WORK = limit
+
     def test_trousers_are_found_corrected_and_checked_again(self):
         report = self.check('trousers', fix={'name': 'new', 'hide': 'none'})
         self.assertFalse(report['ok'])

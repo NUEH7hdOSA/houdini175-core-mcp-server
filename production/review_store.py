@@ -198,12 +198,18 @@ def model_bytes(source, runs):
         name, wanted, label = source['file'], source['sha256'], source['file']
     else:
         run = os.path.join(runs, source['job'])
+        from compare_skinned import CompareRefused, source_bytes, written_record
+        if written_record(run):     # a .glb of character_rig, hair_locks or clothes_check
+            try:
+                data, label = source_bytes(source, 'model', runs)
+            except CompareRefused as refused:
+                raise ReviewError(refused.path, str(refused))
+            return data, 'glb', label
         try:
             process = job_outputs._read_json(os.path.join(run, 'PROCESS.json'), 'PROCESS.json')
         except ValueError:
             raise ReviewError('model.job', 'no finished job %s in this server folder' % source['job'])
         if process.get('assembly_verified') is True:
-            from compare_skinned import CompareRefused, source_bytes
             try:
                 data, label = source_bytes(source, 'model', runs)
             except CompareRefused as refused:
