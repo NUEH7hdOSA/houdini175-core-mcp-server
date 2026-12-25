@@ -103,7 +103,8 @@ TOPICS = {
     'sculpt': ('shape a mesh with brushes, masks, symmetry and voxels',
         'Sculpt: rough shapes (sphere, tube, sweep, box) -> voxel_build (add, subtract, intersect; blend melts them together) or '
         'merge -> voxel_remesh (one even mesh) -> sculpt with strokes [{brush, path, radius, strength}] -> normal. Paths only need '
-        'to be near the surface (snap 1); one point is a dab. Radius: at least 3 edges of the mesh, strength a tenth to a half of '
+        'to be near the surface (snap 1); one point is a dab. Rough volume: move (path: from, to) for proportions, clay_buildup scribbled over a place to add mass, clay to fill and flatten, '
+        'then smooth; raise and groove for forms on top. Radius: at least 3 edges of the mesh, strength a tenth to a half of '
         'it, in metres (smooth, pinch and mask: a share 0-1). Work from large to small, a smooth stroke over rough places, and '
         'voxel_remesh again before sculpting on a stretched place. symmetry x repeats every stroke on the other side; '
         'sculpt_mirror copies a one-sided change (input 0 after, input 1 before). A stroke across the mirror plane (a mouth) starts a '

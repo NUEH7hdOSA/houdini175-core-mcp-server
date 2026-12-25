@@ -90,7 +90,7 @@ SUMMARY = {
                     'node moved. One smooth motion for all parts, so touching parts stay together; rigid_group keeps hard '
                     'pieces undistorted; pin_group holds ends still. The reply (shape_follows) has the inner distance change '
                     'of each rigid piece, the gaps between parts and the stretch. Drops N: put a normal node after it.',
-    'sculpt': 'Brush strokes on a mesh: raise, dig, smooth, pinch, inflate, groove and mask, each with a path near the surface, '
+    'sculpt': 'Brush strokes on a mesh: raise, clay, clay_buildup, move, dig, smooth, pinch, inflate, groove and mask, each with a path near the surface, '
               'a radius and a strength; symmetry does both sides. Points move, none are added: use an even mesh whose edges are '
               'at most a third of the radius (voxel_remesh or subdivide first). The reply (sculpts) says per stroke what it '
               'touched and how far it moved, with warnings. Drops N: put a normal node after it.',
