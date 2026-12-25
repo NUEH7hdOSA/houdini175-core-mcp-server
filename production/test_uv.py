@@ -249,5 +249,16 @@ class GlbTests(unittest.TestCase):
             self.assertEqual(caught.exception.path, path)
 
 
+class RingOrderTests(unittest.TestCase):
+    def test_corners_are_read_by_vertex_number(self):
+        """polyextrude with a back numbers the vertices of its faces in another order than the faces."""
+        import sculpt_build
+        corner = lambda n: type('Vertex', (), {'linearNumber': lambda self: n})()
+        face = lambda *numbers: type('Face', (), {'vertices': lambda self: [corner(n) for n in numbers], 'numVertices': lambda self: len(numbers)})()
+        geo = type('Geo', (), {'prims': lambda self: [face(3, 4, 5), face(0, 1, 2)], 'vertexFloatAttribValues': lambda self, name: [v for k in range(6) for v in (k, -k, 0)],
+                               'findVertexAttrib': lambda self, name: type('Attrib', (), {'size': lambda self: 3})()})()
+        self.assertEqual(sculpt_build._rings(geo), [[(3, -3), (4, -4), (5, -5)], [(0, 0), (1, -1), (2, -2)]])
+
+
 if __name__ == '__main__':
     unittest.main()

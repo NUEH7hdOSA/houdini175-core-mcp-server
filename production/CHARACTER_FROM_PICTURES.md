@@ -106,7 +106,7 @@ AI には `usage_guide` の `character` に同じ手順を英語で入れてあ�
 
 ## 頭と体の分割・服作り
 
-`sop_graph_examples` の `head_split` は、首で分けて別々の UV を付け、点の位置を保ったままつなぎ直します。`clothes_from_body` は、体の面から服を作り、浮かせて、しわと厚みを付けます。どちらも見積りは通りますが、Houdini での実行はまだ確かめていません。
+`sop_graph_examples` の `head_split` は、首で分けて別々の UV を付け、切り口の点と法線がぴったり合う2つのファイルにします。最後の `part` の `keep_selected` を1（頭）と0（体）にして、2回送ります。`clothes_from_body` は、体の面から服を作り、浮かせて、しわと厚みを付け、裾をまっすぐ切ります。裾は、体が折れる腰の関節の位置を避けて、数センチ上か下で終えると突き抜けにくくなります。どちらも Houdini Core 17.5.460 で動かして確かめています。
 
 ## character_rig
 
