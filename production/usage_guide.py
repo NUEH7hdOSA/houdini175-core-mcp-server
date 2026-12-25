@@ -14,7 +14,7 @@ START = (
         'sop_graph_examples: ready requests to adapt. Both start no Houdini. This text may be cut by your '
         'client, those replies are not.\n3. Before each job send the same arguments to its estimate tool, fix '
         'what it names (error.data.path), then send the job once.\n4. Lost reply: job_result with '
-        'request_sha256, do not resend.\nWhich tool:\n- geometry, cloth, rigid bodies, fitting, LOD, textures, '
+        'request_sha256, do not resend.\nWhich tool:\n- geometry, sculpting, voxels, auto uv, map baking, cloth, rigid bodies, fitting, LOD, textures, '
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
@@ -106,8 +106,12 @@ TOPICS = {
         'to be near the surface (snap 1); one point is a dab. Radius: at least 3 edges of the mesh, strength a tenth to a half of '
         'it, in metres (smooth, pinch and mask: a share 0-1). Work from large to small, a smooth stroke over rough places, and '
         'voxel_remesh again before sculpting on a stretched place. symmetry x repeats every stroke on the other side; '
-        'sculpt_mirror copies a one-sided change (input 0 after, input 1 before). Only a part: brush mask (or mask_group) first, '
-        'then strokes with mask inside or outside. Read sculpts in the reply: warnings, then strokes (touched, max_move). To judge '
+        'sculpt_mirror copies a one-sided change (input 0 after, input 1 before). A stroke across the mirror plane (a mouth) starts a '
+        'little on the other side, or taper leaves a gap in the middle. '
+        'Only a part: brush mask (or mask_group) first, '
+        'then strokes with mask inside or outside. Read sculpts in the reply: warnings, then strokes (touched, max_move): touched_nothing = the path is far off or masked, '
+        'finer_than_the_mesh = larger radius or smaller voxel_size, folded_faces = less strength in more strokes. '
+        'To judge '
         'the look add render with turntable 4-6, change the strokes and send the job again. Finer than the mesh can carry: '
         'topic bake. The example sculpt_form does it in one job.'),
     'bake': ('auto uv, and normal, AO and wear maps from a detailed mesh',
@@ -115,9 +119,12 @@ TOPICS = {
         'row) is the high branch, which need not feed the output; the same shape -> polyreduce -> uv_auto -> normal is the light '
         'mesh and the output. bake {high, resolution, maps} writes artifacts/bake/<map>.png: normal (green +V, flip_green 1 for '
         'DirectX), ao, height (0.5 is the light surface), curvature (0.5 flat, bright edges, dark hollows) and, from the shape '
-        'itself, color, roughness and metallic with worn edges and dirty hollows (bake.wear). sculpt_detail is computed per texel, '
+        'itself, color, roughness and metallic with worn edges and dirty hollows (bake.wear; edge_width sets how wide in m, edge_amount and dirt_amount how much). '
+        'sculpt_detail is computed per texel, '
         'so size may be a few texels wide without a dense mesh. Use the maps in a materials entry as bake_normal, bake_color, '
-        'bake_roughness, bake_metallic (normal_texture, base_color_texture ...). Read bake in the reply: warnings, texel_size '
+        'bake_roughness, bake_metallic (normal_texture, base_color_texture ...); leave base_color, roughness and metallic out '
+        'there, because a number is multiplied with the map. '
+        'Read bake in the reply: warnings, texel_size '
         '(keep details at least 4 texels wide), missed (raise max_distance), covered, uv_overlap. The example bake_detail does it '
         'in one job.'),
     'rigid': ('falling and colliding pieces with a contact report',
@@ -146,8 +153,9 @@ TOPICS = {
         'roughness, metallic on inputs 0-2; with no metallic image set blue "zero"). cop_emboss is a lit '
         'relief picture, not a normal map. The reply gives has_srgb_chunk, min_alpha and mean_rgba of each '
         'PNG, so you need not open it. To use an output, name it in a materials entry (base_color_texture, '
-        'roughness_texture, metallic_texture, emission_texture), give the geometry a uv and assign the '
-        'material with output_material. The example pbr_textures makes a tileable albedo, normal and ORM set.'),
+        'roughness_texture, metallic_texture, emission_texture), give the geometry a uv (uv_auto) and assign the '
+        'material with output_material. The shader multiplies base_color, roughness and metallic by the texture: set them to 1 '
+        'when the image holds the final values (metallic defaults to 0). The example pbr_textures makes a tileable albedo, normal and ORM set.'),
     'render': ('pictures, placement, animation, variations, new HDAs',
         'See, place and vary the result: render draws one Mantra PNG (camera, light, up to 640x480; aovs for '
         'depth and normals, turntable for a contact sheet); scene places up to 16 objects with parents; '
