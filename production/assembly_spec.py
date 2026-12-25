@@ -149,6 +149,9 @@ def validate_assembly(args):
         spec['export'] = validate_export(args['export'], [p['id'] for p in spec['parts']], spec.get('rig'),
                                          [p['id'] for p in spec['parts'] if p['skin']],
                                          [p['id'] for p in spec['parts'] if p['morphs']])
+        if 'glb_patch' in args['export']:
+            from assembly_glb_patch import validate_glb_patch
+            spec['export']['glb_patch'] = validate_glb_patch(args['export']['glb_patch'], spec['parts'], spec.get('rig'))
     return spec
 
 
@@ -910,6 +913,15 @@ def assembly_schema():
                                                                                       'another tool (a .glb or .fbx part) or custom normals. '
                                                                                       'Default false: POSITION deltas only'},
                                                      'render': _render_schema(),
+                                                     'glb_patch': {'type': 'object', 'required': ['reference'], 'additionalProperties': False,
+                                                                   'properties': {'reference': {'type': 'object', 'required': ['file', 'sha256'],
+                                                                                                'additionalProperties': False,
+                                                                                                'properties': {'file': {'type': 'string', 'maxLength': 100},
+                                                                                                               'sha256': {'type': 'string', 'pattern': '^[0-9a-f]{64}$'}}}},
+                                                                   'description': 'export/patched.glb: a copy of the .glb a skinned part came from with only '
+                                                                                  'its skin replaced (joints plus a node per added bone, inverse binds, '
+                                                                                  'JOINTS_0/WEIGHTS_0 per original vertex); every other buffer view, '
+                                                                                  'node, mesh, material and image stays byte-identical, checked on read-back'},
                                                      'hierarchy': hierarchy_schema(),
                                                      'accessories': accessories_schema(),
                                                      'attachments': {'type': 'array', 'minItems': 1, 'maxItems': 64, 'items': {
