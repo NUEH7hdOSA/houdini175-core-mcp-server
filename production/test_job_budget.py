@@ -17,7 +17,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_the_user_sets_it_at_start(self):
         with mock.patch.dict(os.environ, {JOB_BUDGET_ENV: '40'}):
-            server = ProductionServer()
+            server = ProductionServer(None)
         self.assertEqual(server.job_budget, 40)
 
     def test_bad_values_refuse_to_start(self):
@@ -29,7 +29,7 @@ class BudgetTests(unittest.TestCase):
 class ImageTests(unittest.TestCase):
     def test_the_picture_is_its_own_content(self):
         with mock.patch('picture_compare.run', return_value={'views': [], '_picture': b'png'}):
-            reply = ProductionServer().compare_call(1, 'picture_compare', {})
+            reply = ProductionServer(None).compare_call(1, 'picture_compare', {})
         text, image = reply['result']['content']
         self.assertEqual(json.loads(text['text']), {'views': []})
         self.assertEqual((image['type'], image['mimeType'], base64.b64decode(image['data'])), ('image', 'image/png', b'png'))
@@ -37,7 +37,7 @@ class ImageTests(unittest.TestCase):
     def test_a_refusal_names_the_field(self):
         for name in ('picture_compare', 'picture_trace', 'character_rig'):
             self.assertIn(name, production_adapter.FILE_TOOLS)
-            self.assertEqual(ProductionServer().compare_call(1, name, {'colour': 1})['error']['code'], -32602)
+            self.assertEqual(ProductionServer(None).compare_call(1, name, {'colour': 1})['error']['code'], -32602)
 
 
 if __name__ == '__main__':
