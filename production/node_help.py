@@ -39,6 +39,7 @@ INPUTS = {
     'voxel_remesh': 'input 0 any polygons: overlapping parts are welded, holes are closed',
     'sculpt_detail': 'input 0 the detailed mesh (polygons); usually the end of the bake.high branch',
     'uv_auto': 'input 0 the light mesh (polygons)',
+    'quad_reduce': 'input 0 the finished model (polygons, at most 20000 points): quads, or triangles from a GLB or FBX',
     'shape_save': 'input 0 the shape before (or the shape_save before this one), input 1 the same points and faces after the change',
     'shape_apply': 'input 0 the mesh to move; optional input 1 another mesh with the same points that has the saved shapes',
     'shape_transfer': 'input 0 the mesh that gets the shapes, input 1 the mesh that has them; their polygons may differ',
@@ -65,6 +66,11 @@ SUMMARY = {
             'pack by_name and assembly names.',
     'polyreduce': 'PolyReduce 2.0 (LOD): keeps a percentage or a count of polygons or points. Projected points are '
                   'an upper bound (the input count); the reply reports the real counts.',
+    'quad_reduce': 'Fewer polygons, still quads, and the same look: outline, uv seams, material borders, sharp edges, normals and point '
+                   'attributes (weights, saved shapes) stay. goal look finds the smallest number of faces within max_deviation by itself; '
+                   'goal count gives about count faces. Triangulated models are first put back into quads. The reply (quad_reduces) has '
+                   'the faces before and after, the share of quads, the largest distance from the input in both directions, the uv shift '
+                   'and warnings. Relief that is lost can go into a normal map: topic bake.',
     'remesh': 'Even triangles of about target_edge m; declare max_points (points it may make).',
     'fuse': 'Merges points closer than distance m (closes seams after cloth or mirror).',
     'clean': 'Removes degenerate primitives and, by default, unused points.',
@@ -151,7 +157,8 @@ SUMMARY = {
                        'it); writes an integer primitive name per piece (sim_rigid reports piece<n>).',
     'rbd_fracture': 'Fractures a closed mesh into about pieces pieces with a primitive name per piece.',
     'file_import': 'Reads a file the list_import_files tool lists; declare max_points.',
-    'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply).',
+    'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply). '
+                  'With part it reads one part of an earlier assembly_job, bone weights included: so a skinned .glb or .fbx gets here.',
     'test_rubbertoy': 'Built-in rubber toy test model (about 13000 points).',
 }
 
@@ -168,6 +175,19 @@ PARAMETERS = {
     ('group_box', 'size'): 'box size [x, y, z] m; make it a little larger than the elements you want',
     ('group_box', 'partial'): 'primitive groups: 1 takes primitives partly inside, 0 only fully inside',
     ('group_box', 'group_name'): 'optional Houdini group name (shown in the output); later nodes still use the node id',
+    ('quad_reduce', 'goal'): 'look: as few faces as max_deviation and max_uv_shift allow; count: about count faces, whatever the deviation '
+                             '(it is reported)',
+    ('quad_reduce', 'max_deviation'): 'percent of the longest side of the model: the farthest the surface may move, both ways. .1 close-ups, '
+                                      '.3 hardly visible, .5 to 1 for models seen from afar',
+    ('quad_reduce', 'max_uv_shift'): 'percent of the texture: how far the picture may slide on the surface (goal look)',
+    ('quad_reduce', 'count'): 'faces to keep, only with goal count; a few more when the exact number would need triangles',
+    ('quad_reduce', 'weld'): '1 joins points that lie in one place on open edges first (uv seams of a GLB), so no crack opens there; 0 when '
+                             'loose pieces that touch must stay apart',
+    ('quad_reduce', 'join_triangles'): '1 pairs triangles into quads first, never across a uv seam, a material border or a sharp edge',
+    ('quad_reduce', 'crease_angle'): 'degrees; edges sharper than this hold on to their place (180: none)',
+    ('quad_reduce', 'detail_group'): 'points that keep more faces (face, hands, joints that bend). ' + _GROUP_NONE,
+    ('quad_reduce', 'detail_weight'): 'how much more detail_group holds on to its faces; with goal count stay at 1 to 2, more distorts the rest',
+    ('quad_reduce', 'keep_normals'): '1 shades like the input (its normals are carried over); 0 drops N: put a normal node after it',
     ('polyreduce', 'target'): 'poly_percent / pt_percent use percentage; poly_count / pt_count use count',
     ('polyreduce', 'percentage'): 'percent to keep, 1-100 (25 = a quarter); only with a *_percent target',
     ('polyreduce', 'count'): 'polygons or points to keep; only with a *_count target',
@@ -193,6 +213,8 @@ PARAMETERS = {
                                     'moves each section as a whole with the skin under it',
     ('fuse', 'distance'): 'm',
     ('remesh', 'target_edge'): 'edge length m',
+    ('job_output', 'part'): 'id of a part of an earlier assembly_job, in its own place before translate, rotate and scale; sha256 is then '
+                            'parts[].copy.converted.sha256 of that reply (parts[].copy.sha256 for a .bgeo). Empty: the output of a sop_graph_job',
     ('remesh', 'max_points'): 'declared upper bound of the points remesh makes (about 1.2 x surface area / '
                               'target_edge^2, plus some margin); later limits use it, and a job whose remesh makes '
                               'more stops',

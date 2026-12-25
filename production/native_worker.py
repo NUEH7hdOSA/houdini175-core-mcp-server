@@ -87,7 +87,7 @@ def verify_native_readback(cwd, name, geo, reference, source_uv_layers, source_l
 
 
 
-def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None, wedge_info=None, rig_info=None, sim_info=None, fit_info=None, final_info=None, follow_info=None, sculpt_info=None, bake_info=None, shape_info=None, uv_info=None):
+def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bgeo_before, reopened_graph, delivery, glb_source, noise_materials=None, render_info=None, scene_info=None, material_info=None, texture_info=None, animation_info=None, node_ops_info=None, make_hda_info=None, import_info=None, export_info=None, wedge_info=None, rig_info=None, sim_info=None, fit_info=None, final_info=None, follow_info=None, sculpt_info=None, bake_info=None, shape_info=None, uv_info=None, reduce_info=None):
     """Commit the native report only after both independently reopened geometries matched."""
     from native_readback import NATIVE_FILES
     files = {name: fingerprint(cwd, name) for name in NATIVE_FILES}
@@ -144,6 +144,8 @@ def finish_native_delivery(cwd, graph, raw, shape, bounds, layers, uv_layers, bg
         report['uv_layouts'] = uv_info
     if shape_info:
         report['shape_keys'] = shape_info
+    if reduce_info:
+        report['quad_reduces'] = reduce_info
     if bake_info is not None:
         report['bake'] = bake_info
     if final_info is not None:
@@ -201,6 +203,7 @@ def main():
  from shape_follow import KIND as FOLLOW_KIND,checked_follow
  from sculpt_spec import KINDS as SCULPT_KINDS
  from shape_keys import KINDS as SHAPE_KINDS,add_sliders,checked_shape
+ from quad_reduce import KIND as REDUCE_KIND,checked_reduce
  colliders,rests=[dict((l['dst'],l['src']) for l in graph['connections'] if l['input']==slot) for slot in (1,2)]
  for item in graph['nodes']:
   kind=houdini_type(item['type'],item['params']);n=root.createNode(kind,item['id'],run_init_scripts=False);p=item['params'];nodes[item['id']]=n
@@ -210,7 +213,7 @@ def main():
   if item['type']=='attrib_vop':
    from vop_graph import build_vop
    build_vop(n, p['vop'])
-  if item['type'] in SIM_KINDS or item['type'] in (FIT_KIND,FOLLOW_KIND)+SCULPT_KINDS+SHAPE_KINDS:
+  if item['type'] in SIM_KINDS or item['type'] in (FIT_KIND,FOLLOW_KIND,REDUCE_KIND)+SCULPT_KINDS+SHAPE_KINDS:
    from sim_build import build_sim
    build_sim(n, item, colliders.get(item['id']) is not None, item['type']=='sim_solver' and item['id'] in rests)
  for link in graph['connections']:nodes[link['dst']].setInput(link['input'],nodes[link['src']])
@@ -226,6 +229,7 @@ def main():
  from uv_layouts import write_layouts
  uv_info=write_layouts(out, graph)
  shape_info=[checked_shape(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type'] in SHAPE_KINDS]
+ reduce_info=[checked_reduce(hou, item, nodes[item['id']]) for item in graph['nodes'] if item['type']==REDUCE_KIND]
  from vop_graph import check_vop_cook
  for item in graph['nodes']:
   if item['type']=='attrib_vop':check_vop_cook(item['id'], nodes[item['id']])
@@ -351,7 +355,7 @@ def main():
    from native_glb import export_glb
    glb_source = export_glb(hou, hou.node('/obj/job_geometry/'+graph['output']), cwd, imported, bool(noise_materials))
   return finish_native_delivery(cwd, graph, raw, obj_reference, bounds, source_layers, source_uv_layers,
-                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info, sim_info, fit_info, final_info, follow_info, sculpt_info, bake_info, shape_info, uv_info)
+                                bgeo_before, reopened_graph, delivery, glb_source, noise_materials, render_info, scene_info, material_info, texture_info, animation_info, node_ops_info, make_hda_info, import_info, export_info, wedge_info, rig_info, sim_info, fit_info, final_info, follow_info, sculpt_info, bake_info, shape_info, uv_info, reduce_info)
  record_readback(cwd, 'geometry.bgeo.sc', bgeo_before)
  obj = hou.Geometry()
  obj_path = os.path.join(out, 'geometry.obj')
@@ -455,6 +459,8 @@ def main():
   report['uv_layouts'] = uv_info
  if shape_info:
   report['shape_keys'] = shape_info
+ if reduce_info:
+  report['quad_reduces'] = reduce_info
  if bake_info is not None:
   report['bake'] = bake_info
  if final_info is not None:
