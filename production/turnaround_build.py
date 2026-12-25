@@ -7,14 +7,14 @@ import json
 import os
 import re
 
-from turnaround_spec import FILE, FOLDER, KIND, SIDES, SPARE, mesh_file, nodes_of, views_of
+from turnaround_spec import FILE, FOLDER, KIND, SIDES, SPARE, VIEWS, direction, extras, mesh_file, nodes_of, sheet_views, views_of
 
 MAX_PIXELS = 40000000
 KEYS = ('id', 'type', 'quads', 'points', 'closed', 'handles', 'regular_points', 'corner_angles', 'edge_lengths', 'size', 'views',
         'side_faces', 'side_sure', 'front_back_overlap', 'normal_miss', 'dropped_parts', 'seconds', 'warnings')
 PAINT_KEYS = ('mesh', 'resolution', 'remove_lighting', 'covered', 'unseen', 'outline_match', 'side_faces', 'file', 'bytes', 'sha256',
-              'mean_rgb', 'seconds', 'warnings')
-VIEW_KEYS = ('box', 'flips', 'rim_match', 'normal_share')
+              'mean_rgb', 'left_out', 'seconds', 'warnings')
+VIEW_KEYS = ('box', 'flips', 'rim_match', 'normal_share', 'turn', 'up', 'roll', 'overlap', 'used', 'looks_like')
 
 
 def _need(ok, where, message):
@@ -49,25 +49,26 @@ def read_picture(hou, path):
 def cut_views(p, read):
     """{view: (rgb, mask)}; read(file name) gives rgb, alpha."""
     from turnaround_solve import cut_out, panels
-    views = views_of(p)
-    if not p['sheet']:
-        out = {}
-        for view in views:
-            rgb, alpha = read(p[view])
+    out, single = {}, [(view, p[view]) for view in VIEWS if p[view]] + extras(p)
+    if p['sheet']:
+        rgb, alpha = read(p['sheet'])
+        mask = cut_out(rgb, alpha, p['background_tolerance'])
+        views = sheet_views(p)
+        for view, (top, bottom, left, right) in zip(views, panels(mask, len(views))):
+            out[view] = (rgb[top:bottom, left:right], mask[top:bottom, left:right])
+    for view, name in single:
+        rgb, alpha = read(name)
+        try:
             out[view] = (rgb, cut_out(rgb, alpha, p['background_tolerance']))
-        return out
-    rgb, alpha = read(p['sheet'])
-    mask = cut_out(rgb, alpha, p['background_tolerance'])
-    out = {}
-    for view, (top, bottom, left, right) in zip(views, panels(mask, len(views))):
-        out[view] = (rgb[top:bottom, left:right], mask[top:bottom, left:right])
+        except ValueError as error:
+            raise ValueError('%s: %s' % (view, error))
     return out
 
 
 # ---- body ---------------------------------------------------------------------------------------------------------
 
 def warnings(info, target):
-    miss = info['normal_miss']
+    miss = dict((k, v) for k, v in info['normal_miss'].items() if k in VIEWS)
     return [word for word, found in (
         ('no_back_view', 'back' not in info['views']),
         ('not_a_normal_picture', any(v['normal_share'] < .7 for v in info['views'].values())),
@@ -75,28 +76,79 @@ def warnings(info, target):
         ('front_and_back_differ', info['front_back_overlap'] < .85),
         ('side_direction_unsure', info['side_sure'] < .15),
         ('views_do_not_fit_together', max(miss.values()) > 30),
+        ('view_left_out', not all(v['used'] for v in info['views'].values())),
         ('parts_dropped', info['dropped_parts'] > 0), ('has_handles', info['handles'] > 0),
         ('quad_count_off', abs(info['quads'] - target) > .15 * target)) if found]
 
 
-def normal_miss(points, quads, views, zero, scale):
-    """Mean angle between the normals of the mesh and of each picture, where that view sees the mesh."""
+def view_rows(mask):
+    """Rows a view is brought to: its longer side counts, so that a flat top view is not blown up."""
     import numpy as np
-    from quad_mesh import point_normals
-    n, out = point_normals(points, quads), {}
-    for name, view, axis, right, axis_view, sign in views:
-        size = view.inside.shape
-        x = right * points[:, axis] / scale + zero[name]
-        col = np.clip(np.round(x + size[1] / 2. - .5).astype(int), 0, size[1] - 1)
-        row = np.clip(np.round(size[0] - 4 - points[:, 1] / scale + 2 - .5).astype(int), 0, size[0] - 1)
-        depth, cell = np.full(size, -np.inf), (row // 4, col // 4)
-        np.maximum.at(depth, cell, sign * points[:, axis_view])
-        seen = (sign * points[:, axis_view] > depth[cell] - 6 * scale) & (sign * n[:, axis_view] > .3) & view.inside[row, col]
-        if seen.any():
-            shown = np.stack([right * n[:, axis], n[:, 1], sign * n[:, axis_view]], 1)[seen]
-            cosine = (shown * view.n[row, col][seen]).sum(axis=1)
-            out[name] = round(float(np.degrees(np.arccos(np.clip(cosine, -1, 1))).mean()), 2)
-    return out
+    from turnaround_solve import ROWS
+    ys, xs = np.nonzero(mask)
+    return int(ROWS * min(1., 1.6 * (ys.max() + 1 - ys.min()) / max(xs.max() + 1. - xs.min(), 1.))) if len(ys) else ROWS
+
+
+def fitted(points, quads, views, facing, p):
+    """The mesh moved to agree with all views, {view: how it lies} and {view: degrees between drawn and real normals}."""
+    import quad_mesh
+    import view_fit
+    said, miss = {}, {}
+
+    def lay(names, points, most):
+        samples = view_fit.cloud(points, quads)
+        normals = quad_mesh.point_normals(points, quad_mesh.triangles_of(points, quads))
+
+        def attempt(name, turn, up):
+            view = views[name]
+            shot = view_fit.Shot(name, view.inside, turn, up, tilted=name not in VIEWS).fit(samples)
+            view_fit.settle(shot, view.cover, points, quads)
+            shot.overlap = shot.match(samples)
+            angle = round(view_fit.miss_of(shot, view.n, view_fit.DepthMap(shot, samples), points, normals), 2)
+            return shot, angle, shot.overlap >= view_fit.POOR_OVERLAP and angle <= most
+        for name in names:
+            turn, up = facing.get(name) or direction(name)
+            shot, miss[name], good = attempt(name, turn, up)
+            hints[name] = ''
+            if not good and name.startswith('turn') and turn % 180 and attempt(name, 360 - turn, up)[2]:
+                hints[name] = name.replace('turn%d' % turn, 'turn%d' % (360 - turn), 1)       # left and right mixed up
+            shots[name] = shot, good or (p['misfits'] == 'use' and name not in VIEWS)
+
+    def drawn():
+        out = []
+        for name in sorted(shots):
+            shot, used = shots[name]
+            if used:
+                view = views[name]
+                out.append((shot, view.n, view.cover, 1.))
+                if p['symmetry']:
+                    other, normals = shot.mirrored(view.n)
+                    out.append((other, normals, view.cover[:, ::-1], 1.))
+        return out
+    def look_again():
+        samples = view_fit.cloud(points, quads)
+        normals = quad_mesh.point_normals(points, quad_mesh.triangles_of(points, quads))
+        for name, (shot, used) in shots.items():
+            if used:
+                miss[name] = round(view_fit.miss_of(shot, views[name].n, view_fit.DepthMap(shot, samples), points, normals), 2)
+
+    shots, hints = {}, {}
+    base = [name for name in views if name in VIEWS]
+    lay(base, points, view_fit.POOR_NORMALS)
+    if drawn():
+        points = view_fit.improve(points, quads, drawn())
+    more = [name for name in views if name not in VIEWS]
+    if more:
+        look_again()
+        # pictures painted by hand agree less well; the first views say how well these do
+        lay(more, points, min(view_fit.POOR_NORMALS, max(15., 2 * max(miss.values()))))
+        if any(shots[name][1] for name in more):
+            points = view_fit.improve(points, quads, drawn())
+    look_again()
+    for name, (shot, used) in shots.items():
+        said[name] = {'turn': round(float(shot.turn) % 360, 1), 'up': round(float(shot.up), 1), 'roll': shot.roll, 'overlap': round(float(shot.overlap), 3),
+                      'used': bool(used), 'looks_like': hints[name]}
+    return points, said, miss
 
 
 def body_from_views(cut, p):
@@ -105,7 +157,7 @@ def body_from_views(cut, p):
     import quad_mesh
     import turnaround_solve as solve
     flips = {'auto': None, 'opengl': (1, 1, 1), 'directx': (1, -1, 1)}[p['normal_format']]
-    views = dict((name, solve.View(name, rgb, mask, flips=flips)) for name, (rgb, mask) in cut.items())
+    views = dict((name, solve.View(name, rgb, mask, view_rows(mask), flips)) for name, (rgb, mask) in cut.items())
     said = dict((name, {'box': list(v.box), 'flips': list(v.flips), 'rim_match': round(v.rim_match, 3),
                         'normal_share': round(v.unit_share, 3)}) for name, v in views.items())
     flank = [name for name in SIDES if name in views][0]       # of two side views one sets the depth
@@ -142,7 +194,6 @@ def body_from_views(cut, p):
     cell = float(np.clip(np.sqrt(area / (p['target_quads'] / 4.)) / 3.2, 1., 2.5))
     field, corner = solve.field_of(middle, square, known, cell)
     points, quads, facts = quad_mesh.remesh(field, p['target_quads'], p['adaptivity'])
-    shape = quad_mesh.quality(points, quads)
     pixels = points * cell
     width = front.cover.shape[1]
     out = np.stack([pixels[:, 0] + .5 - width / 2., pixels[:, 1], pixels[:, 2] + corner[2]], 1)
@@ -152,16 +203,24 @@ def body_from_views(cut, p):
     if not p['symmetry']:
         shift[0] = -(low[0] + high[0]) / 2
     out = (out + shift) * scale
-    looks = [('front', front, 0, 1, 2, 1)] + ([('back', views['back'], 0, -1, 2, -1)] if 'back' in views else []) + \
-        [(flank, side, 2, 1 if right else -1, 0, -1 if right else 1)]
-    zero = {'front': -shift[0], 'back': shift[0], flank: -shift[2] if right else shift[2]}
+    facing = {flank: (270 if right else 90, 0)}
+    for name in ('left', 'right'):         # the other flank looks the other way, whatever it is called
+        if name in views and name != flank:
+            facing[name] = (90 if right else 270, 0)
+    out, laid, miss = fitted(out, quads, views, facing, p)
+    for name in said:
+        said[name].update(laid[name])
+    low, high = out.min(axis=0), out.max(axis=0)
+    ratio = p['height'] / float(high[1] - low[1])
+    out = (out - np.array([0. if p['symmetry'] else (low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2])) * ratio
+    shape = quad_mesh.quality(out, quads)
     info = {'quads': len(quads), 'points': len(out), 'closed': shape['closed'], 'handles': shape['handles'],
             'regular_points': round(shape['regular_points'], 3),
             'corner_angles': [round(shape['corner_angle_p5'], 1), round(shape['corner_angle_p95'], 1)],
-            'edge_lengths': [round(shape[k] * cell * scale, 6) for k in ('edge_min', 'edge_max')],
+            'edge_lengths': [round(shape[k], 6) for k in ('edge_min', 'edge_max')],
             'size': [round(float(v), 6) for v in out.max(axis=0) - out.min(axis=0)], 'views': said,
             'side_faces': 'right' if right else 'left', 'side_sure': round(float(min(sure, 1)), 3), 'front_back_overlap': round(float(match), 3),
-            'normal_miss': normal_miss(out, quads, looks, zero, scale), 'dropped_parts': int(facts['parts_dropped'])}
+            'normal_miss': miss, 'dropped_parts': int(facts['parts_dropped'])}
     info['warnings'] = warnings(info, p['target_quads'])
     return out, quads, info
 
@@ -198,9 +257,9 @@ def build_turnarounds(hou, graph, folder):
 # ---- paint --------------------------------------------------------------------------------------------------------
 
 def paint_warnings(info):
-    match = info['outline_match'].values()
+    match = [v for k, v in info['outline_match'].items() if k in VIEWS]
     return [word for word, found in (
-        ('picture_does_not_fit_the_mesh', min(match) < .75), ('no_side_view', not set(SIDES) & set(info['outline_match'])),
+        ('picture_does_not_fit_the_mesh', min(match) < .75), ('view_left_out', bool(info['left_out'])), ('no_side_view', not set(SIDES) & set(info['outline_match'])),
         ('no_back_view', 'back' not in info['outline_match']), ('much_is_not_shown', info['unseen'] > .15),
         ('little_of_the_image_is_used', info['covered'] < .25)) if found]
 
@@ -228,7 +287,8 @@ def build_paint(hou, graph, out):
     folder = os.path.join(out, 'imports')
     try:
         pictures = cut_views(p, lambda name: read_picture(hou, os.path.join(folder, name)))
-        image, facts = paint(points, faces, uv, pictures, p['resolution'], p['remove_lighting'], p['padding'], p['side_faces'])
+        image, facts = paint(points, faces, uv, pictures, p['resolution'], p['remove_lighting'], p['padding'], p['side_faces'],
+                             dict((k, direction(k)) for k in pictures if k not in VIEWS), p['misfits'] == 'use')
     except ValueError as error:
         raise ValueError('paint: %s' % error)
     rgba = np.full((p['resolution'], p['resolution'], 4), 255, np.uint8)
@@ -243,7 +303,7 @@ def build_paint(hou, graph, out):
     info = {'mesh': p['mesh'], 'resolution': p['resolution'], 'remove_lighting': p['remove_lighting'], 'covered': round(facts['covered'], 4),
             'unseen': round(facts['unseen'], 4), 'outline_match': dict((k, round(v, 3)) for k, v in facts['outline_match'].items()),
             'side_faces': facts['side_faces'], 'file': FILE, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
-            'mean_rgb': [round(float(v), 4) for v in image.reshape(-1, 3).mean(axis=0)], 'seconds': round(time.time() - began, 3)}
+            'left_out': facts['left_out'], 'mean_rgb': [round(float(v), 4) for v in image.reshape(-1, 3).mean(axis=0)], 'seconds': round(time.time() - began, 3)}
     info['warnings'] = paint_warnings(info)
     return info
 

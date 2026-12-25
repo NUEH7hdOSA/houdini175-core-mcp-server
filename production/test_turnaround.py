@@ -68,6 +68,25 @@ class RequestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'name of a mesh'):
             validate_sop_request(clash)
 
+    def test_further_views(self):
+        p = validate_sop_request(request({'order': 'front_side_back_top', 'extra': 'turn30=a 1.png,turn330up20=b.png'},
+                                         paint={'sheet': 'c.png', 'order': 'left_front', 'extra': 'bottom=d.png'}))[0]
+        body = p['nodes'][0]['params']
+        self.assertEqual(spec.views_of(body), ('front', 'side', 'back', 'top', 'turn30', 'turn330up20'))
+        self.assertEqual(p['imports'], ['n.png', 'a 1.png', 'b.png', 'c.png', 'd.png', 'turnaround_body.obj'])
+        self.assertEqual([spec.direction(v) for v in ('turn30', 'turn330up20', 'turn5down80', 'left', 'top')],
+                         [(30, 0), (330, 20), (5, -80), (90, 0), (0, 90)])
+        for params, word in (({'order': 'front_side_side'}, 'twice'), ({'extra': 'turn90=a.png'}, 'call it left'), ({'extra': 'turn360=a.png'}, 'extra'),
+                             ({'extra': 'turn30=a.obj'}, 'extra'), ({'extra': 'turn30=../a.png'}, 'extra'), ({'extra': 'turn30=a.png,'}, 'extra'),
+                             ({'extra': 'front=a.png'}, 'extra'), ({'order': 'front_side_left'}, 'both flanks'), ({'order': 'side_back'}, 'front'),
+                             ({'order': 'front_side_turn30up95'}, 'order'), ({'misfits': 'x'}, 'misfits')):
+            with self.subTest(params=params), self.assertRaises(ValueError) as caught:
+                validate_sop_request(request(params))
+            self.assertIn(word, str(getattr(caught.exception, 'path', '')) + str(caught.exception))
+        for paint in ({'sheet': 'c.png', 'order': 'nothing'}, {'sheet': 'c.png', 'extra': 'x'}, {'sheet': 'c.png', 'extra': 3}, {'sheet': 'c.png', 'misfits': 'x'}):
+            with self.subTest(paint=paint), self.assertRaises(ValueError):
+                validate_sop_request(request(paint=paint))
+
     def test_worker_refusals_reach_the_reply(self):
         self.assertEqual(build.worker_turnaround_error('x\nValueError: turnaround_body body: too small\n'), 'turnaround_body body: too small')
         self.assertIsNone(build.worker_turnaround_error('ValueError: something else'))
@@ -91,6 +110,19 @@ def shape(p):
         h = np.clip(.5 + .5 * (d - out) / .04, 0, 1)
         out = d * (1 - h) + out * h - .04 * h * (1 - h)
     return out
+
+
+def distance_to_shape(points, rounds=8):
+    """Mean distance to the true surface after the best move and scaling (robust least squares)."""
+    p, middle = points.copy(), points.mean(axis=0)
+    for turn in range(rounds):
+        d = shape(p)
+        n = np.stack([shape(p + e) - shape(p - e) for e in np.eye(3) * 1e-4], 1) / 2e-4
+        design = np.concatenate([n, (n * (p - middle)).sum(axis=1)[:, None]], 1)
+        weight = 1 / (1 + (d / .004) ** 2)
+        s = np.linalg.solve(design.T.dot(design * weight[:, None]), design.T.dot(d * weight))
+        p = p - s[:3] - (p - middle) * s[3]
+    return np.abs(shape(p)).mean()
 
 
 def draw(right, view):
@@ -125,11 +157,14 @@ class PictureTests(unittest.TestCase):
     def setUpClass(cls):
         cls.normal, cls.color = {}, {}
         light = np.array([.3, .7, .65])
-        for name, right, view in (('front', (1, 0, 0), (0, 0, 1)), ('side', (0, 0, 1), (-1, 0, 0)), ('back', (-1, 0, 0), (0, 0, -1))):
+        c, s = np.cos(np.radians(35)), np.sin(np.radians(35))
+        for name, right, view in (('front', (1, 0, 0), (0, 0, 1)), ('side', (0, 0, 1), (-1, 0, 0)), ('back', (-1, 0, 0), (0, 0, -1)),
+                                  ('turn35', (c, 0, -s), (s, 0, c))):
             n, hit, p, size = draw(right, view)
             cls.normal[name] = halved(n * .5 + .5, hit, (.5, .5, 1), size)
             paint = np.where((p[:, 1:2] > .75) & (p[:, 1:2] < 1.) & (np.abs(p[:, :1]) < .25), np.array(CLOTH), np.array(SKIN))
             cls.color[name] = halved(paint_solve.to_srgb(paint * (.3 + .7 * np.maximum(n.dot(light), 0))[:, None]), hit, (1, 1, 1), size)
+        cls.slanted = dict((kind, views.pop('turn35')) for kind, views in (('normal', cls.normal), ('color', cls.color)))
         cls.p = validate_sop_request(request({'target_quads': 3000}))[0]['nodes'][0]['params']
         cls.sheet = np.concatenate([cls.normal[v] for v in ('front', 'side', 'back')], 1)
         cls.points, cls.quads, cls.info = build.body_from_views(build.cut_views(cls.p, lambda name: (cls.sheet, None)), cls.p)
@@ -174,6 +209,37 @@ class PictureTests(unittest.TestCase):
         self.assertTrue(info['closed'])
         self.assertIn('no_back_view', info['warnings'])
 
+    def with_slanted(self, name):
+        cut = dict((k, (v, solve.cut_out(v))) for k, v in list(self.normal.items()) + [(name, self.slanted['normal'])])
+        points, quads, info = build.body_from_views(cut, self.p)
+        return info, distance_to_shape(points)
+
+    def test_a_slanted_view_corrects_the_shape_and_its_angle_is_found(self):
+        info, miss = self.with_slanted('turn28')
+        seen = info['views']['turn28']
+        self.assertTrue(seen['used'] and info['closed'])
+        self.assertAlmostEqual(seen['turn'], 35, delta=4)
+        self.assertEqual(info['warnings'], [])
+        plain = distance_to_shape(self.points)
+        self.assertLess(miss, plain + .0002)      # pictures this small gain little; it must not get worse
+        self.assertLess(miss, .002)
+
+    def test_a_view_named_wrongly_is_left_out(self):
+        info, miss = self.with_slanted('turn325')
+        seen = info['views']['turn325']
+        self.assertEqual((seen['used'], seen['looks_like'], info['warnings']), (False, 'turn35', ['view_left_out']))
+
+    def test_paint_takes_slanted_views(self):
+        pictures = dict(self.color, turn35=self.slanted['color'])
+        colors, middle, facts = self.paint(1., pictures, {'turn35': (35, 0)})
+        self.assertEqual((facts['left_out'], set(facts['outline_match'])), ([], set(pictures)))
+        self.assertGreater(facts['outline_match']['turn35'], .85)
+        _, _, less = self.paint(1.)
+        self.assertLess(facts['unseen'], less['unseen'] + 1e-9)
+        wrong = dict(self.color, top=self.slanted['color'])
+        _, _, facts = self.paint(1., wrong, {'top': (0, 90)})
+        self.assertEqual(facts['left_out'], ['top'])
+
     def test_pictures_that_cannot_be_used(self):
         rows = np.concatenate([self.sheet, self.sheet], 0)
         self.assertEqual([(a < 60, b > 400) for a, b, _, _ in solve.panels(solve.cut_out(rows), 6)][2:4], [(True, False), (False, True)])
@@ -203,13 +269,13 @@ class PictureTests(unittest.TestCase):
                 self.assertTrue((colors[leg].argmax(axis=1) == channel).all())
         self.assertEqual(set(facts['outline_match']), {'left', 'right'})
 
-    def paint(self, remove, colors=None):
+    def paint(self, remove, colors=None, slanted=None):
         n = len(self.quads)
         g = int(np.ceil(np.sqrt(n)))
         corner = np.stack([np.arange(n) % g, np.arange(n) // g], 1) / float(g)
         uv = np.stack([corner + (np.array(c) * .9 + .05) / g for c in ((0, 0), (1, 0), (1, 1), (0, 1))], 1).reshape(-1, 2)
         pictures = dict((k, (v, solve.cut_out(v))) for k, v in (colors or self.color).items())
-        image, facts = paint_solve.paint(self.points, self.quads.tolist(), uv, pictures, 512, remove)
+        image, facts = paint_solve.paint(self.points, self.quads.tolist(), uv, pictures, 512, remove, slanted=slanted)
         at = ((corner + .5 / g) * 512).astype(int)
         return paint_solve.to_linear(image[at[:, 1], at[:, 0]]), self.points[self.quads].mean(axis=1), facts
 

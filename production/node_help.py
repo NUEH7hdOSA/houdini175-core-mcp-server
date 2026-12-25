@@ -164,7 +164,7 @@ SUMMARY = {
                   'GLB meshes); rest names the faces without a part, empty leaves theirs as it is.',
     'turnaround_body': 'Makes a closed all-quad base body from pictures of its front, side and back that show it with its normal '
                        'map drawn on (each view coloured as its viewer sees it: red right, green up, blue towards the viewer), on a '
-                       'plain or transparent background. Edges run around the limbs and are closer together where the shape bends more. '
+                       'plain or transparent background; slanted and top views may be added. Edges run around the limbs and are closer together where the shape bends more. '
                        'Feet at y 0, facing +z. The reply (turnarounds) says how well the views fit together.',
     'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply). '
                   'With part it reads one part of an earlier assembly_job, bone weights included: so a skinned .glb or .fbx gets here.',
@@ -172,6 +172,8 @@ SUMMARY = {
 }
 
 # Parameter notes, by (node type, parameter).  A parameter not listed here keeps its schema range and default.
+from turnaround_spec import EXTRA_NOTE as _E, MISFIT_NOTE as _M, ORDER_NOTE as _O
+_TURNAROUND_NOTES = _O, _E, _M
 _REACH = 'm; how far a face may be from the marked model on another mesh. 0 (default): 5 % of its size'
 _GROUP_NONE = ('id of an upstream group node (group_box, group_normal, group_every, group_expression, '
                'group_combine, group_rename, part_group, or ray with hit_group 1). Empty (default) = none.')
@@ -179,10 +181,12 @@ PARAMETERS = {
     ('turnaround_body', 'sheet'): 'one picture with all views next to each other or in rows: a file of the import folder, as list_import_files names it',
     ('turnaround_body', 'front'): 'front view as a picture of its own, instead of sheet',
     ('turnaround_body', 'side'): 'side view as a picture of its own (or left / right)',
-    ('turnaround_body', 'left'): 'view of the left side of the body; of left and right one sets the depth',
-    ('turnaround_body', 'right'): 'view of the right side of the body; of left and right one sets the depth',
+    ('turnaround_body', 'left'): 'view of the left side of the body; one of left and right sets the depth, both correct the shape',
+    ('turnaround_body', 'right'): 'view of the right side of the body; one of left and right sets the depth, both correct the shape',
     ('turnaround_body', 'back'): 'back view as a picture of its own; without it the back is a smooth copy of the front',
-    ('turnaround_body', 'order'): 'what the sheet shows from left to right (then the next row)',
+    ('turnaround_body', 'order'): _TURNAROUND_NOTES[0],
+    ('turnaround_body', 'extra'): _TURNAROUND_NOTES[1] + '. Every view that fits corrects the shape with its normals and its outline',
+    ('turnaround_body', 'misfits'): _TURNAROUND_NOTES[2],
     ('turnaround_body', 'side_faces'): 'where the body looks in the side view; auto finds it from the other views',
     ('turnaround_body', 'normal_format'): 'opengl: green is up; directx: green is down; auto finds it from the outline',
     ('turnaround_body', 'height'): 'm from the feet to the top',

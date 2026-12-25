@@ -171,7 +171,7 @@ def shrink_picture(values, mask, box, rows):
     down = spread(top - pad * scale, rows + 2 * pad, mask.shape[0])
     across = spread(middle - half * scale, 2 * half, mask.shape[1])
     cover = down.dot(mask.astype(float)).dot(across.T)
-    total = np.stack([down.dot(np.where(mask, values[:, :, k], 0)).dot(across.T) for k in range(values.shape[2])], 2)
+    total = np.stack([down.dot(np.where(mask > 0, values[:, :, k], 0)).dot(across.T) for k in range(values.shape[2])], 2)
     return total / np.maximum(cover, 1e-9)[:, :, None], cover
 
 
@@ -188,6 +188,30 @@ def fill_from_inside(normals, good, wanted):
         normals[todo] = unit(total[todo])
         good |= todo
     return normals
+
+
+def soft_edge(rgb, mask):
+    """How much of each pixel the body covers: smoothly drawn edges mix body and background, and the mask takes in every pixel
+    that shows a trace of the body, which would make thin parts thicker."""
+    core = shrink(mask, 3)
+    if mask.all() or not core.any():
+        return mask.astype(float)
+    ground = np.median(rgb[~mask], axis=0)
+    inner, known = np.where(core[:, :, None], rgb, 0), core
+    for _ in range(4):                       # the colour a little further inside
+        new = grow(known) & mask & ~known
+        total, number = np.zeros_like(inner), np.zeros(mask.shape)
+        for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            there = np.roll(known, step, axis)
+            total += np.where(there[:, :, None], np.roll(inner, step, axis), 0)
+            number += there
+        inner[new] = (total / np.maximum(number, 1)[:, :, None])[new]
+        known = known | new
+    full = inner - ground
+    size = (full * full).sum(axis=2)
+    share = ((rgb - ground) * full).sum(axis=2) / np.maximum(size, 1e-9)
+    edge = known & ~core & (size > .04)
+    return np.where(edge, np.clip(share, 0, 1), mask.astype(float))
 
 
 def unit(v):
@@ -224,7 +248,7 @@ class View(object):
         lengths = np.sqrt((raw[core] ** 2).sum(axis=1)) if core.any() else np.zeros(1)
         self.unit_share = float((np.abs(lengths - 1) < .2).mean())
         mean, cover = shrink_picture(raw, core, self.box, rows)
-        _, self.cover = shrink_picture(raw[:, :, :1], mask, self.box, rows)
+        _, self.cover = shrink_picture(raw[:, :, :1], soft_edge(rgb, mask), self.box, rows)
         self.inside = largest(self.cover >= .5)
         self.n = unit(fill_from_inside(unit(mean), (cover > .25) & self.inside, self.inside))
         self.flips, self.rim_match = self.orient(flips)

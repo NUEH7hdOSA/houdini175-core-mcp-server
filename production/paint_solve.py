@@ -12,7 +12,8 @@ Plain numpy, no Houdini (Python 2.7 worker and 3).  The mesh stands upright, fac
 import numpy as np
 
 from quad_mesh import dot, gather, point_normals, unit
-from turnaround_solve import cut_out, grow, largest, shrink
+from turnaround_solve import grow, largest, shrink
+from view_fit import POOR_OVERLAP, SAMPLES, Shot, axes
 
 BUFFER_ROWS = 480     # height of the depth pictures that tell what is hidden
 CLUSTERS = 8
@@ -79,6 +80,7 @@ class Picture(object):
         pad = 4
         box = (slice(max(top - pad, 0), bottom + pad), slice(max(left - pad, 0), right + pad))
         self.top, self.left = float(top - box[0].start), float(left - box[1].start)
+        self.corner = box[1].start, box[0].start
         self.mask = mask[box]
         rgb, core = to_linear(rgb[box]), shrink(self.mask, max(1, int(round(self.height / 500.))))
         values = np.where(core[:, :, None], rgb, 0)
@@ -104,8 +106,7 @@ class Picture(object):
         """across, up: 0-1 over the outline."""
         return self.left + across * self.width - .5, self.top + (1 - up) * self.height - .5
 
-    def at(self, across, up):
-        x, y = self.pixels(across, up)
+    def at(self, x, y):
         x, y = np.clip(x, 0, self.mask.shape[1] - 1.001), np.clip(y, 0, self.mask.shape[0] - 1.001)
         x0, y0 = x.astype(int), y.astype(int)
         fx, fy = (x - x0)[:, None], (y - y0)[:, None]
@@ -114,22 +115,23 @@ class Picture(object):
 
 
 class Look(object):
-    """One direction the mesh is seen from: right-hand axis, viewing axis (towards the viewer), and what is hidden."""
+    """One direction the mesh is seen from (rows of axes: right, up, towards the viewer), and what is hidden from there.  The
+    picture is laid over the outline of the mesh; a slanted view brings a shot (view_fit.py) that knows its place."""
 
-    def __init__(self, picture, axis, right, axis_view, view, low, high, places):
-        self.picture, self.axis, self.right, self.axis_view, self.view = picture, axis, right, axis_view, view
-        self.low, self.high = low, high
-        self.size = float(high[1] - low[1])
-        self.wide = int(round(BUFFER_ROWS * (high[axis] - low[axis]) / self.size)) + 1
-        cell = self.cell(places)
-        self.depth = np.full((BUFFER_ROWS + 1) * (self.wide + 1), -np.inf)
-        np.maximum.at(self.depth, cell, view * places[:, axis_view])
+    def __init__(self, picture, axes, height, everything, shot=None):
+        self.picture, self.axes, self.shot, self.size = picture, axes, shot, height
+        flat = everything.dot(axes[:2].T)
+        self.low, self.high = flat.min(axis=0), flat.max(axis=0)
+        self.tall, self.wide = [int(round(BUFFER_ROWS * (self.high[k] - self.low[k]) / height)) + 1 for k in (1, 0)]
+        places = everything.dot(axes.T)
+        self.depth = np.full((self.tall + 1) * (self.wide + 1), -np.inf)
+        np.maximum.at(self.depth, self.cell(places), places[:, 2])
         self.trust = self.away_from_rims()
 
     def away_from_rims(self):
         """0 beside a place where one part of the body crosses in front of another, 1 further off.  The outline against the
         empty background is no such place: the picture runs its own colours on there."""
-        depth, step = self.depth.reshape(BUFFER_ROWS + 1, self.wide + 1), STEP_IN_DEPTH * self.size
+        depth, step = self.depth.reshape(self.tall + 1, self.wide + 1), STEP_IN_DEPTH * self.size
         rim = np.zeros(depth.shape, bool)
         for one, other in ((depth[1:], depth[:-1]), (depth[:, 1:], depth[:, :-1])):
             there = np.isfinite(one) & np.isfinite(other)
@@ -148,21 +150,22 @@ class Look(object):
         distance[~inside] = CLEAR_RIM * BUFFER_ROWS
         return np.clip((distance / BUFFER_ROWS - NEAR_RIM) / (CLEAR_RIM - NEAR_RIM), 0, 1).reshape(-1)
 
-    def shares(self, places):
-        across = (places[:, self.axis] - self.low[self.axis]) / max(self.high[self.axis] - self.low[self.axis], 1e-9)
-        return across if self.right > 0 else 1 - across, (places[:, 1] - self.low[1]) / self.size
-
-    def cell(self, places):
-        across, up = self.shares(places)
-        return (np.clip(up, 0, 1) * BUFFER_ROWS).astype(int) * (self.wide + 1) + (np.clip(across, 0, 1) * self.wide).astype(int)
+    def cell(self, flat):
+        up, across = [np.clip((flat[:, k] - self.low[k]) / self.size * BUFFER_ROWS, 0, most).astype(int) for k, most in ((1, self.tall), (0, self.wide))]
+        return up * (self.wide + 1) + across
 
     def read(self, places, normals):
         """Colours, and how squarely each place is seen (0: hidden or turned away)."""
-        across, up = self.shares(places)
-        facing = np.maximum(self.view * normals[:, self.axis_view], 0)
-        cell = self.cell(places)
-        hidden = self.depth[cell] > self.view * places[:, self.axis_view] + .015 * self.size
-        return self.picture.at(across, up), np.where(hidden, 0, facing * self.trust[cell])
+        flat = places.dot(self.axes.T)
+        if self.shot is None:
+            across, up = [(flat[:, k] - self.low[k]) / max(self.high[k] - self.low[k], 1e-9) for k in (0, 1)]
+            x, y = self.picture.pixels(across, up)
+        else:
+            x, y, _ = self.shot.place(places)
+            x, y = x - self.picture.corner[0], y - self.picture.corner[1]
+        facing, cell = np.maximum(normals.dot(self.axes[2]), 0), self.cell(flat)
+        hidden = self.depth[cell] > flat[:, 2] + .015 * self.size
+        return self.picture.at(x, y), np.where(hidden, 0, facing * self.trust[cell])
 
 
 def outline_match(picture, places, low, high, axis, right):
@@ -266,9 +269,17 @@ def corners_of(quads):
     return np.array(points), np.array(corners)
 
 
-def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., padding=8, side_faces='auto'):
+def flank_axes(turn, view):
+    """A side picture whose body looks to the right (turn) or left, laid on the flank at view * x; on the flank it does not
+    show it is seen through the body, which makes these axes left-handed."""
+    return np.array([[0, 0, 1. if turn == 'right' else -1.], [0, 1., 0], [view, 0, 0]])
+
+
+def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., padding=8, side_faces='auto', slanted=None,
+          keep_misfits=False):
     """points (n, 3), faces: lists of point numbers (any winding, outward normals follow from the volume), corner_uv: one
-    uv per face corner in order, pictures {'front', 'back', 'side' or 'left' and 'right': (rgb, mask)}.
+    uv per face corner in order, pictures {'front', 'back', 'side' or 'left' and 'right': (rgb, mask)}; further views
+    are named in slanted {view: (turn, up) degrees}.
     Returns sRGB (resolution, resolution, 3) 0-1 with row 0 at v = 0, and facts for the report."""
     points = np.asarray(points, float)
     triangles, corners = corners_of(faces)
@@ -287,11 +298,12 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     low, high = points.min(axis=0), points.max(axis=0)
     shown = dict((name, Picture(name, *pictures[name])) for name in pictures)
     everything = np.concatenate([places, points])
-    looks, matches, side_turn = [], {}, None
+    height = float(high[1] - low[1])
+    looks, matches, side_turn, left_out = [], {}, None, []
     for name, right, view in (('front', 1, 1), ('back', -1, -1)):
         if name in shown:
             matches[name] = outline_match(shown[name], places, low, high, 0, right)
-            looks.append(Look(shown[name], 0, right, 2, view, low, high, everything))
+            looks.append(Look(shown[name], axes(0 if view > 0 else 180, 0), height, everything))
     turns = {}
     for name in ('side', 'left', 'right'):
         if name in shown:
@@ -300,7 +312,7 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
             matches[name] = found[turns[name]]
     if 'side' in turns:
         side_turn = turns['side']
-        looks += [Look(shown['side'], 2, 1 if side_turn == 'right' else -1, 0, view, low, high, everything) for view in (-1, 1)]
+        looks += [Look(shown['side'], flank_axes(side_turn, view), height, everything) for view in (-1, 1)]
     elif turns:
         # A body that looks to the right shows its right flank, whatever the picture is called.  Two pictures that look the
         # same way (one drawn mirrored), or one alone, go by their names.
@@ -309,7 +321,15 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
         for name, turn in turns.items():
             flank = turn if by_turn and len(turns) == 2 else name
             views = (-1, 1) if len(turns) == 1 else (-1,) if flank == 'right' else (1,)
-            looks += [Look(shown[name], 2, 1 if turn == 'right' else -1, 0, view, low, high, everything) for view in views]
+            looks += [Look(shown[name], flank_axes(turn, view), height, everything) for view in views]
+    for name in sorted(slanted or {}):
+        turn, up = slanted[name]
+        shot = Shot(name, largest(pictures[name][1]), turn, up, tilted=True).fit(everything[::max(1, len(everything) // SAMPLES)])
+        matches[name] = shot.overlap
+        if shot.overlap < POOR_OVERLAP and not keep_misfits:
+            left_out.append(name)
+        else:
+            looks.append(Look(shown[name], shot.axes, height, everything, shot))
     edges = np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
     edges = np.concatenate([edges, edges[:, ::-1]])
     count = len(points)
@@ -321,8 +341,7 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
         at_texels, facing = look.read(places, slants)
         if remove_lighting > 0:
             step = max(1, len(on) // 40000)
-            sideways = np.zeros((3, 3))         # normals as the viewer of this picture sees them
-            sideways[look.axis, 0], sideways[1, 1], sideways[look.axis_view, 2] = look.right, 1, look.view
+            sideways = look.axes.T              # normals as the viewer of this picture sees them
             if look.picture.name not in lights:
                 lights[look.picture.name] = light_of(at_texels[::step], slants[::step].dot(sideways), facing[::step])
             light = lights[look.picture.name]
@@ -359,5 +378,5 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
         filled |= new
     image[~filled] = blank
     facts = {'covered': len(on) / float(resolution ** 2), 'unseen': float((np.max(base, axis=0) < .05).mean()),
-             'outline_match': matches, 'side_faces': side_turn}
+             'outline_match': matches, 'side_faces': side_turn, 'left_out': left_out}
     return image, facts

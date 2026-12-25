@@ -612,7 +612,8 @@ TURNAROUND = {
         'Read turnarounds and paint: warnings first. turntable shows the result from several sides.',
     ],
     'adapt': 'Set sheet to your file names (list_import_files), order to what the sheet shows and height in metres. Without coloured '
-             'pictures leave out paint, materials and output_material. To change a part afterwards put sculpt between body and uv.',
+             'pictures leave out paint, materials and output_material. '
+             'Further views (extra: "turn30=a.png,top=b.png") make the shape more exact. To change a part afterwards put sculpt between body and uv.',
     'request': {
         'delivery': 'hip_bgeo_glb',
         'nodes': [

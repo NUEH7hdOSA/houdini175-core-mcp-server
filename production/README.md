@@ -1137,7 +1137,7 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 ### 三面図・四面図から素体とテクスチャを作る（turnaround_body・paint）
 
-`turnaround_body` は、法線マップが描かれた正面・横・背面の絵から、四角形だけの閉じた素体メッシュを作ります。辺は手足を輪切りにする向きに流れ、曲がりの強い所ほど面が細かくなります。面の数は `target_quads` でおおよそ指定します。`paint` ブロックは、色付きの三面図・四面図から、継ぎ目の見えない色テクスチャ `artifacts/paint/color.png` を作ります。絵に描かれた陰影は `remove_lighting` で取り除けます。すでにあるメッシュにも使えます。使い方は [TURNAROUND.md](TURNAROUND.md) にあります。
+`turnaround_body` は、法線マップが描かれた正面・横・背面の絵から、四角形だけの閉じた素体メッシュを作ります。辺は手足を輪切りにする向きに流れ、曲がりの強い所ほど面が細かくなります。面の数は `target_quads` でおおよそ指定します。斜め・上面の絵を足すと形がより正確になり、ほかの絵と合わない絵は外して警告します。`paint` ブロックは、色付きの三面図・四面図から、継ぎ目の見えない色テクスチャ `artifacts/paint/color.png` を作ります。絵に描かれた陰影は `remove_lighting` で取り除けます。すでにあるメッシュにも使えます。使い方は [TURNAROUND.md](TURNAROUND.md) にあります。
 
 ### 注釈とパーツ名（review_*・part_group・part_names）
 
