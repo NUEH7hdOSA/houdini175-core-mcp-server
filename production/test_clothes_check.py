@@ -163,6 +163,14 @@ class ClothesTests(unittest.TestCase):
         self.assertFalse(report['fix']['written'])
         self.assertEqual(set(os.listdir(self.runs)), before)
 
+    def test_clothes_that_were_not_judged_do_not_pass(self):
+        sunk = scene()
+        sunk['meshes'][3]['positions'] = [c - .09 * (k % 3 == 2) for k, c in enumerate(sunk['meshes'][3]['positions'])]
+        report = self.check('charm', skin=write(self.folder, 'sunk.glb', glb_io.write_glb(sunk)))
+        self.assertEqual((report['ok'], report['clothes'][0]['judged_vertices']), (False, 0))
+        self.assertEqual(report['clothes'][0]['inside_body']['vertices'], 0)
+        self.assertIn('mostly_not_judged', report['findings'])
+
     def test_bones_of_its_own_are_left_alone(self):
         chained = scene()
         chained['joints'].append({'name': 'swing', 'parent': 0, 'world': glb_io.IDENTITY})

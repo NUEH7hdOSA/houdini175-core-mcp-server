@@ -42,6 +42,7 @@
 | `under_the_body_at_rest` | 静止時からもう体の中にある頂点。判定しません。先に形を直します |
 | `over_open_places` | 体のメッシュの穴や端の先にある頂点。判定しません |
 | `pressed_between_body_parts` | 腕と胴のように、体どうしが押し合う場所。服がなくても起こります |
+| `judged_vertices` | 体と比べた頂点の数。服の半分より少ないと `mostly_not_judged` が出て、突き抜けがなくても `ok` は `false` になります |
 | `own_bones` | 揺れ用の骨などに付いた頂点。用意した動きでは揺れません |
 
 ## 直し方

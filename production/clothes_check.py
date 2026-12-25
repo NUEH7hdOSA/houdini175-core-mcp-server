@@ -506,6 +506,16 @@ def _scan(read, body, clothes, times, spec, targets=None):
     return out, rows
 
 
+def _judged(garment, tolerance):
+    """How many vertices of a garment were compared with the body at all."""
+    return sum(garment.deep[v] <= tolerance and v not in garment.open for v in garment.used)
+
+
+def _passed(clothes, found, tolerance):
+    """Nothing fails, and at least half of every garment was judged: a check that looked at nothing is no pass."""
+    return not any(f['inside'] or f['showing'] for f in found) and all(2 * _judged(g, tolerance) >= len(g.used) for g in clothes)
+
+
 def _score(found):
     return sum(sum(v[0] for v in f['inside'].values()) + sum(v[0] for v in f['showing'].values()) for f in found), \
         sum(len(f['inside']) + len(f['showing']) for f in found)
@@ -530,7 +540,7 @@ def _report(body, clothes, found, tolerance):
             'vertex': part.origin[value[3]][1], 'rest_position': [round(c, 4) for c in part.rest[value[3]]]}
         tucked = sum(garment.deep[v] > tolerance for v in garment.used)
         own = garment.own_bones
-        out.append({'mesh': garment.item['mesh'], 'vertices': len(garment.used), 'covers_body_vertices': len(garment.covered),
+        out.append({'mesh': garment.item['mesh'], 'vertices': len(garment.used), 'judged_vertices': _judged(garment, tolerance), 'covers_body_vertices': len(garment.covered),
                     'inside_body': {'vertices': len(f['inside']), 'passed_through': len(f['through']), 'times': f['inside_times'],
                                     'deepest': spot(garment, f['deepest'])},
                     'body_showing': {'vertices': len(f['showing']), 'times': f['showing_times'], 'largest': spot(body, f['largest'])},
@@ -542,6 +552,7 @@ def _report(body, clothes, found, tolerance):
                     {'ratio': round(f['stretch'][0], 3), 'motion': f['stretch'][1][0], 'time': round(f['stretch'][1][1], 4)}})
         findings |= {'clothes_inside_body'} if f['inside'] else set()
         findings |= {'body_showing_through'} if f['showing'] else set()
+        findings |= {'mostly_not_judged'} if 2 * _judged(garment, tolerance) < len(garment.used) else set()
         findings |= {'under_the_body_at_rest'} if tucked else set()
         findings |= {'clothes_with_own_bones'} if own else set()
     return out, sorted(findings)
@@ -655,7 +666,7 @@ def run(args, runs, import_folder=None):
         fixer = Fixer(read, body, clothes, ready)
     found, rows = _scan(read, body, clothes, times, ready, fixer and fixer.targets)
     listed, findings = _report(body, clothes, found, spec['tolerance'])
-    reply = {'ok': not any(f['inside'] or f['showing'] for f in found), 'findings': findings, 'clothes': listed,
+    reply = {'ok': _passed(clothes, found, spec['tolerance']), 'findings': findings, 'clothes': listed,
              'times_with_findings': [r for r in rows if 'clothes' in r], 'times_checked': len(times), 'motions': came,
              'ready_motion_joints': parts, 'skin': skin,
              'settings': dict((k, round(ready[k], 5)) for k in ('tolerance', 'cover', 'reach', 'fps')), 'started_houdini': False,
@@ -663,7 +674,7 @@ def run(args, runs, import_folder=None):
                      'passed_through of them are loose cloth a limb went through, so it lies on the wrong side (deepest is at most reach there); '
                      'body_showing: body vertices the clothes cover at rest that come out in front of them (from a tenth of tolerance on, since they are seen at once). where groups both by the '
                      'joint the vertex follows most. under_the_body_at_rest vertices (tucked in, or a bad fit) and over_open_places vertices (past the edge of a hole '
-                     'in the body mesh) are not judged. '
+                     'in the body mesh) are not judged; ok is false when that is more than half of a garment (mostly_not_judged). '
                      'pressed_between_body_parts: one limb pushed into another, which happens without clothes too. own_bones: '
                      'vertices on bones that carry no part of the body; a game moves those by physics, so check them with a recorded motion.'}
     if fixer:
@@ -712,7 +723,7 @@ def _fixed(fixer, found, times, spec, ready, data, runs, began, args):
     if remaining:
         warnings.append('%d vertices still fail: see after.where. Places near a hem, on loose cloth or where the body folds into itself are '
                         'not hidden; try a larger fix.blend or cover, a smaller fix.margin, or change the shape there' % remaining)
-    reply = {'written': True, 'ok': not remaining, 'job': job, 'file': name, 'sha256': digest, 'bytes': len(new),
+    reply = {'written': True, 'ok': _passed(clothes, result, spec['tolerance']), 'job': job, 'file': name, 'sha256': digest, 'bytes': len(new),
              'weights': changes['report'], 'hidden_body_faces': dict((m, len(f)) for m, f in changes['hidden'].items()),
              'largest_move_at_rest': round(fixer.rest_move(), 6), 'before': _count(found), 'after': dict(_count(result), clothes=listed, findings=findings,
              times_with_findings=[r for r in rows if 'clothes' in r]), 'warnings': warnings,
