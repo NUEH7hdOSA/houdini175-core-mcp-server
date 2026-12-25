@@ -5,6 +5,7 @@ Also the time limit of a job, which job_runner uses. Python 3 (parent), no Houdi
 from sim_spec import has_simulation
 from sculpt_spec import has_sculpt
 from shape_follow import has_follow
+from quad_reduce import has_reduce
 from shape_keys import has_shapes
 from surface_fit import has_fit
 
@@ -15,7 +16,7 @@ MAX_MESSAGE_BYTES = 32768
 
 def job_seconds(name, args):
     """Seconds the worker of this request may run before it is stopped."""
-    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args) or has_shapes(args):
+    if has_simulation(args) or has_fit(args) or has_follow(args) or has_sculpt(args) or has_shapes(args) or has_reduce(args):
         return LONGEST_SECONDS
     if not isinstance(args, dict):
         return SHORT_SECONDS
@@ -62,6 +63,7 @@ def limits():
     import shape_follow
     import shape_keys
     import surface_fit
+    import uv_view
     import vex_policy
     return {
         'request': {'message_bytes': MAX_MESSAGE_BYTES},
@@ -75,7 +77,7 @@ def limits():
             'shape_follow_rigid_pieces': shape_follow.MAX_PIECES,
             'shape_apply_weights': shape_keys.MAX_SHAPES,
             'sculpt_strokes_per_node': sculpt_spec.MAX_STROKES, 'sculpt_path_points_per_stroke': sculpt_spec.MAX_PATH,
-            'voxels_across': sculpt_spec.VOXEL_LIMIT, 'bake_resolution': max(bake_spec.RESOLUTIONS),
+            'voxels_across': sculpt_spec.VOXEL_LIMIT, 'uv_auto_tries': sculpt_spec.PARAMS['uv_auto']['tries'][2], 'bake_resolution': max(bake_spec.RESOLUTIONS),
             'bake_texels_times_samples': bake_spec.MAX_WORK,
             'vex_nodes': vex_policy.MAX_VEX_NODES, 'texture_nodes': cop_spec.MAX_NODES, 'surface_layers': surface_spec.MAX_LAYERS, 'texture_resolution': max(cop_spec.RESOLUTIONS),
             'materials': material_spec.MAX_MATERIALS, 'scene_objects': scene_spec.MAX_OBJECTS,
@@ -104,6 +106,7 @@ def limits():
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},
+        'uv_view': {'triangles': uv_view.MAX_FACES, 'meshes': uv_view.MAX_PARTS},
         'hip_edit_job': {'edits': hip_edit.MAX_EDITS, 'seconds': LONG_SECONDS},
         'hip_rig_job': {'chains': assembly_chains.MAX_CHAINS, 'bones': assembly_chains.MAX_ADDED_BONES,
                         'weight_ranges': assembly_chains.MAX_RANGES, 'points': hip_rig.MAX_POINTS, 'seconds': LONG_SECONDS},
