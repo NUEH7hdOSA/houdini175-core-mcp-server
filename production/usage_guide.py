@@ -266,7 +266,7 @@ TOPICS = {
         '(shrinkwrap, detangle_collider, sim_solver). Faces are taken out of the body only under cloth that covers them; keep the '
         'source file for other outfits, or use hide none. fix.after not ok: with a tight garment try blend 0.08 or cover 0.05; '
         'where a limb folds sharply some touching stays. Skirts, coat tails and capes that hang loose: '
-        'cloth_motion_job {skin, body, garment, motions}, with character_rig bind follow before it; it simulates the cloth over the moving body and gives the garment bones and animations. '
+        'cloth_motion_job {skin, body, garment, motions}, with character_rig bind follow before it, a belt on top goes into over; it simulates the cloth over the moving body and gives the garment bones and animations. '
         'For swinging by the game alone: assembly_job rig.add_chains with colliders, and check a motion recorded in the game. The ready '
         'motions are tests, no animations to deliver.'),
     'character': ('a whole character from drawn pictures: body, hair, clothes, textures, bones',
