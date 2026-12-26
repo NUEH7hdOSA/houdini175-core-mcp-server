@@ -200,6 +200,47 @@ class Surface:
         return math.acos(max(-1., min(1., sum(x * y for x, y in zip(u, v)) / size))) if size > 0. else 0.
 
 
+def crossings(a, b):
+    """Where edges of one posed surface go through faces of the other, both ways: [(x, y, z)].  Both need their grid.
+    Two surfaces that began apart can only have got past each other, or into each other, where something crosses."""
+    out = []
+    for one, other in ((a, b), (b, a)):
+        ends, grid, cell, floor = {}, other.grid, other.cell, math.floor
+        for t in one.triangles:
+            for v in t:
+                ends.setdefault(one.weld[v], v)
+        faces, P = other.triangles, other.P
+        for i, j in one.edges:
+            p, q = one.P[ends[i]], one.P[ends[j]]
+            near = set()
+            for x in range(floor(min(p[0], q[0]) / cell), floor(max(p[0], q[0]) / cell) + 1):
+                for y in range(floor(min(p[1], q[1]) / cell), floor(max(p[1], q[1]) / cell) + 1):
+                    for z in range(floor(min(p[2], q[2]) / cell), floor(max(p[2], q[2]) / cell) + 1):
+                        near.update(grid.get((x, y, z), ()))
+            for t in near:
+                where = _pierced(p, q, *[P[v] for v in faces[t]])
+                if where:
+                    out.append(where)
+                    break
+    return out
+
+
+def _pierced(p, q, a, b, c):
+    """The place where the line from p to q goes through the triangle, or None."""
+    ux, uy, uz, vx, vy, vz = b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]
+    nx, ny, nz = uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx
+    before = nx * (p[0] - a[0]) + ny * (p[1] - a[1]) + nz * (p[2] - a[2])
+    after = nx * (q[0] - a[0]) + ny * (q[1] - a[1]) + nz * (q[2] - a[2])
+    if (before > 0.) == (after > 0.):
+        return None
+    s = before / (before - after)
+    x, y, z = (p[k] + s * (q[k] - p[k]) for k in range(3))
+    wx, wy, wz, size = x - a[0], y - a[1], z - a[2], nx * nx + ny * ny + nz * nz
+    v = (nx * (wy * vz - wz * vy) + ny * (wz * vx - wx * vz) + nz * (wx * vy - wy * vx)) / size
+    w = (nx * (uy * wz - uz * wy) + ny * (uz * wx - ux * wz) + nz * (ux * wy - uy * wx)) / size
+    return (x, y, z) if v >= -1e-9 and w >= -1e-9 and v + w <= 1. + 1e-9 else None
+
+
 _RINGS = {}
 
 

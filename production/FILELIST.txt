@@ -250,6 +250,11 @@ test_sim.py
 test_turntable.py
 test_usage_guide.py
 usage_guide.py
+cloth_bones.py
+cloth_motion.py
+cloth_motion_worker.py
+cloth_over.py
+test_cloth_motion.py
 cloth_report.py
 cloth_vex.py
 group_preview.py
@@ -288,6 +293,11 @@ turnaround_spec.py
 turnaround_solve.py
 quad_mesh.py
 view_fit.py
+head_solve.py
+head_views.py
+paint_lines.py
+test_paint_lines.py
+test_head_solve.py
 paint_solve.py
 turnaround_build.py
 test_turnaround.py

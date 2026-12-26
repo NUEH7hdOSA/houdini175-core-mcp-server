@@ -601,6 +601,47 @@ WORN_PROP = {
     },
 }
 
+HEAD_ON_BODY = {
+    'goal': 'Put a head made on its own (turnaround_body form head) on a figure: the old head goes, a neck runs up into the new one, no hole shows.',
+    'steps': [
+        'body_cut takes the old head off with a slanted plane, higher at the nape than under the chin (dir up and forward), about two centimetres above the collar or the shoulders.',
+        'place brings the new head to size (its crown and chin where picture_compare shows those of the picture) and moves it to the top of the body.',
+        'neck is a tube as wide as the cut, a taper to fit both ends, that starts below the cut and ends inside the skull: it reaches at least two centimetres into both. Open ends (caps 0) stay inside.',
+        'trunk joins body and neck, uv_auto once for both, so that the neck shares the texture of the body; the head keeps its own uv for the face.',
+        'Send the request twice as in head_split: part with keep_selected 1 gives the head, 0 the body with the neck. Look at it from the front, the side, slanted from below: '
+        'picture_compare with close_up.',
+        'Colours of the face: paint in the job of the head, with mesh shade, group skull, sheet = the coloured head, lines = the normals the head was made from, resolution 2048. '
+        'Hair must be part of that mesh when the coloured pictures show hair: merge it before shade.',
+        'character_rig afterwards: bind body for trunk and rigid on the head bone for the head; the neck then bends with the body inside the head.',
+    ],
+    'adapt': 'Replace old with file_import or job_output of the figure and new_head with that of the head; measure the neck of the figure at the cut (inspect_assembly or measure in the review page) for radius and center.',
+    'request': {
+        'delivery': 'hip_bgeo_glb',
+        'nodes': [
+            {'id': 'old', 'type': 'tube', 'params': {'radius': [0.05, 0.16], 'height': 0.7, 'rows': 10, 'cols': 24, 'caps': 1, 'center': [0, 1.1, 0]}},
+            {'id': 'body_cut', 'type': 'clip', 'params': {'keep': 'below', 'origin': [0, 1.4, 0], 'dir': [0, 0.85, 0.527]}},
+            {'id': 'new_head', 'type': 'sphere', 'params': {'radius': 0.12, 'center': [0, 0.12, 0], 'rows': 16, 'cols': 24}},
+            {'id': 'place', 'type': 'xform', 'params': {'scale': [0.98, 0.98, 0.98], 'translate': [0, 1.42, 0.01]}},
+            {'id': 'neck', 'type': 'tube', 'params': {'radius': [0.046, 0.05], 'height': 0.16, 'rows': 5, 'cols': 20, 'caps': 0, 'center': [0, 1.42, 0]}},
+            {'id': 'trunk', 'type': 'merge', 'params': {}},
+            {'id': 'trunk_uv', 'type': 'uv_auto', 'params': {}},
+            {'id': 'head_uv', 'type': 'uv_auto', 'params': {}},
+            {'id': 'skull', 'type': 'group_box', 'params': {'element': 'primitive', 'center': [0, 1.5, 0], 'size': [2, 2, 2]}},
+            {'id': 'both', 'type': 'merge', 'params': {}},
+            {'id': 'shade', 'type': 'normal', 'params': {'cusp_angle': 70}},
+            {'id': 'part', 'type': 'blast', 'params': {'group': 'skull', 'keep_selected': 1}},
+        ],
+        'connections': [
+            {'src': 'old', 'dst': 'body_cut', 'input': 0}, {'src': 'new_head', 'dst': 'place', 'input': 0},
+            {'src': 'body_cut', 'dst': 'trunk', 'input': 0}, {'src': 'neck', 'dst': 'trunk', 'input': 1}, {'src': 'trunk', 'dst': 'trunk_uv', 'input': 0},
+            {'src': 'place', 'dst': 'head_uv', 'input': 0}, {'src': 'head_uv', 'dst': 'skull', 'input': 0},
+            {'src': 'trunk_uv', 'dst': 'both', 'input': 0}, {'src': 'skull', 'dst': 'both', 'input': 1},
+            {'src': 'both', 'dst': 'shade', 'input': 0}, {'src': 'shade', 'dst': 'part', 'input': 0},
+        ],
+        'output': 'part',
+    },
+}
+
 HEAD_SPLIT = {
     'goal': 'Cut a figure at the neck, give head and body their own uv, and deliver them as two files that meet without a gap or a line.',
     'steps': [
@@ -733,7 +774,7 @@ PAINT_MESH = {
     },
 }
 
-EXAMPLES = {'head_split': HEAD_SPLIT, 'clothes_from_body': CLOTHES_FROM_BODY, 'turnaround': TURNAROUND, 'paint_mesh': PAINT_MESH, 'layered_surface': LAYERED_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
+EXAMPLES = {'head_on_body': HEAD_ON_BODY, 'head_split': HEAD_SPLIT, 'clothes_from_body': CLOTHES_FROM_BODY, 'turnaround': TURNAROUND, 'paint_mesh': PAINT_MESH, 'layered_surface': LAYERED_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
             'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG,
             'sculpt_form': SCULPT_FORM, 'shape_keys': SHAPE_KEYS, 'bake_detail': BAKE_DETAIL, 'uv_layouts': UV_LAYOUTS, 'rigid_drop': RIGID_DROP, 'lod': LOD, 'quad_light': QUAD_LIGHT,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}

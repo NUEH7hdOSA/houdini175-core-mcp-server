@@ -179,9 +179,12 @@ class Fixer:
 
     # ---- the order of corrections --------------------------------------------------------------------------------
 
-    def solve(self, found, times, late):
-        look = lambda aims=None: cc._scan(self.read, self.body, self.clothes, times, self.spec, aims)[0]
-        shares, best, current = {}, (cc._score(found), {}, found), found
+    def solve(self, found, was, times, late):
+        """was: the rows of _scan for the file as it is.  Garments only meet the body, so each one keeps its own best round."""
+        look = lambda aims=None: cc._scan(self.read, self.body, self.clothes, times, self.spec, aims)
+        shares, current = {}, found
+        best = [(cc._score([f]), {}, f) for f in found]
+        refused = [[] for _ in found]
         if self.targets and cc._score(found)[1]:
             for _ in range(cc.ROUNDS):
                 fresh = dict((g.index, self._spread(g, dict((v, s) for v, s in current[k]['need'].items() if v in self.targets.get(g.index, {})),
@@ -190,13 +193,21 @@ class Fixer:
                     break
                 shares = fresh
                 self._apply(shares)
-                current = look(self.targets)
-                if cc._score(current) < best[0]:
-                    best = cc._score(current), shares, current
-                if not best[0][1]:
+                current, rows = look(self.targets)
+                for k, garment in enumerate(self.clothes):
+                    score = cc._score([current[k]])
+                    if score >= best[k][0]:
+                        continue
+                    worse = cc._worse(was, rows, garment.item['mesh'], self.spec['tolerance'])
+                    if worse:
+                        refused[k] = worse
+                    else:
+                        best[k], refused[k] = (score, shares.get(garment.index, {}), current[k]), []
+                if not any(b[0][1] for b in best):
                     break
-            self._apply(best[1])
-        shares, state = best[1], best[2]
+            shares = dict((g.index, b[1]) for g, b in zip(self.clothes, best) if b[1])
+            self._apply(shares)
+        state = [b[2] for b in best]
         if late():
             self.warnings.append('the time for corrections ran out; use fewer motions or one garment per call for a better result')
         hidden = self._hide(state, late, look)
@@ -212,7 +223,7 @@ class Fixer:
         for garment in self.clothes:
             for v in shares.get(garment.index, {}):
                 rows.setdefault(garment.item['mesh'], {})[garment.origin[v][1]] = garment.rows[v][1]
-        return {'weights': rows, 'hidden': hidden, 'report': report}
+        return {'weights': rows, 'hidden': hidden, 'report': report, 'refused': [w for k in refused for w in k]}
 
     def _hide(self, state, late, look):
         """{mesh: set of triangle numbers} to take out of the body."""

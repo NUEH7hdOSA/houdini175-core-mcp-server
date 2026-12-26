@@ -18,7 +18,7 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body, and the fix: clothes_check\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; a whole character from pictures: usage_guide topic character\n- show a uv layout to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; a whole character from pictures: usage_guide topic character\n- show a uv layout to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- notes from the user on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -32,7 +32,7 @@ STEPS = (
         'has, and code.changed_on_disk_since_start (true: the user restarts the MCP server before you use '
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
         'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, body_hang, rigid_drop, lod, '
-        'turnaround, paint_mesh, head_split, clothes_from_body, sculpt_form, shape_keys, bake_detail, uv_layouts, quad_light, '
+        'turnaround, paint_mesh, head_on_body, head_split, clothes_from_body, sculpt_form, shape_keys, bake_detail, uv_layouts, quad_light, '
         'layered_surface, worn_prop, group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
         'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
         'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
@@ -117,7 +117,7 @@ TOPICS = {
         'was not used; views[].looks_like names the direction it does show. Colour: paint {sheet of the same views in colour, remove_lighting 1 or 0} writes paint/color.png; use it as '
         'base_color_texture paint_color. A mesh that is already there works too: file_import or job_output (upright, facing +z) -> uv_auto '
         'unless it has a uv -> paint {sheet, order front_left_back_right}; four views may also stand in two rows. Example paint_mesh. '
-        'picture_does_not_fit_the_mesh: another pose, or the mesh faces another way (xform first). Changes afterwards: sculpt between turnaround_body and uv_auto, or job_output in a new job; '
+        'A face needs pictures of its own: the bald head alone as normal maps (front, side, back, and best frontleft_frontright on a second sheet in extra) with form head, target_quads 12000, adaptivity 1, height from crown to chin; it gives eyes, nose, mouth and ears that agree in all views; its colours: paint with the coloured head as sheet and the normals as lines, group = the head, mesh = head and hair. picture_does_not_fit_the_mesh: another pose, or the mesh faces another way (xform first). Changes afterwards: sculpt between turnaround_body and uv_auto, or job_output in a new job; '
         'exports writes obj, fbx, stl; bake adds normal and AO maps. The example turnaround does it in one job.'),
     'sculpt': ('shape a mesh with brushes, masks, symmetry and voxels',
         'Sculpt: rough shapes (sphere, tube, sweep, box) -> voxel_build (add, subtract, intersect; blend melts them together) or '
@@ -265,8 +265,9 @@ TOPICS = {
         'and hand meshes in body as well. Fits that are wrong at rest (under_the_body_at_rest) are not judged: correct the shape first '
         '(shrinkwrap, detangle_collider, sim_solver). Faces are taken out of the body only under cloth that covers them; keep the '
         'source file for other outfits, or use hide none. fix.after not ok: with a tight garment try blend 0.08 or cover 0.05; '
-        'where a limb folds sharply some touching stays. Long skirts and capes: weights carry them through walking, but for deep '
-        'squats add swinging bones (assembly_job rig.add_chains, colliders) and check a motion recorded in the game. The ready '
+        'where a limb folds sharply some touching stays. Skirts, coat tails and capes that hang loose: '
+        'cloth_motion_job {skin, body, garment, motions}, with character_rig bind follow before it, a belt on top goes into over; it simulates the cloth over the moving body and gives the garment bones and animations. '
+        'For swinging by the game alone: assembly_job rig.add_chains with colliders, and check a motion recorded in the game. The ready '
         'motions are tests, no animations to deliver.'),
     'character': ('a whole character from drawn pictures: body, hair, clothes, textures, bones',
         'A character from pictures. The pictures come from the user or an image AI; everything in 3D is done here. Tell the user which pictures are missing and wait for them. '
@@ -277,12 +278,13 @@ TOPICS = {
         'on the head with the pictures of the finished character (a picture of the hair alone does not fit over a bald body), picture_trace for the 6 to 20 largest locks (with also, a second view), '
         'hair_locks with fill, head and cap, then compare that .glb with the hair picture; send again with other numbers. Lines read along an outline are the outside of the hair: move them about '
         '1 cm inwards, belly about 0.4.'
+        'A face that has to look right: a head of its own from pictures of the bald head (turnaround_body form head, topic turnaround), its seam under collar or hair.'
         ' (5) Clothes from the inside out: fitted ones as in the example clothes_from_body, loose ones as cloth_attach, hard ornaments from boxes, tubes, curves and '
         'polybevel; fuse (.003) between clip and polyextrude; compare each with its picture before the next. (6) uv and textures: uv_auto, then the paint block (topic turnaround), or bake and surface; head and body with '
         'textures of their own: merge the parts that share one image, then one uv_auto (uv_overlaps, uv_missing: a part brought its own uv or none); arms that hang elsewhere in the picture put their colours on the skirt: '
-        'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
+        'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone; hair and clothes with paint.own_colors 1, so that no eye or hand lands on them; a head of its own with paint.lines = its sheet of normals: eyes, brows and mouth then land on the drawn ones; resolution 2048 keeps thin lines whole; put it on the body as in the example head_on_body. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
         'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. (9) clothes_check per garment with walk, jump and squat, fix '
-        '{} where it breaks. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
+        '{} where it breaks; a loose skirt or cape: cloth_motion_job. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
         'more Houdini jobs than 6: before step 2 ask the user to start the server with BOUNDED_MCP_JOB_BUDGET, such as 60. Report the numbers of picture_compare and the '
         'open warnings; do not call it finished because a tool ran.'),
     'pictures': ('make a model match reference pictures, trace lines from them, give a new character bones and weights',

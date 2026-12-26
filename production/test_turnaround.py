@@ -56,11 +56,24 @@ class RequestTests(unittest.TestCase):
         paint = lambda **extra: validate_sop_request(dict(value, paint=dict({'sheet': 'c.png'}, **extra)))[0]['paint']
         self.assertEqual((paint()['group'], paint()['group_side']), ('', 'inside'))
         self.assertEqual((paint(group='head', group_side='outside')['group'], paint(group='head', group_side='outside')['group_side']), ('top_part', 'outside'))
-        for extra, word in (({'group': 'shade'}, 'group'), ({'group': 'nobody'}, 'group'), ({'group_side': 'outside'}, 'group_side'),
-                            ({'group': 'head', 'mesh': 'body'}, 'group')):
+        for extra, word in (({'group': 'shade'}, 'group'), ({'group': 'nobody'}, 'group'), ({'group_side': 'outside'}, 'group_side'), ({'own_colors': 1}, 'own_colors'), ({'group': 'head', 'own_colors': 2}, 'own_colors'),
+                            ({'lines_order': 'front_side'}, 'lines_order'), ({'lines': 'n.png', 'lines_order': 'front_nose'}, 'lines_order'), ({'lines': 'n.png', 'group': 'head', 'own_colors': 1}, 'own_colors'),
+                            ({'lines': '../n.png'}, 'lines'), ({'group': 'head', 'mesh': 'body'}, 'group')):
             with self.subTest(extra=extra), self.assertRaises(ValueError) as caught:
                 paint(**extra)
             self.assertEqual(caught.exception.path, 'paint.' + word)
+
+    def test_the_sheet_of_normals_for_paint_is_an_import_too(self):
+        value = validate_sop_request(request(paint={'sheet': 'c.png', 'lines': 'n.png'}))[0]
+        self.assertEqual(value['paint']['lines_order'], 'front_side_back')
+        self.assertIn('n.png', spec.files(value))
+
+    def test_a_further_picture_may_hold_several_views(self):
+        params = validate_sop_request(request({'extra': 'frontleft_frontright=d.png,top=e.png'}))[0]['nodes'][0]['params']
+        self.assertEqual(spec.views_of(params)[-3:], ('frontleft', 'frontright', 'top'))
+        self.assertEqual(spec.picture_names(params)[-2:], ['d.png', 'e.png'])
+        with self.assertRaises(ValueError):
+            validate_sop_request(request({'extra': 'frontleft_frontleft=d.png'}))
 
     def test_refusals_name_the_field(self):
         for params, word in (({'sheet': ''}, 'sheet'), ({'front': 'a.png'}, 'sheet'), ({'sheet': '', 'side': 'a.png'}, 'front'),
@@ -330,13 +343,13 @@ class PictureTests(unittest.TestCase):
                 self.assertTrue((colors[leg].argmax(axis=1) == channel).all())
         self.assertEqual(set(facts['outline_match']), {'left', 'right'})
 
-    def paint(self, remove, colors=None, slanted=None, chosen=None):
+    def paint(self, remove, colors=None, slanted=None, chosen=None, own=False):
         n = len(self.quads)
         g = int(np.ceil(np.sqrt(n)))
         corner = np.stack([np.arange(n) % g, np.arange(n) // g], 1) / float(g)
         uv = np.stack([corner + (np.array(c) * .9 + .05) / g for c in ((0, 0), (1, 0), (1, 1), (0, 1))], 1).reshape(-1, 2)
         pictures = dict((k, (v, solve.cut_out(v))) for k, v in (colors or self.color).items())
-        image, facts = paint_solve.paint(self.points, self.quads.tolist(), uv, pictures, 512, remove, slanted=slanted, chosen=chosen)
+        image, facts = paint_solve.paint(self.points, self.quads.tolist(), uv, pictures, 512, remove, slanted=slanted, chosen=chosen, own=own)
         at = ((corner + .5 / g) * 512).astype(int)
         return paint_solve.to_linear(image[at[:, 1], at[:, 0]]), self.points[self.quads].mean(axis=1), facts
 
@@ -353,6 +366,16 @@ class PictureTests(unittest.TestCase):
         self.assertLess(spread_of(clean, middle), .5 * spread_of(plain, middle))
         cloth = clean[(middle[:, 1] > .8) & (middle[:, 1] < .92) & (np.abs(middle[:, 0]) < .2)]
         self.assertTrue((np.median(cloth, axis=0).argmax() == 2) and np.median(cloth, axis=0)[2] > 3 * np.median(cloth, axis=0)[0])
+
+    def test_a_part_can_keep_to_its_own_colours(self):
+        height = self.points[self.quads].mean(axis=1)[:, 1]
+        upper, strip = height > .93, (height > .94) & (height < .98) & (np.abs(self.points[self.quads].mean(axis=1)[:, 0]) < .2)      # the cloth of the picture reaches up into the part
+        plain, _, _ = self.paint(0., chosen=upper)
+        own, _, facts = self.paint(0., chosen=upper, own=True)
+        hue = lambda c: c / np.maximum(c.sum(axis=-1, keepdims=True), 1e-6)
+        off = lambda image: np.abs(hue(image[strip]) - hue(np.array(SKIN))).max(axis=1).mean()
+        self.assertGreater(facts['foreign_colors'], .01)
+        self.assertLess(off(own), .4 * off(plain))
 
     def test_one_part_keeps_the_place_and_light_of_the_whole_body(self):
         height = self.points[self.quads].mean(axis=1)[:, 1]
@@ -458,6 +481,12 @@ class PictureTests(unittest.TestCase):
                 build.verified_turnarounds(json.dumps(raw), {'turnarounds': [dict(said, **{key: value})]})
         with self.assertRaises(ValueError):
             build.verified_turnarounds(json.dumps(request()), {})
+        # the lines drawn on a face count as misses: the parent must allow a head as much as the worker does
+        lined = {'turnarounds': [dict(said, normal_miss=dict(said['normal_miss'], back=35.))]}
+        head = request({'target_quads': 3000, 'form': 'head'})
+        self.assertEqual(build.verified_turnarounds(json.dumps(head), lined), lined['turnarounds'])
+        with self.assertRaises(ValueError):
+            build.verified_turnarounds(json.dumps(raw), lined)
 
 
 if __name__ == '__main__':

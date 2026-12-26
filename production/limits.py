@@ -22,6 +22,8 @@ def job_seconds(name, args):
         return LONGEST_SECONDS
     if not isinstance(args, dict):
         return SHORT_SECONDS
+    if name == 'cloth_motion_job':
+        return LONGEST_SECONDS
     render = args.get('render')
     if 'wedge' in args or 'bake' in args or (name == 'assembly_job' and 'rig' in args) or (isinstance(render, dict) and render.get('turntable')):
         return LONGEST_SECONDS
@@ -60,6 +62,7 @@ def limits():
     import sim_spec
     import sculpt_spec
     import bake_spec
+    import cloth_motion
     import clothes_check
     import character_rig
     import hair_locks
@@ -112,6 +115,9 @@ def limits():
         'compare_skinned': {'vertices_per_file': compare_skinned.MAX_VERTICES, 'bytes_per_file': compare_skinned.MAX_BYTES},
         'motion_check': {'times': motion_check.MAX_FRAMES, 'sets': motion_check.MAX_SETS,
                          'vertices_and_faces_x_times': motion_check.MAX_WORK, 'motion_file_bytes': motion_check.MAX_MOTION_BYTES},
+        'cloth_motion_job': {'motions': cloth_motion.MAX_MOTIONS, 'garment_points': cloth_motion.MAX_POINTS, 'body_points_near_the_garment': cloth_motion.MAX_COLLIDER,
+                             'simulated_frames': cloth_motion.MAX_FRAMES, 'points_x_frames': cloth_motion.MAX_WORK, 'bones': cloth_motion.MAX_INFLUENCE_BONES,
+                             'seconds': LONGEST_SECONDS},
         'clothes_check': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
                           'vertices_x_times': clothes_check.MAX_WORK},
         'picture_compare': {'views': picture_views.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'pixels_per_picture': measurement_report.MAX_PIXELS},
