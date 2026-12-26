@@ -9,9 +9,11 @@ import tempfile
 import unittest
 
 import character_rig
+import hair_fit
 import hair_locks
 import look_mesh
-from compare_skinned import CompareRefused, source_bytes
+import picture_compare
+from compare_skinned import CompareRefused, read_skinned, source_bytes
 from test_character_rig import figure, glb
 
 CENTER = (0., 1.65, .01)
@@ -109,6 +111,56 @@ class ToolTests(unittest.TestCase):
         for p in path[9:]:
             distance, _, _, side = head.surface.nearest(p, .3)
             self.assertTrue(side > 0 and distance > .003, (p, distance, side))
+
+    def drawn(self, locks, turns):
+        """Pictures of the body with this hair."""
+        reply = self.make(locks=locks, head=self.head)
+        hair = look_mesh.load(source_bytes({'job': reply['job'], 'sha256': reply['sha256']}, 'x', self.runs, None)[0], 'h.glb')
+        points = list(self.body[0]) + list(hair.points)
+        model, out = look_mesh.Model(points, list(self.body[1]) + [tuple(len(self.body[0]) + v for v in t) for t in hair.triangles]), []
+        for view, turn in turns.items():
+            drawing = look_mesh.Drawing(model, look_mesh.View(turn), -1., 1.95, .0035, 572, 572)
+            data = picture_compare.encode(572, [b''.join(b'\x50\x30\x20' if t >= 0 else b'\xff\xff\xff' for t in drawing.face[r * 572:(r + 1) * 572]) for r in range(572)])
+            with open(os.path.join(self.folder, view + '.png'), 'wb') as target:
+                target.write(data)
+            out.append({'file': view + '.png', 'sha256': hashlib.sha256(data).hexdigest(), 'views': view})
+        return out
+
+    def test_locks_move_to_the_drawn_outline(self):
+        def locks(wide, back):
+            side = [[.03, 1.78, 0], [wide * .8, 1.73, 0], [wide, 1.6, 0], [wide, 1.42, 0]]
+            behind = [[0, 1.78, -.02], [0, 1.74, -back * .8], [0, 1.6, -back], [0, 1.42, -back]]
+            return [{'name': 'side', 'path': side, 'width': .1, 'mirror': True}, {'name': 'back', 'path': behind, 'width': .12}]
+        pictures = self.drawn(locks(.16, .18), {'front': 0, 'left': 90})
+        reply = self.make(locks=locks(.135, .15), head=self.head, fit={'pictures': pictures})
+        for view in reply['fit']['views']:
+            self.assertLess(view['mean_gap'][1], .5 * view['mean_gap'][0], view)
+        found = dict((lock['name'], lock['path']) for lock in reply['fit']['locks'])
+        self.assertAlmostEqual(found['side'][2][0], .16, delta=.012)
+        self.assertAlmostEqual(found['side_m'][2][0], -.16, delta=.012)
+        self.assertAlmostEqual(found['back'][2][2], -.18, delta=.012)
+        self.assertEqual(found['back'][0], [0, 1.78, -.02])         # the root stays
+        still = self.make(locks=locks(.135, .15), head=self.head, fit={'pictures': pictures, 'keep': ['back']})
+        self.assertEqual(dict((lock['name'], lock['path']) for lock in still['fit']['locks'])['back'][3], [0, 1.42, -.15])
+        self.refused('fit.pictures[0].views', fit={'pictures': [dict(pictures[0], views='top')]})
+        self.refused('fit.keep', fit={'pictures': pictures, 'keep': ['nobody']})
+        self.refused('fit.shows', fit={'pictures': pictures, 'shows': 'head_and_hair'})
+
+    def test_packed_uv_shares_no_place(self):
+        reply = self.make(locks=[dict(SHORT, mirror=True), dict(SHORT, name='wide', width=.09, tip=.4)], uv='packed', head=self.head, cap={'low': [-.2, 1.68, -.2], 'high': [.2, 2, .03]})
+        data = source_bytes({'job': reply['job'], 'sha256': reply['sha256']}, 'x', self.runs, None)[0]
+        meshes, boxes = read_skinned(data)['meshes'], []
+        flat, at = [tuple(meshes['hair']['UV'][k:k + 2]) for k in range(0, len(meshes['hair']['UV']), 2)], 0
+        for count in (7 * 8 + 1, 7 * 8 + 1, 7 * 9):
+            boxes.append(flat[at:at + count])
+            at += count
+        self.assertEqual(at, len(flat))
+        boxes.append([tuple(meshes['cap']['UV'][k:k + 2]) for k in range(0, len(meshes['cap']['UV']), 2)])
+        boxes = [[f(p[k] for p in b) for f in (min, max) for k in (0, 1)] for b in boxes]
+        self.assertTrue(all(0 <= v <= 1 for b in boxes for v in b))
+        for k, a in enumerate(boxes):
+            for b in boxes[:k]:
+                self.assertTrue(a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
 
     def test_the_same_request_gives_the_same_file(self):
         fill = {'locks': [dict(SHORT, mirror=True)], 'fill': [{'from': 'short', 'to': 'short_m', 'count': 4, 'vary': .3}]}

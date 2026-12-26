@@ -99,6 +99,23 @@ class LineTests(unittest.TestCase):
         for x, y in ((0, .2), (0, -.3), (.3, -.2), (-.3, .3), (-.3, .45)):             # skin, where the strand lay too
             self.assertLess(abs(color(x, y) - np.array(SKIN)).max(), .06, (x, y))
 
+    def test_dark_lines_keep_their_colour_where_pictures_join(self):
+        """The front shows light skin with dark strands, the sides dark hair only: no strand may turn into a red none of them has."""
+        from paint_solve import paint
+        points, faces, uv, face = head()
+        count = sum(face)
+        pictures = {}
+        for view, half in (('front', .8), ('side', .9), ('back', .8)):
+            x, y, _, inside = ball(half)
+            rgb = np.empty(x.shape + (3,))
+            rgb[:] = SKIN if view == 'front' else HAIR
+            rgb[(view == 'front') & (abs(abs(x) - .45) < .05)] = (.42, .17, .12)
+            rgb[~inside] = 1
+            pictures[view] = rgb, inside
+        image, _ = paint(points[:max(map(max, faces[:count])) + 1], faces[:count], uv[:4 * count], pictures, 256, 0., 4)
+        self.assertLess(image[128, :, 1].min(), .25)
+        self.assertGreater(image[60:200, :, 1].min(), .1)
+
     def test_a_part_of_the_head_is_refused(self):
         from paint_solve import paint
         points, faces, uv, face = head()
