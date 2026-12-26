@@ -181,6 +181,38 @@ class ClothesTests(unittest.TestCase):
         before, after = fixed['fix']['before'], fixed['fix']['after']
         self.assertLess(after['inside_body'], before['inside_body'] / 2.)
 
+    def test_worse_is_a_motion_that_passed_or_a_deeper_place(self):
+        row = lambda motion, deepest, mesh='skirt': {'motion': motion, 'time': 0., 'clothes': [
+            {'mesh': mesh, 'inside_body': 1, 'deepest': deepest, 'body_showing': 0, 'largest': 0.}]}
+        before = [row('squat', .076), {'motion': 'walk', 'time': 0.}]
+        judge = lambda *after: [w['motion'] for w in clothes_check._worse(before, list(after), 'skirt', .002)]
+        self.assertEqual(judge(row('squat', .05), row('squat', .0761)), [])
+        self.assertEqual(judge(row('squat', .05), row('squat', .080)), ['squat'])
+        self.assertEqual(judge(row('squat', .05), row('walk', .003)), ['walk'])
+        self.assertEqual(judge(row('walk', .003, 'trousers')), [])
+
+    def test_a_fix_that_would_break_a_passing_motion_is_not_used(self):
+        judged = clothes_check._worse
+        try:  # the skirt's changes are said to break walking; the trousers' are not
+            clothes_check._worse = lambda before, after, mesh, tolerance: [
+                {'mesh': mesh, 'motion': 'walk', 'passed_before': True, 'deepest_before': 0., 'deepest_after': .026}] if (
+                    mesh == 'skirt' and clothes_check._by_motion(before, mesh) != clothes_check._by_motion(after, mesh)) else []
+            alone = self.check('skirt', fix={'hide': 'none'})['fix']
+            both = self.check('trousers', 'skirt', fix={'hide': 'none'})['fix']
+        finally:
+            clothes_check._worse = judged
+        self.assertFalse(alone['written'])
+        self.assertEqual([w['motion'] for w in alone['not_used']['motions']], ['walk'])
+        self.assertTrue(both['written'], both)
+        self.assertEqual([w['changed_vertices'] > 0 for w in both['weights']], [True, False])
+        self.assertNotIn('not_used', self.check('trousers', fix={'hide': 'none'})['fix'])
+
+    def test_two_small_cuts_are_not_one_wide_cut(self):
+        left, right = [(-.07 + .01 * k, 0., 0.) for k in range(3)], [(.05 + .01 * k, 0., 0.) for k in range(3)]
+        self.assertEqual(clothes_check._cuts(left + right, .02), [0, 0, 0, 3, 3, 3])
+        self.assertEqual(clothes_check._cuts(left + right, .11), [0] * 6)
+        self.assertEqual(clothes_check._cuts([], .02), [])
+
     def test_hard_ornament_keeps_its_shape(self):
         fix = self.check({'mesh': 'charm', 'rigid': True}, fix={'hide': 'none'})['fix']
         self.assertTrue(fix['written'] and fix['ok'], fix)

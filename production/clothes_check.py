@@ -437,14 +437,40 @@ class _Crossed:
         if self.cells is None:
             self.cells = {}
             self.garment.surface.place(self.posed, size)
-            for q in crossings(self.garment.surface, self.body.surface):
-                self.cells.setdefault(tuple(math.floor(c / size) for c in q), []).append(q)
+            found = list(crossings(self.garment.surface, self.body.surface))
+            for cut, q in zip(_cuts(found, self.garment.surface.edge + self.body.surface.edge), found):
+                self.cells.setdefault(tuple(math.floor(c / size) for c in q), []).append((cut, q))
         reach = 1.5 * distance + 2. * max(self.garment.surface.edge, self.body.surface.edge)
         low, high = ([math.floor((c + s * reach) / size) for c in p] for s in (-1, 1))
-        there = [q for x in range(low[0], high[0] + 1) for y in range(low[1], high[1] + 1) for z in range(low[2], high[2] + 1)
-                 for q in self.cells.get((x, y, z), ()) if math.dist(p, q) <= reach]
-        # what came out by a distance leaves a cut at least that wide, a tiny crossing beside it means nothing
-        return bool(there) and math.dist([min(c) for c in zip(*there)], [max(c) for c in zip(*there)]) + self.garment.surface.edge >= distance
+        there = {}
+        for x in range(low[0], high[0] + 1):
+            for y in range(low[1], high[1] + 1):
+                for z in range(low[2], high[2] + 1):
+                    for cut, q in self.cells.get((x, y, z), ()):
+                        if math.dist(p, q) <= reach:
+                            there.setdefault(cut, []).append(q)
+        # what came out by a distance leaves one cut at least that wide; tiny crossings beside it, also several, mean nothing
+        return any(math.dist([min(c) for c in zip(*cut)], [max(c) for c in zip(*cut)]) + self.garment.surface.edge >= distance for cut in there.values())
+
+
+def _cuts(places, gap):
+    """The number of the cut each crossing belongs to: crossings up to gap apart are one cut."""
+    gap, cells, out = max(gap, 1e-6), {}, [None] * len(places)
+    cell = lambda q: tuple(math.floor(c / gap) for c in q)
+    for k, q in enumerate(places):
+        cells.setdefault(cell(q), []).append(k)
+    for k in range(len(places)):
+        if out[k] is not None:
+            continue
+        out[k], todo = k, [k]
+        while todo:
+            q = places[todo.pop()]
+            x, y, z = cell(q)
+            for other in [o for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) for o in cells.get((x + a, y + b, z + c), ())]:
+                if out[other] is None and math.dist(q, places[other]) <= gap:
+                    out[other] = k
+                    todo.append(other)
+    return out
 
 
 # ---- one look through all motions --------------------------------------------------------------------------------
@@ -577,6 +603,24 @@ def _passed(clothes, found, tolerance):
 def _score(found):
     return sum(sum(v[0] for v in f['inside'].values()) + sum(v[0] for v in f['showing'].values()) for f in found), \
         sum(len(f['inside']) + len(f['showing']) for f in found)
+
+
+def _by_motion(rows, mesh):
+    """{motion: (vertices that fail summed over its times, deepest)} of one garment; motions without a finding are left out."""
+    out = {}
+    for row in rows:
+        for part in row.get('clothes', ()):
+            if part['mesh'] == mesh:
+                count, deep = out.get(row['motion'], (0, 0.))
+                out[row['motion']] = (count + part['inside_body'] + part['body_showing'], max(deep, part['deepest'], part['largest']))
+    return out
+
+
+def _worse(before, after, mesh, tolerance):
+    """The motions a correction makes worse for a garment: one that passed fails now, or the deepest place got deeper."""
+    old, new = _by_motion(before, mesh), _by_motion(after, mesh)
+    return [{'mesh': mesh, 'motion': m, 'passed_before': m not in old, 'deepest_before': old.get(m, (0, 0.))[1], 'deepest_after': deep}
+            for m, (_, deep) in sorted(new.items()) if m not in old or deep > old[m][1] + SEEN * tolerance]
 
 
 def _joint_of(pairs):
@@ -749,21 +793,20 @@ def run(args, runs, import_folder=None):
     if spec['fps'] != asked:
         reply['note'] += ' The meshes are heavy, so fps was lowered from %g to %g; give fps to choose it yourself.' % (asked, spec['fps'])
     if fixer:
-        reply['fix'] = _fixed(fixer, found, times, spec, ready, data, runs, began, args)
+        reply['fix'] = _fixed(fixer, found, rows, times, spec, ready, data, runs, began, args)
         reply['note'] += ' The top level describes the file as it was; fix.after describes the written file, read back.'
     return reply
 
 
-def _fixed(fixer, found, times, spec, ready, data, runs, began, args):
+def _fixed(fixer, found, was, times, spec, ready, data, runs, began, args):
     from clothes_fix import write
-    changes = fixer.solve(found, times, lambda: clock.monotonic() - began > FIX_SECONDS)
+    changes = fixer.solve(found, was, times, lambda: clock.monotonic() - began > FIX_SECONDS)
     if not changes['weights'] and not changes['hidden']:
         done = not any(f['inside'] or f['showing'] for f in found)
         reason = 'no change made it better' if not done else 'nothing fails, so nothing was changed' if _passed(
             fixer.clothes, found, spec['tolerance']) else ('most of a garment lies in the body at rest or past an edge of the body mesh, so it '
                                                            'could not be judged: correct the shape at rest first')
-        return {'written': False, 'reason': reason,
-                'warnings': fixer.warnings}
+        return dict({'written': False, 'reason': reason, 'warnings': fixer.warnings}, **_refusals(changes['refused']))
     new = write(data, fixer.read, changes)
     again = _load(new)
     for mesh, faces in changes['hidden'].items():
@@ -778,8 +821,10 @@ def _fixed(fixer, found, times, spec, ready, data, runs, began, args):
     for garment in clothes:
         garment.covered = dict((v, near) for v, near in garment.covered.items() if v in seen)
     result, rows = _scan(again, body, clothes, times, dict(after, reach=ready['reach']))
-    if _score(result) >= _score(found):
-        return {'written': False, 'reason': 'no change made it better', 'warnings': fixer.warnings}
+    worse = [w for g in clothes for w in _worse(was, rows, g.item['mesh'], spec['tolerance'])]
+    if worse or _score(result) >= _score(found):
+        return dict({'written': False, 'reason': 'no change made it better' + (' without making a motion worse' if worse else ''),
+                     'warnings': fixer.warnings}, **_refusals(changes['refused'] + worse))
     listed, findings = _report(body, clothes, result, spec['tolerance'])
     job = uuid.uuid4().hex
     folder = os.path.join(runs, job, 'artifacts', 'export')
@@ -802,9 +847,18 @@ def _fixed(fixer, found, times, spec, ready, data, runs, began, args):
              'largest_move_at_rest': round(fixer.rest_move(), 6), 'before': _count(found), 'after': dict(_count(result), clothes=listed, findings=findings,
              times_with_findings=[r for r in rows if 'clothes' in r]), 'warnings': warnings,
              'use': '{"job", "sha256"} of this reply is a source for clothes_check, motion_check and compare_skinned'}
+    reply.update(_refusals(changes['refused']))
     if delivered:
         reply['delivered_to_export_folder'] = True
     return reply
+
+
+def _refusals(worse):
+    """What the reply says about weight changes that were tried and not used."""
+    return {'not_used': {'why': 'these weight changes made a motion worse (a motion that passed would fail, or the deepest place would get '
+                                'deeper), so the garment keeps its weights from before them. Loose cloth such as a skirt needs bones of its own '
+                                '(character_rig chains) or a wider shape; or fix with fewer motions or a smaller fix.blend',
+                         'motions': worse}} if worse else {}
 
 
 def _count(found):
