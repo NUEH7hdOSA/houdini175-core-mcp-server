@@ -5,15 +5,18 @@ face, while its outlines are clean.  So the outlines give the form: every row is
 as deep as the side view.  Nose, lips and chin come from the profile of the side view, and the normals only add what is smaller
 than an eye.  Python 2.7 and 3 with numpy (worker).
 """
+import copy
+
 import numpy as np
 
-from turnaround_solve import Rows, blurred, grow, largest, outline, shrink
+from turnaround_solve import Rows, blurred, fill_from_inside, grow, largest, outline, shrink
 
 FACE, SKULL = 2.4, 2.       # how square the cross section is in front and behind (2: an ellipse)
 NOSE = .04                 # half width of what stands out of the profile, as a share of the width of the head
 DETAIL = .9                 # how much of the drawn detail is kept
 EAR = .16                   # an ear is this thick for its height
 JAW = .6                    # how much of the wider forms of the side view (cheek, jaw, neck) is kept
+TURN = .45                  # radians from the side: here the side view hands over to the front view
 RELIEF = .9                 # how much of the folds drawn inside the ear is kept
 NAPE = .62                  # below the row where the head is this share of its largest width, the back runs in to the chin
 
@@ -165,6 +168,7 @@ class Ears(object):
 def solve_head(front, side):
     """Depth maps (front, back) over the front picture, as solve_depth gives them, and what is still to be done to
     the field (field, corner, cell) made of them; the side view faces right.  Fills the notch between ear lobe and jaw in the front view, and takes the ears out of it when the side view shows them."""
+    drawn = side
     height, width = front.inside.shape
     ys, first, last = skull_columns(front.inside)
     whole = [np.nonzero(front.inside[y])[0][[0, -1]] for y in ys]
@@ -211,31 +215,55 @@ def solve_head(front, side):
         outside = (columns < first[k]) | (columns > last[k])                # ears
         ear = inside[y] & outside
         zf[y, ear], zb[y, ear] = middle[k] + EAR * .12 * tall, middle[k] - EAR * .12 * tall
-    seen = side.inside if ear_mask is None else side.inside & ~grow(ear_mask, 2)
     ahead = np.clip(DETAIL * small_forms(front, .05 * tall, inside), -.03 * wide, .03 * wide)
-    flank = np.clip(DETAIL * small_forms(side, .05 * tall, seen) + JAW * small_forms(side, .16 * tall, seen, 1e-3), -.05 * wide, .05 * wide)
-    ears = ear_mask is not None and Ears(side, ear_mask, stand, first, last, ys, middle, (calm - lo) / 2, centre) or None
+    if ear_mask is not None:                         # under the ear the cheek runs on
+        side = copy.copy(side)
+        side.n = fill_from_inside(side.n, side.inside & ~grow(ear_mask, 3), side.inside)
+    flank = DETAIL * small_forms(side, .05 * tall, side.inside) + JAW * small_forms(side, .16 * tall, side.inside, 1e-3)
+    flank = .05 * wide * np.tanh(flank / (.05 * wide)) * fading(side.inside, .06 * tall)
+    z = np.arange(side.inside.shape[1]) + .5 - side.inside.shape[1] / 2.
+    over = np.zeros(tall)                           # the front view says how wide every row is: the side view must not change that
+    for k, y in enumerate(ys):
+        t = np.clip(np.abs(z - middle[k]) / max((calm[k] - lo[k]) / 2, 1.), 0, 1)
+        over[k] = ((last[k] - first[k]) / 2 * ((1 - t ** SKULL) ** (1 / SKULL) - 1) + flank[y]).max()
+    flank[ys] -= smooth(over, .01 * tall)[:, None]
+    y, x = np.mgrid[:height, :width]                 # the nose already stands out as the profile shows it
+    nose = np.exp(-.5 * ((x + .5 - np.interp(y, ys, centre)) / (1.5 * NOSE * wide)) ** 2 - .5 * ((y - ys[tip]) / (.05 * tall)) ** 2)
+    ahead = ahead * fading(inside, .06 * tall) * (1 - nose)
+    ears = ear_mask is not None and Ears(drawn, ear_mask, stand, first, last, ys, middle, (calm - lo) / 2, centre) or None
 
     def finish(field, corner, cell):
         field = calm_flanks(field, corner, cell, ys, centre, (last - first) / 2)
-        field = add_forms(field, corner, cell, ahead, flank, float(np.median(centre)))
+        field = add_forms(field, corner, cell, ahead, flank, ys, centre, (last - first) / 2, middle, (calm - lo) / 2)
         return ears.join(field, corner, cell, (height, width)) if ears else field
     return np.where(inside, zf, 0), np.where(inside, zb, 0), finish
 
 
-def add_forms(field, corner, cell, ahead, flank, centre):
-    """Raises the surface by the forms drawn in the two views (pixels, towards the viewer): every place takes them from the view that
-    looks at it more squarely.  Behind the ears and at the back there is only the side view."""
-    way = [np.gradient(field, axis=axis) for axis in range(3)]
-    size = np.maximum(np.sqrt(way[0] ** 2 + way[1] ** 2 + way[2] ** 2), 1e-6)
-    side, front = np.abs(way[0]) / size, np.maximum(-way[2] / size, 0)
-    xs = np.arange(field.shape[0]) * cell
+def add_forms(field, corner, cell, ahead, flank, ys, centre, half, middle, deep):
+    """The field with its surface moved by the forms drawn in the two views (pixels, towards the viewer): the front of the face takes
+    them from the front view, everything that turns to the side from the side view."""
+    from quad_mesh import sample
     rows = corner[1] - np.arange(field.shape[1]) * cell
-    zs = corner[2] + np.arange(field.shape[2]) * cell + flank.shape[1] / 2. - .5
-    share = side ** 4 / (side ** 4 + front ** 4 + 1e-6)
-    from_front = between(ahead, rows, xs).T[:, :, None] * front
-    from_side = between(flank, rows, zs)[None] * side
-    return field + np.where(np.abs(field) < 3.9, share * from_side + (1 - share) * from_front, 0) / cell
+    off, wide, z0, thick = [np.interp(rows, ys, line)[None] for line in (centre, half, middle, deep)]
+    xs = np.arange(field.shape[0]) * cell
+    zs = corner[2] + np.arange(field.shape[2]) * cell
+    across = (xs[:, None] + .5 - off) / wide                                   # -1 to 1 from ear to ear
+    along = (zs[None, None] - z0[:, :, None]) / thick[:, :, None]                # -1 at the back, 1 at the forehead
+    turned = np.arctan2(np.maximum(along, 0), np.abs(across)[:, :, None])        # 0 at the side, pi / 2 in front
+    share = np.clip((TURN + .2 - turned) / .4, 0, 1)
+    share = share * share * (3 - 2 * share)
+    behind = np.clip(1 + 2 * along, 0, 1)                                       # the back of the head stays plain
+    aside = share * behind * between(flank, rows, zs + flank.shape[1] / 2. - .5)[None] * np.clip(across / .3, -1, 1)[:, :, None]
+    ahead = (1 - share) * between(ahead, rows, xs).T[:, :, None]
+    index = np.mgrid[:field.shape[0], :field.shape[1], :field.shape[2]].astype(float)
+    at = np.stack([index[0] - aside / cell, index[1], index[2] - ahead / cell], 3).reshape(-1, 3)
+    return sample(field, at).reshape(field.shape)
+
+
+def fading(mask, width):
+    """1 inside a mask, falling to 0 over width towards its border, where a picture says little about the depth."""
+    share = np.clip(inner_distance(mask) / width, 0, 1)
+    return share * share * (3 - 2 * share)
 
 
 def between(picture, rows, columns):
