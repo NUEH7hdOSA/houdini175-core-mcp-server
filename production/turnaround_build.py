@@ -12,7 +12,7 @@ from turnaround_spec import FILE, FOLDER, KIND, SIDES, SPARE, VIEWS, direction, 
 MAX_PIXELS = 40000000
 KEYS = ('id', 'type', 'quads', 'points', 'closed', 'handles', 'regular_points', 'corner_angles', 'edge_lengths', 'size', 'views',
         'side_faces', 'side_sure', 'front_back_overlap', 'normal_miss', 'dropped_parts', 'colour_lean', 'straightened', 'seconds', 'warnings')
-PAINT_KEYS = ('mesh', 'group', 'group_side', 'faces', 'resolution', 'remove_lighting', 'covered', 'unseen', 'outline_match', 'side_faces', 'file', 'bytes', 'sha256',
+PAINT_KEYS = ('mesh', 'group', 'group_side', 'own_colors', 'foreign_colors', 'faces', 'resolution', 'remove_lighting', 'covered', 'unseen', 'outline_match', 'side_faces', 'file', 'bytes', 'sha256',
               'mean_rgb', 'left_out', 'directions', 'uv_overlap', 'without_uv', 'turned_faces', 'seconds', 'warnings')
 VIEW_KEYS = ('box', 'flips', 'rim_match', 'normal_share', 'turn', 'up', 'roll', 'overlap', 'used', 'looks_like')
 
@@ -67,7 +67,7 @@ def cut_views(p, read):
 
 # ---- body ---------------------------------------------------------------------------------------------------------
 
-def warnings(info, target):
+def warnings(info, target, most_miss=30):
     miss = dict((k, v) for k, v in info['normal_miss'].items() if k in VIEWS)
     return [word for word, found in (
         ('no_back_view', 'back' not in info['views']),
@@ -76,7 +76,7 @@ def warnings(info, target):
         ('front_and_back_differ', info['front_back_overlap'] < .85),
         ('normals_straightened', info['straightened']),
         ('side_direction_unsure', info['side_sure'] < .15),
-        ('views_do_not_fit_together', max(miss.values()) > 30),
+        ('views_do_not_fit_together', max(miss.values()) > most_miss),
         ('view_left_out', not all(v['used'] for v in info['views'].values())),
         ('parts_dropped', info['dropped_parts'] > 0), ('has_handles', info['handles'] > 0),
         ('quad_count_off', abs(info['quads'] - target) > .15 * target)) if found]
@@ -245,7 +245,7 @@ def body_from_views(cut, p):
             'side_faces': 'right' if right else 'left', 'side_sure': round(float(min(sure, 1)), 3), 'front_back_overlap': round(float(match), 3),
             'normal_miss': miss, 'dropped_parts': int(facts['parts_dropped'])}
     info['colour_lean'], info['straightened'] = round(lean, 3), straightened
-    info['warnings'] = warnings(info, p['target_quads'])
+    info['warnings'] = warnings(info, p['target_quads'], 40 if p['form'] == 'head' else 30)        # the lines on a face count as misses
     return out, quads, info
 
 
@@ -318,7 +318,7 @@ def build_paint(hou, graph, out):
     try:
         pictures = cut_views(p, lambda name: read_picture(hou, os.path.join(folder, name)))
         image, facts = paint(points, faces, uv, pictures, p['resolution'], p['remove_lighting'], p['padding'], p['side_faces'],
-                             dict((k, (direction(k), slack(k))) for k in pictures if k not in VIEWS), p['misfits'] == 'use', chosen)
+                             dict((k, (direction(k), slack(k))) for k in pictures if k not in VIEWS), p['misfits'] == 'use', chosen, bool(p['own_colors']))
     except ValueError as error:
         raise ValueError('paint: %s' % error)
     rgba = np.full((p['resolution'], p['resolution'], 4), 255, np.uint8)
@@ -331,7 +331,7 @@ def build_paint(hou, graph, out):
     with open(path, 'rb') as stream:
         data = stream.read()
     # Houdini lists the corners of a face clockwise seen from outside, so the faces that were turned are the ones that lay right
-    info = {'mesh': p['mesh'], 'group': p['group'], 'group_side': p['group_side'], 'faces': len(faces) if chosen is None else sum(chosen), 'resolution': p['resolution'], 'remove_lighting': p['remove_lighting'], 'covered': round(facts['covered'], 4),
+    info = {'mesh': p['mesh'], 'group': p['group'], 'group_side': p['group_side'], 'faces': len(faces) if chosen is None else sum(chosen), 'resolution': p['resolution'], 'remove_lighting': p['remove_lighting'], 'own_colors': p['own_colors'], 'foreign_colors': round(facts['foreign_colors'], 4), 'covered': round(facts['covered'], 4),
             'unseen': round(facts['unseen'], 4), 'outline_match': dict((k, round(v, 3)) for k, v in facts['outline_match'].items()),
             'side_faces': facts['side_faces'], 'file': FILE, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
             'uv_overlap': round(facts['uv_overlap'], 2), 'without_uv': round(facts['without_uv'], 4), 'turned_faces': facts['kept_faces'], 'left_out': facts['left_out'], 'directions': facts['directions'], 'mean_rgb': [round(float(v), 4) for v in image.reshape(-1, 3).mean(axis=0)], 'seconds': round(time.time() - began, 3)}
@@ -384,7 +384,7 @@ def verified_paint(job, request, report):
         return None
     p = validate_sop_request(json.loads(request))[0]['paint']
     if (not isinstance(claimed, dict) or set(claimed) != set(PAINT_KEYS) or os.listdir(folder) != ['color.png']
-            or any(claimed[k] != p[k] for k in ('mesh', 'group', 'group_side', 'resolution', 'remove_lighting')) or claimed['file'] != FILE
+            or any(claimed[k] != p[k] for k in ('mesh', 'group', 'group_side', 'own_colors', 'resolution', 'remove_lighting')) or claimed['file'] != FILE
             or set(claimed['outline_match']) != set(views_of(p)) or claimed['warnings'] != paint_warnings(claimed)):
         raise ValueError('Paint evidence is missing or inconsistent')
     path = os.path.join(folder, 'color.png')

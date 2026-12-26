@@ -431,6 +431,42 @@ def other_hue(look, looks, places, normals):
     return differs / float(both) if both > 200 else 0.
 
 
+OWN_BINS = 16           # steps per colour channel
+OWN_NEAR = .03          # what lies within this share of the height around the part counts as its neighbours
+
+
+def own_colors(points, triangles, normals, mine, looks, height):
+    """A function (sRGB colours) -> 0-1: how much a colour belongs to the chosen faces (mine: their numbers) and not to what lies around
+    them.  Told by how large a share of either the colour makes up, over all pictures: hair colour is most of the hair and little
+    of the face beside it."""
+    owner = np.zeros(len(triangles), bool)
+    owner[mine] = True
+    here = points[triangles[mine]].reshape(-1, 3)
+    low, high = here.min(axis=0) - OWN_NEAR * height, here.max(axis=0) + OWN_NEAR * height
+    middle = points[triangles].mean(axis=1)
+    beside = ~owner & ((middle > low) & (middle < high)).all(axis=1)
+    counts = []
+    for part in (owner, beside):
+        total = np.zeros((OWN_BINS,) * 3)
+        if part.any():
+            places, slants = over_all(points, triangles[part], normals)
+            for look in looks:
+                rgb, facing = look.read(places, slants)
+                cells = np.clip((to_srgb(np.clip(rgb, 0, 1)) * OWN_BINS).astype(int), 0, OWN_BINS - 1)
+                np.add.at(total, tuple(cells.T), facing ** 2)
+        for axis in range(3):
+            padded = np.pad(total, [(1, 1) if k == axis else (0, 0) for k in range(3)], 'edge')
+            cut = lambda a, b: tuple(slice(a, b) if k == axis else slice(None) for k in range(3))
+            total = (padded[cut(0, -2)] + 2 * padded[cut(1, -1)] + padded[cut(2, None)]) / 4.
+        counts.append(total / max(total.sum(), 1e-9))
+    share = np.clip((counts[0] / (counts[0] + counts[1] + 1e-6) - .35) / .3, 0, 1)
+
+    def own(rgb):
+        cells = np.clip((to_srgb(np.clip(rgb, 0, 1)) * OWN_BINS).astype(int), 0, OWN_BINS - 1)
+        return share[tuple(cells.T)]
+    return own
+
+
 def flank_axes(turn, view):
     """A side picture whose body looks to the right (turn) or left, laid on the flank at view * x; on the flank it does not
     show it is seen through the body, which makes these axes left-handed."""
@@ -456,11 +492,12 @@ def over_all(points, triangles, normals):
 
 
 def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., padding=8, side_faces='auto', slanted=None,
-          keep_misfits=False, chosen=None):
+          keep_misfits=False, chosen=None, own=False):
     """points (n, 3), faces: lists of point numbers (any winding, outward normals follow from the volume), corner_uv: one
     uv per face corner in order, pictures {'front', 'back', 'side' or 'left' and 'right': (rgb, mask)}; further views
     are named in slanted {view: ((turn, up) degrees or None: search it, degrees it may differ)}.
     chosen: one bool per face, only these get texels; the pictures are still laid over the whole body and its light is found on all of it.
+    own: leave out the colours that the pictures show rather on the parts beside the chosen faces.
     Returns sRGB (resolution, resolution, 3) 0-1 with row 0 at v = 0, and facts for the report."""
     points = np.asarray(points, float)
     triangles, corners = corners_of(faces)
@@ -537,6 +574,15 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     fine, soft, detail, sharp, base, mass = [], np.zeros((count, 3)), np.zeros((len(on), 3)), np.zeros(len(on)), [], np.zeros(count)
     rounds = max(8, int(round(.05 * np.sqrt(count) * 2)))
     read = [(look.read(points, normals), look.read(places, slants)) for look in looks]
+    foreign = 0.
+    if own and chosen is not None:
+        belongs = own_colors(points, triangles, normals, mine, looks, height)
+        shares = [(belongs(a), belongs(b)) for (a, _), (b, _) in read]
+        seen_before = sum(facing.sum() for _, (_, facing) in read)
+        dropped = [((a, fa * sa), (b, fb * sb)) for ((a, fa), (b, fb)), (sa, sb) in zip(read, shares)]
+        foreign = 1 - sum(facing.sum() for _, (_, facing) in dropped) / max(seen_before, 1e-9)
+    else:
+        dropped = read
     if remove_lighting > 0:
         # one picture drawn on both flanks has one light
         named = sorted(set(look.picture.name for look in looks))
@@ -551,7 +597,7 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
                           pick([facing[::step] for _, (_, facing) in mine])))
         found, level = lights_of(parts)
         lights = dict(zip(named, found))
-    for look, ((at_points, facing_points), (at_texels, facing)) in zip(looks, read):
+    for look, ((at_points, facing_points), (at_texels, facing)) in zip(looks, dropped):
         if remove_lighting > 0:
             light = lights[look.picture.name]           # normals as the viewer of this picture sees them
             at_points = without_light(at_points, normals.dot(look.axes.T), light, level, remove_lighting)
@@ -588,5 +634,5 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     image[~filled] = blank
     facts = {'covered': len(on) / float(resolution ** 2), 'unseen': float((np.max(base, axis=0) < .05).mean()),
              'outline_match': matches, 'side_faces': side_turn, 'left_out': left_out, 'directions': directions,
-             'uv_overlap': overlap, 'without_uv': bare, 'turned_faces': int(turned.sum()), 'kept_faces': int((~turned).sum())}
+             'foreign_colors': float(foreign), 'uv_overlap': overlap, 'without_uv': bare, 'turned_faces': int(turned.sum()), 'kept_faces': int((~turned).sum())}
     return image, facts

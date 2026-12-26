@@ -49,7 +49,7 @@ FOLDER = 'paint'
 TEXTURE = 'paint_color'   # the name a materials entry uses
 FILE = FOLDER + '/color.png'
 RESOLUTIONS = (256, 512, 1024)
-PAINT = {'sheet', 'front', 'side', 'back', 'left', 'right', 'order', 'extra', 'misfits', 'side_faces', 'mesh', 'group', 'group_side', 'resolution', 'remove_lighting', 'padding', 'background_tolerance'}
+PAINT = {'sheet', 'front', 'side', 'back', 'left', 'right', 'order', 'extra', 'misfits', 'side_faces', 'mesh', 'group', 'group_side', 'own_colors', 'resolution', 'remove_lighting', 'padding', 'background_tolerance'}
 GROUP_SIDES = ('inside', 'outside')
 
 
@@ -195,6 +195,9 @@ def validate_paint(value, graph, geometry_class):
     out['group'], out['group_side'] = value.get('group', ''), value.get('group_side', 'inside')
     if out['group_side'] not in GROUP_SIDES or ('group_side' in value and not out['group']):
         raise InputError('paint.group_side', 'needs inside or outside, together with group')
+    out['own_colors'] = value.get('own_colors', 0)
+    if type(out['own_colors']) is not int or out['own_colors'] not in (0, 1) or (out['own_colors'] and not out['group']):
+        raise InputError('paint.own_colors', 'needs 0 or 1; 1 needs group')
     if out['group'] != '':
         maker = nodes.get(out['group']) if isinstance(out['group'], STRINGS) else None
         if maker is None or not makes_group(maker):
@@ -227,6 +230,7 @@ def paint_schema():
               'facing +z; default: the output'},
         group={'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}$', 'description': 'id of a node that makes a primitive group: only these faces of mesh get '
                'colour, while the pictures are laid over the whole mesh. For a head and a body with a uv each (example head_split), one job per part'},
+        own_colors={'type': 'integer', 'enum': [0, 1], 'default': 0, 'description': '1: with group, take only colours that belong to this part and fill the rest from beside them: no eye on the hair, no hand on the skirt. Not for a part that shares its colours with its neighbours (foreign_colors in the reply: the share left out)'},
         group_side={'type': 'string', 'enum': list(GROUP_SIDES), 'default': 'inside', 'description': 'outside: all faces but those of group'},
         resolution={'type': 'integer', 'enum': list(RESOLUTIONS), 'default': 1024},
         remove_lighting={'type': 'number', 'minimum': 0, 'maximum': 1, 'default': 1, 'description': '1 takes the painted light and '

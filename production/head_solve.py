@@ -122,6 +122,7 @@ class Ears(object):
         self.mask, self.off = mask, side.inside.shape[1] / 2.
         self.inner = inner_distance(mask)
         folds = small_forms(side, .3 * len(rows), mask, 1. / len(rows) ** 2)
+        folds = blurred(folds, 3)                       # the quads cannot hold finer folds
         self.folds = np.where(mask, np.clip(RELIEF * folds, -.7 * self.thick, .7 * self.thick), 0)
         z = np.arange(mask.shape[1]) + .5 - self.off
         self.skins = []                        # per side: how far from the middle plane the middle of the ear lies
@@ -235,8 +236,18 @@ def solve_head(front, side):
     def finish(field, corner, cell):
         field = calm_flanks(field, corner, cell, ys, centre, (last - first) / 2)
         field = add_forms(field, corner, cell, ahead, flank, ys, centre, (last - first) / 2, middle, (calm - lo) / 2)
-        return ears.join(field, corner, cell, (height, width)) if ears else field
+        return without_threads(ears.join(field, corner, cell, (height, width))) if ears else field
     return np.where(inside, zf, 0), np.where(inside, zb, 0), finish
+
+
+def without_threads(field, rounds=5):
+    """Takes off what is only one grid cell thick, solid or hollow: such threads where an ear meets the skull end as loose parts."""
+    for solid in (True, False):
+        for _ in range(rounds):
+            full = (field > 0) == solid
+            beside = sum(np.roll(full, step, axis).astype(int) for axis in range(3) for step in (-1, 1))
+            field = np.where(full & (beside < 3), -.05 if solid else .05, field)
+    return field
 
 
 def add_forms(field, corner, cell, ahead, flank, ys, centre, half, middle, deep):

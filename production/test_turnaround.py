@@ -56,7 +56,7 @@ class RequestTests(unittest.TestCase):
         paint = lambda **extra: validate_sop_request(dict(value, paint=dict({'sheet': 'c.png'}, **extra)))[0]['paint']
         self.assertEqual((paint()['group'], paint()['group_side']), ('', 'inside'))
         self.assertEqual((paint(group='head', group_side='outside')['group'], paint(group='head', group_side='outside')['group_side']), ('top_part', 'outside'))
-        for extra, word in (({'group': 'shade'}, 'group'), ({'group': 'nobody'}, 'group'), ({'group_side': 'outside'}, 'group_side'),
+        for extra, word in (({'group': 'shade'}, 'group'), ({'group': 'nobody'}, 'group'), ({'group_side': 'outside'}, 'group_side'), ({'own_colors': 1}, 'own_colors'), ({'group': 'head', 'own_colors': 2}, 'own_colors'),
                             ({'group': 'head', 'mesh': 'body'}, 'group')):
             with self.subTest(extra=extra), self.assertRaises(ValueError) as caught:
                 paint(**extra)
@@ -330,13 +330,13 @@ class PictureTests(unittest.TestCase):
                 self.assertTrue((colors[leg].argmax(axis=1) == channel).all())
         self.assertEqual(set(facts['outline_match']), {'left', 'right'})
 
-    def paint(self, remove, colors=None, slanted=None, chosen=None):
+    def paint(self, remove, colors=None, slanted=None, chosen=None, own=False):
         n = len(self.quads)
         g = int(np.ceil(np.sqrt(n)))
         corner = np.stack([np.arange(n) % g, np.arange(n) // g], 1) / float(g)
         uv = np.stack([corner + (np.array(c) * .9 + .05) / g for c in ((0, 0), (1, 0), (1, 1), (0, 1))], 1).reshape(-1, 2)
         pictures = dict((k, (v, solve.cut_out(v))) for k, v in (colors or self.color).items())
-        image, facts = paint_solve.paint(self.points, self.quads.tolist(), uv, pictures, 512, remove, slanted=slanted, chosen=chosen)
+        image, facts = paint_solve.paint(self.points, self.quads.tolist(), uv, pictures, 512, remove, slanted=slanted, chosen=chosen, own=own)
         at = ((corner + .5 / g) * 512).astype(int)
         return paint_solve.to_linear(image[at[:, 1], at[:, 0]]), self.points[self.quads].mean(axis=1), facts
 
@@ -353,6 +353,16 @@ class PictureTests(unittest.TestCase):
         self.assertLess(spread_of(clean, middle), .5 * spread_of(plain, middle))
         cloth = clean[(middle[:, 1] > .8) & (middle[:, 1] < .92) & (np.abs(middle[:, 0]) < .2)]
         self.assertTrue((np.median(cloth, axis=0).argmax() == 2) and np.median(cloth, axis=0)[2] > 3 * np.median(cloth, axis=0)[0])
+
+    def test_a_part_can_keep_to_its_own_colours(self):
+        height = self.points[self.quads].mean(axis=1)[:, 1]
+        upper, strip = height > .93, (height > .94) & (height < .98) & (np.abs(self.points[self.quads].mean(axis=1)[:, 0]) < .2)      # the cloth of the picture reaches up into the part
+        plain, _, _ = self.paint(0., chosen=upper)
+        own, _, facts = self.paint(0., chosen=upper, own=True)
+        hue = lambda c: c / np.maximum(c.sum(axis=-1, keepdims=True), 1e-6)
+        off = lambda image: np.abs(hue(image[strip]) - hue(np.array(SKIN))).max(axis=1).mean()
+        self.assertGreater(facts['foreign_colors'], .01)
+        self.assertLess(off(own), .4 * off(plain))
 
     def test_one_part_keeps_the_place_and_light_of_the_whole_body(self):
         height = self.points[self.quads].mean(axis=1)[:, 1]

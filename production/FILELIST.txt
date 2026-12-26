@@ -293,6 +293,7 @@ turnaround_solve.py
 quad_mesh.py
 view_fit.py
 head_solve.py
+test_head_solve.py
 paint_solve.py
 turnaround_build.py
 test_turnaround.py
