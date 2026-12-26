@@ -203,6 +203,11 @@ class RigTests(Shapes):
         self.assertEqual(len(read['document']['images']), 1)
         checked = clothes_check({'skin': {'job': reply['job'], 'sha256': reply['sha256']}, 'body': ['body'], 'clothes': ['shorts'], 'motions': ['walk'], 'fps': 6}, self.runs)
         self.assertEqual(checked['clothes'][0]['mesh'], 'shorts')
+        import review_store
+        found, kind, _ = review_store.model_bytes({'job': reply['job'], 'sha256': reply['sha256']}, self.runs)
+        self.assertEqual((found, kind), (data, 'glb'))
+        with self.assertRaises(review_store.ReviewError):
+            review_store.model_bytes({'job': reply['job'], 'sha256': '0' * 64}, self.runs)
 
     def test_names_of_bones(self):
         for naming, hips in (('plain', 'hips'), ('mixamo', None), ('unreal', 'pelvis'), ('vrm', 'hips')):
