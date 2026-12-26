@@ -273,9 +273,12 @@ class Look(object):
             x, y, _ = self.shot.place(places)
             x, y = x - self.picture.corner[0], y - self.picture.corner[1]
         if self.clear is not None:
-            from paint_lines import shown
+            from paint_lines import drawn_instead, shown
             rgb = self.picture.at(x, y)
-            return rgb, facing * nearest(self.clear, x, y) * shown(self, rgb, flat)
+            part = nearest(self.clear, x, y) * shown(self, rgb, flat)
+            if self.lines is not None:
+                rgb, part = drawn_instead(self, rgb, part, flat)
+            return rgb, facing * part
         return self.picture.at(x, y), facing
 
 

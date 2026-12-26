@@ -25,7 +25,10 @@ TWINS = .03                 # left and right features mirror each other this clo
 STEP = .03                  # how far the rows of a side view may lie off those of the front view
 SQUARE = .5                 # a feature is taken from views it faces this much: ears from the side
 PLAIN_SKIN = .05            # colours this far from the skin (sRGB) are neither light nor shade of it
+LEAST_AREA = .0025          # share of the squared height a foreign area has at least
 SURELY_OWN = .9             # and one that belongs more than this is the part's own even between foreign ones
+DEEP = .16                  # a feature reaches this far in depth, share of the height
+LINE_TONE = (.12, .3, .32)   # how much darker red, green and blue of a drawn line are than the skin
 FOREIGN = .3                # a colour that belongs less than this to the part is foreign
 OTHER_SHAPE = .15           # outline of the part and of the drawn normals: proportions may differ by this (log)
 LEAST_LINES = .15           # normals that bend less than this anywhere show no lines
@@ -45,7 +48,8 @@ def regions(picture, belongs, closed=False):
     share = belongs(picture.values.reshape(-1, 3)).reshape(tall, wide)
     thick = max(2, int(round(picture.height / 180.)))
     bad = (share < FOREIGN) & picture.mask
-    core = shrink(bad, thick)
+    names, sizes = label(shrink(bad, thick))
+    core = (sizes > LEAST_AREA * picture.height ** 2)[names] & (names > 0)          # a thick brow is no strand of hair
     if closed:
         far = 5 * thick
         room = np.pad(grow(core, thick), far, 'constant')
@@ -197,7 +201,7 @@ class LinesOn(object):
             self.steps = np.array(rows), np.array(moves)
 
     def zone(self, flat):
-        """1 on the features this view shows squarely, 0 away from them."""
+        """1 on the features this view shows squarely, 0 away from them.  flat: across, up, towards the viewer."""
         _, x, y = self.form(flat)
         found = np.zeros(len(x))
         for one in self.features:
@@ -205,7 +209,8 @@ class LinesOn(object):
                 left, right, bottom, top = one['box']
                 edge = .006 * self.tall             # a rounded box: its corners often hold tips of hair
                 away = (np.abs(x - (left + right) / 2) / ((right - left) / 2 + edge)) ** 4 + (np.abs(y - (bottom + top) / 2) / ((top - bottom) / 2 + edge)) ** 4
-                found = np.maximum(found, np.clip((1.15 - away) / .3, 0, 1))
+                level = np.abs(flat[:, 2] - one['depth']) < DEEP * self.tall         # not what lies far behind an eye, before the ear
+                found = np.maximum(found, np.clip((1.15 - away) / .3, 0, 1) * level)
         return found
 
     def places(self, flat):
@@ -274,6 +279,7 @@ def line_up(looks, forms, places, normals, turned, belongs):
                 left, right, bottom, top = one['box']
                 there = (facing > 0) & (flat[:, 0] > left) & (flat[:, 0] < right) & (flat[:, 1] > bottom) & (flat[:, 1] < top)
                 one['square'] = float(facing[there].mean()) if there.any() else 0.
+                one['depth'] = float(np.median(places[there].dot(look.axes[2]))) if there.any() else 0.
     front = [look for look in looks if look.picture.name == 'front' and look.lines is not None]
     for look in looks:
         if front and look.picture.name in ('side', 'left', 'right') and look.lines is not None:
@@ -310,6 +316,20 @@ def same_colors(look, front, places, normals):
         for scale in (1., .5, .25):
             best = climb(attempt, best, np.array([.02, .02, .005 * look.lines.tall, .005 * look.lines.tall]) * scale)
         one['how'] = best[1]
+
+
+def drawn_instead(look, rgb, part, flat):
+    """Features the coloured picture hides, such as an ear under hair: their drawn lines as a darker tone of the skin."""
+    hidden = [one for one in look.lines.features if not one['match'] and one['square'] > SQUARE]
+    if not hidden or look.skin is None:
+        return rgb, part
+    lines, x, y = look.lines.form(flat)
+    for one in hidden:
+        left, right, bottom, top = one['box']
+        inside = (x > left) & (x < right) & (y > bottom) & (y < top)
+        depth = np.clip(lines[inside] / (.5 * look.lines.normals.max()), 0, 1)[:, None]
+        rgb[inside], part[inside] = (look.skin * (1 - depth * np.array(LINE_TONE))) ** 2, 1.
+    return rgb, part
 
 
 def shown(look, rgb, flat):
