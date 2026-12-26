@@ -513,6 +513,10 @@ def run_admitted_job(name, args, job):
    sim_error = worker_sim_error(completed.stderr)
    if sim_error:
     failure.job_id, failure.sim_error = run.name, sim_error
+   from assembly_spec import plain_reason, worker_error
+   reason = plain_reason(worker_error(completed.stderr) if completed.returncode and not completed.timed_out else info.get('verification_error'))
+   if reason:
+    failure.job_id, failure.reason = run.name, reason
   if exception_receipt is not None:
    failure.exception_receipt = exception_receipt
   if exception_status in ('different_exception', 'invalid_markers'):

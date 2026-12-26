@@ -365,6 +365,40 @@ class PictureTests(unittest.TestCase):
         self.assertLess(found['covered'], .5 * facts['covered'])
         self.assertLess(abs(facts['unseen'] - self.paint(1.)[2]['unseen']), .02)     # enough samples to tell what is hidden
 
+    def test_parts_inside_out_are_painted_like_the_rest(self):
+        ring = [(np.cos(t), np.sin(t)) for t in np.linspace(0, 2 * np.pi, 13)[:-1]]
+        tube = lambda way: (np.array([(c * .2, y, s * .2) for y in (0., 1.) for c, s in ring]),
+                            np.array([t[::way] for k in range(12) for m in ((k + 1) % 12,) for t in ((k, k + 12, m), (m, k + 12, m + 12))]))
+        points, one = tube(1)
+        _, other = tube(-1)
+        for parts in ((one, other), (other, one)):
+            both = np.concatenate([parts[0], parts[1] + len(points)])
+            out, turned = paint_solve.outward_faces(np.concatenate([points, points + 1.]), both)
+            self.assertEqual(turned.sum(), 24)
+            self.assertEqual(turned[:24].all(), not turned[24:].any())
+        uv = np.array([[[0, 0], [1, 0], [0, 1]]] * 3, float)
+        owner, _ = paint_solve.raster(uv, np.arange(9).reshape(3, 3), 64)
+        self.assertGreater(paint_solve.uv_overlap(uv, owner, 64), 2.7)
+
+    def test_a_tuft_of_hair_does_not_move_the_colours(self):
+        mask = np.zeros((420, 200), bool)
+        mask[60:400, 60:140] = True
+        mask[60:160, 40:160] = True
+        rgb = np.where(mask[:, :, None], .3, 1.)
+        tall = mask.copy()
+        tall[40:60, 98:102] = True                 # the picture has a tuft that the mesh lacks
+        y, x = np.nonzero(mask)
+        places = np.stack([(x + .5 - 100) / 340., (400 - y - .5) / 340., 0 * x], 1)
+        low, high = places.min(axis=0), places.max(axis=0)
+        picture = paint_solve.Picture('front', np.where(tall[:, :, None], .3, 1.), tall)
+        before = paint_solve.outline_match(picture, places, low, high, 0, 1)
+        after = picture.laid_over(places, low, high, 0, 1)
+        self.assertGreater(after, before + .02)
+        self.assertLess(abs(picture.height - 340), 6)
+        same = paint_solve.Picture('front', rgb, mask)
+        same.laid_over(places, low, high, 0, 1)
+        self.assertEqual((same.height, same.width), (340, 120))
+
     def test_a_back_in_the_shade_becomes_as_bright_as_the_front(self):
         def back_and_front(remove):
             colors, middle, _ = self.paint(remove, self.one_lamp)

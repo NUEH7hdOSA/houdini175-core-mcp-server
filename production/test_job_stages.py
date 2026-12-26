@@ -37,6 +37,17 @@ class StageFileTests(unittest.TestCase):
             failure.failed_stage = 'reopen'
             self.assertIn('Failed stage: reopen (', failure_text(failure))
 
+    def test_the_reason_of_the_worker_is_told_without_folders(self):
+        from assembly_spec import plain_reason
+        failure = RuntimeError('worker')
+        failure.job_id = 'abc'
+        failure.reason = plain_reason('Node n5 made 4681 points in C:\\Users\\Some One\\runs\\a.hip, HIP/BGEO.')
+        text = failure_text(failure)
+        self.assertIn('Job ID: abc. Reason: Node n5 made 4681 points in a.hip, HIP/BGEO.', text)
+        self.assertNotIn('Some One', text)
+        self.assertEqual(plain_reason('no /home/me/x/f.png or D:/a/b.obj'), 'no f.png or b.obj')
+        self.assertIsNone(plain_reason(None))
+
     def test_a_refusal_and_the_job_id_are_two_sentences(self):
         for reason in ('no such bone', 'no such bone.'):
             failure = RuntimeError('worker')

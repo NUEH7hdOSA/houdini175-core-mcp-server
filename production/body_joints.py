@@ -35,7 +35,7 @@ def mix(a, b, t):
 class Body(object):
     """points, welded; around: for each point {neighbour: length}."""
 
-    def __init__(self, points, triangles):
+    def __init__(self, points, triangles, least=200):
         ids, self.points, self.of = {}, [], []
         low = [min(p[k] for p in points) for k in range(3)]
         high = [max(p[k] for p in points) for k in range(3)]
@@ -55,8 +55,8 @@ class Body(object):
             for p, q in ((a, b), (b, c), (c, a)):
                 self.around[p][q] = self.around[q][p] = math.dist(self.points[p], self.points[q])
         self.used = [v for v, near in enumerate(self.around) if near]
-        if len(self.used) < 200:
-            raise BodyError('the body has only %d points; at least 200 are needed' % len(self.used))
+        if len(self.used) < least:
+            raise BodyError('the body has only %d points; at least %d are needed' % (len(self.used), least))
         self.edge = sum(sum(n.values()) for n in self.around) / max(1, sum(len(n) for n in self.around))
         self.pieces = self._join()
 
