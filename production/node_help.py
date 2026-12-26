@@ -192,6 +192,8 @@ PARAMETERS = {
     ('turnaround_body', 'height'): 'm from the feet to the top',
     ('turnaround_body', 'target_quads'): 'about how many faces; the result is usually within 10 %',
     ('turnaround_body', 'adaptivity'): '0 even faces; 1 much smaller faces where the shape bends (fingers, face), larger ones on flat places',
+    ('turnaround_body', 'form'): 'head: the pictures show a head alone, large and without hair: its outlines give the form, nose and lips come from the side view, and '
+                                 'drawn lashes and brows leave no slits; height is then that of the head',
     ('turnaround_body', 'symmetry'): '1 makes the left and the right half of the shape alike (the edges are not mirrored)',
     ('turnaround_body', 'background_tolerance'): 'how far a colour may be from the background and still count as background (0-1)',
     ('grid', 'size'): '[x, z] m',

@@ -18,7 +18,7 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body, and the fix: clothes_check\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; a whole character from pictures: usage_guide topic character\n- show a uv layout to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; a whole character from pictures: usage_guide topic character\n- show a uv layout to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- notes from the user on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -265,8 +265,9 @@ TOPICS = {
         'and hand meshes in body as well. Fits that are wrong at rest (under_the_body_at_rest) are not judged: correct the shape first '
         '(shrinkwrap, detangle_collider, sim_solver). Faces are taken out of the body only under cloth that covers them; keep the '
         'source file for other outfits, or use hide none. fix.after not ok: with a tight garment try blend 0.08 or cover 0.05; '
-        'where a limb folds sharply some touching stays. Long skirts and capes: weights carry them through walking, but for deep '
-        'squats add swinging bones (assembly_job rig.add_chains, colliders) and check a motion recorded in the game. The ready '
+        'where a limb folds sharply some touching stays. Skirts, coat tails and capes that hang loose: '
+        'cloth_motion_job {skin, body, garment, motions}, with character_rig bind follow before it; it simulates the cloth over the moving body and gives the garment bones and animations. '
+        'For swinging by the game alone: assembly_job rig.add_chains with colliders, and check a motion recorded in the game. The ready '
         'motions are tests, no animations to deliver.'),
     'character': ('a whole character from drawn pictures: body, hair, clothes, textures, bones',
         'A character from pictures. The pictures come from the user or an image AI; everything in 3D is done here. Tell the user which pictures are missing and wait for them. '
@@ -282,7 +283,7 @@ TOPICS = {
         'textures of their own: merge the parts that share one image, then one uv_auto (uv_overlaps, uv_missing: a part brought its own uv or none); arms that hang elsewhere in the picture put their colours on the skirt: '
         'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
         'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. (9) clothes_check per garment with walk, jump and squat, fix '
-        '{} where it breaks. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
+        '{} where it breaks; a loose skirt or cape: cloth_motion_job. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
         'more Houdini jobs than 6: before step 2 ask the user to start the server with BOUNDED_MCP_JOB_BUDGET, such as 60. Report the numbers of picture_compare and the '
         'open warnings; do not call it finished because a tool ran.'),
     'pictures': ('make a model match reference pictures, trace lines from them, give a new character bones and weights',

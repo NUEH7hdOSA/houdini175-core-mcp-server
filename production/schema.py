@@ -455,6 +455,10 @@ def validate_call(name,args):
  if name=='inspect_assembly':
   from assembly_inspect import validate as validate_inspection
   return validate_inspection(args)
+ if name=='cloth_motion_job':
+  from cloth_motion import validate as validate_cloth
+  validate_cloth(args)
+  return args
  if name=='hip_rig_job':
   from hip_rig import validate as validate_rig_edit
   return validate_rig_edit(args)

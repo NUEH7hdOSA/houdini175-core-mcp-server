@@ -21,7 +21,7 @@ import motion_check as mc
 import motion_presets as presets
 from compare_skinned import CompareRefused
 from glb_io import inverse, multiply
-from surface_query import Surface, _normal, closest
+from surface_query import Surface, _normal, closest, crossings
 
 MAX_MESHES = 8
 MAX_MOTIONS = 8
@@ -425,6 +425,28 @@ def _through(body, garment, v, p, spec):
     return min(behind, spec['reach']) if behind > max(spec['tolerance'], .3 * math.dist(p, q)) else 0.
 
 
+class _Crossed:
+    """Where a garment and the body go through each other at one time, found when first asked for.  Loose cloth can slide along the
+    body and come to lie over another place than at rest; only near a crossing has anything gone through it."""
+
+    def __init__(self, body, garment, posed, cell):
+        self.body, self.garment, self.posed, self.cell, self.cells = body, garment, posed, cell, None
+
+    def near(self, p, distance):
+        size = max(self.cell, 1e-6)
+        if self.cells is None:
+            self.cells = {}
+            self.garment.surface.place(self.posed, size)
+            for q in crossings(self.garment.surface, self.body.surface):
+                self.cells.setdefault(tuple(math.floor(c / size) for c in q), []).append(q)
+        reach = 1.5 * distance + 2. * max(self.garment.surface.edge, self.body.surface.edge)
+        low, high = ([math.floor((c + s * reach) / size) for c in p] for s in (-1, 1))
+        there = [q for x in range(low[0], high[0] + 1) for y in range(low[1], high[1] + 1) for z in range(low[2], high[2] + 1)
+                 for q in self.cells.get((x, y, z), ()) if math.dist(p, q) <= reach]
+        # what came out by a distance leaves a cut at least that wide, a tiny crossing beside it means nothing
+        return bool(there) and math.dist([min(c) for c in zip(*there)], [max(c) for c in zip(*there)]) + self.garment.surface.edge >= distance
+
+
 # ---- one look through all motions --------------------------------------------------------------------------------
 
 def _scan(read, body, clothes, times, spec, targets=None):
@@ -450,6 +472,7 @@ def _scan(read, body, clothes, times, spec, targets=None):
             posed, found, hint = garment.pose(matrices), out[k], hints[k]
             inside = showing = 0
             deep = big = 0.
+            crossed = _Crossed(body, garment, posed, cell)
             aims = (targets or {}).get(garment.index)
 
             def moved(v, s):
@@ -467,6 +490,8 @@ def _scan(read, body, clothes, times, spec, targets=None):
                 distance, through = _depth(posed[v], got, tolerance), _through(body, garment, v, posed[v], spec)
                 if distance and got[1] in body.hidden:
                     distance = 0.
+                if through and not crossed.near(posed[v], through):
+                    through = 0.
                 if not distance and not through:
                     continue
                 face = got[1] if distance else garment.anchor[v][0]
@@ -495,7 +520,8 @@ def _scan(read, body, clothes, times, spec, targets=None):
                         need = s
                     for m in members:
                         found['need'][m] = max(found['need'].get(m, 0.), need)
-            garment.surface.place(posed)
+            if crossed.cells is None:
+                garment.surface.place(posed)
             for v, (near, _) in garment.covered.items():
                 if _still(garment.surface, body.surface.P[v], near[0], spec['cover'], 1. if garment.flipped else -1.):
                     continue
@@ -504,6 +530,8 @@ def _scan(read, body, clothes, times, spec, targets=None):
                     continue
                 if _on_hem(garment.surface, got[1], got[2], garment.hem) and _beyond(body.surface.P[v], garment.surface.point(got[1], got[2]), garment.surface.normal(got[1])):
                     continue  # it slid out past the hem, not through the cloth
+                if not crossed.near(body.surface.P[v], got[0]):
+                    continue  # the cloth slid along the body
                 showing += 1
                 big = max(big, got[0])
                 found['poke'].add(v)

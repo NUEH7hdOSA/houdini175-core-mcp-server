@@ -98,7 +98,7 @@ def other_side(name):
 
 
 def fitted(points, quads, views, facing, p):
-    """The mesh moved to agree with all views, {view: how it lies} and {view: degrees between drawn and real normals}."""
+    """The mesh moved (a head stays as it is) to agree with all views, {view: how it lies} and {view: degrees between drawn and real normals}."""
     import quad_mesh
     import view_fit
     said, miss = {}, {}
@@ -151,14 +151,14 @@ def fitted(points, quads, views, facing, p):
     shots, hints = {}, {}
     base = [name for name in views if name in VIEWS]
     lay(base, points, view_fit.POOR_NORMALS)
-    if drawn():
+    if drawn() and p['form'] == 'body':
         points = view_fit.improve(points, quads, drawn())
     more = [name for name in views if name not in VIEWS]
     if more:
         look_again()
         # pictures painted by hand agree less well; the first views say how well these do
         lay(more, points, min(view_fit.POOR_NORMALS, max(15., 2 * max(miss.values()))))
-        if any(shots[name][1] for name in more):
+        if any(shots[name][1] for name in more) and p['form'] == 'body':
             points = view_fit.improve(points, quads, drawn())
     look_again()
     for name, (shot, used) in shots.items():
@@ -173,7 +173,7 @@ def body_from_views(cut, p):
     import quad_mesh
     import turnaround_solve as solve
     flips = {'auto': None, 'opengl': (1, 1, 1), 'directx': (1, -1, 1)}[p['normal_format']]
-    views = dict((name, solve.View(name, rgb, mask, view_rows(mask), flips)) for name, (rgb, mask) in cut.items())
+    views = dict((name, solve.View(name, rgb, mask, view_rows(mask), flips, p['form'] == 'head')) for name, (rgb, mask) in cut.items())
     lean, straightened = solve.straighten([view for name, view in views.items() if name in VIEWS], list(views.values()))
     said = dict((name, {'box': list(v.box), 'flips': list(v.flips), 'rim_match': round(v.rim_match, 3),
                         'normal_share': round(v.unit_share, 3)}) for name, v in views.items())
@@ -203,13 +203,19 @@ def body_from_views(cut, p):
     if p['side_faces'] != 'auto':
         right, sure = p['side_faces'] == 'right', 1.
     turned = side if right else side.mirrored()
-    ahead, behind = solve.solve_depth(front, back, turned)
+    if p['form'] == 'head':
+        from head_solve import solve_head
+        ahead, behind, finish = solve_head(front, turned)
+    else:
+        (ahead, behind), finish = solve.solve_depth(front, back, turned), None
     if p['symmetry']:
         ahead, behind = (ahead + ahead[:, ::-1]) / 2, (behind + behind[:, ::-1]) / 2
     middle, square, known = solve.sheets(front, ahead, behind)
     area = 2.6 * front.inside.sum()
     cell = float(np.clip(np.sqrt(area / (p['target_quads'] / 4.)) / 3.2, 1., 2.5))
     field, corner = solve.field_of(middle, square, known, cell)
+    if finish:
+        field = finish(field, corner, cell)
     points, quads, facts = quad_mesh.remesh(field, p['target_quads'], p['adaptivity'])
     pixels = points * cell
     width = front.cover.shape[1]

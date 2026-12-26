@@ -20,6 +20,7 @@ MIN_ROWS = 48
 LINE_SHARE, LINE_ROWS = .6, .012         # a floor line: runs over this share of the width, at most this share of the height thick
 BLOWN_UP = .9, .6     # how strongly a true normal picture leans as its blown up outline does (red, green)
 LEAN = .2             # red and green leaning into each other this much are a tint, not a shape
+SHORT, ON_EDGE, MOST_LINES = .8, .2, .06   # drawn lines: colours this much too short or this near to edge-on, at most this share of the figure
 SHEET_GAP = .004      # of the sheet width: narrower gaps do not separate panels
 ANGLE = .7            # radians between two pixels at which their surfaces count as half connected
 FLOOR = .002          # weight that is left between pixels of different surfaces
@@ -262,10 +263,25 @@ def outward(cover):
     return out / np.maximum(size, 1e-9)[:, :, None], rim
 
 
+def drawn_lines(raw, core):
+    """Pixels of lines drawn over the normals (lashes, eyebrows, folds): too dark for a normal, or on edge away from the outline.
+    They would open slits in the surface."""
+    lengths = np.sqrt((raw * raw).sum(axis=2))
+    if not core.any():
+        return np.zeros(core.shape, bool)
+    height = float(np.ptp(np.nonzero(core.any(axis=1))[0]) + 1)
+    facing = 1. if raw[core][:, 2].mean() >= 0 else -1.
+    deep = shrink(core, max(3, int(round(height / 40.))))
+    line = core & (lengths < SHORT * np.median(lengths[core])) | deep & (raw[:, :, 2] * facing < ON_EDGE * lengths)
+    if line.sum() > MOST_LINES * core.sum():      # not lines on normals but another kind of picture
+        return np.zeros(core.shape, bool)
+    return grow(line, max(1, int(round(height / 250.)))) & core
+
+
 class View(object):
     """One figure: normals (right, up, towards the viewer) and coverage on a common pixel size."""
 
-    def __init__(self, name, rgb, mask, rows=ROWS, flips=None):
+    def __init__(self, name, rgb, mask, rows=ROWS, flips=None, lines=False):
         ys, xs = np.nonzero(mask)
         if len(ys) < 200:
             raise Refused('%s: the figure is too small or missing' % name)
@@ -277,7 +293,8 @@ class View(object):
         core = shrink(mask, max(1, int(round((self.box[1] - self.box[0]) / 700.))))
         lengths = np.sqrt((raw[core] ** 2).sum(axis=1)) if core.any() else np.zeros(1)
         self.unit_share = float((np.abs(lengths - 1) < .2).mean())
-        mean, cover = shrink_picture(raw, core, self.box, rows)
+        lines = drawn_lines(raw, core) if lines else np.zeros(core.shape, bool)
+        mean, cover = shrink_picture(raw, core & ~lines, self.box, rows)
         _, self.cover = shrink_picture(raw[:, :, :1], soft_edge(rgb, mask), self.box, rows)
         self.inside = largest(self.cover >= .5)
         self.n = unit(fill_from_inside(unit(mean), (cover > .25) & self.inside, self.inside))

@@ -37,6 +37,7 @@ PARAMS = {KIND: {
     'extra': ('text', 900, EXTRA, ''), 'misfits': ('enum', MISFITS, None, 'leave_out'),
     'side_faces': ('enum', FACES, None, 'auto'), 'normal_format': ('enum', ('auto', 'opengl', 'directx'), None, 'auto'),
     'height': ('float', .01, 100, 1.7), 'target_quads': ('int', 700, MAX_QUADS, 8000), 'adaptivity': ('float', 0, 1, .5),
+    'form': ('enum', ('body', 'head'), None, 'body'),
     'symmetry': ('int', 0, 1, 0), 'background_tolerance': ('float', .01, .4, .06)}}
 ORDER_NOTE = ('what the sheet shows from left to right (then the next row), joined by _: front, side (or left and right), back, and further '
               'views top, bottom, frontleft, frontright, backleft, backright (left and right of the body; the angle is found), turn<degrees>, turn<degrees>up<degrees> or down<degrees>. Degrees count from the front towards the left hand '

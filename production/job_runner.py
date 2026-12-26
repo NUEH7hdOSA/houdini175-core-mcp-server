@@ -118,10 +118,13 @@ def run_admitted_job(name, args, job):
   temp.mkdir()
   check_path(str(run), str(temp))
   env = worker_environment(run)
-  worker={'sop_graph_job':'native_worker.py','cop2_soil_job':'cop2_worker.py','textured_soil_job':'binding_worker.py','verify_uv_box_via_bgeo':'named_bgeo_worker.py','hda_library_job':'hda_inspect_worker.py','hip_inspect_job':'hip_inspect_worker.py','hip_edit_job':'hip_edit_worker.py','hip_rig_job':'hip_rig_worker.py','assembly_job':'assembly_worker.py','inspect_assembly':'assembly_inspect_worker.py'}[name]
+  worker={'sop_graph_job':'native_worker.py','cop2_soil_job':'cop2_worker.py','textured_soil_job':'binding_worker.py','verify_uv_box_via_bgeo':'named_bgeo_worker.py','hda_library_job':'hda_inspect_worker.py','hip_inspect_job':'hip_inspect_worker.py','hip_edit_job':'hip_edit_worker.py','hip_rig_job':'hip_rig_worker.py','assembly_job':'assembly_worker.py','inspect_assembly':'assembly_inspect_worker.py','cloth_motion_job':'cloth_motion_worker.py'}[name]
   native_only = name == 'sop_graph_job' and args.get('delivery') in ('hip_bgeo','hip_bgeo_glb')
   standard_obj = name == 'sop_graph_job' and not native_only
   request = json.dumps(args,allow_nan=False)
+  if name == 'cloth_motion_job':
+   from cloth_motion import validate as validate_cloth, write_input
+   request = json.dumps({'prepared_sha256': write_input(run, validate_cloth(args), str(runs))})
   logs = WorkerLogs()
   try:
    with job_stages.watching(str(run)):
@@ -392,6 +395,16 @@ def run_admitted_job(name, args, job):
     info['verification_error'] = str(error)
    else:
     info['hip_inspection_verified'] = True
+  if name == 'cloth_motion_job' and not completed.returncode and not completed.timed_out:
+   from cloth_motion import finish as finish_cloth
+   job_stages.announce('final_check')
+   try:
+    report = finish_cloth(run, args, str(runs))
+   except (OSError, SecurityError, ValueError, TypeError, KeyError, RecursionError) as error:
+    info['hip_inspection_verified'] = False
+    info['verification_error'] = str(error)
+   else:
+    info['hip_inspection_verified'] = True
   if name == 'hip_inspect_job' and not completed.returncode and not completed.timed_out:
    from hip_library import finish_inspection as finish_hip
    try:
@@ -427,12 +440,13 @@ def run_admitted_job(name, args, job):
     raise SopObjReadbackFailed(run.name, completed.returncode, checkpoint)
    if name == 'sop_graph_job' and 0x80000000 <= completed.returncode <= 0xffffffff:
     raise SopWorkerAbnormalExit(run.name, completed.returncode, checkpoint)
-   if name in ('assembly_job', 'inspect_assembly'):
+   if name in ('assembly_job', 'inspect_assembly', 'cloth_motion_job'):
     from assembly_spec import worker_error
     reason = worker_error(info['stderr'])
     if reason:
-     failure = RuntimeError('Assembly worker refused: ' + reason)
-     failure.job_id, failure.hip_refusal = run.name, 'assembly worker refused: ' + reason
+     who = 'cloth' if name == 'cloth_motion_job' else 'assembly'
+     failure = RuntimeError(who + ' worker refused: ' + reason)
+     failure.job_id, failure.hip_refusal = run.name, who + ' worker refused: ' + reason
      raise failure
    raise RuntimeError('Native job failed; private PROCESS.json retained; no retry')
   if name == 'sop_graph_job':
@@ -456,7 +470,7 @@ def run_admitted_job(name, args, job):
    failure.job_id = run.name
    failure.hip_refusal = 'assembly verification failed: ' + info.get('verification_error', 'no report')
    raise failure
-  elif name in ('hip_inspect_job', 'hip_edit_job', 'hip_rig_job', 'inspect_assembly') and not info.get('hip_inspection_verified'):
+  elif name in ('hip_inspect_job', 'hip_edit_job', 'hip_rig_job', 'inspect_assembly', 'cloth_motion_job') and not info.get('hip_inspection_verified'):
    failure = RuntimeError('HIP inspection failed: ' + info.get('verification_error', 'no report'))
    failure.job_id = run.name
    failure.hip_refusal = info.get('verification_error', 'no report')
