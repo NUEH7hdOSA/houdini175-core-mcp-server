@@ -57,10 +57,16 @@ class RequestTests(unittest.TestCase):
         self.assertEqual((paint()['group'], paint()['group_side']), ('', 'inside'))
         self.assertEqual((paint(group='head', group_side='outside')['group'], paint(group='head', group_side='outside')['group_side']), ('top_part', 'outside'))
         for extra, word in (({'group': 'shade'}, 'group'), ({'group': 'nobody'}, 'group'), ({'group_side': 'outside'}, 'group_side'), ({'own_colors': 1}, 'own_colors'), ({'group': 'head', 'own_colors': 2}, 'own_colors'),
-                            ({'group': 'head', 'mesh': 'body'}, 'group')):
+                            ({'lines_order': 'front_side'}, 'lines_order'), ({'lines': 'n.png', 'lines_order': 'front_nose'}, 'lines_order'), ({'lines': 'n.png', 'group': 'head', 'own_colors': 1}, 'own_colors'),
+                            ({'lines': '../n.png'}, 'lines'), ({'group': 'head', 'mesh': 'body'}, 'group')):
             with self.subTest(extra=extra), self.assertRaises(ValueError) as caught:
                 paint(**extra)
             self.assertEqual(caught.exception.path, 'paint.' + word)
+
+    def test_the_sheet_of_normals_for_paint_is_an_import_too(self):
+        value = validate_sop_request(request(paint={'sheet': 'c.png', 'lines': 'n.png'}))[0]
+        self.assertEqual(value['paint']['lines_order'], 'front_side_back')
+        self.assertIn('n.png', spec.files(value))
 
     def test_a_further_picture_may_hold_several_views(self):
         params = validate_sop_request(request({'extra': 'frontleft_frontright=d.png,top=e.png'}))[0]['nodes'][0]['params']

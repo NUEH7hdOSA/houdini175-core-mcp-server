@@ -7,12 +7,13 @@ import json
 import os
 import re
 
-from turnaround_spec import FILE, FOLDER, KIND, SIDES, SPARE, VIEWS, direction, extras, mesh_file, nodes_of, sheet_views, slack, views_of
+from turnaround_spec import FILE, FOLDER, KIND, SIDES, SPARE, VIEWS, direction, extras, lines_of, mesh_file, nodes_of, sheet_views, slack, views_of
 
 MAX_PIXELS = 40000000
 KEYS = ('id', 'type', 'quads', 'points', 'closed', 'handles', 'regular_points', 'corner_angles', 'edge_lengths', 'size', 'views',
         'side_faces', 'side_sure', 'front_back_overlap', 'normal_miss', 'dropped_parts', 'colour_lean', 'straightened', 'seconds', 'warnings')
-PAINT_KEYS = ('mesh', 'group', 'group_side', 'own_colors', 'foreign_colors', 'faces', 'resolution', 'remove_lighting', 'covered', 'unseen', 'outline_match', 'side_faces', 'file', 'bytes', 'sha256',
+LINES_MATCH = .35       # coloured and drawn lines that agree less than this may lie wrong
+PAINT_KEYS = ('mesh', 'group', 'group_side', 'own_colors', 'foreign_colors', 'lines', 'line_match', 'faces', 'resolution', 'remove_lighting', 'covered', 'unseen', 'outline_match', 'side_faces', 'file', 'bytes', 'sha256',
               'mean_rgb', 'left_out', 'directions', 'uv_overlap', 'without_uv', 'turned_faces', 'seconds', 'warnings')
 VIEW_KEYS = ('box', 'flips', 'rim_match', 'normal_share', 'turn', 'up', 'roll', 'overlap', 'used', 'looks_like')
 
@@ -293,6 +294,7 @@ def paint_warnings(info):
     match = [v for k, v in info['outline_match'].items() if k in VIEWS]
     return [word for word, found in (
         ('picture_does_not_fit_the_mesh', min(match) < .75), ('view_left_out', bool(info['left_out'])), ('no_side_view', not set(SIDES) & set(info['outline_match'])),
+        ('lines_do_not_match', bool(info['lines']) and ('front' not in info['line_match'] or min(info['line_match'].values()) < LINES_MATCH)),
         ('no_back_view', 'back' not in info['outline_match']), ('much_is_not_shown', info['unseen'] > .15), ('uv_overlaps', info['uv_overlap'] > 1.4), ('uv_missing', info['without_uv'] > .01),
         ('little_of_the_image_is_used', info['covered'] < .25)) if found]
 
@@ -327,7 +329,8 @@ def build_paint(hou, graph, out):
     try:
         pictures = cut_views(p, lambda name: read_picture(hou, os.path.join(folder, name)))
         image, facts = paint(points, faces, uv, pictures, p['resolution'], p['remove_lighting'], p['padding'], p['side_faces'],
-                             dict((k, (direction(k), slack(k))) for k in pictures if k not in VIEWS), p['misfits'] == 'use', chosen, bool(p['own_colors']))
+                             dict((k, (direction(k), slack(k))) for k in pictures if k not in VIEWS), p['misfits'] == 'use', chosen, bool(p['own_colors']),
+                             cut_views(lines_of(p), lambda name: read_picture(hou, os.path.join(folder, name))) if p['lines'] else None)
     except ValueError as error:
         raise ValueError('paint: %s' % error)
     rgba = np.full((p['resolution'], p['resolution'], 4), 255, np.uint8)
@@ -340,7 +343,7 @@ def build_paint(hou, graph, out):
     with open(path, 'rb') as stream:
         data = stream.read()
     # Houdini lists the corners of a face clockwise seen from outside, so the faces that were turned are the ones that lay right
-    info = {'mesh': p['mesh'], 'group': p['group'], 'group_side': p['group_side'], 'faces': len(faces) if chosen is None else sum(chosen), 'resolution': p['resolution'], 'remove_lighting': p['remove_lighting'], 'own_colors': p['own_colors'], 'foreign_colors': round(facts['foreign_colors'], 4), 'covered': round(facts['covered'], 4),
+    info = {'mesh': p['mesh'], 'group': p['group'], 'group_side': p['group_side'], 'faces': len(faces) if chosen is None else sum(chosen), 'resolution': p['resolution'], 'remove_lighting': p['remove_lighting'], 'own_colors': p['own_colors'], 'foreign_colors': round(facts['foreign_colors'], 4), 'lines': p['lines'], 'line_match': facts['line_match'], 'covered': round(facts['covered'], 4),
             'unseen': round(facts['unseen'], 4), 'outline_match': dict((k, round(v, 3)) for k, v in facts['outline_match'].items()),
             'side_faces': facts['side_faces'], 'file': FILE, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
             'uv_overlap': round(facts['uv_overlap'], 2), 'without_uv': round(facts['without_uv'], 4), 'turned_faces': facts['kept_faces'], 'left_out': facts['left_out'], 'directions': facts['directions'], 'mean_rgb': [round(float(v), 4) for v in image.reshape(-1, 3).mean(axis=0)], 'seconds': round(time.time() - began, 3)}
@@ -393,7 +396,7 @@ def verified_paint(job, request, report):
         return None
     p = validate_sop_request(json.loads(request))[0]['paint']
     if (not isinstance(claimed, dict) or set(claimed) != set(PAINT_KEYS) or os.listdir(folder) != ['color.png']
-            or any(claimed[k] != p[k] for k in ('mesh', 'group', 'group_side', 'own_colors', 'resolution', 'remove_lighting')) or claimed['file'] != FILE
+            or any(claimed[k] != p[k] for k in ('mesh', 'group', 'group_side', 'own_colors', 'lines', 'resolution', 'remove_lighting')) or claimed['file'] != FILE
             or set(claimed['outline_match']) != set(views_of(p)) or claimed['warnings'] != paint_warnings(claimed)):
         raise ValueError('Paint evidence is missing or inconsistent')
     path = os.path.join(folder, 'color.png')

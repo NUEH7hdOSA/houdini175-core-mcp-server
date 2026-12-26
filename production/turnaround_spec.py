@@ -48,8 +48,8 @@ PREFIX = 'turnaround_'    # the mesh the worker makes: artifacts/imports/turnaro
 FOLDER = 'paint'
 TEXTURE = 'paint_color'   # the name a materials entry uses
 FILE = FOLDER + '/color.png'
-RESOLUTIONS = (256, 512, 1024)
-PAINT = {'sheet', 'front', 'side', 'back', 'left', 'right', 'order', 'extra', 'misfits', 'side_faces', 'mesh', 'group', 'group_side', 'own_colors', 'resolution', 'remove_lighting', 'padding', 'background_tolerance'}
+RESOLUTIONS = (256, 512, 1024, 2048)
+PAINT = {'sheet', 'front', 'side', 'back', 'left', 'right', 'order', 'extra', 'misfits', 'side_faces', 'mesh', 'group', 'group_side', 'own_colors', 'lines', 'lines_order', 'resolution', 'remove_lighting', 'padding', 'background_tolerance'}
 GROUP_SIDES = ('inside', 'outside')
 
 
@@ -134,7 +134,7 @@ def has_turnaround(args):
 
 
 def picture_names(p):
-    return [p[k] for k in ('sheet',) + VIEWS if p[k]] + [name for _, name in extras(p)]
+    return [p[k] for k in ('sheet',) + VIEWS if p[k]] + [name for _, name in extras(p)] + ([p['lines']] if p.get('lines') else [])
 
 
 def made_files(graph):
@@ -160,7 +160,7 @@ def validate_paint(value, graph, geometry_class):
     if not isinstance(value, dict) or set(value) - PAINT:
         raise InputError('paint', 'takes ' + ', '.join(sorted(PAINT)))
     spec, out = PARAMS[KIND], {}
-    for key in ('sheet',) + VIEWS:
+    for key in ('sheet', 'lines') + VIEWS:
         name = value.get(key, '')
         if not isinstance(name, STRINGS) or not re.match(PICTURE + r'\Z', name) or name.endswith('\n'):
             raise InputError('paint.' + key, 'needs a plain file name of the import folder, got %s' % shown(name))
@@ -199,6 +199,14 @@ def validate_paint(value, graph, geometry_class):
     out['own_colors'] = value.get('own_colors', 0)
     if type(out['own_colors']) is not int or out['own_colors'] not in (0, 1) or (out['own_colors'] and not out['group']):
         raise InputError('paint.own_colors', 'needs 0 or 1; 1 needs group')
+    out['lines_order'] = value.get('lines_order', 'front_side_back')
+    if not isinstance(out['lines_order'], STRINGS) or not re.match(ORDER, out['lines_order']) or len(out['lines_order']) > 200 or out['lines_order'].endswith('\n'):
+        raise InputError('paint.lines_order', 'needs view names joined by _, such as front_side_back, got %s' % shown(out['lines_order']))
+    out['lines_order'] = str(out['lines_order'])
+    if 'lines_order' in value and not out['lines']:
+        raise InputError('paint.lines_order', 'goes with lines')
+    if out['lines'] and out['own_colors']:
+        raise InputError('paint.own_colors', 'is not needed with lines, which leaves the colours of other parts out itself')
     if out['group'] != '':
         maker = nodes.get(out['group']) if isinstance(out['group'], STRINGS) else None
         if maker is None or not makes_group(maker):
@@ -213,9 +221,16 @@ def validate_paint(value, graph, geometry_class):
         out['group'] = group_name(maker)
     try:
         check_pictures(out)
+        if out['lines']:
+            check_pictures(lines_of(out))
     except ValueError as error:
         raise at('paint', error)
     return out
+
+
+def lines_of(p):
+    """The drawn normals named by paint.lines, as the pictures cut_views takes."""
+    return dict(p, sheet=p['lines'], order=p['lines_order'], extra='', **dict((v, '') for v in VIEWS))
 
 
 def paint_schema():
@@ -232,6 +247,9 @@ def paint_schema():
         group={'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}$', 'description': 'id of a node that makes a primitive group: only these faces of mesh get '
                'colour, while the pictures are laid over the whole mesh. For a head and a body with a uv each (example head_split), one job per part'},
         own_colors={'type': 'integer', 'enum': [0, 1], 'default': 0, 'description': '1: with group, take only colours that belong to this part and fill the rest from beside them: no eye on the hair, no hand on the skirt. Not for a part that shares its colours with its neighbours (foreign_colors in the reply: the share left out)'},
+        lines=name('for a head: the sheet of normals it was made from (turnaround_body form head). Eyes, brows and mouth of the coloured pictures are found and laid on the drawn ones, '
+                   'hair over the face is left out and what it hides taken from the other half; line_match in the reply says how well. Use with group = the head, while mesh also holds the hair'),
+        lines_order={'type': 'string', 'pattern': ORDER, 'maxLength': 200, 'default': 'front_side_back', 'description': 'what the sheet in lines shows'},
         group_side={'type': 'string', 'enum': list(GROUP_SIDES), 'default': 'inside', 'description': 'outside: all faces but those of group'},
         resolution={'type': 'integer', 'enum': list(RESOLUTIONS), 'default': 1024},
         remove_lighting={'type': 'number', 'minimum': 0, 'maximum': 1, 'default': 1, 'description': '1 takes the painted light and '

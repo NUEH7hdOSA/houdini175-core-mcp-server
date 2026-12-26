@@ -295,6 +295,8 @@ quad_mesh.py
 view_fit.py
 head_solve.py
 head_views.py
+paint_lines.py
+test_paint_lines.py
 test_head_solve.py
 paint_solve.py
 turnaround_build.py
