@@ -168,8 +168,8 @@ def source_bytes(source, where, runs, import_folder=None):
 
 
 def written_record(run):
-    """The record of a .glb a tool of this server wrote itself (clothes_check, character_rig, hair_locks, cloth_motion_job), or None."""
-    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'HAIR.json', 'CLOTH_MOTION.json')) if os.path.isfile(path)), None)
+    """The record of a .glb a tool of this server wrote itself (clothes_check, character_rig, character_swap, hair_locks, cloth_motion_job), or None."""
+    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json')) if os.path.isfile(path)), None)
 
 
 def _checked_bytes(path, label, sha256, where):
