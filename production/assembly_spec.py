@@ -973,6 +973,15 @@ def worker_error(stderr):
     return ''.join(c for c in text if ' ' <= c <= '~')[:900]
 
 
+_PATH = re.compile(r'(?:[A-Za-z]:\\+|\\\\)(?:[^\'"<>|:*?\\/,;]+\\+)*|[A-Za-z]:/(?:[^\s\'"/,;]+/)*|(?<![\w.$])/(?:[^\s\'"/]+/)+')
+
+
+def plain_reason(text):
+    """A refusal in one printable line without folders of this computer (their last part, the file name, stays)."""
+    text = _PATH.sub('', ' '.join(str(text or '').split()))
+    return ''.join(c for c in text if ' ' <= c <= '~')[:900].rstrip(' .') or None
+
+
 def finish_assembly(run, args):
     """Parent, after the worker stopped: the report, the saved HIP and every part copy agree with the request."""
     import json

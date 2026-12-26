@@ -129,6 +129,19 @@ class JobOutputTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'changed since'):
             part_record(self.runs, 'b' * 32, self.sha, 'head')
 
+    def test_a_part_cut_by_names_counts_its_whole_file(self):
+        self.assembly()
+        listed = os.path.join(self.runs, 'b' * 32, 'artifacts', 'ASSEMBLY.json')
+        with open(listed) as f:
+            report = json.load(f)
+        report['parts'][0]['file_points'] = 39667
+        with open(listed, 'w') as f:
+            json.dump(report, f)
+        sent = request(job='b' * 32, sha=self.sha)
+        sent['nodes'][0]['params'].update(part='head', max_points=20000)
+        with self.assertRaisesRegex(ValueError, '39667 points.*keep_names'):
+            check_imports_exist(validate_sop_request(sent)[0], self.runs)
+
     def test_an_unverified_assembly_has_no_parts(self):
         self.assembly(verified=False)
         with self.assertRaisesRegex(ValueError, 'not a verified assembly_job'):

@@ -11,9 +11,9 @@ from turnaround_spec import FILE, FOLDER, KIND, SIDES, SPARE, VIEWS, direction, 
 
 MAX_PIXELS = 40000000
 KEYS = ('id', 'type', 'quads', 'points', 'closed', 'handles', 'regular_points', 'corner_angles', 'edge_lengths', 'size', 'views',
-        'side_faces', 'side_sure', 'front_back_overlap', 'normal_miss', 'dropped_parts', 'seconds', 'warnings')
+        'side_faces', 'side_sure', 'front_back_overlap', 'normal_miss', 'dropped_parts', 'colour_lean', 'straightened', 'seconds', 'warnings')
 PAINT_KEYS = ('mesh', 'group', 'group_side', 'faces', 'resolution', 'remove_lighting', 'covered', 'unseen', 'outline_match', 'side_faces', 'file', 'bytes', 'sha256',
-              'mean_rgb', 'left_out', 'directions', 'seconds', 'warnings')
+              'mean_rgb', 'left_out', 'directions', 'uv_overlap', 'without_uv', 'turned_faces', 'seconds', 'warnings')
 VIEW_KEYS = ('box', 'flips', 'rim_match', 'normal_share', 'turn', 'up', 'roll', 'overlap', 'used', 'looks_like')
 
 
@@ -74,6 +74,7 @@ def warnings(info, target):
         ('not_a_normal_picture', any(v['normal_share'] < .7 for v in info['views'].values())),
         ('normals_do_not_fit_the_outline', any(v['rim_match'] < .25 for v in info['views'].values())),
         ('front_and_back_differ', info['front_back_overlap'] < .85),
+        ('normals_straightened', info['straightened']),
         ('side_direction_unsure', info['side_sure'] < .15),
         ('views_do_not_fit_together', max(miss.values()) > 30),
         ('view_left_out', not all(v['used'] for v in info['views'].values())),
@@ -173,6 +174,7 @@ def body_from_views(cut, p):
     import turnaround_solve as solve
     flips = {'auto': None, 'opengl': (1, 1, 1), 'directx': (1, -1, 1)}[p['normal_format']]
     views = dict((name, solve.View(name, rgb, mask, view_rows(mask), flips)) for name, (rgb, mask) in cut.items())
+    lean, straightened = solve.straighten([view for name, view in views.items() if name in VIEWS], list(views.values()))
     said = dict((name, {'box': list(v.box), 'flips': list(v.flips), 'rim_match': round(v.rim_match, 3),
                         'normal_share': round(v.unit_share, 3)}) for name, v in views.items())
     flank = [name for name in SIDES if name in views][0]       # of two side views one sets the depth
@@ -236,6 +238,7 @@ def body_from_views(cut, p):
             'size': [round(float(v), 6) for v in out.max(axis=0) - out.min(axis=0)], 'views': said,
             'side_faces': 'right' if right else 'left', 'side_sure': round(float(min(sure, 1)), 3), 'front_back_overlap': round(float(match), 3),
             'normal_miss': miss, 'dropped_parts': int(facts['parts_dropped'])}
+    info['colour_lean'], info['straightened'] = round(lean, 3), straightened
     info['warnings'] = warnings(info, p['target_quads'])
     return out, quads, info
 
@@ -275,7 +278,7 @@ def paint_warnings(info):
     match = [v for k, v in info['outline_match'].items() if k in VIEWS]
     return [word for word, found in (
         ('picture_does_not_fit_the_mesh', min(match) < .75), ('view_left_out', bool(info['left_out'])), ('no_side_view', not set(SIDES) & set(info['outline_match'])),
-        ('no_back_view', 'back' not in info['outline_match']), ('much_is_not_shown', info['unseen'] > .15),
+        ('no_back_view', 'back' not in info['outline_match']), ('much_is_not_shown', info['unseen'] > .15), ('uv_overlaps', info['uv_overlap'] > 1.4), ('uv_missing', info['without_uv'] > .01),
         ('little_of_the_image_is_used', info['covered'] < .25)) if found]
 
 
@@ -321,10 +324,11 @@ def build_paint(hou, graph, out):
     write_png(path, bytearray(rgba.tobytes()), p['resolution'], True)
     with open(path, 'rb') as stream:
         data = stream.read()
+    # Houdini lists the corners of a face clockwise seen from outside, so the faces that were turned are the ones that lay right
     info = {'mesh': p['mesh'], 'group': p['group'], 'group_side': p['group_side'], 'faces': len(faces) if chosen is None else sum(chosen), 'resolution': p['resolution'], 'remove_lighting': p['remove_lighting'], 'covered': round(facts['covered'], 4),
             'unseen': round(facts['unseen'], 4), 'outline_match': dict((k, round(v, 3)) for k, v in facts['outline_match'].items()),
             'side_faces': facts['side_faces'], 'file': FILE, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(),
-            'left_out': facts['left_out'], 'directions': facts['directions'], 'mean_rgb': [round(float(v), 4) for v in image.reshape(-1, 3).mean(axis=0)], 'seconds': round(time.time() - began, 3)}
+            'uv_overlap': round(facts['uv_overlap'], 2), 'without_uv': round(facts['without_uv'], 4), 'turned_faces': facts['kept_faces'], 'left_out': facts['left_out'], 'directions': facts['directions'], 'mean_rgb': [round(float(v), 4) for v in image.reshape(-1, 3).mean(axis=0)], 'seconds': round(time.time() - began, 3)}
     info['warnings'] = paint_warnings(info)
     return info
 

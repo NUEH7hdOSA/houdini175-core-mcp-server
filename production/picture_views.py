@@ -20,6 +20,7 @@ VIEW = r'(?:front|side|left|back|right|top|bottom|turn(?:[0-9]|[1-9][0-9]|[12][0
 VIEWS = re.compile(r'^%s(?:_%s){0,11}\Z' % (VIEW, VIEW))
 MAX_VIEWS = 12
 MASK_SIDE = 768       # a picture is thinned to at most this many pixels per side before the figure is cut out
+LINE_SHARE, LINE_ROWS = .6, .012     # a floor line: runs over this share of the width, at most this share of the height thick
 FIT_ROWS = 160        # height of the outlines while they are laid over each other
 VIEW_NOTE = ('Views are named by where the viewer stands: front, left, back, right (the own sides of the character: left shows its left '
              'side), side (either one, found by the outline), top, bottom, turn<degrees> from the front towards its left hand (turn30, turn330), '
@@ -233,6 +234,8 @@ def cut_out(picture, area, tolerance):
         rows = [[row.translate(table) for row in plane] for plane, table in zip(planes, tables)]
         return [(int.from_bytes(r, 'big') & int.from_bytes(g, 'big') & int.from_bytes(b, 'big')).to_bytes(width, 'big') for r, g, b in zip(*rows)]
     free = empty(tolerance)
+    lines = _ground_lines(free, width)
+    free = _without_lines(free, lines, width)
     near = sum(free[0]) + sum(free[-1]) + sum(row[0] + row[-1] for row in free)
     if near < .6 * 2 * (width + height):
         raise look_mesh.LookError('the background is not one flat colour: use a plain background or a transparent PNG')
@@ -241,11 +244,34 @@ def cut_out(picture, area, tolerance):
         if any(y in (0, height - 1) or start == 0 or end == width for y, start, end in region):
             _clear(mask, region)
     # gaps the figure closes off, such as between an arm and the waist: patches of exactly the background colour
-    strict = empty(min(tolerance, .02))
+    strict = _without_lines(empty(min(tolerance, .02)), lines, width)
     for region in regions(strict):
         if _size(region) >= max(30, 1e-4 * width * height) and mask[region[0][0]][region[0][1]]:
             _clear(mask, region)
     return mask, step, left, top
+
+
+def _ground_lines(rows, width):
+    """[(first row, row after the last)] of thin lines across most of the picture, such as the floor the figures stand on;
+    rows hold 1 where the picture is empty."""
+    out, long_run = [], re.compile(b'\x00{%d,}' % max(1, int(LINE_SHARE * width)))
+    for y, row in enumerate(rows):
+        if long_run.search(bytes(row)):
+            if out and out[-1][1] == y:
+                out[-1][1] = y + 1
+            else:
+                out.append([y, y + 1])
+    return [(max(a - 1, 0), min(b + 1, len(rows))) for a, b in out if b - a <= max(3, LINE_ROWS * len(rows))]
+
+
+def _without_lines(rows, lines, width):
+    """The lines are empty too, but for what stands on them."""
+    out = list(rows)
+    for a, b in lines:
+        above = int.from_bytes(rows[max(a - 1, 0)], 'big')
+        for y in range(a, b):
+            out[y] = (int.from_bytes(rows[y], 'big') | above).to_bytes(width, 'big')
+    return out
 
 
 def _clear(mask, region):

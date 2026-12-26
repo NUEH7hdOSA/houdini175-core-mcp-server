@@ -11,7 +11,11 @@ JOB_FAILURE = 'Isolated job unavailable/failed; partial files retained, do not a
 
 def failure_text(failure):
     from job_stages import failure_note
-    return _failure_text(failure) + failure_note(getattr(failure, 'failed_stage', None))
+    text, reason = _failure_text(failure), getattr(failure, 'reason', None)
+    if reason and reason not in text:
+        text += '' if str(failure.job_id) in text else ' Job ID: %s.' % failure.job_id
+        text += ' Reason: %s.' % reason
+    return text + failure_note(getattr(failure, 'failed_stage', None))
 
 def _failure_text(failure):
     if getattr(failure, 'vex_error', None):

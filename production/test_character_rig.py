@@ -134,6 +134,14 @@ class JointTests(Shapes):
     def test_arms_straight_out(self):
         self.check('t', figure('t'))
 
+    def test_a_small_garment_needs_no_200_points(self):
+        ring = [(math.cos(t / 40. * math.tau) * .14, math.sin(t / 40. * math.tau) * .1) for t in range(40)]
+        points = [(x, y, z) for y in (1.0, 1.02, 1.04) for x, z in ring] * 2          # split corners: 240 points, 120 places
+        triangles = [t for r in (0, 40) for k in range(40) for m in ((k + 1) % 40,) for t in ((r + k, r + 40 + k, r + m), (r + m, r + 40 + k, r + 40 + m))]
+        self.assertEqual(len(body_joints.Body(points, triangles, least=0).points), 120)
+        with self.assertRaisesRegex(body_joints.BodyError, 'at least 200'):
+            body_joints.Body(points, triangles)
+
     def test_what_is_no_body_is_refused(self):
         with self.assertRaises(body_joints.BodyError):
             body_joints.find(body_joints.Body(*tube([(0., .1), (.5, .2), (1., .1)])))

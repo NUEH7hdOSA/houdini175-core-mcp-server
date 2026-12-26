@@ -250,7 +250,7 @@ PARAMETERS = {
                                     'moves each section as a whole with the skin under it',
     ('fuse', 'distance'): 'm',
     ('remesh', 'target_edge'): 'edge length m',
-    ('job_output', 'part'): 'id of a part of an earlier assembly_job, in its own place before translate, rotate and scale; sha256 is then '
+    ('job_output', 'part'): 'id of a part of an earlier assembly_job, in its own place before translate, rotate and scale; all of its file is read, also when the part was given names: keep_names after it picks them. sha256 is then '
                             'parts[].copy.converted.sha256 of that reply (parts[].copy.sha256 for a .bgeo). Empty: the output of a sop_graph_job',
     ('remesh', 'max_points'): 'declared upper bound of the points remesh makes (about 1.2 x surface area / '
                               'target_edge^2, plus some margin); later limits use it, and a job whose remesh makes '

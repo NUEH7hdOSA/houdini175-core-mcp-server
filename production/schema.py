@@ -34,13 +34,13 @@ PARAMS.update(user_hda0=USER_HDA,user_hda1=USER_HDA,user_hda2=USER_HDA)
 GENERATORS+=('user_hda0',);ONE_INPUT+=('user_hda1',);TWO_INPUT+=('user_hda2',)
 # Geometry files from the user's import folder (file_io.py); max_points is the declared budget.
 from file_io import FILE as IMPORT_FILE
-# file_import may declare up to MAX_IMPORT_POINTS when it only feeds keep_names / keep_groups, which bring it back
+# file_import and job_output may declare up to MAX_IMPORT_POINTS when it only feeds keep_names / keep_groups, which bring it back
 # under MAX_NODE_POINTS (their own declared max_points, checked after cook).
 MAX_IMPORT_POINTS=300000
 PARAMS['file_import']={'file':('text',96,IMPORT_FILE,''),'max_points':('int',1,MAX_IMPORT_POINTS,5000)}
 PARAMS['alembic_import']={'file':('text',96,IMPORT_FILE,''),'frame':('int',1,240,1),'max_points':('int',1,20000,5000)}
 from job_outputs import JOB as _JOB, SHA256 as _SHA256
-PARAMS['job_output']={'part':('text',24,r'^$|^[a-z][a-z0-9_]{0,23}\Z',''),'job':('text',32,_JOB,''),'sha256':('text',64,_SHA256,''),'max_points':('int',1,20000,5000)}
+PARAMS['job_output']={'part':('text',24,r'^$|^[a-z][a-z0-9_]{0,23}\Z',''),'job':('text',32,_JOB,''),'sha256':('text',64,_SHA256,''),'max_points':('int',1,MAX_IMPORT_POINTS,5000)}
 GENERATORS+=('file_import','alembic_import','job_output')
 DECLARED_KINDS=USER_HDA_KINDS+('file_import','alembic_import','job_output')
 # Bounded Vellum cloth, soft bodies and grains (sim_spec.py): input 0 simulated, optional input 1 a static collider.
@@ -184,10 +184,10 @@ def validate_graph(v,also_used=()):
   if kind=='subdivide':cost *= 4**p['iterations']
   if kind=='polyextrude':cost *= p['divisions']+1+p['output_back']
   if kind=='uvunwrap' and cost>2048:raise InputError(here,'UV unwrap point budget exceeded: %s projects %d input points, at most 2048'%(name,cost),projected_points=cost,limit=2048,**where)
-  if kind=='file_import' and cost>MAX_NODE_POINTS:
+  if kind in ('file_import','job_output') and cost>MAX_NODE_POINTS:
    from sop_catalog import SELECT_KINDS
    users=[n['type'] for n in result if name in incoming[n['id']].values()]
-   if not users or any(t not in SELECT_KINDS for t in users):raise InputError(here,'A file_import above %d points must feed only keep_names / keep_groups nodes (%s feeds %s)'%(MAX_NODE_POINTS,name,', '.join(sorted(set(users))) or 'the output'),projected_points=cost,limit=MAX_NODE_POINTS,**where)
+   if not users or any(t not in SELECT_KINDS for t in users):raise InputError(here,'A %s above %d points must feed only keep_names / keep_groups nodes (%s feeds %s)'%(kind,MAX_NODE_POINTS,name,', '.join(sorted(set(users))) or 'the output'),projected_points=cost,limit=MAX_NODE_POINTS,**where)
   elif cost>MAX_NODE_POINTS:raise InputError(here,'Projected point budget exceeded: %s (%s) projects %d points, at most %d per node'%(name,kind,cost,MAX_NODE_POINTS),projected_points=cost,limit=MAX_NODE_POINTS,**where)
   projected[name]=cost
  sims=[n['id'] for n in result if n['type'] in SIM_KINDS]

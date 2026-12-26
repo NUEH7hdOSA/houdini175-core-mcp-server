@@ -71,7 +71,7 @@ def part_record(runs, job, sha256, part):
     path = os.path.join(run, 'artifacts', 'parts', part + '.bgeo.sc')
     if not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > MAX_BYTES or file_sha256(path) != sha256:
         raise ValueError('job_output: part %s of job %s changed since it was verified' % (part, job))
-    points = listed[part].get('points')
+    points = listed[part].get('file_points', listed[part].get('points'))      # the names and groups of the part do not cut its file
     return {'job': job, 'sha256': sha256, 'path': path, 'bytes': os.path.getsize(path), 'points': points if type(points) is int else None}
 
 
@@ -112,8 +112,9 @@ def check_job_outputs(graph, runs):
         p = node['params']
         record = part_record(runs, p['job'], p['sha256'], p['part']) if p.get('part') else source_record(runs, p['job'], p['sha256'])
         if record['points'] is not None and record['points'] > p['max_points']:
-            raise ValueError('job_output %s: job %s has %d points, more than its max_points %d'
-                             % (node['id'], p['job'], record['points'], p['max_points']))
+            raise ValueError('job_output %s: job %s has %d points, more than its max_points %d%s'
+                             % (node['id'], p['job'], record['points'], p['max_points'], '. The whole file of a part is read, also when the part '
+                                'was given names: raise max_points and feed the node into keep_names' if p.get('part') else ''))
         records.append(dict(record, node=node['id']))
     return records
 

@@ -21,6 +21,10 @@ OTHER_HUE, MOST_OTHER = .08, .35    # a slanted picture is left out when this sh
 SEEN = .02            # weight from which on a picture counts fully
 NEAR_RIM = .004       # share of the height: this close to where one part crosses in front of another a picture is not
 CLEAR_RIM = .014      # trusted, since drawing and mesh never agree to the pixel; it counts fully from here on
+SURE_VOLUME = .01     # an open part encloses at least this much for its area ** 1.5, or which side is outside cannot be told
+EDGES = [(1, 0, -1, 0), (0, 0, 1, 0), (0, 1, 0, -1), (0, 0, 0, 1), (1, 0, 0, 0), (0, 1, 0, 0)]
+EDGES += [tuple(-v for v in way) for way in EDGES]      # how the top, the left edge, the height and the width of a figure are tried
+MOST_SHIFT, LEAST_GAIN = .08, .01   # an outline changes its size by less than this share, and only for this much more overlap
 STEP_IN_DEPTH = .025  # share of the height between two parts that are apart
 
 
@@ -68,6 +72,50 @@ def raster(uv, triangles, resolution, chunk=2000000):
 
 # ---- pictures -----------------------------------------------------------------------------------------------------
 
+def outward_faces(points, triangles):
+    """The triangles with every connected part turned to face outwards, and how many faces were turned: parts made by a loft or
+    a mirror often lie inside out, and would count as hidden everywhere.  Parts too flat to tell go with the rest."""
+    names = np.arange(len(points))
+    while True:                         # the smallest point number of each part
+        least = names[triangles].min(axis=1)
+        new = names.copy()
+        for k in range(3):
+            np.minimum.at(new, triangles[:, k], least)
+        new = new[new]
+        if (new == names).all():
+            break
+        names = new
+    part = names[triangles[:, 0]]
+    a, b, c = [points[triangles[:, k]] for k in range(3)]
+    count = len(points)
+    area = np.sqrt((np.cross(b - a, c - a) ** 2).sum(axis=1)) / 2
+    size = np.bincount(part, area, count)
+    middle = np.stack([np.bincount(part, area * (a + b + c)[:, k] / 3, count) for k in range(3)], 1) / np.maximum(size, 1e-30)[:, None]
+    m = middle[part]
+    volume = np.bincount(part, dot(a - m, np.cross(b - m, c - m)) / 6, count)
+    whole = volume.sum() < 0
+    open_ = np.sqrt(sum(np.bincount(part, np.cross(b - a, c - a)[:, k], count) ** 2 for k in range(3))) > 1e-4 * size
+    sure = np.abs(volume) > np.where(open_, SURE_VOLUME, 1e-6) * size ** 1.5
+    turned = np.where(sure, volume < 0, whole)[part]
+    out = triangles.copy()
+    out[turned] = triangles[turned][:, ::-1]
+    return out, turned
+
+
+def without_uv(uv, points, triangles):
+    """The share of the faces that have a size on the model but none on the uv."""
+    a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+    p, q, r = [points[triangles[:, k]] for k in range(3)]
+    real = (np.cross(q - p, r - p) ** 2).sum(axis=1) > 1e-20
+    return float((real & (np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) < 1e-14)).sum()) / max(1, real.sum())
+
+
+def uv_overlap(uv, owner, resolution):
+    """How many times the faces would cover the texels they take: 1 when no two faces share a place."""
+    a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+    return float(np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum() / 2 * resolution ** 2 / max(1, (owner >= 0).sum()))
+
+
 class Picture(object):
     """One coloured figure; at() reads it at places given as shares of the height above the feet and beside the middle."""
 
@@ -95,6 +143,32 @@ class Picture(object):
             values[new] = total[new] / np.maximum(number[new], 1)[:, None]
             core = core | new
         self.values = values
+
+    def laid_over(self, places, low, high, axis, right):
+        """Moves the edges of the figure a little where that covers the mesh better: one tuft of hair higher than the mesh, or a
+        hand held wider, would shift the colours of the whole body.  Returns the overlap."""
+        def match():
+            return outline_match(self, places, low, high, axis, right)
+        best = first = match()
+        start = self.top, self.left, self.height, self.width
+        for step in (.03, .015, .0075, .004):
+            for _ in range(4):
+                before = best
+                for up, side, tall, wide in EDGES:
+                    held = self.top, self.left, self.height, self.width
+                    self.top, self.height = held[0] + up * step * start[2], held[2] + tall * step * start[2]
+                    self.left, self.width = held[1] + side * step * start[3], held[3] + wide * step * start[3]
+                    now = match() if abs(self.height / start[2] - 1) < MOST_SHIFT and abs(self.width / start[3] - 1) < MOST_SHIFT else 0
+                    if now > best + 1e-4:
+                        best = now
+                    else:
+                        self.top, self.left, self.height, self.width = held
+                if best == before:
+                    break
+        if best < first + LEAST_GAIN:         # as good as it was
+            self.top, self.left, self.height, self.width = start
+            return first
+        return best
 
     def flipped(self):
         other = Picture.__new__(Picture)
@@ -391,17 +465,17 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     points = np.asarray(points, float)
     triangles, corners = corners_of(faces)
     uv = np.asarray(corner_uv, float)[corners][:, :, :2]
-    normals = point_normals(points, triangles)
-    a, b, c = [points[triangles[:, k]] for k in range(3)]
-    if dot(a, np.cross(b, c)).sum() < 0:
-        normals = -normals
+    facing_out, turned = outward_faces(points, triangles)
+    normals = point_normals(points, facing_out)
     if chosen is None:
         owner, weights = raster(uv, triangles, resolution)
         on = np.nonzero(owner >= 0)[0]
+        overlap, bare = uv_overlap(uv, owner, resolution), without_uv(uv, points, triangles)
     else:
         mine = np.nonzero(np.asarray(chosen, bool)[np.repeat(np.arange(len(faces)), [len(f) - 2 for f in faces])])[0]
         owner, weights = raster(uv[mine], triangles[mine], resolution)
         on = np.nonzero(owner >= 0)[0]
+        overlap, bare = uv_overlap(uv[mine], owner, resolution), without_uv(uv[mine], points, triangles[mine])
         owner[on] = mine[owner[on]]
     if not len(on):
         raise ValueError('no texel lies on the uv')
@@ -416,14 +490,14 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     looks, matches, side_turn, left_out = [], {}, None, []
     for name, right, view in (('front', 1, 1), ('back', -1, -1)):
         if name in shown:
-            matches[name] = outline_match(shown[name], cover, low, high, 0, right)
+            matches[name] = shown[name].laid_over(cover, low, high, 0, right)
             looks.append(Look(shown[name], axes(0 if view > 0 else 180, 0), height, everything))
     turns = {}
     for name in ('side', 'left', 'right'):
         if name in shown:
             found = dict((turn, outline_match(shown[name], cover, low, high, 2, right)) for turn, right in (('right', 1), ('left', -1)))
             turns[name] = side_faces if name == 'side' and side_faces != 'auto' else 'right' if found['right'] >= found['left'] else 'left'
-            matches[name] = found[turns[name]]
+            matches[name] = shown[name].laid_over(cover, low, high, 2, 1 if turns[name] == 'right' else -1)
     if 'side' in turns:
         side_turn = turns['side']
         looks += [Look(shown['side'], flank_axes(side_turn, view), height, everything) for view in (-1, 1)]
@@ -513,5 +587,6 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
         filled |= new
     image[~filled] = blank
     facts = {'covered': len(on) / float(resolution ** 2), 'unseen': float((np.max(base, axis=0) < .05).mean()),
-             'outline_match': matches, 'side_faces': side_turn, 'left_out': left_out, 'directions': directions}
+             'outline_match': matches, 'side_faces': side_turn, 'left_out': left_out, 'directions': directions,
+             'uv_overlap': overlap, 'without_uv': bare, 'turned_faces': int(turned.sum()), 'kept_faces': int((~turned).sum())}
     return image, facts

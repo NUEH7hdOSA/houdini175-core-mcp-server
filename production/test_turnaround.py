@@ -226,6 +226,28 @@ class PictureTests(unittest.TestCase):
         self.assertLess(abs(points[:, 0].max() + points[:, 0].min()), .01)
         self.assertNotIn('normals_do_not_fit_the_outline', info['warnings'])
 
+    def test_a_tint_from_one_corner_is_taken_out(self):
+        self.assertFalse(self.info['straightened'])
+        cut = {}
+        for name, rgb in self.normal.items():        # red and green lean into each other, as in pictures painted by an AI
+            mask, n = solve.cut_out(rgb), rgb * 2 - 1
+            flat = np.stack([.58 * n[:, :, 0] + .35 * n[:, :, 1] + .12, -.3 * n[:, :, 0] + .9 * n[:, :, 1] + .19], 2)
+            flat /= np.maximum(np.sqrt((flat ** 2).sum(axis=2)) / .99, 1)[:, :, None]
+            tinted = np.dstack([flat, np.sqrt(1 - (flat ** 2).sum(axis=2))]) * .5 + .5
+            cut[name] = np.where(mask[:, :, None], tinted, rgb), mask
+        points, _, info = build.body_from_views(cut, self.p)
+        self.assertEqual(info['warnings'], ['normals_straightened'])
+        self.assertTrue(info['closed'] and all(v['used'] for v in info['views'].values()))
+        self.assertLess(distance_to_shape(points), .012)
+
+    def test_figures_on_a_floor_line_are_told_apart(self):
+        sheet = np.concatenate([self.color[v] for v in ('front', 'side', 'back')], 1).copy()
+        plain = solve.panels(solve.cut_out(sheet), 3)
+        feet = np.nonzero(solve.cut_out(sheet).any(axis=1))[0].max()
+        sheet[feet + 1:feet + 3, 5:-5] = .1
+        found = solve.panels(solve.cut_out(sheet), 3)
+        self.assertLess(max(abs(a - b) for one, other in zip(plain, found) for a, b in zip(one, other)), 3)
+
     def test_without_a_back_view(self):
         cut = dict((k, (v, solve.cut_out(v))) for k, v in self.normal.items() if k != 'back')
         _, _, info = build.body_from_views(cut, dict(self.p, target_quads=1000, adaptivity=0.))
@@ -342,6 +364,44 @@ class PictureTests(unittest.TestCase):
         self.assertGreater(min(found['outline_match'].values()), min(facts['outline_match'].values()) - .05)
         self.assertLess(found['covered'], .5 * facts['covered'])
         self.assertLess(abs(facts['unseen'] - self.paint(1.)[2]['unseen']), .02)     # enough samples to tell what is hidden
+
+    def test_parts_inside_out_are_painted_like_the_rest(self):
+        ring = [(np.cos(t), np.sin(t)) for t in np.linspace(0, 2 * np.pi, 13)[:-1]]
+        tube = lambda way: (np.array([(c * .2, y, s * .2) for y in (0., 1.) for c, s in ring]),
+                            np.array([t[::way] for k in range(12) for m in ((k + 1) % 12,) for t in ((k, k + 12, m), (m, k + 12, m + 12))]))
+        points, one = tube(1)
+        _, other = tube(-1)
+        for parts in ((one, other), (other, one)):
+            both = np.concatenate([parts[0], parts[1] + len(points)])
+            out, turned = paint_solve.outward_faces(np.concatenate([points, points + 1.]), both)
+            self.assertEqual(turned.sum(), 24)
+            self.assertEqual(turned[:24].all(), not turned[24:].any())
+        uv = np.array([[[0, 0], [1, 0], [0, 1]]] * 3, float)
+        owner, _ = paint_solve.raster(uv, np.arange(9).reshape(3, 3), 64)
+        self.assertGreater(paint_solve.uv_overlap(uv, owner, 64), 2.7)
+        places, three = np.array([[0., 0, 0], [1, 0, 0], [0, 1, 0]] * 3), np.arange(9).reshape(3, 3)
+        self.assertEqual(paint_solve.without_uv(uv, places, three), 0)
+        uv[2] = 0
+        self.assertAlmostEqual(paint_solve.without_uv(uv, places, three), 1 / 3.)
+
+    def test_a_tuft_of_hair_does_not_move_the_colours(self):
+        mask = np.zeros((420, 200), bool)
+        mask[60:400, 60:140] = True
+        mask[60:160, 40:160] = True
+        rgb = np.where(mask[:, :, None], .3, 1.)
+        tall = mask.copy()
+        tall[40:60, 98:102] = True                 # the picture has a tuft that the mesh lacks
+        y, x = np.nonzero(mask)
+        places = np.stack([(x + .5 - 100) / 340., (400 - y - .5) / 340., 0 * x], 1)
+        low, high = places.min(axis=0), places.max(axis=0)
+        picture = paint_solve.Picture('front', np.where(tall[:, :, None], .3, 1.), tall)
+        before = paint_solve.outline_match(picture, places, low, high, 0, 1)
+        after = picture.laid_over(places, low, high, 0, 1)
+        self.assertGreater(after, before + .02)
+        self.assertLess(abs(picture.height - 340), 6)
+        same = paint_solve.Picture('front', rgb, mask)
+        same.laid_over(places, low, high, 0, 1)
+        self.assertEqual((same.height, same.width), (340, 120))
 
     def test_a_back_in_the_shade_becomes_as_bright_as_the_front(self):
         def back_and_front(remove):

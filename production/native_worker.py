@@ -187,6 +187,19 @@ def check_vex_budgets(graph, nodes):
   if geo is None:raise ValueError('Node %s failed to cook: %s' % (item['id'], ' | '.join(' '.join(e.split()) for e in node.errors())[:800]))
   if 'max_points' in item['params'] and len(geo.points())>item['params']['max_points']:raise ValueError('Node %s made %d points (declared max_points %d)' % (item['id'], len(geo.points()), item['params']['max_points']))
 
+def check_extrusions(graph, nodes):
+ """Narrow slivers left by clips can shoot out by metres when they are extruded: stop instead of delivering that."""
+ for item in graph['nodes']:
+  if item['type']!='polyextrude':continue
+  node=nodes[item['id']]
+  if not node.inputs() or node.inputs()[0] is None:continue
+  before,after=node.inputs()[0].geometry(),node.geometry()
+  if before is None or after is None or not len(before.points()) or not len(after.points()):continue
+  a,b=before.boundingBox(),after.boundingBox()
+  out=max(max(p-q for p,q in zip(a.minvec(),b.minvec())),max(q-p for p,q in zip(a.maxvec(),b.maxvec())))
+  most=20*abs(item['params']['distance'])+.25*a.sizevec().length()
+  if out>most:raise ValueError('Node %s (polyextrude) threw points %.3g m out of a mesh %.3g m across: it has slivers, such as a clip leaves. Put a fuse before it (distance about the thickness, .003 for cloth)' % (item['id'],out,a.sizevec().length()))
+
 def main():
  raw=sys.stdin.read(32769)
  if len(raw)>32768:raise ValueError('Input limit')
@@ -253,6 +266,7 @@ def main():
  check_vex_budgets(graph, nodes)
  check_hda_budgets(graph, nodes)
  check_import_budgets(graph, nodes)
+ check_extrusions(graph, nodes)
  make_hda_path=None
  if graph.get('make_hda'):
   from make_hda import build_hda, verify_hda

@@ -25,10 +25,18 @@ def export_glb(hou, node, job, geometry, materials=False):
     check_path(job, os.path.dirname(path))
     # The sculpting mask and saved shapes are not part of a static GLB; the saved HIP and BGEO keep them.
     extra = ([MASK] if geometry.findPointAttrib(MASK) is not None else []) + shape_attributes(geometry) + tint_attributes(geometry)
-    if extra:
+    # Bookkeeping of other nodes (uvlayout writes detail attributes, an imported GLB carries its vertex numbers) would be
+    # written as custom attributes, which the readback refuses.
+    keep = ('P', 'Pw', 'N', 'uv', 'Cd')
+    extra += [a.name() for a in geometry.pointAttribs() if a.name() not in keep and a.name() not in extra]
+    corners = [a.name() for a in geometry.vertexAttribs() if a.name() not in keep]
+    whole = [a.name() for a in geometry.globalAttribs()]
+    if extra or corners or whole:
         plain = node.parent().createNode('attribdelete', 'glb_plain', run_init_scripts=False)
         plain.setInput(0, node)
         plain.parm('ptdel').set(' '.join(extra))
+        plain.parm('vtxdel').set(' '.join(corners))
+        plain.parm('dtldel').set(' '.join(whole))
         node = plain
     driver = hou.node('/out').createNode('gltf', 'sop_glb', exact_type_name=True)
     if driver.type().nameWithCategory() != 'Driver/gltf':

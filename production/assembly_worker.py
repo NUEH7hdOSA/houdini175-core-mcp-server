@@ -268,6 +268,8 @@ def main():
   build=lambda parent,piece,name,keep:_build_part(parent,piece,FOLDER,name,keep)
   exported=export_assembly(hou,spec,reopened_nodes,reopened_bones,regions,out,build,_cook,variants,skeleton,folder)
  mark(cwd,'report')
+ for part in spec['parts']:
+  if part['names'] or part.get('groups'):final.setdefault(part['id'],{})['file_points']=len(_cook(reopened_nodes[part['id']][0].node('load'),'part '+part['id']).iterPoints())
  report={'own_hip_reloaded':True,'parts':[dict(dict(parts[p['id']],**final.get(p['id'],{})),id=p['id'],copy=c,reopened_transform=transforms[p['id']]) for p,c in zip(spec['parts'],copied)],
          'points':sum(d['points'] for d in parts.values()),'primitives':sum(d['primitives'] for d in parts.values()),
          'files':{'assembly.hip':_fingerprint(hip)},'worker_stdin_sha256':hashlib.sha256(raw.encode('utf-8') if not isinstance(raw,bytes) else raw).hexdigest()}

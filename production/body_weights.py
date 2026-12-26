@@ -144,7 +144,7 @@ class Cover(object):
     def garment(self, points, triangles):
         """([{joint: share}], [distance]): the weights fade more softly the farther the cloth hangs from the body."""
         from body_joints import Body
-        cloth = Body(points, triangles) if len(points) >= 200 else None
+        cloth = Body(points, triangles, least=0) if len(points) >= 200 else None
         found = [self.at(p) for p in points]
         rows, far = [r for r, _ in found], [d for _, d in found]
         if cloth is None:
