@@ -253,6 +253,7 @@ usage_guide.py
 cloth_bones.py
 cloth_motion.py
 cloth_motion_worker.py
+cloth_over.py
 test_cloth_motion.py
 cloth_report.py
 cloth_vex.py

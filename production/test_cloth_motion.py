@@ -64,7 +64,7 @@ class RequestTests(Base):
         self.assertEqual(validate_call('cloth_motion_job', self.request()), self.request())
         for path, more in (('columns', {'columns': 3}), ('columns', {'columns': 24, 'links': 6}), ('links', {'links': 1.5}), ('slow', {'slow': 0}),
                            ('cloth', {'cloth': {'wind': 1}}), ('cloth.substeps', {'cloth': {'substeps': 9}}), ('prefix', {'prefix': '1a'}),
-                           ('name', {'name': '../x'}), ('garment', {'garment': {'mesh': 'skirt'}}), ('motions', {'motions': ['walk'] * 5}), ('', {'code': 'x'})):
+                           ('name', {'name': '../x'}), ('garment', {'garment': {'mesh': 'skirt'}}), ('over', {'over': ['skirt']}), ('over', {'over': 'belt'}), ('motions', {'motions': ['walk'] * 5}), ('', {'code': 'x'})):
             with self.assertRaises(InputError) as caught:
                 cloth_motion.validate(self.request(**more))
             self.assertEqual(caught.exception.path, path, str(caught.exception))
@@ -152,6 +152,29 @@ class ReportTests(Base):
         for worlds, (_, _, wanted) in zip(frames, model['times']):
             for joint, m in wanted.items():
                 self.assertLess(max(abs(a - b) for a, b in zip(m, worlds[joint])), 1e-4, joint)
+
+    def test_a_belt_over_the_garment_follows_it(self):
+        value = legs_with_skirt()
+        belt = tube(0., [.25] * 2, [1.0, .97], seg=16, caps=False)
+        far = tube(0., [.25] * 2, [1.6, 1.5], seg=16, caps=False)
+        P, T = belt[0] + far[0], belt[1] + [tuple(v + len(belt[0]) for v in t) for t in far[1]]
+        value['meshes'].append(mesh('trim', P, T, lambda p: [(0, 1.)]))
+        plain, data = self.skin, glb_io.write_glb(value)
+        type(self).skin = write(self.folder, 'belt.glb', data)
+        try:
+            _, _, reply = self.job(over=['trim'])
+            with self.assertRaises(InputError) as caught:
+                cloth_motion.check(self.request(over=['body']), self.runs, self.folder)
+        finally:
+            type(self).skin = plain
+        self.assertEqual(caught.exception.path, 'over[0]')
+        self.assertEqual(reply['over'], {'trim': 32})
+        new = read_skinned(source_bytes({'job': reply['job'], 'sha256': reply['sha256']}, 'skin', self.runs)[0], True)['meshes']
+        old = read_skinned(data, True)['meshes']
+        self.assertEqual(old['trim']['P'], new['trim']['P'])
+        self.assertEqual(old['trim']['influences'][32:], new['trim']['influences'][32:])
+        self.assertTrue(all(any(j.startswith('cloth_') for j in row) and abs(sum(row.values()) - 1) < 1e-5 for row in new['trim']['influences'][:32]))
+        self.assertEqual(old['body']['influences'], new['body']['influences'])
 
     def test_no_file_when_nothing_got_better(self):
         run, _, reply = self.job(push=False, columns=4, links=1)

@@ -20,7 +20,7 @@ MAX_FRAMES, MAX_WORK = 400, 500000        # simulated frames; garment points x s
 MAX_MOTIONS = 4
 MAX_INFLUENCE_BONES = 96
 SOLVE_SECONDS = 210.
-KEYS = {'skin', 'body', 'garment', 'motions', 'joints', 'parent', 'hold', 'columns', 'links', 'slow', 'cloth', 'prefix', 'name'}
+KEYS = {'skin', 'body', 'garment', 'over', 'motions', 'joints', 'parent', 'hold', 'columns', 'links', 'slow', 'cloth', 'prefix', 'name'}
 CLOTH = {'thickness': (.001, .05, .006), 'bend_stiffness': (.0001, 100., .1), 'substeps': (1, 5, 3)}
 PREFIX = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,23}\Z')
 
@@ -54,6 +54,10 @@ def validate(args):
         raise _refused(path, str(refused))
     if not isinstance(args['garment'], str):
         raise _refused('garment', 'needs the name of one mesh')
+    over = args.get('over', [])
+    if not isinstance(over, list) or len(over) > 4 or not all(isinstance(n, str) and 1 <= len(n) <= 128 for n in over) or len(set(over)) != len(over) \
+            or args['garment'] in over:
+        raise _refused('over', 'needs up to 4 names of other meshes worn over the garment')
     if len(base['motions']) > MAX_MOTIONS:
         raise _refused('motions', 'needs 1 to %d motions' % MAX_MOTIONS)
     parent = args.get('parent')
@@ -67,7 +71,7 @@ def validate(args):
         raise _refused('prefix', 'needs 1 to 24 letters, digits or _ not starting with a digit')
     if not isinstance(name, str) or not re.match(r'^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}\Z', name):
         raise _refused('name', 'needs 1 to 64 letters, digits, spaces, _ or - (without .glb)')
-    spec = {'base': base, 'garment': args['garment'], 'parent': parent, 'hold': number(args.get('hold'), .001, 1., .03, 'hold'),
+    spec = {'base': base, 'garment': args['garment'], 'over': over, 'parent': parent, 'hold': number(args.get('hold'), .001, 1., .03, 'hold'),
             'columns': number(args.get('columns'), 4, 24, 12, 'columns', True), 'links': number(args.get('links'), 1, 6, 3, 'links', True),
             'slow': float(number(args.get('slow'), 1, 6, 2, 'slow')), 'prefix': prefix, 'name': name,
             'cloth': dict((k, number(cloth.get(k), low, high, default, 'cloth.' + k, k == 'substeps')) for k, (low, high, default) in CLOTH.items())}
@@ -83,6 +87,9 @@ def tool_schema():
     return {'type': 'object', 'required': ['skin', 'body', 'garment'], 'additionalProperties': False, 'properties': {
         'skin': shared['skin'], 'body': dict(shared['body'], description='what the garment must stay outside of: the body and tight clothes under the garment'),
         'garment': {'type': 'string', 'maxLength': 128, 'description': 'the mesh to simulate: a skirt, a coat tail or a cape as a mesh of its own'},
+        'over': {'type': 'array', 'maxItems': 4, 'uniqueItems': True, 'items': {'type': 'string', 'maxLength': 128},
+                 'description': 'meshes with parts worn over the garment, such as a belt: their connected pieces that lie on it (within 3 cm everywhere) follow it. '
+                                'Do not name such a belt in body: it leaves the cloth no room'},
         'motions': dict(shared['motions'], maxItems=MAX_MOTIONS, description='as motions of clothes_check (default walk and squat); each becomes an animation of the file'),
         'joints': shared['joints'],
         'parent': {'type': 'string', 'maxLength': 128, 'description': 'the joint the garment hangs from (default: the one its upper edge follows most)'},
@@ -139,6 +146,12 @@ def read_model(spec, runs, import_folder=None):
         raise CompareRefused('garment', 'mesh %s has no skin: character_rig with bind follow gives it one' % spec['garment'])
     if max(math.dist(a, row[0]) for a, row in zip(garment.rest, garment.rows)) > 1e-3:
         raise CompareRefused('skin', 'the file is not bound in its rest pose, which this job needs')
+    if spec['over']:
+        from cloth_over import riders
+        for k, name in enumerate(spec['over']):
+            if name not in read['meshes'] or not read['meshes'][name]['skinned']:
+                raise CompareRefused('over[%d]' % k, 'the file has no skinned mesh ' + name)
+        riders(read, spec['garment'], spec['over'])
     times, came, _ = cc._times(read, skin, base, load)
     places, faces, of = _welded(garment.rest, garment.surface.triangles)
     top = max(p[1] for p in places)
@@ -384,6 +397,9 @@ def finish(run, args, runs, import_folder=None):
     model = read_model(spec, runs, import_folder)
     checked = _checked(report, digest, spec, model)
     data, names = written(model, spec, checked)
+    if spec['over']:
+        from cloth_over import carry
+        data, followers = carry(data, spec['garment'], spec['over'])
     again = cc._load(data)
     before = _look(model['read'], spec, model['times'])
     after = _look(again, spec, _animated_times(again, names))
@@ -394,6 +410,8 @@ def finish(run, args, runs, import_folder=None):
              'seconds': report['seconds'],
              'note': 'before and after count the vertices that fail in these motions, as clothes_check does. motions: cloth_points_inside is the simulated cloth itself, '
                      'bones how near the bones come to it.'}
+    if spec['over']:
+        reply['over'] = followers
     if not better:
         reply['reason'] = ('the garment with bones is no better than before, so no file was written: look at motions. cloth_points_inside high: raise slow, '
                            'cloth.substeps or cloth.thickness; only bones.points_inside high: more columns or links')
