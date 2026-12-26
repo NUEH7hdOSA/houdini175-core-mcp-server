@@ -338,6 +338,7 @@ class Garment(Part):
 
     def _cover(self, body, cover):
         surface = self.surface
+        self.hem = _hem(surface)
         spots, step = {}, cover
         ends = {}
         for v in self.used:
@@ -365,7 +366,7 @@ class Garment(Part):
             if best is None or best[3] * (-1 if self.flipped else 1) >= 0:
                 continue
             q = surface.point(best[1], best[2])
-            if _beyond(p, q, surface.normal(best[1])):
+            if _on_hem(surface, best[1], best[2], self.hem) and _beyond(p, q, surface.normal(best[1])):
                 continue  # skin beside the hem, seen at rest already
             cell = tuple(math.floor(c / step) for c in q)
             hem = min([math.dist(q, s) for x in (-1, 0, 1) for y in (-1, 0, 1) for z in (-1, 0, 1)
@@ -384,12 +385,28 @@ def _still(surface, p, face, limit, side):
     return side * ((p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1] + (p[2] - q[2]) * n[2]) > 0.
 
 
+def _hem(surface):
+    """(edges, corners) where the cloth ends, by weld number: open edges, and the sharp ones around the rim of cloth with
+    a thickness.  surface stands at rest."""
+    edges = set(surface.lone_edges)
+    for t, row in enumerate(surface.across):
+        for k, other in enumerate(row):
+            if other > t and sum(a * b for a, b in zip(surface.normal(t), surface.normal(other))) < .5:
+                a, b = (surface.weld[surface.triangles[t][n % 3]] for n in (k, k + 1))
+                edges.add((min(a, b), max(a, b)))
+    return edges, set(v for pair in edges for v in pair)
+
+
+def _on_hem(surface, t, bary, hem):
+    held = [surface.weld[v] for v, share in zip(surface.triangles[t], bary) if share > 1e-9]
+    return held[0] in hem[1] if len(held) == 1 else len(held) == 2 and (min(held), max(held)) in hem[0]
+
+
 def _beyond(p, q, normal):
-    """Whether p lies past the edge of the cloth and not in front of or behind it: q, the nearest place of the cloth, is
-    then on its hem, and the way to p runs more along the cloth than across it."""
+    """Whether p lies past the edge of the cloth and not straight in front of or behind it; q is the nearest place of the cloth, on its hem."""
     way = [a - b for a, b in zip(p, q)]
     across = abs(sum(a * b for a, b in zip(way, normal)))
-    return across < .7 * math.sqrt(sum(c * c for c in way))
+    return across < .9 * math.sqrt(sum(c * c for c in way))
 
 
 def _depth(p, got, tolerance):
@@ -485,7 +502,7 @@ def _scan(read, body, clothes, times, spec, targets=None):
                 got = garment.surface.among(body.surface.P[v], near, reach)
                 if got is None or got[3] * (-1 if garment.flipped else 1) <= 0 or got[0] <= SEEN * tolerance:
                     continue
-                if _beyond(body.surface.P[v], garment.surface.point(got[1], got[2]), garment.surface.normal(got[1])):
+                if _on_hem(garment.surface, got[1], got[2], garment.hem) and _beyond(body.surface.P[v], garment.surface.point(got[1], got[2]), garment.surface.normal(got[1])):
                     continue  # it slid out past the hem, not through the cloth
                 showing += 1
                 big = max(big, got[0])

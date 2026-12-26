@@ -363,10 +363,16 @@ def flank_axes(turn, view):
     return np.array([[0, 0, 1. if turn == 'right' else -1.], [0, 1., 0], [view, 0, 0]])
 
 
-def over_all(points, triangles, normals, count=60000):
-    """(places, normals) spread evenly over the whole surface."""
+PER_CELL, MOST_PLACES = 4, 3000000
+
+
+def over_all(points, triangles, normals):
+    """(places, normals) spread evenly over the whole surface, about PER_CELL for each cell in which Look finds out what is
+    hidden: with fewer, what lies in plain sight would look hidden."""
     a, b, c = [points[triangles[:, k]] for k in range(3)]
     area = np.sqrt((np.cross(b - a, c - a) ** 2).sum(axis=1))
+    cell = float(points[:, 1].max() - points[:, 1].min()) / BUFFER_ROWS
+    count = int(min(max(PER_CELL * area.sum() / 2 / cell ** 2, 60000), MOST_PLACES))
     dice = np.random.RandomState(0)
     owner = np.minimum(np.searchsorted(np.cumsum(area), (np.arange(count) + .5) / count * area.sum()), len(area) - 1)
     s, t = np.sqrt(dice.uniform(size=count)), dice.uniform(size=count)

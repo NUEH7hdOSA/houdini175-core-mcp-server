@@ -341,6 +341,7 @@ class PictureTests(unittest.TestCase):
         self.assertLess(np.median(np.abs(alone[head] - self.paint(1.)[0][head])), .05)
         self.assertGreater(min(found['outline_match'].values()), min(facts['outline_match'].values()) - .05)
         self.assertLess(found['covered'], .5 * facts['covered'])
+        self.assertLess(abs(facts['unseen'] - self.paint(1.)[2]['unseen']), .02)     # enough samples to tell what is hidden
 
     def test_a_back_in_the_shade_becomes_as_bright_as_the_front(self):
         def back_and_front(remove):

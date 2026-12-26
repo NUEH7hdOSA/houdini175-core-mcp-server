@@ -102,6 +102,20 @@ class ClothesTests(unittest.TestCase):
         self.assertFalse(flat((0., 0., -.01)))
         self.assertFalse(flat((.004, 0., .01)))
         self.assertTrue(flat((0., -.01, .002)))
+        P, T = tube(0., [.1, .1, .1], [.2, .1, 0.], caps=False)       # open cloth: its two rings are hems, the middle one is not
+        surface = Surface(P, T)
+        surface.place(P)
+        self.assertEqual(clothes_check._hem(surface)[1], set(surface.weld[v] for v in list(range(10)) + list(range(20, 30))))
+        P, T = tube(0., [.1, .1, .1], [.2, .1, 0.])                   # closed: the same rings are its sharp edges
+        surface = Surface(P, T)
+        surface.place(P)
+        edges, corners = clothes_check._hem(surface)
+        self.assertEqual(corners, set(surface.weld[v] for v in list(range(10)) + list(range(20, 30))))
+        face = next(t for t, ring in enumerate(surface.triangles) if sum(surface.weld[v] in corners for v in ring) == 1)
+        shares = [float(surface.weld[v] in corners) for v in surface.triangles[face]]
+        self.assertTrue(clothes_check._on_hem(surface, face, shares, (edges, corners)))
+        self.assertFalse(clothes_check._on_hem(surface, face, [1. - s for s in shares], (edges, corners)))
+        self.assertFalse(clothes_check._on_hem(surface, face, (.4, .3, .3), (edges, corners)))
 
     def test_heavy_meshes_lower_the_usual_fps(self):
         times = lambda **extra: self.check('trousers', **extra)
