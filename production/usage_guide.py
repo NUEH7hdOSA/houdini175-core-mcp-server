@@ -279,7 +279,7 @@ TOPICS = {
         '1 cm inwards, belly about 0.4.'
         ' (5) Clothes from the inside out: fitted ones as in the example clothes_from_body, loose ones as cloth_attach, hard ornaments from boxes, tubes, curves and '
         'polybevel; fuse (.003) between clip and polyextrude; compare each with its picture before the next. (6) uv and textures: uv_auto, then the paint block (topic turnaround), or bake and surface; head and body with '
-        'textures of their own: uv_auto on every part before the merge (uv_overlaps: it is missing on one); arms that hang elsewhere in the picture put their colours on the skirt: '
+        'textures of their own: merge the parts that share one image, then one uv_auto (uv_overlaps, uv_missing: a part brought its own uv or none); arms that hang elsewhere in the picture put their colours on the skirt: '
         'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
         'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. (9) clothes_check per garment with walk, jump and squat, fix '
         '{} where it breaks. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '

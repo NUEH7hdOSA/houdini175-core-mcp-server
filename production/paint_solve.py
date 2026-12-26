@@ -102,6 +102,14 @@ def outward_faces(points, triangles):
     return out, turned
 
 
+def without_uv(uv, points, triangles):
+    """The share of the faces that have a size on the model but none on the uv."""
+    a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+    p, q, r = [points[triangles[:, k]] for k in range(3)]
+    real = (np.cross(q - p, r - p) ** 2).sum(axis=1) > 1e-20
+    return float((real & (np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]) < 1e-14)).sum()) / max(1, real.sum())
+
+
 def uv_overlap(uv, owner, resolution):
     """How many times the faces would cover the texels they take: 1 when no two faces share a place."""
     a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
@@ -462,12 +470,12 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     if chosen is None:
         owner, weights = raster(uv, triangles, resolution)
         on = np.nonzero(owner >= 0)[0]
-        overlap = uv_overlap(uv, owner, resolution)
+        overlap, bare = uv_overlap(uv, owner, resolution), without_uv(uv, points, triangles)
     else:
         mine = np.nonzero(np.asarray(chosen, bool)[np.repeat(np.arange(len(faces)), [len(f) - 2 for f in faces])])[0]
         owner, weights = raster(uv[mine], triangles[mine], resolution)
         on = np.nonzero(owner >= 0)[0]
-        overlap = uv_overlap(uv[mine], owner, resolution)
+        overlap, bare = uv_overlap(uv[mine], owner, resolution), without_uv(uv[mine], points, triangles[mine])
         owner[on] = mine[owner[on]]
     if not len(on):
         raise ValueError('no texel lies on the uv')
@@ -580,5 +588,5 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     image[~filled] = blank
     facts = {'covered': len(on) / float(resolution ** 2), 'unseen': float((np.max(base, axis=0) < .05).mean()),
              'outline_match': matches, 'side_faces': side_turn, 'left_out': left_out, 'directions': directions,
-             'uv_overlap': overlap, 'turned_faces': int(turned.sum())}
+             'uv_overlap': overlap, 'without_uv': bare, 'turned_faces': int(turned.sum()), 'kept_faces': int((~turned).sum())}
     return image, facts

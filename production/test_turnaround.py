@@ -379,6 +379,10 @@ class PictureTests(unittest.TestCase):
         uv = np.array([[[0, 0], [1, 0], [0, 1]]] * 3, float)
         owner, _ = paint_solve.raster(uv, np.arange(9).reshape(3, 3), 64)
         self.assertGreater(paint_solve.uv_overlap(uv, owner, 64), 2.7)
+        places, three = np.array([[0., 0, 0], [1, 0, 0], [0, 1, 0]] * 3), np.arange(9).reshape(3, 3)
+        self.assertEqual(paint_solve.without_uv(uv, places, three), 0)
+        uv[2] = 0
+        self.assertAlmostEqual(paint_solve.without_uv(uv, places, three), 1 / 3.)
 
     def test_a_tuft_of_hair_does_not_move_the_colours(self):
         mask = np.zeros((420, 200), bool)

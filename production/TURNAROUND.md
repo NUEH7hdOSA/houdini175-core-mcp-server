@@ -75,7 +75,8 @@
 - `not_a_normal_picture`：色が法線マップの値ではありません。
 - `normals_do_not_fit_the_outline`：`normal_format` か `order` が違います。
 - `views_do_not_fit_together`・`front_and_back_differ`：向きによってポーズや体型が違います。
-- `uv_overlaps`（`paint`）：UV の面が重なっていて、同じ場所に別の面の色が書かれます。UV を持つ部品と持たない部品を `merge` したときにも起きます。部品ごとに `uv_auto` を付けます。
+- `uv_overlaps`（`paint`）：UV の面が重なっていて、同じ場所に別の面の色が書かれます。`uv_auto` を付けた部品どうしを `merge` すると、どれも同じ 0〜1 の範囲を使うので起きます。`merge` の後に `uv_auto` を1回だけ付けます。
+- `uv_missing`（`paint`）：UV に広がりのない面があります（`without_uv` がその割合）。UV のない部品を `merge` したときに起きます。直し方は同じです。
 - `normals_straightened`：法線の色が、どの向きの絵でも同じ方へ偏っていました（画像生成AIの絵に多い、斜めから光を当てたような色）。輪郭と比べて偏りを取り除いてから形を作っています。`colour_lean` が偏りの大きさで、0.2 を超えると直します。形はおおよそになるので、`picture_compare` で確かめてください。
 - `side_direction_unsure`：`side_faces` を指定してください。
 - `view_left_out`：ほかの絵と合わない絵を、形を直す計算から外しました。`views` の `used` が false の絵です。`looks_like` に名前があれば、その向きの絵です（左右の取り違えなど）。
