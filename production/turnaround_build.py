@@ -49,19 +49,21 @@ def read_picture(hou, path):
 def cut_views(p, read):
     """{view: (rgb, mask)}; read(file name) gives rgb, alpha."""
     from turnaround_solve import cut_out, panels
-    out, single = {}, [(view, p[view]) for view in VIEWS if p[view]] + extras(p)
+    out, single = {}, [((view,), p[view]) for view in VIEWS if p[view]] + extras(p)
     if p['sheet']:
         rgb, alpha = read(p['sheet'])
         mask = cut_out(rgb, alpha, p['background_tolerance'])
         views = sheet_views(p)
         for view, (top, bottom, left, right) in zip(views, panels(mask, len(views))):
             out[view] = (rgb[top:bottom, left:right], mask[top:bottom, left:right])
-    for view, name in single:
+    for names, name in single:
         rgb, alpha = read(name)
         try:
-            out[view] = (rgb, cut_out(rgb, alpha, p['background_tolerance']))
+            mask = cut_out(rgb, alpha, p['background_tolerance'])
+            for view, (top, bottom, left, right) in zip(names, panels(mask, len(names)) if len(names) > 1 else [(0, None, 0, None)]):
+                out[view] = (rgb[top:bottom, left:right], mask[top:bottom, left:right])
         except ValueError as error:
-            raise ValueError('%s: %s' % (view, error))
+            raise ValueError('%s: %s' % ('_'.join(names), error))
     return out
 
 
@@ -109,7 +111,7 @@ def fitted(points, quads, views, facing, p):
 
         def attempt(name, turn, up, free=False):
             view = views[name]
-            shot = view_fit.Shot(name, view.inside, turn, up, tilted=name not in VIEWS, slack=slack(name))
+            shot = view_fit.Shot(name, view.inside, turn, up, tilted=name not in VIEWS, slack=3. if name in facing else slack(name))
             shot.free = free
             shot.fit(samples)
             view_fit.settle(shot, view.cover, points, quads)
@@ -174,7 +176,11 @@ def body_from_views(cut, p):
     import turnaround_solve as solve
     flips = {'auto': None, 'opengl': (1, 1, 1), 'directx': (1, -1, 1)}[p['normal_format']]
     views = dict((name, solve.View(name, rgb, mask, view_rows(mask), flips, p['form'] == 'head')) for name, (rgb, mask) in cut.items())
-    lean, straightened = solve.straighten([view for name, view in views.items() if name in VIEWS], list(views.values()))
+    sheets = [names for names, _ in extras(p) if len(names) > 1]             # a further sheet has a tint of its own
+    apart = [name for names in sheets for name in names]
+    lean, straightened = solve.straighten([view for name, view in views.items() if name in VIEWS], [view for name, view in views.items() if name not in apart])
+    for names in sheets:
+        solve.straighten([views[name] for name in names], [views[name] for name in names])
     said = dict((name, {'box': list(v.box), 'flips': list(v.flips), 'rim_match': round(v.rim_match, 3),
                         'normal_share': round(v.unit_share, 3)}) for name, v in views.items())
     flank = [name for name in SIDES if name in views][0]       # of two side views one sets the depth
@@ -205,9 +211,10 @@ def body_from_views(cut, p):
     turned = side if right else side.mirrored()
     if p['form'] == 'head':
         from head_solve import solve_head
-        ahead, behind, finish = solve_head(front, turned)
+        ahead, behind, finish, turns = solve_head(front, turned, [view for name, view in sorted(views.items()) if name in ('frontleft', 'frontright')])
     else:
         (ahead, behind), finish = solve.solve_depth(front, back, turned), None
+        turns = {}
     if p['symmetry']:
         ahead, behind = (ahead + ahead[:, ::-1]) / 2, (behind + behind[:, ::-1]) / 2
     middle, square, known = solve.sheets(front, ahead, behind)
@@ -226,7 +233,8 @@ def body_from_views(cut, p):
     if not p['symmetry']:
         shift[0] = -(low[0] + high[0]) / 2
     out = (out + shift) * scale
-    facing = {flank: (270 if right else 90, 0)}
+    facing = dict((name, (turn, 0)) for name, turn in turns.items())
+    facing[flank] = (270 if right else 90, 0)
     for name in ('left', 'right'):         # the other flank looks the other way, whatever it is called
         if name in views and name != flank:
             facing[name] = (90 if right else 270, 0)

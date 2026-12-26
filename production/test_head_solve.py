@@ -49,7 +49,7 @@ class HeadTests(unittest.TestCase):
         front, side = cls.views['front'], cls.views['side']
         cls.pixel = 240. / np.nonzero(front.inside.any(axis=1))[0].size          # drawn pixels per solved row
         cls.ear = head_solve.drawn_ear(side, *cls.ear_rows(front))
-        ahead, behind, finish = head_solve.solve_head(front, side)
+        ahead, behind, finish, _ = head_solve.solve_head(front, side)
         cell = 2.
         field, corner = solve.field_of(*solve.sheets(front, ahead, behind), cell=cell)
         field = finish(field, corner, cell)

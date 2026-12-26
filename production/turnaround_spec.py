@@ -23,7 +23,7 @@ SLANTED = r'(?:turn(?:[0-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9])(?:(?:up|down)(?
 VIEW = r'(?:front|side|back|left|right|%s)' % SLANTED
 ORDER = r'^%s(?:_%s){0,11}$' % (VIEW, VIEW)
 FILE_NAME = r'[A-Za-z0-9][A-Za-z0-9 _.-]{0,95}'
-EXTRA = r'^$|^%s=%s(?:,%s=%s){0,8}$' % (SLANTED, FILE_NAME, SLANTED, FILE_NAME)
+EXTRA = r'^$|^{0}(?:_{0}){{0,8}}={1}(?:,{0}(?:_{0}){{0,8}}={1}){{0,8}}$'.format(SLANTED, FILE_NAME)
 MAX_VIEWS = 12
 MISFITS = ('leave_out', 'use')
 PICTURES = ('.png', '.jpg', '.jpeg', '.tif', '.tiff')
@@ -42,7 +42,7 @@ PARAMS = {KIND: {
 ORDER_NOTE = ('what the sheet shows from left to right (then the next row), joined by _: front, side (or left and right), back, and further '
               'views top, bottom, frontleft, frontright, backleft, backright (left and right of the body; the angle is found), turn<degrees>, turn<degrees>up<degrees> or down<degrees>. Degrees count from the front towards the left hand '
               'of the body: turn30 shows front and left flank, turn330 front and right flank, turn150 back and left flank. auto1 to auto4: a view whose direction is searched')
-EXTRA_NOTE = 'further views as pictures of their own, besides the sheet or front, side and back: frontleft=a.png,turn330up20=b.png,top=c.png,auto1=d.png'
+EXTRA_NOTE = 'further views as pictures of their own, besides the sheet or front, side and back: frontleft=a.png,turn330up20=b.png,top=c.png,auto1=d.png; a picture with several figures next to each other: frontleft_frontright=e.png'
 MISFIT_NOTE = 'what happens to a further view that does not show the same body or pose: leave_out (named in warnings) or use it anyway'
 PREFIX = 'turnaround_'    # the mesh the worker makes: artifacts/imports/turnaround_<node id>.obj
 FOLDER = 'paint'
@@ -58,13 +58,14 @@ def sheet_views(p):
 
 
 def extras(p):
-    """[(view, file name)] of the pictures given besides the sheet or the single front, side and back."""
-    return [tuple(part.split('=', 1)) for part in p['extra'].split(',')] if p['extra'] else []
+    """[(views it shows, file name)] of the pictures given besides the sheet or the single front, side and back."""
+    parts = [part.split('=', 1) for part in p['extra'].split(',')] if p['extra'] else []
+    return [(tuple(views.split('_')), name) for views, name in parts]
 
 
 def views_of(p):
     """The views the pictures show."""
-    return (sheet_views(p) or tuple(v for v in VIEWS if p[v])) + tuple(name for name, _ in extras(p))
+    return (sheet_views(p) or tuple(v for v in VIEWS if p[v])) + tuple(name for names, _ in extras(p) for name in names)
 
 
 def slack(view):
