@@ -18,9 +18,9 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; exchange one mesh of a rigged .glb: character_swap; a whole character from pictures: usage_guide topic character\n- show a uv layout to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show a uv layout to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
-        'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- notes from the user on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
+        'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- user notes on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
         'first.\n')
 
