@@ -349,8 +349,9 @@ def nearer(field, corner, cell, head, aspects, size):
             here = np.nonzero(there.any(axis=1))[0]
             over = (low + more)[here].max(axis=1) - low[here].max(axis=1)
             level = np.interp(np.arange(len(more)), here, smooth(over, .03 * len(head.ys)))[:, None]
-            if aspect.kind == FRONT:                    # the profile is only the middle of the face
-                level = level * np.exp(-.5 * ((np.arange(more.shape[1]) - aspect.middle) / (.3 * head.lines[1].max())) ** 2)
+            # only where the row reaches out furthest: the profile is the middle of the face, the widest place lies near the ears
+            reach = .3 * head.lines[1].max() if aspect.kind == FRONT else .35 * head.lines[3].max()
+            level = level * np.exp(-.5 * ((np.arange(more.shape[1]) - aspect.middle) / reach) ** 2)
             more -= level
         cos, sin = np.cos(aspect.turn), np.sin(aspect.turn)
         columns = (xs + .5 - middle)[:, None] * cos - zs[None] * sin + aspect.middle
