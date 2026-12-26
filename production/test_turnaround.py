@@ -226,6 +226,28 @@ class PictureTests(unittest.TestCase):
         self.assertLess(abs(points[:, 0].max() + points[:, 0].min()), .01)
         self.assertNotIn('normals_do_not_fit_the_outline', info['warnings'])
 
+    def test_a_tint_from_one_corner_is_taken_out(self):
+        self.assertFalse(self.info['straightened'])
+        cut = {}
+        for name, rgb in self.normal.items():        # red and green lean into each other, as in pictures painted by an AI
+            mask, n = solve.cut_out(rgb), rgb * 2 - 1
+            flat = np.stack([.58 * n[:, :, 0] + .35 * n[:, :, 1] + .12, -.3 * n[:, :, 0] + .9 * n[:, :, 1] + .19], 2)
+            flat /= np.maximum(np.sqrt((flat ** 2).sum(axis=2)) / .99, 1)[:, :, None]
+            tinted = np.dstack([flat, np.sqrt(1 - (flat ** 2).sum(axis=2))]) * .5 + .5
+            cut[name] = np.where(mask[:, :, None], tinted, rgb), mask
+        points, _, info = build.body_from_views(cut, self.p)
+        self.assertEqual(info['warnings'], ['normals_straightened'])
+        self.assertTrue(info['closed'] and all(v['used'] for v in info['views'].values()))
+        self.assertLess(distance_to_shape(points), .012)
+
+    def test_figures_on_a_floor_line_are_told_apart(self):
+        sheet = np.concatenate([self.color[v] for v in ('front', 'side', 'back')], 1).copy()
+        plain = solve.panels(solve.cut_out(sheet), 3)
+        feet = np.nonzero(solve.cut_out(sheet).any(axis=1))[0].max()
+        sheet[feet + 1:feet + 3, 5:-5] = .1
+        found = solve.panels(solve.cut_out(sheet), 3)
+        self.assertLess(max(abs(a - b) for one, other in zip(plain, found) for a, b in zip(one, other)), 3)
+
     def test_without_a_back_view(self):
         cut = dict((k, (v, solve.cut_out(v))) for k, v in self.normal.items() if k != 'back')
         _, _, info = build.body_from_views(cut, dict(self.p, target_quads=1000, adaptivity=0.))

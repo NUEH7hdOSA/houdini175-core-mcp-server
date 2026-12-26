@@ -17,6 +17,9 @@ import numpy as np
 
 ROWS = 320            # the body is this many pixels high while depths are solved
 MIN_ROWS = 48
+LINE_SHARE, LINE_ROWS = .6, .012         # a floor line: runs over this share of the width, at most this share of the height thick
+BLOWN_UP = .9, .6     # how strongly a true normal picture leans as its blown up outline does (red, green)
+LEAN = .2             # red and green leaning into each other this much are a tint, not a shape
 SHEET_GAP = .004      # of the sheet width: narrower gaps do not separate panels
 ANGLE = .7            # radians between two pixels at which their surfaces count as half connected
 FLOOR = .002          # weight that is left between pixels of different surfaces
@@ -85,6 +88,31 @@ def shrink(mask, times=1):
     return ~grow(~wide, times)[times:-times, times:-times]
 
 
+def ground_lines(empty):
+    """[(first row, row after the last)] of thin lines drawn across most of the picture, such as the floor the figures stand on."""
+    height, width = empty.shape
+    out = []
+    for y in range(height):
+        if (~empty[y]).sum() < LINE_SHARE * width:
+            continue
+        edges = np.concatenate([[-1], np.nonzero(empty[y])[0], [width]])
+        if np.diff(edges).max() - 1 >= LINE_SHARE * width:
+            if out and out[-1][1] == y:
+                out[-1][1] = y + 1
+            else:
+                out.append([y, y + 1])
+    return [(a, b) for a, b in out if b - a <= max(3, LINE_ROWS * height)]
+
+
+def without_lines(empty, lines):
+    """The lines are empty too, but for what stands on them."""
+    out = empty.copy()
+    for a, b in lines:
+        a, b = max(a - 1, 0), min(b + 1, len(empty))      # the soft edge of the line as well
+        out[a:b] |= empty[max(a - 1, 0)]
+    return out
+
+
 def cut_out(rgb, alpha=None, tolerance=.06):
     """True where the picture shows the body."""
     if alpha is not None and (alpha < .5).mean() > .02:
@@ -96,13 +124,15 @@ def cut_out(rgb, alpha=None, tolerance=.06):
         raise Refused('the background is not one flat colour: use a plain background or a transparent PNG')
     far = np.abs(rgb - ground).max(axis=2)
     empty = far < tolerance
+    lines = ground_lines(empty)
+    empty = without_lines(empty, lines)
     padded = np.ones((height + 2, width + 2), bool)
     padded[1:-1, 1:-1] = empty
     names, sizes = label(padded)
     outside = names == names[0, 0]
     # gaps the body closes off, such as between an arm and the waist: flat patches of exactly the background colour
     strict = np.zeros_like(padded)
-    strict[1:-1, 1:-1] = far < min(tolerance, .02)
+    strict[1:-1, 1:-1] = without_lines(far < min(tolerance, .02), lines)
     names, sizes = label(strict & ~outside)
     for i in np.nonzero(sizes >= max(30, 2e-5 * height * width))[0]:
         patch = names == i
@@ -266,6 +296,10 @@ class View(object):
         self.n = unit(self.n) * self.inside[:, :, None]
         return flips, min(lean[0] * flips[0], lean[1] * flips[1])
 
+    def lean(self):
+        out, rim = outward(self.cover)
+        return min(float((self.n[rim][:, k] * out[rim][:, k]).sum() / max(np.abs(out[rim][:, k]).sum(), 1e-9)) for k in (0, 1))
+
     def mirrored(self):
         """The same view seen through the body: the columns of the back view run like those of the front view."""
         other = View.__new__(View)
@@ -285,6 +319,53 @@ class View(object):
             return np.pad(a, pad, 'constant')
         self.cover, self.inside, self.n = fit(self.cover), fit(self.inside), fit(self.n)
         return self
+
+
+def blown_up(inside):
+    """Normals of the outline blown up like a balloon, round across an arm or a leg."""
+    height, width = inside.shape
+    ys, xs = np.nonzero(inside)
+    index = np.full((height + 2, width + 2), len(ys))
+    index[ys + 1, xs + 1] = np.arange(len(ys))
+    beside = [index[ys + 1 + a, xs + 1 + b] for a, b in ((0, 1), (0, -1), (1, 0), (-1, 0))]
+    x, rest = np.zeros(len(ys)), np.full(len(ys), 2.)      # the squared height falls off evenly: conjugate gradients
+    way, size = rest.copy(), 4. * len(ys)
+    for _ in range(600):
+        wide = np.append(way, 0.)
+        push = 4 * way - sum(wide[k] for k in beside)
+        step = size / way.dot(push)
+        x, rest = x + step * way, rest - step * push
+        now = rest.dot(rest)
+        if now < 1e-8 * len(ys):
+            break
+        way, size = rest + now / size * way, now
+    square = np.zeros((height, width))
+    square[inside] = x
+    down, across = np.gradient(square)
+    twice = 2 * np.sqrt(np.maximum(square, 1e-6))
+    return unit(np.stack([-across / twice, down / twice, np.ones_like(twice)], 2))
+
+
+def straighten(views, all_views):
+    """Normal pictures painted by an AI or by hand often carry the same tint everywhere, as if lit from a corner: red and green
+    lean into each other.  Compares views with their blown up outlines and takes that out of all_views; true normals stay as they are.
+    Returns how far the colours leaned (0: not at all), and whether they were changed."""
+    found = []
+    for view in views:
+        there = shrink(view.inside, 2)
+        drawn = np.column_stack([view.n[there][:, :2], np.ones(int(there.sum()))])
+        found.append(np.linalg.lstsq(drawn, blown_up(view.inside)[there][:, :2], rcond=-1)[0].T)
+    turn = np.mean(found, axis=0) / np.array(BLOWN_UP)[:, None]
+    lean = float(max(abs(turn[0, 1]), abs(turn[1, 0]), abs(turn[0, 2]), abs(turn[1, 2])))
+    if lean < LEAN:
+        return lean, False
+    for view in all_views:
+        flat = view.n[:, :, :2].dot(turn[:, :2].T) + turn[:, 2]
+        size = np.sqrt((flat * flat).sum(axis=2))
+        flat = flat * (np.minimum(size, .995) / np.maximum(size, 1e-9))[:, :, None]
+        view.n = np.dstack([flat, np.sqrt(1 - (flat * flat).sum(axis=2))]) * view.inside[:, :, None]
+        view.rim_match = view.lean()
+    return lean, True
 
 
 def shifted(view, step):

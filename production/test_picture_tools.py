@@ -94,6 +94,17 @@ class CompareTests(Case):
         self.assertEqual(reply['_picture'][:8], glb_io.PNG_SIGNATURE)
         self.assertFalse(reply['started_houdini'])
 
+    def test_a_floor_line_under_the_figures(self):
+        views = 'front_left_back_right'
+        picture = look_mesh.Picture(draw(obj(BOXES), 'a.obj', [picture_views.direction(v) for v in views.split('_')]))
+        wide, feet = picture.width, max(y for y, row in enumerate(picture.planes[0]) if min(row) < 250)
+        rows = [bytearray(b for x in range(wide) for b in (p[y][x] for p in picture.planes[:3])) for y in range(picture.height)]
+        for y in (feet + 1, feet + 2):
+            rows[y][30:-30] = b'\x20' * (3 * wide - 60)
+        art = dict(self.put('floor.png', picture_compare.encode(wide, [bytes(r) for r in rows])), views=views)
+        reply = self.compare(model=self.put('a.obj', obj(BOXES)), pictures=[art])
+        self.assertGreater(reply['overlap']['lowest'], .97)
+
     def test_a_thin_leg_and_a_large_pack_are_found_where_they_are(self):
         wrong = dict(BOXES, leg_l=((.03, 0., -.08), (.12, .8, .08)), pack=((-.12, 1., -.31), (.05, 1.4, -.12)))
         reply = self.compare(model=self.put('a.obj', obj(wrong)), pictures=[self.sheet()])

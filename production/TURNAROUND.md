@@ -17,6 +17,7 @@
   - 前後左右・斜め4方向・上下の10枚なら、`order` は `front_left_back_right_frontleft_backleft_backright_frontright_top_bottom` です（絵に並んだ順に書きます。何段に分けても構いません）
   - 1枚の絵に並んでいるなら `order` に続けて書きます（例：`front_side_back_turn30_top`）。別のファイルなら `extra` に書きます（例：`turn30=a.png,turn330up20=b.png,top=c.png`）。全部で12方向までです。
   - 角度は、名前から12度まで（上下は10度まで）のずれなら自動で直します。遠近感の強い絵は合いにくいので、望遠か平行投影で描いた絵を使ってください。
+- 足元に引いた細い横線（地面の線）は、自動で取り除きます。
 - 背景は単色か透明にし、人物どうしの間を空けます。大きさは自動でそろえますが、どの向きも同じポーズ・同じ体型にしてください。
 - 腕を体から離したAポーズかTポーズが向いています。絵の中でくっついている指や腕は、立体でもくっつきます。
 - 高さは1人あたり700ピクセル以上を勧めます（最低96）。
@@ -72,6 +73,7 @@
 - `not_a_normal_picture`：色が法線マップの値ではありません。
 - `normals_do_not_fit_the_outline`：`normal_format` か `order` が違います。
 - `views_do_not_fit_together`・`front_and_back_differ`：向きによってポーズや体型が違います。
+- `normals_straightened`：法線の色が、どの向きの絵でも同じ方へ偏っていました（画像生成AIの絵に多い、斜めから光を当てたような色）。輪郭と比べて偏りを取り除いてから形を作っています。`colour_lean` が偏りの大きさで、0.2 を超えると直します。形はおおよそになるので、`picture_compare` で確かめてください。
 - `side_direction_unsure`：`side_faces` を指定してください。
 - `view_left_out`：ほかの絵と合わない絵を、形を直す計算から外しました。`views` の `used` が false の絵です。`looks_like` に名前があれば、その向きの絵です（左右の取り違えなど）。
 - `has_handles`：絵の中で触れている部分がつながりました。

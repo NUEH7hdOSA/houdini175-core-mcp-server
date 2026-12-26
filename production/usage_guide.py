@@ -108,7 +108,7 @@ TOPICS = {
         'around the limbs, smaller faces where the shape bends (adaptivity), feet at y 0 and faces +z. Read turnarounds: '
         'warnings, then quads, normal_miss (degrees between mesh and picture for each view) and front_back_overlap. '
         'not_a_normal_picture: the picture is not a normal map; normals_do_not_fit_the_outline: wrong normal_format or order; '
-        'views_do_not_fit_together: the views show different poses or proportions; side_direction_unsure: set side_faces; '
+        'views_do_not_fit_together: the views show different poses or proportions; normals_straightened: every picture had the same tint, as AI pictures do; it was taken out, check the shape; side_direction_unsure: set side_faces; '
         'has_handles: parts that touch in the picture grew together. Hidden places (between arm and chest, behind the ears) are '
         'only guessed. More views make shape and colour better: add top or slanted ones named by where the viewer stands (turn30: 30 '
         'degrees from the front towards the left hand of the body, turn330 the same on the right, turn30up20 also from above) to order, '
