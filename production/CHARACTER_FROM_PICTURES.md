@@ -9,6 +9,7 @@ AI には `usage_guide` の `character` に同じ手順を英語で入れてあ�
 | 段階 | 用意する絵 | 使うもの |
 |---|---|---|
 | 素体 | 服と髪のない体の法線マップ。正面・横・背面 | `turnaround_body`、`sculpt`、`picture_compare` |
+| 頭（顔をはっきり作るとき） | 髪のない頭だけの法線マップ。正面・横・背面と、斜め前の2枚 | `turnaround_body` の `form: head`（[TURNAROUND.md](TURNAROUND.md)） |
 | 関節の確認 | 不要 | `character_rig` の `write: false` |
 | 髪 | 髪だけ・頭だけの4方向 | `picture_trace`、`hair_locks`、`picture_compare` |
 | 服・装飾 | 服ごとの絵と、完成姿の30度ごとの絵 | 作例 `clothes_from_body`・`cloth_attach`、`sculpt` |
@@ -21,6 +22,8 @@ AI には `usage_guide` の `character` に同じ手順を英語で入れてあ�
 1体で Houdini を何十回も起動します。始める前に、環境変数 `BOUNDED_MCP_JOB_BUDGET` を60などにしてサーバーを起動してください。
 
 画像生成 AI への頼み方の例：「同じキャラクターを、同じポーズ・同じ大きさで、正面・左・背面・右の順に横一列に並べてください。背景は白の単色、影・文字・遠近感なし。腕は体から少し離したAポーズ」
+
+斜めの絵は「正面の絵と**同じ足の開き・同じ腕の角度のまま**、体の向きだけ斜めに」と頼みます。足の開きや腕の位置が変わった絵は、形を直す計算から自動で外れます（`view_left_out`）。
 
 ## モデルと絵を合わせる流れ
 

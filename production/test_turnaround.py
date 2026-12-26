@@ -62,6 +62,13 @@ class RequestTests(unittest.TestCase):
                 paint(**extra)
             self.assertEqual(caught.exception.path, 'paint.' + word)
 
+    def test_a_further_picture_may_hold_several_views(self):
+        params = validate_sop_request(request({'extra': 'frontleft_frontright=d.png,top=e.png'}))[0]['nodes'][0]['params']
+        self.assertEqual(spec.views_of(params)[-3:], ('frontleft', 'frontright', 'top'))
+        self.assertEqual(spec.picture_names(params)[-2:], ['d.png', 'e.png'])
+        with self.assertRaises(ValueError):
+            validate_sop_request(request({'extra': 'frontleft_frontleft=d.png'}))
+
     def test_refusals_name_the_field(self):
         for params, word in (({'sheet': ''}, 'sheet'), ({'front': 'a.png'}, 'sheet'), ({'sheet': '', 'side': 'a.png'}, 'front'),
                              ({'sheet': '', 'front': 'a.png'}, 'side'), ({'sheet': 'a.obj'}, 'sheet'), ({'sheet': '../a.png'}, 'sheet'),

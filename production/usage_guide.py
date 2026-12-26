@@ -117,7 +117,7 @@ TOPICS = {
         'was not used; views[].looks_like names the direction it does show. Colour: paint {sheet of the same views in colour, remove_lighting 1 or 0} writes paint/color.png; use it as '
         'base_color_texture paint_color. A mesh that is already there works too: file_import or job_output (upright, facing +z) -> uv_auto '
         'unless it has a uv -> paint {sheet, order front_left_back_right}; four views may also stand in two rows. Example paint_mesh. '
-        'picture_does_not_fit_the_mesh: another pose, or the mesh faces another way (xform first). Changes afterwards: sculpt between turnaround_body and uv_auto, or job_output in a new job; '
+        'A face needs pictures of its own: the bald head alone as normal maps (front, side, back, and best frontleft_frontright on a second sheet in extra) with form head, target_quads 12000, adaptivity 1, height from crown to chin; it gives eyes, nose, mouth and ears that agree in all views. picture_does_not_fit_the_mesh: another pose, or the mesh faces another way (xform first). Changes afterwards: sculpt between turnaround_body and uv_auto, or job_output in a new job; '
         'exports writes obj, fbx, stl; bake adds normal and AO maps. The example turnaround does it in one job.'),
     'sculpt': ('shape a mesh with brushes, masks, symmetry and voxels',
         'Sculpt: rough shapes (sphere, tube, sweep, box) -> voxel_build (add, subtract, intersect; blend melts them together) or '
@@ -278,6 +278,7 @@ TOPICS = {
         'on the head with the pictures of the finished character (a picture of the hair alone does not fit over a bald body), picture_trace for the 6 to 20 largest locks (with also, a second view), '
         'hair_locks with fill, head and cap, then compare that .glb with the hair picture; send again with other numbers. Lines read along an outline are the outside of the hair: move them about '
         '1 cm inwards, belly about 0.4.'
+        'A face that has to look right: a head of its own from pictures of the bald head (turnaround_body form head, topic turnaround), its seam under collar or hair.'
         ' (5) Clothes from the inside out: fitted ones as in the example clothes_from_body, loose ones as cloth_attach, hard ornaments from boxes, tubes, curves and '
         'polybevel; fuse (.003) between clip and polyextrude; compare each with its picture before the next. (6) uv and textures: uv_auto, then the paint block (topic turnaround), or bake and surface; head and body with '
         'textures of their own: merge the parts that share one image, then one uv_auto (uv_overlaps, uv_missing: a part brought its own uv or none); arms that hang elsewhere in the picture put their colours on the skirt: '
