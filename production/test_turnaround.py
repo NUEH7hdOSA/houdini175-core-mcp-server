@@ -475,6 +475,12 @@ class PictureTests(unittest.TestCase):
                 build.verified_turnarounds(json.dumps(raw), {'turnarounds': [dict(said, **{key: value})]})
         with self.assertRaises(ValueError):
             build.verified_turnarounds(json.dumps(request()), {})
+        # the lines drawn on a face count as misses: the parent must allow a head as much as the worker does
+        lined = {'turnarounds': [dict(said, normal_miss=dict(said['normal_miss'], back=35.))]}
+        head = request({'target_quads': 3000, 'form': 'head'})
+        self.assertEqual(build.verified_turnarounds(json.dumps(head), lined), lined['turnarounds'])
+        with self.assertRaises(ValueError):
+            build.verified_turnarounds(json.dumps(raw), lined)
 
 
 if __name__ == '__main__':

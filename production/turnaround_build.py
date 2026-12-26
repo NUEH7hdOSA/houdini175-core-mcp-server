@@ -69,7 +69,8 @@ def cut_views(p, read):
 
 # ---- body ---------------------------------------------------------------------------------------------------------
 
-def warnings(info, target, most_miss=30):
+def warnings(info, p):
+    target, most_miss = p['target_quads'], 40 if p['form'] == 'head' else 30        # the lines on a face count as misses
     miss = dict((k, v) for k, v in info['normal_miss'].items() if k in VIEWS)
     return [word for word, found in (
         ('no_back_view', 'back' not in info['views']),
@@ -253,7 +254,7 @@ def body_from_views(cut, p):
             'side_faces': 'right' if right else 'left', 'side_sure': round(float(min(sure, 1)), 3), 'front_back_overlap': round(float(match), 3),
             'normal_miss': miss, 'dropped_parts': int(facts['parts_dropped'])}
     info['colour_lean'], info['straightened'] = round(lean, 3), straightened
-    info['warnings'] = warnings(info, p['target_quads'], 40 if p['form'] == 'head' else 30)        # the lines on a face count as misses
+    info['warnings'] = warnings(info, p)
     return out, quads, info
 
 
@@ -373,7 +374,7 @@ def verified_turnarounds(request, report):
         if (not isinstance(info, dict) or set(info) != set(KEYS) or info['id'] != node['id'] or info['type'] != KIND or info['closed'] is not True
                 or type(info['points']) is not int or not 0 < info['points'] <= p['target_quads'] * SPARE
                 or info['points'] - info['quads'] != 2 - 2 * info['handles'] or set(info['views']) != set(views_of(p))
-                or any(set(v) != set(VIEW_KEYS) for v in info['views'].values()) or info['warnings'] != warnings(info, p['target_quads'])):
+                or any(set(v) != set(VIEW_KEYS) for v in info['views'].values()) or info['warnings'] != warnings(info, p)):
             raise ValueError('Turnaround summary differs from the request: ' + node['id'])
     return claimed
 
