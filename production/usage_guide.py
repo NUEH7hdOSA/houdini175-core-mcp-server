@@ -18,9 +18,9 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; a whole character from pictures: usage_guide topic character\n- show a uv layout to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
-        'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- notes from the user on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
+        'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- user notes on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
         'first.\n')
 
@@ -266,7 +266,7 @@ TOPICS = {
         '(shrinkwrap, detangle_collider, sim_solver). Faces are taken out of the body only under cloth that covers them; keep the '
         'source file for other outfits, or use hide none. fix.after not ok: with a tight garment try blend 0.08 or cover 0.05; '
         'where a limb folds sharply some touching stays. Skirts, coat tails and capes that hang loose: '
-        'cloth_motion_job {skin, body, garment, motions}, with character_rig bind follow before it, a belt on top goes into over; it simulates the cloth over the moving body and gives the garment bones and animations. '
+        'cloth_motion_job {skin, body, garment, motions}, with character_rig bind follow before it, a belt on top goes into over (cloth still breaks through: slow 3); it simulates the cloth over the moving body and gives the garment bones and animations. '
         'For swinging by the game alone: assembly_job rig.add_chains with colliders, and check a motion recorded in the game. The ready '
         'motions are tests, no animations to deliver.'),
     'character': ('a whole character from drawn pictures: body, hair, clothes, textures, bones',
@@ -276,14 +276,14 @@ TOPICS = {
         'large garment alone. (2) Body: node turnaround_body (topic turnaround), then sculpt where it differs; or a body file of the user. picture_compare until the outlines '
         'fit, about 0.95. (3) Joints early: character_rig with the body and write false; correct the pictures or joints now, not at the end. (4) Hair: picture_compare close_up '
         'on the head with the pictures of the finished character (a picture of the hair alone does not fit over a bald body), picture_trace for the 6 to 20 largest locks (with also, a second view), '
-        'hair_locks with fill, head and cap, then compare that .glb with the hair picture; send again with other numbers. Lines read along an outline are the outside of the hair: move them about '
-        '1 cm inwards, belly about 0.4.'
-        'A face that has to look right: a head of its own from pictures of the bald head (turnaround_body form head, topic turnaround), its seam under collar or hair.'
+        'hair_locks with fill, head and cap (the scalp takes the colour of the hair) and fit = the pictures of the finished head from front, left, back, right: it moves the locks to the drawn outline and returns the paths; keep names a parting or a strand that stands up. Then compare that .glb with the hair picture; send again with other numbers. Lines read along an outline are the outside of the hair: move them about '
+        '1 cm inwards, belly about 0.4. '
+        'A face that has to look right: a head of its own from pictures of the bald head (turnaround_body form head, topic turnaround), its seam under collar or hair. A picture called 45 degrees is often drawn at 25 to 35: name such views frontleft, frontright, the angle is searched.'
         ' (5) Clothes from the inside out: fitted ones as in the example clothes_from_body, loose ones as cloth_attach, hard ornaments from boxes, tubes, curves and '
         'polybevel; fuse (.003) between clip and polyextrude; compare each with its picture before the next. (6) uv and textures: uv_auto, then the paint block (topic turnaround), or bake and surface; head and body with '
         'textures of their own: merge the parts that share one image, then one uv_auto (uv_overlaps, uv_missing: a part brought its own uv or none); arms that hang elsewhere in the picture put their colours on the skirt: '
-        'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone; hair and clothes with paint.own_colors 1, so that no eye or hand lands on them; a head of its own with paint.lines = its sheet of normals: eyes, brows and mouth then land on the drawn ones; resolution 2048 keeps thin lines whole; put it on the body as in the example head_on_body. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
-        'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. (9) clothes_check per garment with walk, jump and squat, fix '
+        'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone; hair with uv packed; hair and clothes with paint.own_colors 1, so that no eye or hand lands on them; a head of its own with paint.lines = its sheet of normals: eyes, brows and mouth then land on the drawn ones; resolution 2048 keeps thin lines whole; line_match of .5 to .6 is a good fit and much_is_not_shown is normal there (hair hides the scalp), but look at the painted head from close up for steps at the outer ends of the brows and scraps of lashes; a light head: turnaround_body again with target_quads 3000 to 4000, as quad_reduce stops early on a face; put it on the body as in the example head_on_body. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
+        'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. Changing one part of the finished .glb later (new face, other hair, new colours): character_swap; bones, animations and simulated cloth stay. (9) clothes_check per garment with walk, jump and squat, fix '
         '{} where it breaks; a loose skirt or cape: cloth_motion_job. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
         'more Houdini jobs than 6: before step 2 ask the user to start the server with BOUNDED_MCP_JOB_BUDGET, such as 60. Report the numbers of picture_compare and the '
         'open warnings; do not call it finished because a tool ran.'),

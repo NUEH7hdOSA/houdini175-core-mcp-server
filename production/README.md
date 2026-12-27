@@ -180,7 +180,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 頂点の集まりは、`mesh` と、`joints`（その骨の割合の合計が `min_weight` 以上）、`vertices`（番号の範囲）、`box`（静止時の位置の箱）で選びます。`findings` に見つかったことの名前、`summary` に最悪の時点と、その頂点・面・関節が入ります。1 回に 240 時点、（頂点数＋面数）×時点数で 200 万までです。モーフは反映しません。
 
-### 参考画像と比べる・線を写す・骨を付ける・髪を作る（picture_compare・picture_trace・character_rig・hair_locks）
+### 参考画像と比べる・線を写す・骨を付ける・髪を作る・部品を差し替える（picture_compare・picture_trace・character_rig・hair_locks・character_swap）
 
 どれも Houdini を起動せず、ジョブ枠も使いません。手順・引数・測った精度・できないことは [CHARACTER_FROM_PICTURES.md](CHARACTER_FROM_PICTURES.md) にあります。
 

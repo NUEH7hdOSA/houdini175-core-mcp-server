@@ -2,7 +2,7 @@
 
 A lock is a flat, rounded tube that grows from its root, is widest near the root and runs to a point.  Its flat side faces
 away from the head.  Locks between two others are blended around the head; with the head given, locks are kept outside it
-and a cap of hair can be laid over the skull.  The reply holds bone places for character_rig.  Python 3 (parent).
+and a cap of hair can be laid over the skull.  hair_fit.py moves the locks to the outline of drawn hair.  The reply holds bone places for character_rig.  Python 3 (parent).
 """
 import hashlib
 import json
@@ -14,6 +14,7 @@ import uuid
 import character_rig as cr
 import compare_skinned as cs
 import glb_io
+import hair_fit
 import picture_views as pv
 from compare_skinned import CompareRefused
 from picture_trace import spaced
@@ -24,7 +25,7 @@ MAX_ALL = 400           # with mirrored and blended ones
 MAX_PATH = 32
 MAX_TRIANGLES = 100000
 FINE = 48               # places a path is smoothed to
-KEYS = {'locks', 'fill', 'center', 'head', 'cap', 'sides', 'segments', 'uv', 'chain_links', 'material', 'seed', 'name'}
+KEYS = {'locks', 'fill', 'center', 'head', 'cap', 'sides', 'segments', 'uv', 'chain_links', 'material', 'seed', 'name', 'fit'}
 SHAPE = {'width': (.0005, 5., .03), 'thickness': (.0002, 5., .012), 'root': (.05, 2., .6), 'tip': (0., 2., 0.), 'belly': (.05, .95, .3),
          'ridge': (0., 1., .4), 'twist': (-1080., 1080., 0.)}
 LOCK = {'name', 'path', 'mirror'} | set(SHAPE)
@@ -55,8 +56,8 @@ def validate(args):
             'segments': _whole(args.get('segments'), 2, 32, 8, 'segments'), 'chain_links': _whole(args.get('chain_links'), 0, 6, 3, 'chain_links'),
             'seed': _whole(args.get('seed'), 0, 65535, 0, 'seed'), 'uv': args.get('uv', 'shared'), 'locks': [], 'fill': [], 'head': None, 'cap': None,
             'name': args.get('name', 'hair'), 'material': cr._material(args.get('material', {}), 'material')}
-    if spec['uv'] not in ('shared', 'own'):
-        raise CompareRefused('uv', 'needs shared or own')
+    if spec['uv'] not in ('shared', 'own', 'packed'):
+        raise CompareRefused('uv', 'needs shared, own or packed')
     if not isinstance(spec['name'], str) or not cr.NAME.match(spec['name']):
         raise CompareRefused('name', 'needs small letters, digits and _, starting with a letter')
     locks, taken = args['locks'], set()
@@ -114,6 +115,7 @@ def validate(args):
         if not all(a < b for a, b in zip(low, high)):
             raise CompareRefused('cap', 'low must lie below high on every axis')
         spec['cap'] = {'low': low, 'high': high, 'lift': pv.number(cap.get('lift'), 0, 1, .003, 'cap.lift')}
+    spec['fit'] = hair_fit.validate(args['fit'], taken, spec['head'] is not None) if 'fit' in args else None
     return spec
 
 
@@ -142,8 +144,9 @@ def tool_schema():
                 'the faces of head inside this box, lift metres off it', 'properties': {'low': vec, 'high': vec, 'lift': {'type': 'number', 'minimum': 0, 'maximum': 1, 'default': .003}}},
         'sides': {'type': 'integer', 'minimum': 3, 'maximum': 16, 'default': 6, 'description': 'points around a lock'},
         'segments': {'type': 'integer', 'minimum': 2, 'maximum': 32, 'default': 8, 'description': 'steps along a lock; a lock has about 2 x sides x segments triangles'},
-        'uv': {'type': 'string', 'enum': ['shared', 'own'], 'default': 'shared', 'description': 'v runs from the root (1, top of the picture) to the tip (0). shared: every lock shows the whole picture '
-               '(one drawn strand serves all); own: each lock has its own column'},
+        'uv': {'type': 'string', 'enum': ['shared', 'own', 'packed'], 'default': 'shared', 'description': 'v runs from the root (1, top of the picture) to the tip (0). shared: every lock shows the whole picture '
+               '(one drawn strand serves all); own: each lock has its own column; packed: each lock has a place of its own in its true size, for paint, bake and surface'},
+        'fit': hair_fit.schema(name),
         'chain_links': {'type': 'integer', 'minimum': 0, 'maximum': 6, 'default': 3, 'description': 'bones per lock in chains of the reply; 0: none'},
         'material': material, 'seed': {'type': 'integer', 'minimum': 0, 'maximum': 65535, 'default': 0}, 'name': dict(name, default='hair', description='file name without .glb')}}
 
@@ -323,23 +326,15 @@ def _mesh(name, points, uv, triangles, normals):
             'primitives': [{'indices': [v for t in triangles for v in t], 'material': 0}], 'joints': None, 'weights': None, 'targets': []}
 
 
-def run(args, runs, import_folder=None):
-    """The hair_locks reply (CompareRefused for a request or file refusal)."""
-    spec, warnings, head, images = validate(args), [], None, cr.Images()
-    material = cr._given_material({'name': spec['name'], 'material': spec['material']}, '', images, runs, import_folder)
-    if spec['head']:
-        try:
-            model, _ = pv.load_model(spec['head'], runs, import_folder)
-        except CompareRefused as refused:
-            raise CompareRefused(refused.path.replace('model', 'head', 1), str(refused))
-        head = Head(model)
-    locks = filled(spec)
-    points, uv, triangles, normals, chains, listed, moved = [], [], [], [], [], [], 0
+def build(locks, spec, head, warnings):
+    """The locks as one mesh: points, uv, triangles, normals; owner: the lock of each point; paths and sizes (girth, length)
+    of the locks; moved: how many were pushed out of the head."""
+    out = {'points': [], 'uv': [], 'triangles': [], 'normals': [], 'owner': [], 'paths': [], 'sizes': [], 'moved': 0}
     for n, lock in enumerate(locks):
         path = smooth_path(lock['path'], FINE)
         if head:
             path, most = head.outside(path, lock['thickness'], spec['head']['gap'], .25 * head.tall)
-            moved += most > .001
+            out['moved'] += most > .001
             if most > .02 * head.tall + lock['thickness'] and lock['given']:
                 warnings.append('%s ran up to %.3g m through the head and was pushed out: look at it with picture_compare' % (lock['name'], most))
         length = sum(math.dist(a, b) for a, b in zip(path, path[1:]))
@@ -352,18 +347,54 @@ def run(args, runs, import_folder=None):
         N = cr._normals([P[twin.get(k, k)] for k in range(len(P))], [v for t in T for v in t])
         if spec['uv'] == 'own':
             U = [((n + .02 + .96 * u) / len(locks), v) for u, v in U]
-        triangles += [tuple(len(points) + v for v in t) for t in T]
-        points += P
-        uv += U
-        normals += N
+        out['triangles'] += [tuple(len(out['points']) + v for v in t) for t in T]
+        out['points'] += P
+        out['uv'] += U
+        out['normals'] += N
+        out['owner'] += [n] * len(P)
+        out['paths'].append(path)
+        ring = spec['sides'] + 1
+        out['sizes'].append((max(sum(math.dist(P[k + i], P[k + i + 1]) for i in range(spec['sides'])) for k in range(0, len(P) - ring + 1, ring)), length))
+    return out
+
+
+def run(args, runs, import_folder=None):
+    """The hair_locks reply (CompareRefused for a request or file refusal)."""
+    spec, warnings, head, images = validate(args), [], None, cr.Images()
+    material = cr._given_material({'name': spec['name'], 'material': spec['material']}, '', images, runs, import_folder)
+    if spec['head']:
+        try:
+            model, _ = pv.load_model(spec['head'], runs, import_folder)
+        except CompareRefused as refused:
+            raise CompareRefused(refused.path.replace('model', 'head', 1), str(refused))
+        head = Head(model)
+    locks, fitted = filled(spec), None
+    if spec['fit']:
+        figures = pv.load_figures(spec['fit']['pictures'], spec['fit']['tolerance'], runs, import_folder)
+        locks, fitted = hair_fit.run(spec['fit'], locks, lambda now: build(now, spec, head, []), (head.points, head.triangles) if head else None, figures)
+        fitted['locks'] = [{'name': lock['name'], 'path': [[round(v, 4) for v in p] for p in lock['path']]} for lock in locks if lock['given']]
+    hair = build(locks, spec, head, warnings)
+    points, uv, sizes, cap = hair['points'], hair['uv'], hair['sizes'], None
+    if spec['cap']:
+        P, T = head.cap(spec['cap'])
+        low, high = [min(p[k] for p in P) for k in (0, 2)], [max(p[k] for p in P) for k in (0, 2)]
+        sizes.append((max(high[0] - low[0], 1e-6), max(high[1] - low[1], 1e-6)))
+        cap = [((p[0] - low[0]) / sizes[-1][0], (high[1] - p[2]) / sizes[-1][1]) for p in P] if spec['uv'] == 'packed' else [(.5, .9)] * len(P)     # seen from above
+    if spec['uv'] == 'packed':
+        corners, scale = hair_fit.packed(sizes)
+        place = lambda k, at: tuple(corners[k][i] + at[i] * sizes[k][i] * scale for i in (0, 1))
+        uv = [place(k, at) for k, at in zip(hair['owner'], uv)]
+        cap = [place(-1, at) for at in cap or []]
+    meshes = [_mesh('hair', points, uv, hair['triangles'], hair['normals'])]
+    if spec['cap']:
+        meshes.append(_mesh('cap', P, cap, T, cr._normals(P, [v for t in T for v in t])))
+    listed, chains = [], []
+    for lock, path in zip(locks, hair['paths']):
         if lock['given']:
+            length = sum(math.dist(a, b) for a, b in zip(path, path[1:]))
             listed.append({'name': lock['name'], 'length': round(length, 4), 'root': [round(v, 4) for v in path[0]], 'tip': [round(v, 4) for v in path[-1]]})
             if spec['chain_links']:
                 chains.append({'name': lock['name'], 'bone': 'head', 'points': [[round(v, 5) for v in p] for p in spaced(path, spec['chain_links'] + 1)]})
-    meshes = [_mesh('hair', points, uv, triangles, normals)]
-    if spec['cap']:
-        P, T = head.cap(spec['cap'])
-        meshes.append(_mesh('cap', P, [(.5, .9)] * len(P), T, cr._normals(P, [v for t in T for v in t])))
     data = glb_io.write_glb({'joints': [], 'meshes': meshes, 'materials': [material], 'images': images.items})
     if len(data) > cs.MAX_BYTES:
         raise CompareRefused('locks', 'the file would be larger than %d bytes' % cs.MAX_BYTES)
@@ -383,9 +414,9 @@ def run(args, runs, import_folder=None):
         json.dump({'file': name, 'sha256': digest, 'bytes': len(data), 'request': args}, out, indent=2)
     from file_export import deliver_exports
     low, high = [min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)]
-    reply = {'job': job, 'file': name, 'sha256': digest, 'bytes': len(data), 'locks_in_all': len(locks), 'locks': listed, 'pushed_out_of_the_head': moved,
+    reply = {'job': job, 'file': name, 'sha256': digest, 'bytes': len(data), 'locks_in_all': len(locks), 'locks': listed, 'pushed_out_of_the_head': hair['moved'],
              'meshes': [{'name': m['name'], 'vertices': len(m['positions']) // 3, 'triangles': len(m['primitives'][0]['indices']) // 3} for m in meshes],
-             'bounds': {'low': [round(v, 4) for v in low], 'high': [round(v, 4) for v in high]}, 'chains': chains, 'warnings': warnings, 'started_houdini': False,
+             'bounds': {'low': [round(v, 4) for v in low], 'high': [round(v, 4) for v in high]}, 'chains': chains, **({'fit': fitted} if fitted else {}), 'warnings': warnings, 'started_houdini': False,
              'use': '{"job", "sha256"} is a model for picture_compare and a part for character_rig: bind chains with chains of this reply for long hair, bind rigid with bone head for short '
                     'hair. To change the hair send the locks again with other numbers.'}
     if deliver_exports(os.path.join(runs, job), job, folder='export'):

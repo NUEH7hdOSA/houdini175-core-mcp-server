@@ -611,7 +611,7 @@ HEAD_ON_BODY = {
         'Send the request twice as in head_split: part with keep_selected 1 gives the head, 0 the body with the neck. Look at it from the front, the side, slanted from below: '
         'picture_compare with close_up.',
         'Colours of the face: paint in the job of the head, with mesh shade, group skull, sheet = the coloured head, lines = the normals the head was made from, resolution 2048. '
-        'Hair must be part of that mesh when the coloured pictures show hair: merge it before shade.',
+        'Hair must be part of that mesh when the coloured pictures show hair: merge it before shade. The warning much_is_not_shown is normal then; read line_match and look at brows and eye corners.',
         'character_rig afterwards: bind body for trunk and rigid on the head bone for the head; the neck then bends with the body inside the head.',
     ],
     'adapt': 'Replace old with file_import or job_output of the figure and new_head with that of the head; measure the neck of the figure at the cut (inspect_assembly or measure in the review page) for radius and center.',

@@ -19,6 +19,8 @@ BUFFER_ROWS = 480     # height of the depth pictures that tell what is hidden
 CLUSTERS = 8
 OTHER_HUE, MOST_OTHER = .08, .35    # a slanted picture is left out when this share of what the first views show too has another hue
 SEEN = .02            # weight from which on a picture counts fully
+TRACE = .05            # differences from the colour of the skin up to this are no line
+JOINING = .6          # how far joining may darken (or, by its inverse, brighten) what the pictures show
 NEAR_RIM = .004       # share of the height: this close to where one part crosses in front of another a picture is not
 CLEAR_RIM = .014      # trusted, since drawing and mesh never agree to the pixel; it counts fully from here on
 SURE_VOLUME = .01     # an open part encloses at least this much for its area ** 1.5, or which side is outside cannot be told
@@ -604,6 +606,7 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     count = len(points)
     fine, soft, detail, sharp, base, mass = [], np.zeros((count, 3)), np.zeros((len(on), 3)), np.zeros(len(on)), [], np.zeros(count)
     rounds = max(8, int(round(.05 * np.sqrt(count) * 2)))
+    darkest, brightest = np.full((len(on), 3), np.inf), np.full((len(on), 3), -np.inf)
     line_match = {}
     if forms:
         from paint_lines import FRONT_FIRST, OTHER_HALF, line_up
@@ -659,11 +662,16 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
             at_texels = without_light(at_texels, slants.dot(look.axes.T), light, level, remove_lighting)
         if forms and look.skin is not None:         # a face has one plain colour, under the hair too
             wide = np.repeat((look.skin ** 2)[None], count, axis=0)
+            off = at_texels - look.skin ** 2            # traces of lines that were taken out
+            size = np.clip((np.sqrt(dot(off, off)) - TRACE) / TRACE, 0, 1)
+            at_texels = look.skin ** 2 + off * (size * size * (3 - 2 * size))[:, None]
         else:
             wide, _ = spread(at_points, facing_points ** 2 + 1e-9, edges, count, rounds)
         share = facing_points ** 1.5
         soft += wide * share[:, None]
         mass += share
+        clear = facing > SEEN
+        darkest[clear], brightest[clear] = np.minimum(darkest[clear], at_texels[clear]), np.maximum(brightest[clear], at_texels[clear])
         best = facing ** 8
         detail += (at_texels - blend(wide)) * best[:, None]
         sharp += best
@@ -675,7 +683,10 @@ def paint(points, faces, corner_uv, pictures, resolution, remove_lighting=1., pa
     detail /= np.maximum(sharp, 1e-12)[:, None]
     seen = np.clip(np.max(base, axis=0) / .25, 0, 1)
     seen = seen * seen * (3 - 2 * seen)
-    colors = np.clip(blend(soft) + detail * seen[:, None], 0, 1)
+    calm = blend(soft)
+    # joining moves the brightness of a picture; it must not turn a dark line on light skin into a colour no picture has
+    colors = np.clip(calm + detail * seen[:, None], np.minimum(darkest, calm) * JOINING, np.maximum(brightest, calm) / JOINING)
+    colors = np.clip(colors, 0, 1)
     image, filled = np.zeros((resolution, resolution, 3)), np.zeros((resolution, resolution), bool)
     image.reshape(-1, 3)[on] = to_srgb(colors)
     filled.reshape(-1)[on] = True
