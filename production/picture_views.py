@@ -22,6 +22,7 @@ MAX_VIEWS = 12
 MASK_SIDE = 768       # a picture is thinned to at most this many pixels per side before the figure is cut out
 LINE_SHARE, LINE_ROWS = .6, .012     # a floor line: runs over this share of the width, at most this share of the height thick
 FIT_ROWS = 160        # height of the outlines while they are laid over each other
+FINE_ROWS = 640       # and once they are nearly there
 VIEW_NOTE = ('Views are named by where the viewer stands: front, left, back, right (the own sides of the character: left shows its left '
              'side), side (either one, found by the outline), top, bottom, turn<degrees> from the front towards its left hand (turn30, turn330), '
              'also with up or down (turn30up20).')
@@ -357,6 +358,23 @@ def _bits(face, width, height):
     return [int(''.join('1' if t >= 0 else '0' for t in face[y * width:(y + 1) * width]), 2) for y in range(height)]
 
 
+def _ends(rows):
+    """(per row (first, last) column of the outline or None, the same per column)."""
+    width = FINE_ROWS
+    level = [(width - r.bit_length(), width - (r & -r).bit_length()) if r else None for r in rows]
+    first, last, seen = [None] * width, [None] * width, 0
+    for order, out in ((range(len(rows)), first), (range(len(rows) - 1, -1, -1), last)):
+        seen = 0
+        for y in order:
+            new = rows[y] & ~seen
+            seen |= new
+            while new:
+                low = new & -new
+                out[width - low.bit_length()] = y
+                new ^= low
+    return level, [None if a is None else (a, b) for a, b in zip(first, last)]
+
+
 def overlap(a, b):
     both = sum((p & q).bit_count() for p, q in zip(a, b))
     either = sum((p | q).bit_count() for p, q in zip(a, b))
@@ -395,6 +413,36 @@ class Fit(object):
                     best = value, scale, px, py
         self.overlap, self.scale, self.x, self.y = best
         self.size = max(tall, wide)
+        self._settle(corner, size)
+
+    def _settle(self, corner, size):
+        """Size and place to a fraction of a step: row by row and column by column the ends of both outlines agree on the whole."""
+        step, figure = size / FINE_ROWS, self.figure
+        solid = _bits(self.draw(corner[0], corner[1], step, FINE_ROWS, FINE_ROWS).face, FINE_ROWS, FINE_ROWS)
+        mine = _ends(solid)
+        rows = lambda s, x, y: figure.bits(step / s, ((x - corner[0]) / step, (corner[1] - y) / step), FINE_ROWS, FINE_ROWS)
+        now = rows(self.scale, self.x, self.y)
+        kept = overlap(now, solid)
+        for _ in range(3):
+            seen = [(side, a - b, b) for side, (one, two) in enumerate(zip(mine, _ends(now))) for p, q in zip(one, two) if p and q for a, b in zip(p, q)]
+            if len(seen) < 40:
+                break
+            limit = 2.5 * sorted(abs(d) for _, d, _ in seen)[len(seen) // 2] + 1
+            middle = (self.x + figure.width * self.scale / 2. - corner[0]) / step, (corner[1] - self.y + figure.height * self.scale / 2.) / step
+            # off = shift of its axis + growth * distance from the middle
+            seen = [(side, d, at - middle[side]) for side, d, at in seen if abs(d) <= limit]
+            count = [sum(side == k for side, _, _ in seen) + 1e-6 for k in (0, 1)]
+            mean = [[sum(v[n] for v in seen if v[0] == k) / count[k] for n in (1, 2)] for k in (0, 1)]
+            growth = sum((d - mean[k][0]) * (f - mean[k][1]) for k, d, f in seen) / max(sum((f - mean[k][1]) ** 2 for k, _, f in seen), 1e-6)
+            shift = [mean[k][0] - growth * mean[k][1] for k in (0, 1)]
+            scale = self.scale * (1 + growth)
+            x = self.x + shift[0] * step - (scale - self.scale) * figure.width / 2.
+            y = self.y - shift[1] * step + (scale - self.scale) * figure.height / 2.
+            now = rows(scale, x, y)
+            found = overlap(now, solid)
+            if found <= kept:
+                break
+            kept, self.scale, self.x, self.y, self.overlap = found, scale, x, y, found
 
     def draw(self, left, top, step, width, height):
         """The model in this view."""

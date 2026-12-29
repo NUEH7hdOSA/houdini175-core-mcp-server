@@ -5,6 +5,7 @@ model, where the end of the model is hair.  What a view says about its own width
 different sides together move them in both directions.  Python 3 (parent), no numpy.
 """
 import math
+import re
 
 import look_mesh as lm
 import picture_views as pv
@@ -16,7 +17,8 @@ CALM = .035             # height over which differences are averaged, as a share
 FAR = .2                # an end that is farther off than this share of the width of the hair belongs to something else (an arm)
 ROOT = .15              # the first part of a lock moves less, its root not at all
 STEPS = (0, 10, 5)
-FIT = {'pictures', 'background_tolerance', 'steps', 'keep', 'shows'}
+FIT = {'pictures', 'background_tolerance', 'steps', 'keep', 'shows', 'color', 'color_tolerance', 'refine'}
+COLOUR = re.compile(r'^#[0-9a-fA-F]{6}\Z')
 
 
 def validate(value, names, headed):
@@ -34,6 +36,14 @@ def validate(value, names, headed):
         raise CompareRefused('fit.keep', 'needs names of locks (a mirrored one is called <name>_m)')
     if out['shows'] not in ('hair', 'head_and_hair') or out['shows'] == 'head_and_hair' and not headed:
         raise CompareRefused('fit.shows', 'needs hair or head_and_hair, the second with head')
+    colours = value.get('color', [])
+    if not isinstance(colours, list) or len(colours) > 6 or 'color' in value and not colours or any(not isinstance(c, str) or not COLOUR.match(c) for c in colours):
+        raise CompareRefused('fit.color', 'needs 1 to 6 colours such as "#6b3a22": the hair in light and in shade')
+    out['color'] = [tuple(int(c[k:k + 2], 16) for k in (1, 3, 5)) for c in colours]
+    out['color_tolerance'] = pv.number(value.get('color_tolerance'), .02, .5, .1, 'fit.color_tolerance')
+    out['refine'] = value.get('refine', 3 if colours else 0)
+    if type(out['refine']) is not int or not 0 <= out['refine'] <= 6:
+        raise CompareRefused('fit.refine', 'needs a whole number from 0 to 6')
     for n, item in enumerate(out['pictures']):
         for name in item['views']:
             angles = pv.direction(name)
@@ -51,6 +61,10 @@ def schema(name):
                 'shows': {'type': 'string', 'enum': ['head_and_hair', 'hair'], 'description': 'what the pictures show; head_and_hair (default with head): the same part of the figure as '
                           'head, so for pictures of the whole figure give head without box; hair: only the hair'},
                 'steps': {'type': 'integer', 'minimum': STEPS[0], 'maximum': STEPS[1], 'default': STEPS[2], 'description': '0 only measures'},
+                'color': {'type': 'array', 'minItems': 1, 'maxItems': 6, 'items': {'type': 'string', 'pattern': '^#[0-9a-fA-F]{6}$'}, 'description': 'colours of the drawn hair, in light and in shade, unlike skin and clothes: '
+                          'then what lies in front of the face counts too, and refine is on'},
+                'color_tolerance': {'type': 'number', 'minimum': .02, 'maximum': .5, 'default': .1},
+                'refine': {'type': 'integer', 'minimum': 0, 'maximum': 6, 'description': 'rounds in which every lock alone is tried with another tip, middle, length and width and keeps what agrees better in all pictures; default 3 with color, else 0'},
                 'keep': {'type': 'array', 'items': name, 'description': 'locks that stay as given, such as a parting or a strand that stands up'}}}
 
 
@@ -146,7 +160,7 @@ def moved(path, rows):
     return out
 
 
-def run(spec, locks, build, head, figures):
+def run(spec, locks, build, head, figures, whole=None):
     """(locks with their new paths, report).  build(locks) -> {'points', 'triangles'} of the hair; head: (points, triangles) or None."""
     skin_points, skin = head if head and spec['shows'] == 'head_and_hair' else ([], [])
 
@@ -165,7 +179,44 @@ def run(spec, locks, build, head, figures):
             best, step_used = (score(rows), now, rows), step + 1
     number = lambda v: None if v is None else round(v, 5)
     views = [{'view': a.name, 'overlap': [round(a.overlap, 4), round(b.overlap, 4)], 'mean_gap': [number(a.gap), number(b.gap)]} for a, b in zip(first, best[2])]
-    return best[1], {'views': views, 'steps_used': step_used, 'note': 'Each pair is before and after. mean_gap (metres) counts only rows whose outermost part is hair.'}
+    report = {'views': views, 'steps_used': step_used, 'note': 'Each pair is before and after. mean_gap (metres) counts only rows whose outermost part is hair.'}
+    if not spec['refine']:
+        return best[1], report
+    locks, report['refined'] = refined(spec, best[1], build, (skin_points, skin) if skin else None, figures, whole)
+    return locks, report
+
+
+def refined(spec, locks, build, head, figures, whole):
+    """hair_refine.run on these pictures: (locks, report)."""
+    import hair_refine as hr
+    from hair_locks import smooth_path, tube
+    from picture_trace import spaced
+    hair = build(locks)
+    start = len(head[0]) if head else 0
+    model = lm.Model((list(head[0]) if head else []) + hair['points'], (list(head[1]) if head else []) + [tuple(start + v for v in t) for t in hair['triangles']])
+    low, high = [min(p[k] for p in hair['points']) for k in range(3)], [max(p[k] for p in hair['points']) for k in range(3)]
+    test = hr.near(spec['color'], spec['color_tolerance']) if spec['color'] else None
+    sheets = [hr.Sheet(pv.fit(f, model), low, high, head, test) for f in figures]
+    for sheet in sheets if whole['cap_mesh'] else ():                 # the layer over the skull has the colour of the hair
+        sheet.base = hr._with(sheet.base, sheet.mask(*whole['cap_mesh']))
+    blank = [s.name for s in sheets if not any(s.drawn)]
+    if blank:
+        raise CompareRefused('fit.color', 'no such colour is drawn in %s: pick it from the picture, or raise color_tolerance' % ', '.join(blank))
+    tall = max(high[1] - low[1], 1e-6)
+
+    def mesh_of(lock):
+        points, _, triangles, _ = tube(lock, smooth_path(lock['path'], whole['segments'] + 1), whole['center'], whole['sides'], whole['segments'])
+        return points, triangles
+    locks, before, _, used = hr.run(locks, mesh_of, sheets, spec['keep'], spec['refine'], tall, spaced, smooth_path)
+    # the reply speaks of the hair as it is written, after the head has pushed locks out
+    hair, after, left = build(locks), [], []
+    for sheet in sheets:
+        rows = hr._with(sheet.base, sheet.mask(hair['points'], hair['triangles']))
+        after.append(sheet.score(rows))
+        left += hr.left_over(sheet, rows)
+    left.sort(key=lambda p: -p['thickness'])
+    return locks, {'by': 'color' if test else 'outline', 'rounds': used, 'hair_overlap': [{'view': s.name, 'before': round(a, 4), 'after': round(b, 4)} for s, a, b in zip(sheets, before, after)],
+                   'not_met': left[:hr.LISTED], 'note': 'not_met: the thickest places where only the picture or only the model has hair; add, move or remove a lock there.'}
 
 
 # ---- uv side by side ------------------------------------------------------------------------------------------------
