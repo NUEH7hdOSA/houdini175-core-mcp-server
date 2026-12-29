@@ -147,6 +147,12 @@ class CompareTests(Case):
         self.assertIn('_picture', reply)
         self.assertTrue(os.path.isfile(os.path.join(self.runs, 'pages', os.path.basename(reply['image']))))
 
+    def test_an_obj_may_have_as_many_faces_as_a_glb(self):
+        side = 460
+        lines = ['v %d %d 0' % (x, y) for y in range(side) for x in range(side)]
+        lines += ['f %d %d %d %d' % (a, a + 1, a + side + 1, a + side) for y in range(side - 1) for a in range(y * side + 1, y * side + side)]
+        self.assertEqual(len(look_mesh.load('\n'.join(lines).encode(), 'a.obj').triangles), 2 * (side - 1) ** 2)     # 421,362
+
     def test_a_large_model_is_drawn_once_and_found_alike(self):
         wrong = dict(BOXES, leg_l=((.03, 0., -.08), (.12, .8, .08)))
         args = {'model': self.put('a.obj', obj(wrong)), 'pictures': [self.sheet()]}
