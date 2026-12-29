@@ -346,6 +346,11 @@ def face_map(old, new, same):
 
 def read_obj(data):
     """Mesh of the points and polygons of OBJ bytes; colours, materials and lines are left out."""
+    return Mesh(*obj_parts(data, MAX_FACES, MAX_POINTS))
+
+
+def obj_parts(data, most_faces, most_points):
+    """(points, faces, object of each face, object names) of OBJ bytes."""
     points, faces, objects, names, current = [], [], [], [], 0
     for line in data.splitlines():
         fields = line.split(b'#')[0].split()
@@ -375,9 +380,9 @@ def read_obj(data):
                 objects.append(current)
         except ValueError:
             raise MeshError('the OBJ has a line that cannot be read')
-        if len(faces) > MAX_FACES or len(points) > MAX_POINTS:
-            raise MeshError('a review takes at most %d faces and %d points' % (MAX_FACES, MAX_POINTS))
-    return Mesh(points, faces, objects, names)
+        if len(faces) > most_faces or len(points) > most_points:
+            raise MeshError('the OBJ has more than %d faces or %d points' % (most_faces, most_points))
+    return points, faces, objects, names
 
 
 def read_glb(data):

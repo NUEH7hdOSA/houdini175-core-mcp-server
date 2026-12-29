@@ -99,14 +99,14 @@ def load(data, name):
 
 
 def _obj(data):
-    from review_mesh import read_obj
-    mesh = read_obj(data)
+    from review_mesh import obj_parts
+    points, faces, objects, names = obj_parts(data, MAX_TRIANGLES, MAX_VERTICES)
     triangles, owner = [], []
-    for face, item in zip(mesh.faces, mesh.objects):
+    for face, item in zip(faces, objects):
         for k in range(1, len(face) - 1):
             triangles.append((face[0], face[k], face[k + 1]))
             owner.append(item)
-    return Model(mesh.points, triangles, mesh_of=owner, names=mesh.names)
+    return Model(points, triangles, mesh_of=owner, names=names)
 
 
 def _glb(data):
