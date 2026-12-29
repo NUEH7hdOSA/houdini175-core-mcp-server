@@ -68,6 +68,7 @@ def limits():
     import character_rig
     import hair_locks
     import section_loft
+    import parts_check
     import look_mesh
     import picture_trace
     import picture_views
@@ -127,6 +128,7 @@ def limits():
         'picture_trace': {'lines': picture_trace.MAX_LINES, 'points_per_line': picture_trace.MAX_POINTS, 'points_returned_per_line': picture_trace.MAX_COUNT},
         'character_rig': {'parts': character_rig.MAX_PARTS, 'vertices': character_rig.MAX_VERTICES, 'chains': character_rig.MAX_CHAINS,
                           'bones_per_chain': character_rig.MAX_LINKS, 'bones': character_rig.MAX_BONES},
+        'parts_check': {'parts': parts_check.MAX_PARTS, 'faces_per_file': review_mesh.MAX_FACES, 'faces_all_parts': parts_check.MAX_ALL_FACES},
         'section_loft': {'parts': section_loft.MAX_PARTS, 'sections_per_part': section_loft.MAX_SECTIONS, 'places_per_outline': section_loft.MAX_OUTLINE,
                          'faces': section_loft.MAX_QUADS},
         'hair_locks': {'locks': hair_locks.MAX_LOCKS, 'locks_with_fill': hair_locks.MAX_ALL, 'triangles': hair_locks.MAX_TRIANGLES,
