@@ -45,7 +45,7 @@ def save_source(job, shape, uv_snapshot=None, normals=None):
             data = json.dumps(reference, separators=(',', ':'), allow_nan=False).encode('ascii')
         if len(data) > MAX_BYTES:
             return
-        fd = os.open(os.path.join(job, REFERENCE), os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_BINARY, 0o600)
+        fd = os.open(os.path.join(job, REFERENCE), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600)
         with os.fdopen(fd, 'wb') as out:
             out.write(data)
     except (IOError, OSError, ValueError):
@@ -465,7 +465,7 @@ def record_returned_mesh(job, fingerprint, shape):
     if len(data) > MAX_BYTES:
         raise ValueError('Unexpected returned mesh record size')
     target = os.path.join(job, RETURNED_MESH)
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_BINARY, 0o600)
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600)
     with os.fdopen(fd, 'wb') as stream:
         stream.write(data)
     return hashlib.sha256(data).hexdigest()

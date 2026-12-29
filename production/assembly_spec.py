@@ -860,7 +860,7 @@ def assembly_schema():
                                                      'names by mesh. Give format or formats. Materials (materials with material_assign, or a '
                                                      'shop_materialpath the parts already carry) become one GLB primitive each, mapped from '
                                                      'Principled Shader 2.0 to pbrMetallicRoughness (values glTF cannot hold are reported); '
-                                                     'primitives without one share a default material; a uv2 attribute becomes TEXCOORD_1. '
+                                                     'primitives without one share a default material; a uv2 attribute becomes TEXCOORD_1, Cd with vertex_colors true COLOR_0. '
                                                      'ROP FBX writes the same materials as Phong with their texture files. Copied to a new '
                                                      '<export folder>/<job id> when the server was started with BOUNDED_MCP_EXPORT_DIR.',
                                       'properties': {'format': {'type': 'string', 'enum': ['fbx', 'glb']},
@@ -902,6 +902,13 @@ def assembly_schema():
                                                      'textures': {'type': 'string', 'enum': ['embed', 'file'],
                                                                   'description': 'GLB textures: embed (default, PNG inside the GLB) '
                                                                                  'or file (the GLB refers to the PNG copied next to it)'},
+                                                     'vertex_colors': {'type': 'boolean', 'default': False,
+                                                                       'description': 'GLB: write Cd and Alpha as vertex colours (COLOR_0, linear). Viewers multiply the '
+                                                                                      'material with them, so leave it out when Cd only holds masks'},
+                                                     'standalone_hip': {'type': 'boolean', 'default': False,
+                                                                        'description': 'also write standalone.hip, one file that opens on another computer without the parts '
+                                                                                       'folder: geometry locked inside, bones, morphs and materials live, with render also '
+                                                                                       'the camera and lights; material PNGs lie next to it'},
                                                      'morph_normals': {'default': False, 'oneOf': [
                                                          {'type': 'boolean'}, {'type': 'string', 'enum': ['turn']},
                                                          {'type': 'object', 'additionalProperties': False, 'properties': {

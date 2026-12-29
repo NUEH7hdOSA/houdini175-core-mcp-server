@@ -116,6 +116,23 @@ class LineTests(unittest.TestCase):
         self.assertLess(image[128, :, 1].min(), .25)
         self.assertGreater(image[60:200, :, 1].min(), .1)
 
+    def test_a_lash_longer_than_the_eye_of_the_form_stays_whole(self):
+        from paint_solve import paint
+        points, faces, uv, face = head()
+        pictures = colored((1, 0))
+        x, y, _, inside = ball(.8)
+        rgb = pictures['front'][0]
+        rgb[inside & (y < .55)] = SKIN
+        rgb[spots(x, y, (1, 0)) | (abs(x) > .4) & (abs(x) < .56) & (abs(y - .1) < .02)] = DARK
+        image, _ = paint(points, faces, uv, pictures, 512, 0., 4, chosen=face, forms=drawn())
+
+        def color(x, y):
+            b = np.arcsin(y)
+            return image[int((b / np.pi + .5) * 512), int(np.arcsin(x / .8 / np.cos(b)) % (2 * np.pi) / 2 / np.pi * 512) % 512]
+        for side in (-1, 1):
+            self.assertLess(color(side * .53, .1).max(), .6, side)
+        self.assertLess(abs(color(.53, .2) - np.array(SKIN)).max(), .06)
+
     def test_a_part_of_the_head_is_refused(self):
         from paint_solve import paint
         points, faces, uv, face = head()

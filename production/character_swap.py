@@ -271,6 +271,8 @@ def run(args, runs, import_folder=None):
                       'JOINTS_0': put(glb_io.UBYTE if len(names[skin]) < 256 else glb_io.USHORT, 'VEC4', J, glb_io.ARRAY_BUFFER), 'WEIGHTS_0': put(glb_io.FLOAT, 'VEC4', W, glb_io.ARRAY_BUFFER)}
         if got['has_uv']:
             attributes['TEXCOORD_0'] = put(glb_io.FLOAT, 'VEC2', got['uvs'], glb_io.ARRAY_BUFFER)
+        if got['colours']:
+            attributes['COLOR_0'] = put(glb_io.FLOAT, 'VEC4', got['colours'], glb_io.ARRAY_BUFFER)
         if got['targets']:
             warnings.append('%s: its morph targets were left out' % part['name'])
         primitives = []

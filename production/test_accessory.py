@@ -112,7 +112,7 @@ class ExportTests(unittest.TestCase):
                   'charm': [1., 1., 0., 1.1, .9, 0., 1., .8, .1]}
         self.original = [{'id': b['id'], 'parent': b.get('parent'), 'head': b['head'], 'world': None} for b in SKELETON]
 
-    def fake_mesh(self, geo, label, skin, offsets, world, table=None):
+    def fake_mesh(self, geo, label, skin, offsets, world, table=None, colors=False):
         points, index = skin
         joints, weights = [], []
         for entry in points:
