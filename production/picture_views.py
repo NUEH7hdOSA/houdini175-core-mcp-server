@@ -7,6 +7,7 @@
 A figure is scaled to the height the model has in the same view and moved a little until the outlines cover each other
 best.  Pictures are taken as parallel projections.  No Houdini, no numpy.  Python 3 (parent).
 """
+import operator
 import re
 
 import compare_skinned as cs
@@ -330,6 +331,9 @@ def _cut(mask, a, b, c, d, step, left, top):
 
 # ---- laying over ----------------------------------------------------------------------------------------------------
 
+DIGITS = b'0' + b'1' * 255
+
+
 class Figure(object):
     """One view of a picture.  left, top: picture pixel of the mask corner; step: picture pixels per mask pixel."""
 
@@ -343,19 +347,24 @@ class Figure(object):
         dx, dy, out = shift[0], shift[1], []
         columns = [int(((x + .5 - dx) * step) // self.step) for x in range(width)]
         inside = [(x, c) for x, c in enumerate(columns) if 0 <= c < len(self.mask[0])]
-        lead, picks = (inside[0][0], [c for _, c in inside]) if inside else (0, [])
+        if not inside:
+            return [0] * height
+        last = inside[-1]
+        pick, known = operator.itemgetter(*[c for _, c in inside] + [last[1]]), {}
         for y in range(height):
             r = int(((y + .5 - dy) * step) // self.step)
-            if not 0 <= r < len(self.mask) or not picks:
+            if not 0 <= r < len(self.mask):
                 out.append(0)
                 continue
-            row = self.mask[r]
-            out.append(int(''.join('1' if row[c] else '0' for c in picks), 2) << (width - lead - len(picks)))
+            if r not in known:          # the last column is taken twice, so that there are always several, and dropped again
+                known[r] = int(bytes(pick(self.mask[r])).translate(DIGITS), 2) >> 1 << (width - 1 - last[0])
+            out.append(known[r])
         return out
 
 
 def _bits(face, width, height):
-    return [int(''.join('1' if t >= 0 else '0' for t in face[y * width:(y + 1) * width]), 2) for y in range(height)]
+    whole = ''.join(['1' if t >= 0 else '0' for t in face])
+    return [int(whole[y * width:(y + 1) * width], 2) for y in range(height)]
 
 
 def _ends(rows):
@@ -384,7 +393,8 @@ def overlap(a, b):
 class Fit(object):
     """A figure over the model.  scale: metres per picture pixel; x, y: view coordinates (metres) of the figure's corner."""
 
-    def __init__(self, figure, model, turn, up):
+    def __init__(self, figure, model, turn, up, near=None):
+        """near: the Fit of the same figure over a model that is almost the same; only small corrections are looked for then."""
         self.figure, self.model, self.turn, self.up_angle = figure, model, turn, up
         self.view = look_mesh.View(turn, up)
         self.box = left, bottom, right, top = look_mesh.bounds(model, self.view)
@@ -396,6 +406,11 @@ class Fit(object):
         middle, centre = (left + right) / 2., (bottom + top) / 2.
         corner = middle - size / 2., centre + size / 2.
         self.fine = look_mesh.Fine(model, self.view, self.box) if len(model.triangles) > look_mesh.LARGE else None
+        self.size = max(tall, wide)
+        if near:
+            self.overlap, self.scale, self.x, self.y = 0., near.scale, near.x, near.y
+            self._settle(corner, size)
+            return
         drawing = self.draw(corner[0], corner[1], step, FIT_ROWS, FIT_ROWS)
         solid = _bits(drawing.face, FIT_ROWS, FIT_ROWS)
         best = None
@@ -412,7 +427,6 @@ class Fit(object):
                 if best is None or value > best[0] + 1e-9:
                     best = value, scale, px, py
         self.overlap, self.scale, self.x, self.y = best
-        self.size = max(tall, wide)
         self._settle(corner, size)
 
     def _settle(self, corner, size):
@@ -423,6 +437,7 @@ class Fit(object):
         rows = lambda s, x, y: figure.bits(step / s, ((x - corner[0]) / step, (corner[1] - y) / step), FINE_ROWS, FINE_ROWS)
         now = rows(self.scale, self.x, self.y)
         kept = overlap(now, solid)
+        self.overlap = self.overlap or kept
         for _ in range(3):
             seen = [(side, a - b, b) for side, (one, two) in enumerate(zip(mine, _ends(now))) for p, q in zip(one, two) if p and q for a, b in zip(p, q)]
             if len(seen) < 40:

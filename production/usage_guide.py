@@ -24,12 +24,12 @@ START = (
         'inspect_assembly; body proportions: assembly_controls_job\n'
         '- check files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; mesh through '
         'itself: mesh_untangle; clothes in motion: clothes_check; skirts, capes: cloth_motion_job\n'
-        '- match pictures: picture_compare, picture_trace; hair: hair_locks; bones: character_rig; swap a mesh: '
+        '- match pictures: picture_compare, picture_fit, picture_trace; hair: hair_locks; bones: character_rig; swap a mesh: '
         'character_swap; all of it: usage_guide topic character\n'
         '- show uvs: uv_view\n'
         '- existing .hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n'
         '- user files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
-        '- notes and part names on a model: review_open -> review_read, review_edit, review_carry; JSON: review_export, '
+        '- notes on a model: review_open -> review_read, review_edit, review_carry; JSON: review_export, '
         'review_import\n'
         "Units: metres, Y up, degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say "
         'so first.\n')
@@ -300,7 +300,7 @@ TOPICS = {
     'pictures': ('make a model match reference pictures, trace lines from them, give a new character bones and weights',
         'Work from pictures: put PNGs with a plain background into the import folder (one picture per view, or a sheet) -> list_import_files -> '
         'picture_compare {model, pictures} -> read views[].outline (where, how thick, on which side: only_in picture = the model is too thin there); close_up at the worst place, or show [view], for an image -> '
-        'change the model: sculpt move or clay_buildup at those places for the form, other nodes for size -> picture_compare again with the new job. Work from the large '
+        'small and middling differences of proportion: picture_fit corrects them by itself (move without the face, or with landmarks for it) and returns the best state; new form: sculpt move or clay_buildup at those places, other nodes for size -> picture_compare again with the new job. Work from the large '
         'differences to the small ones; look at the face with close_up. The outlines cannot show hollows: compare an image too, and give landmarks (corners of eyes and mouth, nose tip, chin) for a face; parts tells how much of an ear or a hand every view shows. Lines (a hem, a belt, a lock of hair, a '
         'seam): picture_compare close_up for the square, then picture_trace with points in that square -> path for sculpt strokes, curve -> sweep, or chains. '
         'Bones: character_rig with the body alone and write false -> look at the image, correct with joints -> then all parts with bind -> clothes_check, one garment per '

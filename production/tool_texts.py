@@ -54,6 +54,7 @@ SHORT = {
     'clothes_check': 'Find where clothes break through the moving body of a skinned GLB, and fix it.',
     'picture_compare': 'Lay reference pictures over a model and say where they differ.',
     'picture_trace': 'Turn lines seen in reference pictures into paths in space on the model.',
+    'picture_fit': 'Correct a model until its outlines and marked places agree with reference pictures; returns the best state.',
     'character_rig': 'Give a character bones and skin weights and join its parts into one skinned GLB.',
     'character_swap': 'Exchange meshes of a finished skinned GLB; bones, animations and other meshes stay.',
     'hair_locks': 'Make hair from paths: each lock a closed strand with uv, as GLB.',

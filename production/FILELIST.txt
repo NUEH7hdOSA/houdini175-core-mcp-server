@@ -344,6 +344,8 @@ test_hair_locks.py
 mesh_edit.py
 mesh_untangle.py
 test_mesh_untangle.py
+picture_fit.py
+test_picture_fit.py
 character_swap.py
 test_character_swap.py
 tool_texts.py
