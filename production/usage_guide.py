@@ -328,7 +328,11 @@ TOPICS = {
         'as a value puts in that part of a reply. '
         'save_as with a request that works keeps it under a name for later bases, for your own '
         'templates. Several calls in one: run_batch, e.g. steps estimate, job {"base": "$1"}, picture_compare with model '
-        '{"job": "$2"}. '
+        '{"job": "$2"}. Looking for the best value of something: run_batch {"tool": "sop_graph_job", "base": "r12", "grid": '
+        '{"wing.size*": [0.95, 1, 1.05]}, "then": [{"tool": "picture_compare", "arguments": {"base": "r13", "model": {"job": "$1"}}}], '
+        '"best": {"path": "overlap.mean", "want": "max"}} runs and measures each inside the server and returns the winner, its '
+        'gain over the base, and one number for each other; repeat around the winner while beats_base is true. Each candidate of a '
+        'job tool uses one Houdini job. '
         'Replies: id, ok, warnings, the main numbers; after a patch only what differs from the base (same_as_r12). more lists '
         'what was shortened: job_result {"id": "r12", "path": "simulations[0].cloth"}; path files gives the SHA-256s, * all, '
         'request what was sent. "response": "full" with any call returns everything at once.'),

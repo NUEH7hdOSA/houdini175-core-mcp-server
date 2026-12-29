@@ -25,7 +25,8 @@ SHORT = {
     TOOL: 'Exact parameters, only for what you ask: {"tool"} its fields and node types, {"tool","nodes":[types]} those node '
           'types, {"tool","block":"render"} one field, {"tool","find":"cloth"} node types by word.',
     'run_batch': 'Several calls in one, short replies only: steps [{tool,arguments}], where "$1" is the id of step 1 ({"base":"$1"}); or '
-                 'tool, base and patches to try several changes.',
+                 'tool, base and patches (or grid) to try several changes; with best {path,want}, and then steps to measure, only the best '
+                 'one comes back.',
     'server_status': 'Folders ready or not, limits, Houdini jobs left, last job.',
     'usage_guide': 'Call order and advice for one goal (topic); without topic, the list of topics.',
     'sop_graph_examples': 'Ready sop_graph_job requests for common goals; without name, the list.',

@@ -208,7 +208,7 @@ def _batch(server, message, args, names, response):
         inner = dict(params, name=tool, arguments=dict({'response': response}, **arguments))
         return short_call(server, dict(message, params=inner))
     try:
-        value = batch.run(args, names, call)
+        value = batch.run(args, names, call, server.requests.load)
     except InputError as refused:
         return _refused(server, message['id'], refused)
     return {'jsonrpc': '2.0', 'id': message['id'], 'result': {'content': [{'type': 'text', 'text': _dump(value)}], 'isError': False}}
