@@ -64,6 +64,7 @@ def limits():
     import bake_spec
     import cloth_motion
     import clothes_check
+    import weights_check
     import character_rig
     import hair_locks
     import look_mesh
@@ -118,6 +119,7 @@ def limits():
         'cloth_motion_job': {'motions': cloth_motion.MAX_MOTIONS, 'garment_points': cloth_motion.MAX_POINTS, 'body_points_near_the_garment': cloth_motion.MAX_COLLIDER,
                              'simulated_frames': cloth_motion.MAX_FRAMES, 'points_x_frames': cloth_motion.MAX_WORK, 'bones': cloth_motion.MAX_INFLUENCE_BONES,
                              'seconds': LONGEST_SECONDS},
+        'weights_check': {'vertices_x_times': weights_check.MAX_WORK, 'rules': weights_check.MAX_RULES},
         'clothes_check': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
                           'vertices_x_times': clothes_check.MAX_WORK},
         'picture_compare': {'views': picture_views.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'pixels_per_picture': measurement_report.MAX_PIXELS},

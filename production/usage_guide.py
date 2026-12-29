@@ -9,8 +9,8 @@ CLIENT_TEXT_LIMIT = 2048  # characters a client may keep of the instructions or 
 
 START = (
         'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file '
-        'paths.\n1. server_status: folders ready or not, limits, jobs left (6 per server '
-        'process unless the user set more).\n2. usage_guide: call order for your goal by topic, and full tool descriptions; '
+        'paths.\n1. server_status: folders ready or not, limits, jobs '
+        'left.\n2. usage_guide: call order for your goal by topic, and full tool descriptions; '
         'sop_graph_examples: ready requests to adapt. Both start no Houdini. This text may be cut by your '
         'client, those replies are not.\n3. Before each job send the same arguments to its estimate tool, fix '
         'what it names (error.data.path), then send the job once.\n4. Lost reply: job_result with '
@@ -18,7 +18,7 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; skin weights that tear: weights_check; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- user notes on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -256,6 +256,13 @@ TOPICS = {
         'difference), compare_rebind (only the bones should have moved), motion_check (ground contact, '
         'turned or folded faces and joint determinants through an animation), measurement_report (PNG '
         'silhouettes and values measured in another program, tied to file hashes).'),
+    'weights': ('find and correct skin weights that tear or drag the mesh when the character moves',
+        'Bad weights: weights_check {skin} -> read meshes[].bad_edges and areas[]: where (centre, radius at rest), the two vertices of the worst edge '
+        'with their weights, pulled_apart_by, stray_patch (this joint does not belong there); picture true shows it, colours writes a .glb coloured by '
+        'stretch or by one joint. Then the same call with fix {}: stray patches go, weights are evened out around bad edges only. Where that is not '
+        'enough or takes the wrong joint, fix.rules with near and radius of the area: never or only for joints (a sleeve near a hand: never the hand), '
+        'follow for hard parts, hold for places that must stay. Read fix.bad_edges [before, after] and areas_left. A sharp bend with few faces needs more '
+        'edge loops, not other weights. Clothes and body changed: clothes_check again, because they now move differently.'),
     'clothes_motion': ('keep clothes and ornaments from breaking through the body when the character walks, jumps, squats',
         'Clothes that hold in motion: (assembly_job export glb with body and clothes skinned, or a .glb of the import folder) -> '
         'clothes_check with body, clothes and motions, one garment per call -> read clothes[].where and the worst place -> the same '
@@ -283,7 +290,7 @@ TOPICS = {
         'polybevel; fuse (.003) between clip and polyextrude; compare each with its picture before the next. (6) uv and textures: uv_auto, then the paint block (topic turnaround), or bake and surface; head and body with '
         'textures of their own: merge the parts that share one image, then one uv_auto (uv_overlaps, uv_missing: a part brought its own uv or none); arms that hang elsewhere in the picture put their colours on the skirt: '
         'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone; hair with uv packed; hair and clothes with paint.own_colors 1, so that no eye or hand lands on them; a head of its own with paint.lines = its sheet of normals: eyes, brows and mouth then land on the drawn ones; resolution 2048 keeps thin lines whole; line_match of .5 to .6 is a good fit and much_is_not_shown is normal there (hair hides the scalp), but look at the painted head from close up for steps at the outer ends of the brows and scraps of lashes; a light head: turnaround_body again with target_quads 3000 to 4000, as quad_reduce stops early on a face; put it on the body as in the example head_on_body. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
-        'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. Changing one part of the finished .glb later (new face, other hair, new colours): character_swap; bones, animations and simulated cloth stay. (9) clothes_check per garment with walk, jump and squat, fix '
+        'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. Changing one part of the finished .glb later (new face, other hair, new colours): character_swap; bones, animations and simulated cloth stay. (9) weights_check, fix {} where edges tear; then clothes_check per garment with walk, jump and squat, fix '
         '{} where it breaks; a loose skirt or cape: cloth_motion_job. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
         'more Houdini jobs than 6: before step 2 ask the user to start the server with BOUNDED_MCP_JOB_BUDGET, such as 60. Report the numbers of picture_compare and the '
         'open warnings; do not call it finished because a tool ran.'),

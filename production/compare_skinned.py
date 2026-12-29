@@ -146,6 +146,8 @@ def source_bytes(source, where, runs, import_folder=None):
         written = written_record(run)
         if written:
             record = _read_json(written)
+            # a tool may have written several files; the record itself names the first
+            record = next((f for f in record.get('files') or [] if isinstance(f, dict) and f.get('sha256') == source['sha256']), record)
             if record.get('sha256') != source['sha256'] or not FILE_RE.match(str(record.get('file'))):
                 raise CompareRefused(where + '.sha256', 'job %s lists no .glb with that SHA-256' % source['job'])
             return _checked_bytes(os.path.join(run, 'artifacts', 'export', record['file']),
@@ -168,8 +170,8 @@ def source_bytes(source, where, runs, import_folder=None):
 
 
 def written_record(run):
-    """The record of a .glb a tool of this server wrote itself (clothes_check, character_rig, character_swap, hair_locks, cloth_motion_job), or None."""
-    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json')) if os.path.isfile(path)), None)
+    """The record of a .glb a tool of this server wrote itself (clothes_check, weights_check, character_rig, character_swap, hair_locks, cloth_motion_job), or None."""
+    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json', 'WEIGHTS.json')) if os.path.isfile(path)), None)
 
 
 def _checked_bytes(path, label, sha256, where):
