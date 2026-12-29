@@ -331,6 +331,8 @@ QUAD_REDUCE.md
 test_quad_reduce.py
 clothes_check.py
 clothes_fix.py
+clothes_fit.py
+test_clothes_fit.py
 motion_presets.py
 surface_query.py
 test_clothes_check.py

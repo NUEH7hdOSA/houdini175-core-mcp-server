@@ -122,6 +122,8 @@ def limits():
                              'simulated_frames': cloth_motion.MAX_FRAMES, 'points_x_frames': cloth_motion.MAX_WORK, 'bones': cloth_motion.MAX_INFLUENCE_BONES,
                              'seconds': LONGEST_SECONDS},
         'weights_check': {'vertices_x_times': weights_check.MAX_WORK, 'rules': weights_check.MAX_RULES},
+        'clothes_fit': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
+                        'vertices_x_times': clothes_check.MAX_WORK},
         'clothes_check': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
                           'vertices_x_times': clothes_check.MAX_WORK},
         'picture_compare': {'views': picture_views.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'pixels_per_picture': measurement_report.MAX_PIXELS},

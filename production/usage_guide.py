@@ -18,7 +18,7 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; skin weights that tear: weights_check; clothes through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; cross-sections: section_loft; many part files: parts_check; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; skin weights that tear: weights_check; clothes through the body: clothes_check, clothes_fit; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; cross-sections: section_loft; many part files: parts_check; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- user notes on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -274,6 +274,7 @@ TOPICS = {
         'follow for hard parts, hold for places that must stay. Read fix.bad_edges [before, after] and areas_left. A sharp bend with few faces needs more '
         'edge loops, not other weights. Clothes and body changed: clothes_check again, because they now move differently.'),
     'clothes_motion': ('keep clothes and ornaments from breaking through the body when the character walks, jumps, squats',
+        'Clothes that cut into the body already at rest or are too tight: clothes_fit first (motions ["walk"] also makes room for the stride); it changes their shape. '
         'Clothes that hold in motion: (assembly_job export glb with body and clothes skinned, or a .glb of the import folder) -> '
         'clothes_check with body, clothes and motions, one garment per call -> read clothes[].where and the worst place -> the same '
         'call with fix {} -> read fix.before, fix.after and fix.warnings -> use {"job": fix.job, "sha256": fix.sha256} as skin for '
