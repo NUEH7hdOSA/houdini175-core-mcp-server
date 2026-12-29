@@ -68,6 +68,7 @@ def limits():
     import hair_locks
     import hair_refine
     import look_mesh
+    import mesh_untangle
     import picture_marks
     import picture_trace
     import picture_views
@@ -129,6 +130,7 @@ def limits():
                           'bones_per_chain': character_rig.MAX_LINKS, 'bones': character_rig.MAX_BONES},
         'hair_locks': {'locks': hair_locks.MAX_LOCKS, 'locks_with_fill': hair_locks.MAX_ALL, 'triangles': hair_locks.MAX_TRIANGLES,
                        'points_per_path': hair_locks.MAX_PATH, 'sections_per_lock': hair_locks.MAX_SECTIONS, 'refine_rounds': hair_refine.MAX_ROUNDS},
+        'mesh_untangle': {'triangles': mesh_untangle.MAX_TRIANGLES, 'rounds': mesh_untangle.MAX_ROUNDS},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},

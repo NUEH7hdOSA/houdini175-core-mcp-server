@@ -341,6 +341,9 @@ hair_fit.py
 hair_refine.py
 hair_check.py
 test_hair_locks.py
+mesh_edit.py
+mesh_untangle.py
+test_mesh_untangle.py
 character_swap.py
 test_character_swap.py
 tool_texts.py

@@ -22,10 +22,10 @@ START = (
         'materials, render, animation, HDA: sop_graph_estimate -> sop_graph_job\n'
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
         'inspect_assembly; body proportions: assembly_controls_job\n'
-        '- check files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes through a '
-        'moving body: clothes_check; loose skirts, capes: cloth_motion_job\n'
+        '- check files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; mesh through '
+        'itself: mesh_untangle; clothes in motion: clothes_check; skirts, capes: cloth_motion_job\n'
         '- match pictures: picture_compare, picture_trace; hair: hair_locks; bones: character_rig; swap a mesh: '
-        'character_swap; whole character: usage_guide topic character\n'
+        'character_swap; all of it: usage_guide topic character\n'
         '- show uvs: uv_view\n'
         '- existing .hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n'
         '- user files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
@@ -304,7 +304,7 @@ TOPICS = {
         'differences to the small ones; look at the face with close_up. The outlines cannot show hollows: compare an image too, and give landmarks (corners of eyes and mouth, nose tip, chin) for a face; parts tells how much of an ear or a hand every view shows. Lines (a hem, a belt, a lock of hair, a '
         'seam): picture_compare close_up for the square, then picture_trace with points in that square -> path for sculpt strokes, curve -> sweep, or chains. '
         'Bones: character_rig with the body alone and write false -> look at the image, correct with joints -> then all parts with bind -> clothes_check, one garment per '
-        'call -> picture_compare of the finished .glb. Raise all parts to their final place first; character_rig moves nothing. Materials: textures of earlier jobs '
+        'call -> picture_compare of the finished .glb. mesh_untangle with fix parts thighs, armpits or folds that go through themselves, before the bones. Raise all parts to their final place first; character_rig moves nothing. Materials: textures of earlier jobs '
         '(paint, bake, surface) go into parts[].material.'),
     'hip': ('read or edit an existing .hip, add bones to its rig',
         'Look at or change an existing .hip: list_hip_files -> hip_inspect_job (node paths and parms) -> '
