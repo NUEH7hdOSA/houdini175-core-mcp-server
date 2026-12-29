@@ -184,7 +184,7 @@ def _checked_bytes(path, label, sha256, where):
 
 # ---- lenient reader --------------------------------------------------------------------------------------------
 
-def read_skinned(data, triangles=False):
+def read_skinned(data, triangles=False, most=None):
     """{'joints': {name: {'world', 'inverse_bind', 'parent'}}, 'meshes': {name: mesh}} from any triangle GLB.
 
     mesh: {'skinned', 'world', 'P' [xyz...], 'N', 'UV', 'influences' [[(joint name, weight)]], 'targets'
@@ -291,8 +291,8 @@ def read_skinned(data, triangles=False):
         for values in out['targets'].values():
             values += [0.] * (len(out['P']) - len(values))
         total += len(out['P']) // 3
-        if total > MAX_VERTICES:
-            raise ValueError('more than %d vertices' % MAX_VERTICES)
+        if total > (most or MAX_VERTICES):
+            raise ValueError('more than %d vertices' % (most or MAX_VERTICES))
         meshes[name] = out
     return {'joints': joints, 'meshes': meshes, 'parents': parent, 'nodes': nodes, 'worlds': worlds,
             'document': document, 'blob': blob, 'cache': cache}

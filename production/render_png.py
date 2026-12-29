@@ -6,14 +6,6 @@ SIGNATURE = b'\x89PNG\r\n\x1a\n'
 CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
 
 
-def _paeth(a, b, c):
-    p = a + b - c
-    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
-    if pa <= pb and pa <= pc:
-        return a
-    return b if pb <= pc else c
-
-
 def _unfilter(data, width, height, bpp):
     stride = width * bpp
     rows, previous, offset = [], bytearray(stride), 0
@@ -23,12 +15,22 @@ def _unfilter(data, width, height, bpp):
         offset += 1 + stride
         if len(row) != stride or kind > 4:
             raise ValueError('Invalid PNG scanline')
-        for i in range(stride):
-            left = row[i - bpp] if i >= bpp else 0
-            up = previous[i]
-            corner = previous[i - bpp] if i >= bpp else 0
-            predictor = (0, left, up, (left + up) // 2, _paeth(left, up, corner))[kind]
-            row[i] = (row[i] + predictor) & 255
+        if kind == 2:
+            row = bytearray([(a + b) & 255 for a, b in zip(row, previous)])
+        elif kind == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 255
+        elif kind == 3:
+            for i in range(stride):
+                row[i] = (row[i] + ((row[i - bpp] if i >= bpp else 0) + previous[i]) // 2) & 255
+        elif kind == 4:
+            for i in range(min(bpp, stride)):          # nothing lies to the left: the one above is nearest
+                row[i] = (row[i] + previous[i]) & 255
+            for i in range(bpp, stride):
+                a, b, c = row[i - bpp], previous[i], previous[i - bpp]
+                pa, pb = abs(b - c), abs(a - c)
+                pc = abs(a + b - 2 * c)
+                row[i] = (row[i] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
         rows.append(row)
         previous = row
     return rows

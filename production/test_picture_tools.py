@@ -88,6 +88,9 @@ class Case(unittest.TestCase):
 class CompareTests(Case):
     def test_the_same_figure_is_within_tolerance(self):
         reply = self.compare(model=self.put('a.obj', obj(BOXES)), pictures=[self.sheet()])
+        self.assertNotIn('_picture', reply)                 # numbers first, pictures when asked for
+        reply = self.compare(model=self.put('a.obj', obj(BOXES)), pictures=[self.sheet()], show=['front', 'left'])
+        self.assertEqual(reply['image_views'], ['front', 'left'])
         self.assertTrue(reply['within_tolerance'], reply['views'])
         self.assertGreater(reply['overlap']['lowest'], .97)
         self.assertEqual([v['view'] for v in reply['views']], ['front', 'left', 'back', 'right'])
@@ -144,11 +147,64 @@ class CompareTests(Case):
         self.assertIn('_picture', reply)
         self.assertTrue(os.path.isfile(os.path.join(self.runs, 'pages', os.path.basename(reply['image']))))
 
+    def test_a_large_model_is_drawn_once_and_found_alike(self):
+        wrong = dict(BOXES, leg_l=((.03, 0., -.08), (.12, .8, .08)))
+        args = {'model': self.put('a.obj', obj(wrong)), 'pictures': [self.sheet()]}
+        exact, before = self.compare(**args), look_mesh.LARGE
+        look_mesh.LARGE = 0
+        try:
+            fine = self.compare(show=['front'], **args)
+        finally:
+            look_mesh.LARGE = before
+        for a, b in zip(exact['views'], fine['views']):
+            self.assertAlmostEqual(a['overlap'], b['overlap'], delta=.012)
+        a, b = exact['views'][0]['outline'][0], fine['views'][0]['outline'][0]
+        self.assertEqual((a['only_in'], a['mesh']), (b['only_in'], b['mesh']))
+        self.assertLess(math.dist(a['at'], b['at']), .03)
+        self.assertAlmostEqual(a['thickness'], b['thickness'], delta=.008)
+
+    def test_how_much_of_a_part_is_seen(self):
+        boxes = dict(BOXES, ear=((.1, 1.6, -.03), (.12, 1.7, .03)), lock=((.13, 1.65, -.1), (.14, 1.8, .1)))
+        # the picture shows the lower three quarters of the ear in the left view
+        line = [self.sheet_at('left', p) for p in ((.12, 1.6, -.03), (.12, 1.6, .03), (.12, 1.675, .03), (.12, 1.675, -.03))]
+        parts = [{'name': 'left ear', 'meshes': ['ear'], 'drawn': {'left': line}}, {'name': 'top', 'box': {'low': [-.2, 1.79, -.2], 'high': [.12, 1.9, .2]}}]
+        reply = self.compare(model=self.put('a.obj', obj(boxes)), pictures=[self.sheet()], parts=parts)
+        ear = dict((v['view'], v) for v in reply['parts'][0]['views'])
+        self.assertAlmostEqual(ear['left']['visible'], .5, delta=.03)
+        self.assertEqual(list(ear['left']['hidden_by']), ['lock'])
+        self.assertAlmostEqual(ear['left']['drawn_visible'], .75, delta=.05)
+        self.assertAlmostEqual(ear['left']['drawn_overlap'], .67, delta=.05)
+        self.assertEqual(ear['right']['visible'], 0)
+        self.assertEqual(list(ear['right']['hidden_by']), ['head'])
+        self.assertEqual(reply['parts'][1]['views'], [])        # a flat top is edge-on from all four sides
+        self.assertEqual(picture_compare.compact(reply)['parts']['left ear']['right'], 0)
+
+    def sheet_at(self, view, p):
+        x, y, _ = look_mesh.View(*picture_views.direction(view)).flat(p)
+        return [((x + .5) / STEP + ('front', 'left', 'back', 'right').index(view) * WIDE) / (4 * WIDE), (TOP - y) / STEP / HIGH]
+
+    def test_marked_places(self):
+        there, mine = (.05, 1.7, .14), (.03, 1.68, .1)
+        marks = [{'name': 'eye', 'at': list(mine), 'drawn': {'front': self.sheet_at('front', there), 'left': self.sheet_at('left', there)}},
+                 {'name': 'flat', 'at': list(mine), 'drawn': {'front': self.sheet_at('front', there)}},
+                 {'name': 'odd', 'at': list(mine), 'drawn': {'front': self.sheet_at('front', there), 'left': self.sheet_at('left', (.05, 1.6, .14))}}]
+        eye, flat, odd = self.compare(model=self.put('a.obj', obj(BOXES)), pictures=[self.sheet()], landmarks=marks)['landmarks']
+        self.assertLess(math.dist(eye['move'], (.02, .02, .04)), .006)
+        self.assertLess(eye['views_disagree'], .005)
+        self.assertAlmostEqual(flat['move'][2], 0, places=4)        # one view says nothing about the depth
+        self.assertGreater(odd['views_disagree'], .04)
+
     def test_refusals(self):
         model, art = self.put('a.obj', obj(BOXES)), self.sheet()
         self.refused('pictures[0].views', self.compare, model=model, pictures=[dict(art, views='sideways')])
         self.refused('pictures', self.compare, model=model, pictures=[art, dict(art, views='front')])
         self.refused('model.meshes', self.compare, model=dict(model, meshes=['hat']), pictures=[art])
+        ear = {'name': 'ear', 'meshes': ['head']}
+        self.refused('parts[0]', self.compare, model=model, pictures=[art], parts=[{'name': 'ear'}])
+        self.refused('parts[1].name', self.compare, model=model, pictures=[art], parts=[ear, ear])
+        self.refused('parts[0].meshes', self.compare, model=model, pictures=[art], parts=[dict(ear, meshes=[])])
+        self.refused('parts[0].drawn', self.compare, model=model, pictures=[art], parts=[dict(ear, drawn={'top': []})])
+        self.refused('landmarks[0].drawn.front[0]', self.compare, model=model, pictures=[art], landmarks=[{'name': 'eye', 'at': [0, 1, 0], 'drawn': {'front': [2, 0]}}])
         self.refused('close_up.view', self.compare, model=model, pictures=[art], close_up={'view': 'top', 'center': [0, 1, 0], 'size': .4})
         with self.assertRaises(CompareRefused):
             self.compare(model=model, pictures=[dict(art, sha256='0' * 64)])
