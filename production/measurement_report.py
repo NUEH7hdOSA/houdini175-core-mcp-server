@@ -236,7 +236,7 @@ def _file_bytes(source, where, runs, import_folder):
 
 # ---- images ----------------------------------------------------------------------------------------------------
 
-def decode(blob, where):
+def decode(blob, where, most=None):
     """(width, height, [R, G, B, A] each a list of rows of bytes), 16-bit files by their high byte."""
     import zlib
     from contact_sheet import _chunks
@@ -248,8 +248,8 @@ def decode(blob, where):
         width, height, depth, colour, _, _, interlace = header
         if depth not in (8, 16) or colour not in CHANNELS or interlace:
             raise CompareRefused(where, 'needs an 8 or 16-bit grey, RGB or RGBA PNG without a palette or interlacing')
-        if not 0 < width * height <= MAX_PIXELS:
-            raise CompareRefused(where, '%d x %d is more than %d pixels' % (width, height, MAX_PIXELS))
+        if not 0 < width * height <= (most or MAX_PIXELS):
+            raise CompareRefused(where, '%d x %d is more than %d pixels' % (width, height, most or MAX_PIXELS))
         size, channels = depth // 8, CHANNELS[colour]
         wanted = height * (1 + width * channels * size)
         data = zlib.decompressobj().decompress(bytes(idat), wanted)

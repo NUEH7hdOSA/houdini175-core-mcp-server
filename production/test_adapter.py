@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 import re
@@ -16,7 +17,7 @@ class Tests(unittest.TestCase):
   return self.s.handle({'jsonrpc':'2.0','id':self.next_id,'method':'tools/call','params':{'name':name,'arguments':args}})
  def test_list(self):
   value=self.s.handle({'jsonrpc':'2.0','id':2,'method':'tools/list'})
-  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files','list_hip_files','inspect_assembly','hip_inspect_job','hip_edit_job','hip_rig_job','cloth_motion_job','character_swap','server_status','job_result','sop_graph_estimate','assembly_job','assembly_estimate','sop_graph_examples','usage_guide','tool_help','session_library','compare_skinned', 'compare_rebind', 'motion_check', 'measurement_report','clothes_check','picture_compare','picture_trace','character_rig','hair_locks','uv_view','assembly_controls_job', 'review_open', 'review_read', 'review_edit', 'review_carry', 'review_export', 'review_import'})
+  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files','list_hip_files','inspect_assembly','hip_inspect_job','hip_edit_job','hip_rig_job','cloth_motion_job','character_swap','server_status','job_result','sop_graph_estimate','assembly_job','assembly_estimate','sop_graph_examples','usage_guide','tool_help','run_batch','session_library','compare_skinned', 'compare_rebind', 'motion_check', 'measurement_report','clothes_check','clothes_fit','weights_check','picture_compare','picture_trace','character_rig','section_loft','parts_check','expression_morphs','hair_locks','uv_view','assembly_controls_job', 'review_open', 'review_read', 'review_edit', 'review_carry', 'review_export', 'review_import'})
  def test_valid_graph_dispatch(self):
   v=self.call('sop_graph_job',sample());self.assertFalse(v['result']['isError']);self.assertEqual(len(self.calls),1)
  def test_readme_soil_example_matches_advertised_tool_contract(self):
@@ -67,6 +68,7 @@ class Tests(unittest.TestCase):
   for i in range(6):self.call('sop_graph_job',sample())
   self.assertTrue(self.call('sop_graph_job',sample())['result']['isError']);self.assertEqual(len(self.calls),6)
   self.assertIn('error',self.call('python',{}))
+@unittest.skipUnless(os.name == 'nt', 'runs a worker in a Windows Job Object')
 class SopObjFailureTests(unittest.TestCase):
     def invoke(self, worker, delivery=None, mock_timeout=None):
         import subprocess
@@ -80,7 +82,8 @@ class SopObjFailureTests(unittest.TestCase):
         directory = Path(__file__).resolve().parent / 'test-runs' / ('diagnostic-' + uuid.uuid4().hex)
         directory.mkdir(parents=True)
         # An own installation path: the one-job lock is per installation, so a real job on this PC cannot interfere.
-        with mock.patch.object(job_runner, 'BASE', directory), mock.patch.object(job_runner, 'HFS', directory / 'hfs'):
+        with mock.patch.object(job_runner, 'BASE', directory), mock.patch.object(
+                job_runner, 'HFS', directory / 'hfs'), mock.patch.object(job_runner, 'require_houdini'):
             with mock.patch.object(job_runner, 'run_worker') as launch:
                 def launch_fixture(argv, **kwargs):
                     if mock_timeout is not None:
@@ -297,9 +300,10 @@ Path('PRE_GEOMETRY.json').write_text(json.dumps(pre))
         self.assertTrue(response['result']['isError'])
         text, = response['result']['content']
         self.assertEqual(text['type'], 'text')
-        first, second = text['text'].split('\n')
+        first, second, third = text['text'].split('\n')
         self.assertEqual(first, 'Isolated job unavailable/failed; partial files retained, do not automatically retry.')
         self.assertTrue(second.startswith('Request SHA-256: '))
+        self.assertRegex(third, r'^id: r[1-9][0-9]*\Z')
         self.assertEqual(files, set())
         self.assertEqual(process['exit'], 1)
 

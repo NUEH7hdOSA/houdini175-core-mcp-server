@@ -23,8 +23,32 @@ SOURCE = 'geometry.bgeo.sc'
 MAX_BYTES = 256 * 1024 * 1024
 
 
-def copy_name(job, part=''):
-    return 'job_%s%s.bgeo.sc' % (job, '_' + part if part else '')
+def copy_name(job, part='', form='bgeo'):
+    return 'job_%s%s%s' % (job, '_' + part if part else '', '.obj' if form == 'obj' else '.bgeo.sc')
+
+
+def obj_file(run, sha256):
+    """The .obj a tool of this server wrote without Houdini (section_loft), as its record in runs/<job> lists it: (path, entry)."""
+    record = os.path.join(run, 'LOFT.json')
+    if not os.path.isfile(record) or os.path.islink(record):
+        raise ValueError('job_output: format obj reads the .obj of section_loft; this job wrote none (other jobs: format bgeo)')
+    listed = [f for f in _read_json(record, 'LOFT.json').get('files') or [] if isinstance(f, dict) and re.match(r'^[a-z][a-z0-9_]{0,63}\.obj\Z', f.get('file', ''))]
+    if not listed or listed[0].get('sha256') != sha256:
+        raise ValueError('job_output: the job lists a different SHA-256 for its .obj (files[1].sha256 of the section_loft reply)')
+    return os.path.join(run, 'artifacts', 'export', str(listed[0]['file'])), listed[0]
+
+
+def obj_record(runs, job, sha256):
+    """Parent: the unchanged .obj of an earlier section_loft."""
+    run = os.path.join(runs, job)
+    if not JOB_RE.match(job) or not SHA_RE.match(sha256):
+        raise ValueError('job_output needs a 32-hex job ID and a 64-hex SHA-256')
+    if not os.path.isdir(run) or os.path.islink(run):
+        raise ValueError('job_output: no job %s in this server folder' % job)
+    path, entry = obj_file(run, sha256)
+    if not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > MAX_BYTES or file_sha256(path) != sha256:
+        raise ValueError('job_output: the .obj of job %s changed since it was written' % job)
+    return {'job': job, 'sha256': sha256, 'path': path, 'bytes': os.path.getsize(path), 'points': entry.get('points')}
 
 
 def file_sha256(path):
@@ -110,7 +134,9 @@ def check_job_outputs(graph, runs):
         if node['type'] != 'job_output':
             continue
         p = node['params']
-        record = part_record(runs, p['job'], p['sha256'], p['part']) if p.get('part') else source_record(runs, p['job'], p['sha256'])
+        if p.get('format') == 'obj' and p.get('part'):
+            raise ValueError('job_output %s: part belongs to an assembly_job, format obj to section_loft; use one of them' % node['id'])
+        record = obj_record(runs, p['job'], p['sha256']) if p.get('format') == 'obj' else part_record(runs, p['job'], p['sha256'], p['part']) if p.get('part') else source_record(runs, p['job'], p['sha256'])
         if record['points'] is not None and record['points'] > p['max_points']:
             raise ValueError('job_output %s: job %s has %d points, more than its max_points %d%s'
                              % (node['id'], p['job'], record['points'], p['max_points'], '. The whole file of a part is read, also when the part '
@@ -119,11 +145,13 @@ def check_job_outputs(graph, runs):
     return records
 
 
-def worker_source(out, job, sha256, part=''):
+def worker_source(out, job, sha256, part='', form='bgeo'):
     """Worker: the source path inside this server folder (out = runs/<this job>/artifacts)."""
     runs = os.path.dirname(os.path.dirname(os.path.abspath(out)))
     if not JOB_RE.match(job) or not SHA_RE.match(sha256):
         raise ValueError('job_output needs a 32-hex job ID and a 64-hex SHA-256')
+    if form == 'obj':
+        return obj_file(os.path.join(runs, job), sha256)[0]
     if part:
         if not PART_RE.match(part):
             raise ValueError('job_output part must be the id of a part')

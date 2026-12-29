@@ -220,7 +220,7 @@ def _read_part(part, where, images, runs, folder):
         raise CompareRefused(where + '.meshes', 'the .glb has no mesh %s; it has %s' % (', '.join(sorted(part['meshes'] - set(read['meshes']))), ', '.join(list(read['meshes'])[:40])))
     from look_mesh import _mesh_documents
     document, documents, warnings = read['document'], _mesh_documents(read['document']), []
-    out = {'label': label, 'points': [], 'normals': [], 'uvs': [], 'targets': {}, 'groups': {}, 'has_normals': True, 'has_uv': False}
+    out = {'label': label, 'points': [], 'normals': [], 'uvs': [], 'colours': [], 'targets': {}, 'groups': {}, 'has_normals': True, 'has_uv': False}
     for name, mesh in read['meshes'].items():
         if part['meshes'] and name not in part['meshes'] or not mesh.get('triangles'):
             continue
@@ -233,6 +233,8 @@ def _read_part(part, where, images, runs, folder):
         out['normals'] += turned
         out['uvs'] += [float(v) for v in mesh['UV']]
         out['has_uv'] = out['has_uv'] or any(mesh['UV'])
+        if 'colours' in mesh:
+            out['colours'] += [1.] * (4 * start - len(out['colours'])) + [float(v) for v in mesh['colours']]
         m = mesh['world'] if not mesh['skinned'] else glb_io.IDENTITY
         for target, offsets in mesh['targets'].items():
             values = out['targets'].setdefault(target, [])
@@ -248,6 +250,8 @@ def _read_part(part, where, images, runs, folder):
             at += size
     if not out['points']:
         raise CompareRefused(where, '%s has no faces' % label)
+    if out['colours']:
+        out['colours'] += [1.] * (4 * len(out['points']) - len(out['colours']))
     if out['has_normals'] is False:
         out['normals'] = _normals(out['points'], [v for g in out['groups'].values() for v in g])
         warnings.append('%s had no normals; smooth ones were made' % part['name'])
@@ -532,7 +536,7 @@ def run(args, runs, import_folder=None):
             primitives.append({'indices': group, 'material': len(materials)})
             materials.append(read['materials'][key])
         meshes.append({'name': part['name'], 'world': None, 'skinned': True, 'positions': [float(v) for p in P for v in p], 'normals': read['normals'],
-                       'uvs': read['uvs'] if read['has_uv'] else None, 'primitives': primitives, 'joints': J, 'weights': W, 'targets': list(read['targets'].items())})
+                       'uvs': read['uvs'] if read['has_uv'] else None, 'colors': read['colours'] or None, 'primitives': primitives, 'joints': J, 'weights': W, 'targets': list(read['targets'].items())})
         listed.append(entry)
     data = glb_io.write_glb({'joints': joints, 'meshes': meshes, 'materials': materials, 'images': images.items})
     if len(data) > cs.MAX_BYTES:

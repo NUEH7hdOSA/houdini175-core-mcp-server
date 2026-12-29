@@ -4,6 +4,8 @@ LICENSE
 LICENSE-NOTICE.md
 README.md
 SURFACES.md
+WEIGHTS.md
+SECTIONS.md
 SECURITY.md
 UV-BOX-REQUEST.json
 attribute_evidence.py
@@ -36,6 +38,19 @@ example_catalog.json
 example_labs.json
 example_uv_box.json
 example_uv_ground.json
+houdini_host.py
+weights_check.py
+section_loft.py
+test_vertex_colors.py
+parts_check.py
+expression_morphs.py
+test_expression_morphs.py
+EXPRESSIONS.md
+test_parts_check.py
+test_short_replies_of_checks.py
+test_section_loft.py
+test_weights_check.py
+test_houdini_host.py
 noise_materials.py
 file_conversion.py
 file_security.py
@@ -170,6 +185,7 @@ assembly_colliders.py
 assembly_regions.py
 test_assembly_regions.py
 assembly_render.py
+assembly_standalone.py
 assembly_glb_patch.py
 assembly_fbx.py
 fbx_ascii.py
@@ -184,6 +200,7 @@ test_cloth_pins.py
 test_assembly_chains.py
 test_chain_export.py
 test_assembly_render.py
+test_standalone_hip.py
 test_colliders.py
 test_weights_and_fbx_pose.py
 test_assembly_fbx.py
@@ -320,6 +337,8 @@ QUAD_REDUCE.md
 test_quad_reduce.py
 clothes_check.py
 clothes_fix.py
+clothes_fit.py
+test_clothes_fit.py
 motion_presets.py
 surface_query.py
 test_clothes_check.py
@@ -342,3 +361,11 @@ character_swap.py
 test_character_swap.py
 tool_texts.py
 test_tool_texts.py
+reply_text.py
+request_book.py
+request_patch.py
+tool_calls.py
+test_tool_calls.py
+batch.py
+request_check.py
+test_batch.py

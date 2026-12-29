@@ -109,7 +109,7 @@ class RebindTests(unittest.TestCase):
                     call = lambda n, a: server.handle({'jsonrpc': '2.0', 'id': n, 'method': 'tools/call', 'params': {'name': name, 'arguments': a}})
                     self.assertIn(key, json.loads(call(10 + k, args)['result']['content'][0]['text']))
                     refused = call(20 + k, {'path': 'C:/x'})['error']
-                    self.assertEqual((refused['code'], refused['data']['path']), (-32602, ''))
+                    self.assertEqual((refused['code'], refused['data']['path']), (-32602, 'path'))   # the field no tool has
             self.assertEqual(server.jobs, 0)
 
 

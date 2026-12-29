@@ -24,10 +24,13 @@ TOOL = 'tool_help'
 SHORT = {
     TOOL: 'Exact parameters, only for what you ask: {"tool"} its fields and node types, {"tool","nodes":[types]} those node '
           'types, {"tool","block":"render"} one field, {"tool","find":"cloth"} node types by word.',
+    'run_batch': 'Several calls in one, short replies only: steps [{tool,arguments}], where "$1" is the id of step 1 ({"base":"$1"}); or '
+                 'tool, base and patches to try several changes.',
     'server_status': 'Folders ready or not, limits, Houdini jobs left, last job.',
     'usage_guide': 'Call order and advice for one goal (topic); without topic, the list of topics.',
     'sop_graph_examples': 'Ready sop_graph_job requests for common goals; without name, the list.',
-    'job_result': 'The reply of an earlier job of this process by its request_sha256. Use it when a reply was lost.',
+    'job_result': '{"id"} an earlier reply again, {"id","path"} one part of the full reply (path from more, files, request, *), {} '
+                  'the newest ids. After a lost reply use this, do not send the job again.',
     'sop_graph_estimate': 'Check a sop_graph_job request without Houdini: point counts, limits, hints, or the field to fix.',
     'sop_graph_job': 'Build geometry, textures, simulations, renders and exports from nodes in one Houdini job. nodes '
                      '[{id,type,params}], connections [{src,dst,input}] forward only, output = id of the node to deliver. Node '
@@ -49,6 +52,11 @@ SHORT = {
     'motion_check': 'Pose a skinned GLB through a motion; measure ground contact, turned faces and joint limits.',
     'measurement_report': 'Tie outside measurements to files by SHA-256 and count pixel differences of PNG pairs.',
     'clothes_check': 'Find where clothes break through the moving body of a skinned GLB, and fix it.',
+    'clothes_fit': 'Move clothes that cut into the body outwards, at rest and through motions, by reshaping them at rest.',
+    'weights_check': 'Find skin weights that tear or drag a skinned GLB when it moves, and repair the certain ones.',
+    'section_loft': 'Closed surface with uv through a series of cross-sections (torso, sleeve, horn, petal).',
+    'parts_check': 'Check many .obj/.stl files at once (closed, facing, size) and split them into jobs that fit.',
+    'expression_morphs': 'Give a finished face blinking, mouth shapes and moods as morph targets, from a few places on its front.',
     'picture_compare': 'Lay reference pictures over a model and say where they differ.',
     'picture_trace': 'Turn lines seen in reference pictures into paths in space on the model.',
     'character_rig': 'Give a character bones and skin weights and join its parts into one skinned GLB.',

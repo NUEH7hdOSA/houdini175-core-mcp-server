@@ -125,9 +125,57 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 `tool_help` の表記：`0..1` は範囲、`a|b` は選択肢、`!` は必須、`=x` は既定値、`(...)` は説明です。
 
+### 前の要求を直して使う（base・patch・ID）
+
+引数のある要求には、成功・失敗・拒否のどれでも `r12` のようなIDが付きます。要求の全文、応答の全文、ジョブIDを `runs/requests/` に新しい順に400件まで残すので、サーバーを再起動しても使えます。検査・承認・ジョブは、いつも書き戻した全文の要求に対して行います。
+
+| 書き方 | 意味 |
+|---|---|
+| `{"base": "r12"}` | r12 の要求をもう一度。見積もりのIDを `sop_graph_job` に渡せば、そのまま実行 |
+| `{"base": "cloth_drape"}` | `sop_graph_examples` の作例から始める |
+| `"patch": {"wing.size": [1, 1, 1]}` | id か name が `wing` のもの（ノード、毛束、部品など）の値を変える。`nodes[3].params.size` や `render.camera.focal` も可 |
+| `"wing.size*": 1.05` | 掛ける。省略されていた値は既定値から計算 |
+| `"nodes+": {...}` | リストに足す。数値なら加える |
+| `"render=": {...}` | 中身を混ぜずに置き換える |
+| `"wing": null` | 取り除く。ノードならつながりも消える |
+| `"connections.a>b": null` | a から b へのつながりを外す |
+| `{"job": "r12"}` | `job` と `sha256` の代わり。合うファイルが複数あるときは `file` を足す |
+| `"sha256": "2d711642"` | 読み込みフォルダのファイルは先頭8文字で足りる。中身が変わっていれば拒否 |
+| `"ref:r12.chains"` | r12 の応答の一部を、引数の値として使う |
+
+`"save_as": "small_wing"` を付けて成功した要求は、その名前で `base` に使えます（`runs/requests/named/`。自動では消えません）。
+
+拒否の応答では、`error.message` が場所と理由、`error.data.base` が直すための元のID、`error.data.also` がほかの間違いです。場所を言わない検査の拒否は、`request_check.py` が型定義と見比べて、場所・使える項目・近い名前を補います。
+
+`run_batch` は、手順（最大12）を順に実行します。
+
+```json
+{"steps": [
+  {"tool": "sop_graph_estimate", "arguments": {"base": "r12", "patch": {"wing.size*": 1.05}}},
+  {"tool": "sop_graph_job", "arguments": {"base": "$1"}},
+  {"tool": "picture_compare", "arguments": {"base": "r9", "model": {"job": "$2"}}}
+]}
+```
+
+失敗した手順で止まります（`keep_going` を true にすると続けます）。クライアントの時間切れを避けるため、約200秒を過ぎたら次の手順を始めず、残りの数を `not_run` に返します。`{"tool", "base", "patches": [...]}` は、同じ元に変更を1つずつ試します。
+
+実測（o200k の数え方。クライアントやモデルにより異なります）：
+
+| 場面 | 変更前 | 変更後 |
+|---|---|---|
+| ツール一覧 | 204,732 | 7,363 |
+| 初期化応答の案内 | 7,661 | 522 |
+| 24束の髪の1束だけを5回直す（要求と応答） | 34,716 | 325 |
+| 見積もりの後の実行の要求（布の作例） | 370 | 6 |
+| `server_status` の応答 | 3,886 | 221 |
+
+変更後は、使うノードの項目を `tool_help` で読む分（6種類で約1,400）が加わります。
+
+短い応答は `reply_text.py` が作ります。成否、ID、警告（どの階層にあっても集めます）、主要な数値を残し、検証の証拠・ハッシュ・決まり文句・長いリストを省きます。省いた場所は `more` に出るので、`job_result {"id", "path"}` で読めます。自分用の短い形が要るツールは、モジュールに `compact(value)` を置きます。`response: "full"` か、起動時の `BOUNDED_MCP_REPLY=full` で全文になります。
+
 ### 目的別の手順を読む（usage_guide）
 
-`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`cloth`・`softbody`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
+`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`cloth`・`softbody`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`weights`・`parts`・`sections`・`expressions`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
 
 ### 作例（sop_graph_examples）
 
@@ -799,6 +847,8 @@ ROP FBX は 1e-6 ほどより小さいずれを書かないので、それは許
 
 `export.render` を付けると、書き出したファイルを読み直したあとで、組み立てたシーンを Mantra で1枚描き、`render.png` を書き出しフォルダに置きます。設定は sop_graph_job の `render` と同じ（カメラ・ライト・追加ライト3つまで・環境光・解像度 640×480 まで・サンプル 4 まで）で、エンジンは raytrace か pbrraytrace です。ターンテーブル・AOV・環境マップはここでは使えません。`pose` に最大16本の `{"bone", "rotate": [x, y, z]}`（度、休止の回転に足す）を書くと、その姿勢で描きます。書き出すファイルは休止姿勢のままで、描いたあとは骨を元に戻します。親プロセスは画像の大きさと、真っ黒でないことを確かめます。Core 17.5.460 で、円柱の腕の骨 b1 を z に 35° 回して描いた画像と休止の画像が違い、どちらのジョブの GLB も同じハッシュであること、リグに無い骨を断ることを確かめました。
 
+`export.standalone_hip` を `true` にすると、1 つで開ける `standalone.hip` も書き出します。`artifacts/assembly.hip` は隣の `parts` フォルダーを読むので、HIP だけを渡すと部品が消えます。`standalone.hip` は部品の形状をロックしたノードとして中に持ち、骨・モーフ・材質は編集できるまま残します。`export.render` も付けると、カメラ・ライト・Mantra の設定も入ります。材質の PNG は HIP の中に入れられないので、隣に置いたまま一緒に渡してください。保存したあと、`parts` フォルダーの無い場所で開き直し、表示中のすべての部品が同じ形になることを比べます。部品ごとの材質・3 灯のライト・カメラを含む要求のひな形は、`usage_guide` の `{"topic": "assembly"}` が `look_template` として返します。
+
 #### GLB（glTF 2.0 バイナリ）
 
 Houdini 17.5 の glTF ROP は骨もモーフも書けないので、GLB はサーバーが自分で書きます（Python の標準ライブラリだけを使います）。`artifacts/export/assembly.glb` の中身は FBX と同じメッシュです。
@@ -834,6 +884,7 @@ GLB を書き出すと、`export/joint_axes.json` も書きます。関節ごと
 
 - `materials`：最大 32 個。`name`（英字で始まる英数字と `_`、32 字まで。`default` は使えません）、`base_color`（リニアの RGB、既定 0.8）、`opacity`（既定 1）、`roughness`（既定 0.5）、`metallic`（既定 0）、`emission`（RGB、既定 0）と `emission_intensity`（既定 1）、`double_sided`（既定 false、GLB だけ）、`base_color_texture`・`emission_texture`（読み込みフォルダの PNG、`{"file", "sha256"}`）。開き直したシーンの `/mat/<name>` に Principled Shader 2.0 として作り、PNG は書き出しフォルダにコピーします。
 - `material_assign`：最大 64 個の `{"part", "material", "names"?}`。`names` が無ければ部品全体に、あればその name 属性の値を持つプリミティブにだけ付けます（Material SOP）。後の項目が勝ちます。部品に無い名前は断ります。
+- `"vertex_colors"`：`true` で、`Cd` と `Alpha` を GLB の頂点色（`COLOR_0`、線形）に書きます。既定は `false` です。表示側は材質の色に頂点色を掛けるので、`Cd` をマスクに使っているときは付けません。`false` のときに `Cd` があれば、応答のそのメッシュに `vertex_colors_left_out` が付きます。GLB を部品として読むときは、頂点色が `Cd`（と `Alpha`）になります。`character_rig` と `character_swap` は、頂点色を持つ部品の色をそのまま残します。
 - `"textures"`：GLB のテクスチャを `"embed"`（既定、GLB の中に PNG を入れる）か `"file"`（GLB の隣の PNG を `uri` で指す）にします。応答の `glb.textures` にどちらにしたかを書きます。
 
 GLB は、プリミティブの `shop_materialpath`（無ければ `material`）属性ごとに、メッシュの中を primitive に分けます（頂点は共有します）。要求で付けたものだけでなく、部品が元から持っているマテリアルの割り当ても同じように扱います。Principled Shader 2.0（またはそれを `shader` という名前で持つ Material Builder）を pbrMetallicRoughness に写します。
