@@ -1,4 +1,5 @@
 """Short tools/list texts and tool_help (no Houdini)."""
+import functools
 import json
 import unittest
 from unittest import mock
@@ -12,8 +13,14 @@ FULL = tools()
 LISTED = short_catalog(FULL)
 
 
+@functools.lru_cache(None)
+def shared():
+    """One server for all questions: starting one hashes every file, which takes seconds on some PCs."""
+    return server()
+
+
 def ask(**args):
-    return call(server(), 'tool_help', args)
+    return call(shared(), 'tool_help', args)
 
 
 def answer(**args):
