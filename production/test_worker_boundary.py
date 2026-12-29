@@ -12,15 +12,21 @@ class Tests(unittest.TestCase):
 class WorkerEnvironmentTests(unittest.TestCase):
     def test_bundled_bin_precedes_parent_path_only_for_worker(self):
         import pathlib
-        from job_runner import worker_environment, HFS
+        import job_runner
+        from job_runner import worker_environment
+        HFS = pathlib.Path('installation').resolve()   # without the drive letter's colon on other systems
+        fixed = mock.patch.object(job_runner, 'HFS', HFS)
+        fixed.start()
+        self.addCleanup(fixed.stop)
         run = pathlib.Path('job')
-        for existing in ('', r'C:\client tools', str(HFS / 'bin') + os.pathsep + r'C:\client tools'):
+        client = 'client tools'
+        for existing in ('', client, str(HFS / 'bin') + os.pathsep + client):
             with self.subTest(existing=existing), mock.patch.dict(os.environ, {'PATH': existing}):
                 child = worker_environment(run)
                 self.assertEqual(child['PATH'].split(os.pathsep)[0], str(HFS / 'bin'))
                 self.assertEqual(child['PATH'].split(os.pathsep).count(str(HFS / 'bin')), 1)
                 if existing:
-                    self.assertEqual(child['PATH'].split(os.pathsep)[-1], r'C:\client tools')
+                    self.assertEqual(child['PATH'].split(os.pathsep)[-1], client)
                 self.assertEqual(child['HOUDINI_TEMP_DIR'], str(run / 'temp'))
                 self.assertEqual(child['HOUDINI_SCRIPT_LICENSE'], 'hescape')
                 self.assertEqual(os.environ['PATH'], existing)
@@ -39,6 +45,7 @@ class WorkerEnvironmentTests(unittest.TestCase):
 if __name__=='__main__':unittest.main()
 
 
+@unittest.skipUnless(os.name == 'nt', 'measures Windows paths')
 class WorkerPathLengthTests(unittest.TestCase):
     def test_full_path_or_shortened_base_keeps_full_job_id(self):
         from pathlib import Path
@@ -69,6 +76,7 @@ class WorkerPathLengthTests(unittest.TestCase):
         from windows_worker import utf16_length
         self.assertEqual(utf16_length('A\U0001f6d2B'), 4)
 
+@unittest.skipUnless(os.name == 'nt', 'measures Windows paths')
 class WorkerDirectoryEncodingTests(unittest.TestCase):
     def test_uses_verified_alias_for_unrepresentable_script_path(self):
         from pathlib import Path

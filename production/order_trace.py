@@ -68,7 +68,7 @@ def record_obj_return(directory, fingerprint):
               'phase': 'standard_obj_load_returned', 'obj_file': 'artifacts/geometry.obj',
               'obj': fingerprint}
     path = os.path.join(directory, 'obj-load-return.json')
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_BINARY
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0)
     with os.fdopen(os.open(path, flags, 0o600), 'wb') as stream:
         stream.write(json.dumps(record, ensure_ascii=True, allow_nan=False).encode('ascii'))
 
@@ -101,7 +101,7 @@ def record_obj_exception(directory, fingerprint, checkpoint, error):
     if 'instanceMessage' not in record['details']:
         add('formatted_message', error_detail(error)[1])
     path = os.path.join(directory, 'OBJ-LOAD-ERROR.json')
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_BINARY
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0)
     with os.fdopen(os.open(path, flags, 0o600), 'wb') as stream:
         stream.write((json.dumps(record, ensure_ascii=True, sort_keys=True) + '\n').encode('ascii'))
 
@@ -110,7 +110,7 @@ def record_obj_exception(directory, fingerprint, checkpoint, error):
 def open_trace(directory, preparation=False):
     filename = "setup-stages.jsonl" if preparation else "order-stages.jsonl"
     path = os.path.join(directory, filename)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_BINARY
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0)
     stream = os.fdopen(os.open(path, flags, 0o600), "wb")
     try:
         yield stream
