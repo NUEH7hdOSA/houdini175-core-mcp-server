@@ -92,7 +92,7 @@ class AdapterRefusalTests(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_schema_advertises_text_or_list_points(self):
-        tools = self.server.handle({'jsonrpc': '2.0', 'id': 3, 'method': 'tools/list'})['result']['tools']
+        tools = self.server.tool_catalog()
         sop = [t for t in tools if t['name'] == 'sop_graph_job'][0]['inputSchema']
         curve = [a for a in sop['properties']['nodes']['items']['oneOf']
                  if a['properties']['type']['enum'] == ['curve']][0]['properties']['params']['properties']
