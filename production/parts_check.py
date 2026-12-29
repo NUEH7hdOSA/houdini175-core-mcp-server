@@ -60,6 +60,7 @@ def validate(args):
 # ---- reading ------------------------------------------------------------------------------------------------------------
 
 def read_stl(data):
+    """Equal corners become one point, as the File SOP of 17.5 does."""
     points, faces, known = [], [], {}
     count = struct.unpack_from('<I', data, 80)[0] if len(data) >= 84 else -1
     if count >= 0 and len(data) == 84 + 50 * count:
@@ -307,9 +308,6 @@ def _look(part, runs, folder):
     mesh = {'.obj': rm.read_obj, '.stl': read_stl, '.glb': rm.read_glb}[ending](data)
     found, problems, size = measure(mesh.points, mesh.faces)
     entry.update(found)
-    if ending == '.stl':                        # Houdini may keep the corners of every triangle apart
-        found['points'] = 3 * len(mesh.faces)
-        entry['points'] = found['points']
     groups = obj_groups(data, mesh.faces) if ending == '.obj' else None
     return entry, problems, size, groups, None if ending == '.glb' else node
 
@@ -386,7 +384,7 @@ def run(args, runs, import_folder=None):
             alone += [dict(part, name=(part['name'][:18] + '_%d' % k), keep=names, points=count, label=None) for k, (names, count) in enumerate(pieces)]
         else:
             too_large.append({'name': part['name'], 'points': part['points'], 'limit': MAX_NODE_POINTS,
-                              'do': 'save it as .obj: this .stl may arrive with three points per triangle' if part['params'].get('file', '').lower().endswith('.stl') else 'export it as several files or with a group (g line) of at most %d points per piece, or lighten it before' % MAX_NODE_POINTS})
+                              'do': 'export it as several files or with a group (g line) of at most %d points per piece, or lighten it before' % MAX_NODE_POINTS})
     jobs = fill(planned) + [[p] for p in alone]
     listed = []
     for job in jobs:
