@@ -15,6 +15,7 @@ import hair_locks
 import look_mesh
 import picture_compare
 import reply_text
+import request_patch
 from compare_skinned import CompareRefused, read_skinned, source_bytes
 from test_character_rig import figure, glb
 
@@ -214,6 +215,14 @@ class ToolTests(unittest.TestCase):
         short = reply_text.compact(reply, hair_locks.compact)
         self.assertEqual(short['check']['off_head']['roots'], reply_text.number(reply['check']['off_head']['roots']['most']))
         self.assertLess(len(json.dumps(short)), 500)
+
+    def test_a_patch_reaches_a_group_by_name(self):
+        base = {'center': CENTER, 'locks': [SHORT], 'groups': [{'name': 'bangs', 'locks': ['short'], 'width': 1.1}]}
+        nested, dotted = (request_patch.apply(base, patch, hair_locks.tool_schema()['properties']) for patch in ({'groups': {'bangs': {'length': .8}}}, {'groups.bangs.length': .8}))
+        self.assertEqual(nested, dotted)
+        self.assertEqual(nested['groups'], [{'name': 'bangs', 'locks': ['short'], 'width': 1.1, 'length': .8}])
+        long, short = (self.make(**request)['locks'][0]['length'] for request in (base, nested))
+        self.assertAlmostEqual(short / long, .8, delta=.03)
 
     def test_what_the_hair_covers(self):
         top = max(p[1] for p in self.body[0])
