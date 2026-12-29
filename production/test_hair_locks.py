@@ -9,10 +9,13 @@ import tempfile
 import unittest
 
 import character_rig
+import hair_check
 import hair_fit
 import hair_locks
 import look_mesh
 import picture_compare
+import reply_text
+import request_patch
 from compare_skinned import CompareRefused, read_skinned, source_bytes
 from test_character_rig import figure, glb
 
@@ -112,7 +115,7 @@ class ToolTests(unittest.TestCase):
             distance, _, _, side = head.surface.nearest(p, .3)
             self.assertTrue(side > 0 and distance > .003, (p, distance, side))
 
-    def drawn(self, locks, turns):
+    def drawn(self, locks, turns, hair_colour=b'\x50\x30\x20'):
         """Pictures of the body with this hair."""
         reply = self.make(locks=locks, head=self.head)
         hair = look_mesh.load(source_bytes({'job': reply['job'], 'sha256': reply['sha256']}, 'x', self.runs, None)[0], 'h.glb')
@@ -120,7 +123,7 @@ class ToolTests(unittest.TestCase):
         model, out = look_mesh.Model(points, list(self.body[1]) + [tuple(len(self.body[0]) + v for v in t) for t in hair.triangles]), []
         for view, turn in turns.items():
             drawing = look_mesh.Drawing(model, look_mesh.View(turn), -1., 1.95, .0035, 572, 572)
-            data = picture_compare.encode(572, [b''.join(b'\x50\x30\x20' if t >= 0 else b'\xff\xff\xff' for t in drawing.face[r * 572:(r + 1) * 572]) for r in range(572)])
+            data = picture_compare.encode(572, [b''.join((hair_colour if t >= len(self.body[1]) else b'\x50\x30\x20') if t >= 0 else b'\xff\xff\xff' for t in drawing.face[r * 572:(r + 1) * 572]) for r in range(572)])
             with open(os.path.join(self.folder, view + '.png'), 'wb') as target:
                 target.write(data)
             out.append({'file': view + '.png', 'sha256': hashlib.sha256(data).hexdigest(), 'views': view})
@@ -145,6 +148,91 @@ class ToolTests(unittest.TestCase):
         self.refused('fit.pictures[0].views', fit={'pictures': [dict(pictures[0], views='top')]})
         self.refused('fit.keep', fit={'pictures': pictures, 'keep': ['nobody']})
         self.refused('fit.shows', fit={'pictures': pictures, 'shows': 'head_and_hair'})
+
+    def test_a_fringe_meets_the_drawn_hair(self):
+        def locks(low, wide, aside):
+            fringe = [[0, 1.78, .03], [aside, 1.765, .08], [aside, 1.72, .125], [aside, low, .13]]
+            return [{'name': 'fringe', 'path': fringe, 'width': wide}, {'name': 'side', 'path': [[.03, 1.78, 0], [.1, 1.74, 0], [.12, 1.6, 0], [.12, 1.45, 0]], 'width': .05, 'mirror': True}]
+        pictures = self.drawn(locks(1.69, .05, .0), {'front': 0, 'turn40': 40, 'left': 90}, b'\xd0\x40\x10')
+        reply = self.make(locks=locks(1.63, .04, .015), head=self.head, fit={'pictures': pictures, 'color': ['#d04010'], 'steps': 0, 'keep': ['side', 'side_m']})
+        refined = reply['fit']['refined']
+        self.assertEqual(refined['by'], 'color')
+        for view in refined['hair_overlap'][:2]:
+            self.assertGreater(view['after'], view['before'] + .1, refined)
+            self.assertGreater(view['after'], .77, refined)        # the hair drawn here itself reaches .84: it is only 7 pixels wide
+        found = reply['fit']['locks'][0]
+        self.assertAlmostEqual(found['path'][-1][1], 1.69, delta=.02)
+        self.assertAlmostEqual(found['path'][-1][0], 0, delta=.01)
+        self.refused('fit.color', locks=locks(1.63, .04, 0), head=self.head, fit={'pictures': pictures, 'color': ['#10ff20']})
+        self.refused('fit.color', fit={'pictures': pictures, 'color': ['red']})
+
+    def test_sections_shape_a_lock(self):
+        path = [tuple(p) for p in ((0, 1.6, .2), (0, 1.4, .2), (0, 1.2, .2))]
+        lock = dict((k, d) for k, (_, _, d) in hair_locks.SHAPE.items())
+        lock.update(name='a', path=path, width=.1, thickness=.02, sections=[(0., .4, None, None), (.5, 1., .5, 0.), (.8, .3, None, 90.), (1., .6, None, None)])
+        rings = hair_locks.rings(lock, hair_locks.smooth_path(path, 11), CENTER)
+        for k, half in ((0, .02), (5, .05), (8, .015), (10, .03)):
+            self.assertAlmostEqual(rings[k][3], half, places=6)
+        self.assertTrue(all(.0149 <= r[3] <= .0501 for r in rings))          # smooth without swinging over
+        self.assertLess(abs(rings[5][1][2]), .1)
+        self.assertGreater(abs(rings[8][1][2]), .9)                          # turned a quarter
+        curl = [{'at': 0, 'width': .4}, {'at': .7, 'width': 1.2, 'twist': 20}, {'at': 1, 'width': 0}]
+        reply = self.make(locks=[dict(SHORT, sections=curl, mirror=True), dict(SHORT, name='plain', path=[[0, 1.76, -.05], [0, 1.6, -.12], [0, 1.5, -.12]])], fill=[{'from': f, 'to': 'plain', 'count': 1} for f in ('short', 'short_m')])
+        self.assertEqual(reply['locks_in_all'], 5)
+        self.assertAlmostEqual(reply['bounds']['high'][0] + reply['bounds']['low'][0], 0, places=2)
+        self.refused('locks[0].sections[1].at', locks=[dict(SHORT, sections=[{'at': .5, 'width': 1}, {'at': .5, 'width': 1}])])
+        self.refused('locks[0].sections[0]', locks=[dict(SHORT, sections=[{'at': .5}])])
+
+    def test_locks_through_each_other_are_named_and_laid_apart(self):
+        under = {'name': 'under', 'path': [[0, 1.78, .05], [0, 1.7, .15], [0, 1.55, .15], [0, 1.4, .15]], 'width': .06, 'thickness': .012}
+        cross = {'name': 'cross', 'path': [[.01, 1.78, .05], [.01, 1.7, .165], [.0, 1.55, .15], [0, 1.4, .135]], 'width': .05, 'thickness': .012}
+        found = self.make(locks=[under, cross])['check']
+        self.assertEqual(found['through_in_all'], 1)
+        self.assertEqual(set(found['through'][0]['locks']), {'under', 'cross'})
+        self.assertAlmostEqual(found['through'][0]['at'][1], 1.55, delta=.05)
+        self.assertEqual(self.make(locks=[under, cross], separate=True)['check']['through_in_all'], 0)
+        thin = dict(cross, name='thin', path=[[0, 1.78, .05], [0, 1.7, .149], [0, 1.55, .149], [0, 1.4, .149]], width=.01, thickness=.004)
+        self.assertEqual([s['name'] for s in self.make(locks=[under, thin])['check']['sunk']], ['thin'])
+        self.assertEqual(self.make(locks=[under, dict(thin, path=[[0, 1.78, .06], [0, 1.7, .17], [0, 1.55, .17], [0, 1.4, .17]])])['check'],
+                         {'sunk': [], 'sunk_in_all': 0, 'through': [], 'through_in_all': 0})
+
+    def test_a_group_is_changed_by_factors(self):
+        straight = {'name': 'bang', 'path': [[0, 1.7, .1], [0, 1.6, .1], [0, 1.5, .1]], 'width': .04, 'mirror': True}
+        reply = lambda **more: dict((lock['name'], lock) for lock in self.make(locks=[straight, dict(SHORT)], **more)['locks'])
+        self.assertAlmostEqual(reply()['bang']['length'], .2, places=4)
+        changed = reply(groups=[{'name': 'bangs', 'locks': ['bang'], 'length': 1.5, 'width': .5}])
+        self.assertEqual([round(changed[k]['length'], 3) for k in ('bang', 'bang_m')], [.3, .3])
+        self.assertAlmostEqual(self.make(locks=[dict(straight, length=.6)])['locks'][0]['length'], .12, places=4)
+        self.assertEqual(changed['short'], reply()['short'])
+        self.refused('groups[0].locks', groups=[{'name': 'bangs', 'locks': ['nobody']}])
+        self.refused('groups[0].length', groups=[{'name': 'bangs', 'locks': ['short'], 'length': 9}])
+
+    def test_how_far_hair_lies_off_the_head(self):
+        near = self.make(head=self.head)['check']['off_head']
+        lifted = dict(SHORT, path=[[p[0], p[1] + .05, p[2]] for p in SHORT['path']])
+        reply = self.make(locks=[lifted], head=self.head)
+        self.assertGreater(reply['check']['off_head']['roots']['most'], near['roots']['most'] + .02)
+        short = reply_text.compact(reply, hair_locks.compact)
+        self.assertEqual(short['check']['off_head']['roots'], reply_text.number(reply['check']['off_head']['roots']['most']))
+        self.assertLess(len(json.dumps(short)), 500)
+
+    def test_a_patch_reaches_a_group_by_name(self):
+        base = {'center': CENTER, 'locks': [SHORT], 'groups': [{'name': 'bangs', 'locks': ['short'], 'width': 1.1}]}
+        nested, dotted = (request_patch.apply(base, patch, hair_locks.tool_schema()['properties']) for patch in ({'groups': {'bangs': {'length': .8}}}, {'groups.bangs.length': .8}))
+        self.assertEqual(nested, dotted)
+        self.assertEqual(nested['groups'], [{'name': 'bangs', 'locks': ['short'], 'width': 1.1, 'length': .8}])
+        long, short = (self.make(**request)['locks'][0]['length'] for request in (base, nested))
+        self.assertAlmostEqual(short / long, .8, delta=.03)
+
+    def test_what_the_hair_covers(self):
+        top = max(p[1] for p in self.body[0])
+        eye = {'name': 'eye', 'box': {'low': [.01, top - .13, .05], 'high': [.06, top - .1, .3]}, 'views': ['front', 'back']}
+        plate = {'name': 'plate', 'path': [[.035, top, .06], [.035, top - .05, .16], [.035, top - .3, .16]], 'width': .12, 'thickness': .01}
+        found = self.make(locks=[plate], head=self.head, covers=[eye])['check']['covers']
+        self.assertEqual(found, [{'name': 'eye', 'covered': {'front': 1.}}])
+        self.assertEqual(self.make(locks=[dict(plate, path=[[-.1, top, 0], [-.2, top - .1, 0]], width=.02)], head=self.head, covers=[eye])['check']['covers'][0]['covered'], {'front': 0.})
+        self.refused('covers', covers=[eye])
+        self.refused('covers[0]', head=self.head, covers=[dict(eye, views=['side'])])
 
     def test_packed_uv_shares_no_place(self):
         reply = self.make(locks=[dict(SHORT, mirror=True), dict(SHORT, name='wide', width=.09, tip=.4)], uv='packed', head=self.head, cap={'low': [-.2, 1.68, -.2], 'high': [.2, 2, .03]})

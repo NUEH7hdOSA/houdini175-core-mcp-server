@@ -70,6 +70,7 @@ def limits():
     import section_loft
     import expression_morphs
     import parts_check
+    import hair_refine
     import look_mesh
     import picture_marks
     import picture_trace
@@ -138,7 +139,7 @@ def limits():
         'section_loft': {'parts': section_loft.MAX_PARTS, 'sections_per_part': section_loft.MAX_SECTIONS, 'places_per_outline': section_loft.MAX_OUTLINE,
                          'faces': section_loft.MAX_QUADS},
         'hair_locks': {'locks': hair_locks.MAX_LOCKS, 'locks_with_fill': hair_locks.MAX_ALL, 'triangles': hair_locks.MAX_TRIANGLES,
-                       'points_per_path': hair_locks.MAX_PATH},
+                       'points_per_path': hair_locks.MAX_PATH, 'sections_per_lock': hair_locks.MAX_SECTIONS, 'refine_rounds': hair_refine.MAX_ROUNDS},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},
