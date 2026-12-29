@@ -8,21 +8,29 @@ Python 3 (parent).
 CLIENT_TEXT_LIMIT = 2048  # characters a client may keep of the instructions or of one tool description
 
 START = (
-        'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file '
-        'paths.\n1. server_status: folders ready or not, limits, jobs left (6 per server '
-        'process unless the user set more).\n2. usage_guide: call order for your goal by topic, and full tool descriptions; '
-        'sop_graph_examples: ready requests to adapt. Both start no Houdini. This text may be cut by your '
-        'client, those replies are not.\n3. Before each job send the same arguments to its estimate tool, fix '
-        'what it names (error.data.path), then send the job once.\n4. Lost reply: job_result with '
-        'request_sha256, do not resend.\nWhich tool:\n- geometry, body from front/side/back pictures, sculpting, shape keys, voxels, auto uv, map baking, cloth, rigid bodies, fitting, LOD, textures, '
-        'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
-        'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
-        'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
-        '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
-        'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- user notes on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
-        "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
-        'first.\n')
+        'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file paths.\n'
+        '1. server_status: folders, limits, jobs left (6 per server process unless the user set more).\n'
+        '2. usage_guide topic: call order for your goal; sop_graph_examples: ready requests.\n'
+        '3. tools/list is short on purpose. tool_help gives exact parameters: ask only for the node types and blocks you '
+        'will use.\n'
+        '4. Send a job to its estimate tool first, fix what it names (error.data.path), then send it once.\n'
+        '5. Lost reply: job_result, do not resend.\n'
+        'Which tool:\n'
+        '- shapes, body from pictures, sculpt, shape keys, voxels, uv, bake, cloth, rigid bodies, fitting, LOD, textures, '
+        'materials, render, animation, HDA: sop_graph_estimate -> sop_graph_job\n'
+        '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
+        'inspect_assembly; body proportions: assembly_controls_job\n'
+        '- check files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes through a '
+        'moving body: clothes_check; loose skirts, capes: cloth_motion_job\n'
+        '- match pictures: picture_compare, picture_trace; hair: hair_locks; bones: character_rig; swap a mesh: '
+        'character_swap; whole character: usage_guide topic character\n'
+        '- show uvs: uv_view\n'
+        '- existing .hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n'
+        '- user files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
+        '- notes and part names on a model: review_open -> review_read, review_edit, review_carry; JSON: review_export, '
+        'review_import\n'
+        "Units: metres, Y up, degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say "
+        'so first.\n')
 
 STEPS = (
         '1. First call server_status: it shows the folder libraries (import, hip, hda, export, labs) and '
@@ -40,8 +48,8 @@ STEPS = (
         'what you meant). Fix and estimate again until it passes with no hints you did not intend, then send '
         'the job once.\n4. If a job reply is lost, call job_result with its request_sha256 instead of sending '
         'it again.\nConventions: metres, Y up, degrees; simulation frame is the end frame at 24 fps (48 = 2 '
-        's) and the node returns the shape at that frame. A left-out param takes the default shown in the '
-        'schema. Every node type in the sop_graph_job schema has a description with its inputs (e.g. sim_* '
+        's) and the node returns the shape at that frame. A left-out param takes the default that '
+        'tool_help shows. Every node type has a description there with its inputs (e.g. sim_* '
         'input 0 is simulated, optional input 1 a static collider; ray input 1 is the surface hit; '
         'group_transfer input 1 has the group).')
 
@@ -317,8 +325,8 @@ SUMMARIES = {
         'Build geometry from a list of nodes in a NEW isolated Houdini job and get checked files (HIP, BGEO, '
         'OBJ or GLB). Call sop_graph_estimate with the same arguments first. Request: nodes [{id, type, '
         'params}] (up to 64), connections [{src, dst, input}] running forward only, output (the node to '
-        'deliver); every node must feed the output. The nodes[].type schema lists every type with its '
-        'inputs, params and defaults: modelling, UV, groups, VDB, heightfields, fracture, simulation '
+        'deliver); every node must feed the output. tool_help {"tool", "nodes": [types]} gives the '
+        'inputs, params and defaults of a type: modelling, UV, groups, VDB, heightfields, fracture, simulation '
         '(sim_cloth, sim_softbody, sim_grains, sim_solver, sim_rigid), surface_fit (lay a ring or belt on a '
         'body), shape_follow (parts follow a simulated light shape), sculpt / sculpt_mirror / voxel_build / voxel_remesh / sculpt_detail (brushes, masks, voxels, fine relief), uv_auto, turnaround_body (quad base body from front, side and back pictures), part_group / part_names (named parts of a review), quad_reduce (fewer quads, same look), shape_save / shape_apply / shape_transfer / shape_compare (shape keys), file_import / alembic_import (files as list_import_files shows them), job_output (an earlier '
         'job by job_id and sha256), user_hda0-2, labs_*, vex_wrangle (user approval).\nOptional blocks: '

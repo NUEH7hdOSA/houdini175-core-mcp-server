@@ -105,7 +105,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 ### AI が最初に読む手順（初期化応答の instructions）
 
-初期化応答の `instructions` は、最初に呼ぶツール・目的別のツールの選び方・単位・承認の短いまとめ、フォルダーの状態、詳しい手順の順に並びます。Claude Code のように、`instructions` やツールの説明を先頭の約 2048 文字で切るクライアントがあるので、まとめとフォルダーの状態はその中に収めています。`sop_graph_job` と `assembly_job` の長い説明も、先頭に要約を置きました。切られた続きは `usage_guide` で読めます。長さは `test_usage_guide.py` で確かめています。
+初期化応答の `instructions` は、最初に呼ぶツール・目的別のツールの選び方・単位・承認の短いまとめ、フォルダーの状態の順に並びます（`BOUNDED_MCP_TOOL_TEXT=full` で起動したときは、その後に詳しい手順の全文が続きます）。Claude Code のように、`instructions` やツールの説明を先頭の約 2048 文字で切るクライアントがあるので、まとめとフォルダーの状態はその中に収めています。`sop_graph_job` と `assembly_job` の長い説明も、先頭に要約を置きました。切られた続きは `usage_guide` で読めます。長さは `test_usage_guide.py` で確かめています。
 
 詳しい手順は、最初に `server_status` を呼ぶこと、ジョブの前に同じ引数で見積りを通すこと、応答を失ったら `job_result` を使うこと、そして目的ごとのツールの順番（形を作る、組み立ててリグを付けて書き出す、既存の .hip を見る・変える、HDA を使う）と、承認が要る操作です。手順に出てくるツール名と、検査が受け付けるキーが説明文と型定義に載っていることは、`test_tool_guide.py` で確かめています。
 
@@ -118,6 +118,12 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 - グループ：作ったノードの id で指し、`group_transfer` で別の形へ移す。
 
 `sop_graph_job` の型定義では、すべてのノードの種類に説明（`description`）があり、入力0・入力1が何か（たとえば `sim_cloth` は入力1が動かない衝突物、`ray` は入力1が当てる面）を書いています。数値・メニューのパラメータには、省略したときにサーバーが使う既定値（`default`）が付き、`grid`・`group_box`・`polyreduce`・`ray`・`sim_cloth`・`sim_rigid` などの主なパラメータには意味と単位の説明が付きます。説明の元は `node_help.py` です。
+
+### 短いツール一覧と tool_help
+
+多くのクライアントは、すべてのツールの説明と型定義を毎回 AI に渡します。全文は約74万文字あり、そのほとんどは使わないノードのパラメータです。そこで `tools/list` には短い説明と項目の名前・型だけを載せ、残りは `tool_help` が必要な分だけ返します。`tool_help` の文は `tool_texts.py` が型定義から作るので、ノードやツールを足したときに別の文書を書く必要はありません（短い説明 `SHORT` に無いツールは、説明の最初の文を使います）。一覧の長さは `test_tool_texts.py` で確かめています。
+
+`tool_help` の表記：`0..1` は範囲、`a|b` は選択肢、`!` は必須、`=x` は既定値、`(...)` は説明です。
 
 ### 目的別の手順を読む（usage_guide）
 

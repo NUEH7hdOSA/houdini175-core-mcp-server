@@ -340,3 +340,5 @@ hair_fit.py
 test_hair_locks.py
 character_swap.py
 test_character_swap.py
+tool_texts.py
+test_tool_texts.py
