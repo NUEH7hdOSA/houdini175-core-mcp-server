@@ -11,8 +11,7 @@ START = (
         'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file paths.\n'
         '1. server_status: folders, limits, jobs left.\n'
         '2. usage_guide topic: call order for your goal; sop_graph_examples: ready requests.\n'
-        '3. tools/list is short on purpose. tool_help gives exact parameters: ask only for what you '
-        'will use.\n'
+        '3. tools/list is short on purpose. tool_help gives exact parameters: only what you will use.\n'
         '4. Estimate first, fix what it names, then run it by the id of the estimate: sop_graph_job {"base":"r12"}.\n'
         '5. Never resend a request to change it: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
         '{"job":"r12"}. Several calls: run_batch. See usage_guide topic requests.\n'
@@ -22,14 +21,14 @@ START = (
         'materials, render, HDA: sop_graph_estimate -> sop_graph_job\n'
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
         'inspect_assembly; proportions: assembly_controls_job\n'
-        '- check files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; torn weights: '
-        'weights_check; clothes in the body: clothes_check, clothes_fit; loose skirts, capes: cloth_motion_job\n'
+        '- check files: compare_skinned, compare_rebind, motion_check, measurement_report; torn weights: '
+        'weights_check; self-crossing mesh: mesh_untangle; clothes in the body: clothes_check, clothes_fit; loose skirts, capes: cloth_motion_job\n'
         '- match pictures: picture_compare, picture_trace; hair: hair_locks; cross-sections: section_loft; part files: parts_check; bones: character_rig; swap a mesh: '
         'character_swap; blink, moods: expression_morphs; whole character: topic character\n'
         '- show uvs: uv_view\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
         '- user files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
-        '- notes and part names on a model: review_open -> review_read, review_edit, review_carry; JSON: review_export, '
+        '- notes on a model: review_open -> review_read, review_edit, review_carry; JSON: review_export, '
         'review_import\n'
         "Units: metres, Y up, degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say "
         'so first.\n')
@@ -330,7 +329,7 @@ TOPICS = {
         'differences to the small ones; look at the face with close_up. The outlines cannot show hollows: compare an image too, and give landmarks (corners of eyes and mouth, nose tip, chin) for a face; parts tells how much of an ear or a hand every view shows. Lines (a hem, a belt, a lock of hair, a '
         'seam): picture_compare close_up for the square, then picture_trace with points in that square -> path for sculpt strokes, curve -> sweep, or chains. '
         'Bones: character_rig with the body alone and write false -> look at the image, correct with joints -> then all parts with bind -> clothes_check, one garment per '
-        'call -> picture_compare of the finished .glb. Raise all parts to their final place first; character_rig moves nothing. Materials: textures of earlier jobs '
+        'call -> picture_compare of the finished .glb. mesh_untangle with fix parts thighs, armpits or folds that go through themselves, before the bones. Raise all parts to their final place first; character_rig moves nothing. Materials: textures of earlier jobs '
         '(paint, bake, surface) go into parts[].material.'),
     'hip': ('read or edit an existing .hip, add bones to its rig',
         'Look at or change an existing .hip: list_hip_files -> hip_inspect_job (node paths and parms) -> '
