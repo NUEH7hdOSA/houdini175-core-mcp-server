@@ -23,6 +23,18 @@ def _need(ok, where, message):
         raise ValueError('%s: %s' % (where, message))
 
 
+def _place():
+    """Where the ValueError being handled came from, unless one of our own checks raised it to say what is wrong with the request."""
+    import sys
+    import traceback
+    ours = os.path.dirname(os.path.abspath(__file__))
+    steps = [step[:4] for step in traceback.extract_tb(sys.exc_info()[2])]
+    mine = [step for step in steps if os.path.dirname(os.path.abspath(step[0])) == ours]
+    if not mine or (steps[-1] == mine[-1] and (mine[-1][3] or '').startswith('raise ')):
+        return ''
+    return ' (fault inside the server, not in the request: %s line %d, %s)' % (os.path.basename(mine[-1][0]), mine[-1][1], mine[-1][2])
+
+
 # ---- pictures -----------------------------------------------------------------------------------------------------
 
 def read_picture(hou, path):
@@ -276,7 +288,7 @@ def build_turnarounds(hou, graph, folder):
             cut = cut_views(p, lambda name: read_picture(hou, os.path.join(folder, name)))
             points, quads, info = body_from_views(cut, p)
         except ValueError as error:
-            raise ValueError('%s: %s' % (where, error))
+            raise ValueError('%s: %s%s' % (where, error, _place()))
         _need(info['closed'] and len(points) <= p['target_quads'] * SPARE, where, 'the mesh came out with %d points (closed: %s); lower '
               'target_quads or adaptivity' % (len(points), info['closed']))
         data = obj_text(points, quads)
@@ -332,7 +344,7 @@ def build_paint(hou, graph, out):
                              dict((k, (direction(k), slack(k))) for k in pictures if k not in VIEWS), p['misfits'] == 'use', chosen, bool(p['own_colors']),
                              cut_views(lines_of(p), lambda name: read_picture(hou, os.path.join(folder, name))) if p['lines'] else None)
     except ValueError as error:
-        raise ValueError('paint: %s' % error)
+        raise ValueError('paint: %s%s' % (error, _place()))
     rgba = np.full((p['resolution'], p['resolution'], 4), 255, np.uint8)
     rgba[:, :, :3] = np.floor(image * 255 + .5)
     target = os.path.join(out, FOLDER)
