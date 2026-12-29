@@ -297,9 +297,10 @@ Path('PRE_GEOMETRY.json').write_text(json.dumps(pre))
         self.assertTrue(response['result']['isError'])
         text, = response['result']['content']
         self.assertEqual(text['type'], 'text')
-        first, second = text['text'].split('\n')
+        first, second, third = text['text'].split('\n')
         self.assertEqual(first, 'Isolated job unavailable/failed; partial files retained, do not automatically retry.')
         self.assertTrue(second.startswith('Request SHA-256: '))
+        self.assertRegex(third, r'^id: r[1-9][0-9]*\Z')
         self.assertEqual(files, set())
         self.assertEqual(process['exit'], 1)
 
