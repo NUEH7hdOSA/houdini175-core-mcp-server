@@ -133,7 +133,7 @@ class PartsCheck(unittest.TestCase):
         reply = pc.run({'parts': [{'file': 'b.stl'}, {'file': 't.stl'}, {'job': made['job'], 'sha256': made['files'][1]['sha256'], 'name': 'tube'}], 'requests': True}, self.runs, self.folder)
         self.assertEqual(reply['with_problems'], [])
         self.assertTrue(all(p['closed'] for p in reply['parts']))
-        self.assertEqual(reply['parts'][0]['points'], 36)
+        self.assertEqual([p['points'] for p in reply['parts'][:2]], [8, 8])
         node = next(n for n in reply['jobs'][0]['request']['nodes'] if n['id'] == 'tube')
         self.assertEqual((node['type'], node['params']['format']), ('job_output', 'obj'))
 

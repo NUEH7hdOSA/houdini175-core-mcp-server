@@ -423,7 +423,7 @@ LOOK_TEMPLATE = {
                'render': {'camera': {'position': [2.2, 1.6, 3.2], 'look_at': [0, 0.5, 0], 'focal': 50},
                           'light': {'type': 'area', 'position': [2.5, 3, 2.5], 'look_at': [0, 0.5, 0], 'intensity': 25},
                           'extra_lights': [{'type': 'area', 'position': [-3, 1.5, 2], 'look_at': [0, 0.5, 0], 'intensity': 8},
-                                           {'type': 'area', 'position': [0, 2.5, -3], 'look_at': [0, 0.5, 0], 'intensity': 15}],
+                                           {'type': 'area', 'position': [0, 2.5, -3], 'look_at': [0, 0.5, 0], 'intensity': 6}],
                           'environment': 0.3, 'resolution': [640, 480], 'samples': 4, 'engine': 'pbrraytrace'}},
 }
 
