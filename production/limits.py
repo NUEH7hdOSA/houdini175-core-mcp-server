@@ -71,6 +71,7 @@ def limits():
     import expression_morphs
     import parts_check
     import look_mesh
+    import picture_marks
     import picture_trace
     import picture_views
     import surface_spec
@@ -127,7 +128,8 @@ def limits():
                         'vertices_x_times': clothes_check.MAX_WORK},
         'clothes_check': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
                           'vertices_x_times': clothes_check.MAX_WORK},
-        'picture_compare': {'views': picture_views.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'pixels_per_picture': measurement_report.MAX_PIXELS},
+        'picture_compare': {'views': picture_views.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'pixels_per_picture': look_mesh.MAX_PIXELS,
+                            'parts': picture_marks.MAX_PARTS, 'landmarks': picture_marks.MAX_LANDMARKS},
         'picture_trace': {'lines': picture_trace.MAX_LINES, 'points_per_line': picture_trace.MAX_POINTS, 'points_returned_per_line': picture_trace.MAX_COUNT},
         'character_rig': {'parts': character_rig.MAX_PARTS, 'vertices': character_rig.MAX_VERTICES, 'chains': character_rig.MAX_CHAINS,
                           'bones_per_chain': character_rig.MAX_LINKS, 'bones': character_rig.MAX_BONES},

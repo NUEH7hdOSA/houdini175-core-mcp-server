@@ -67,11 +67,11 @@ def _missing(where):
     raise CompareRefused(where, 'needs numbers')
 
 
-def model_request(value):
-    """{'source', 'meshes', 'box'} of the model argument."""
+def model_request(value, sourced=True):
+    """{'source', 'meshes', 'box'} of the model argument; sourced False: only meshes and box, for a part of a model."""
     if not isinstance(value, dict) or set(value) - {'file', 'job', 'sha256', 'meshes', 'box'}:
         raise CompareRefused('model', 'takes file or job, with sha256; optional meshes and box')
-    out = {'source': source(dict((k, value[k]) for k in ('file', 'job', 'sha256') if k in value), 'model', FILE, '.glb or .obj'),
+    out = {'source': source(dict((k, value[k]) for k in ('file', 'job', 'sha256') if k in value), 'model', FILE, '.glb or .obj') if sourced else None,
            'meshes': None, 'box': None}
     if 'meshes' in value:
         names = value['meshes']
@@ -377,7 +377,8 @@ class Fit(object):
         step = size / FIT_ROWS
         middle, centre = (left + right) / 2., (bottom + top) / 2.
         corner = middle - size / 2., centre + size / 2.
-        drawing = look_mesh.Drawing(model, self.view, corner[0], corner[1], step, FIT_ROWS, FIT_ROWS)
+        self.fine = look_mesh.Fine(model, self.view, self.box) if len(model.triangles) > look_mesh.LARGE else None
+        drawing = self.draw(corner[0], corner[1], step, FIT_ROWS, FIT_ROWS)
         solid = _bits(drawing.face, FIT_ROWS, FIT_ROWS)
         best = None
         x, y = middle - base * figure.width / 2., (centre + base * figure.height / 2.) if flat else top
@@ -394,6 +395,10 @@ class Fit(object):
                     best = value, scale, px, py
         self.overlap, self.scale, self.x, self.y = best
         self.size = max(tall, wide)
+
+    def draw(self, left, top, step, width, height):
+        """The model in this view."""
+        return (self.fine.draw if self.fine else look_mesh.Drawing)(*(() if self.fine else (self.model, self.view)) + (left, top, step, width, height))
 
     def from_picture(self, px, py):
         """View coordinates (metres) of a place in the picture (pixels)."""

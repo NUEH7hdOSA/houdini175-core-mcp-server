@@ -345,6 +345,7 @@ test_clothes_check.py
 CLOTHES_IN_MOTION.md
 look_mesh.py
 picture_views.py
+picture_marks.py
 picture_compare.py
 picture_trace.py
 body_joints.py

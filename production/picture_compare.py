@@ -1,8 +1,9 @@
 """picture_compare: a model beside reference pictures of it, view by view.  No Houdini, no job budget.
 
 Each picture is laid over the model seen from the same direction (picture_views.py).  The reply names the places where
-the outlines differ, how thick the difference is and where that is on the model, and places whose colour differs; an
-image shows picture, model and difference side by side, or one place from near by.  Python 3 (parent).
+the outlines differ, how thick the difference is and where that is on the model, and places whose colour differs; on request
+how much is seen of parts, how far marked places are off (picture_marks.py), and an image with picture, model and difference
+side by side, or one place from near by.  Python 3 (parent).
 """
 import hashlib
 import math
@@ -11,6 +12,7 @@ import struct
 import zlib
 
 import look_mesh
+import picture_marks as marks
 import picture_views as pv
 from compare_skinned import CompareRefused
 
@@ -23,7 +25,7 @@ CELL = 10             # pixels: colours are compared as means of such squares
 LIGHT = .35           # how much faces turned away are darkened in the image
 WHITE, GRID, HALF = (255, 255, 255), (208, 214, 224), (150, 160, 180)
 PICTURE_ONLY, MODEL_ONLY, BOTH = (226, 60, 50), (40, 100, 230), (205, 205, 205)
-KEYS = {'model', 'pictures', 'tolerance', 'colour_tolerance', 'background_tolerance', 'show', 'close_up'}
+KEYS = {'model', 'pictures', 'tolerance', 'colour_tolerance', 'background_tolerance', 'show', 'close_up', 'parts', 'landmarks'}
 
 
 # ---- request --------------------------------------------------------------------------------------------------------
@@ -45,13 +47,17 @@ def validate(args):
     spec = {'model': pv.model_request(args['model']), 'pictures': pv.pictures_request(args['pictures']),
             'tolerance': pv.number(args.get('tolerance'), .001, .2, .01, 'tolerance'),
             'colour_tolerance': pv.number(args.get('colour_tolerance'), .02, 1, .15, 'colour_tolerance'),
-            'background_tolerance': pv.number(args.get('background_tolerance'), .01, .4, .06, 'background_tolerance'), 'show': None, 'close_up': None}
+            'background_tolerance': pv.number(args.get('background_tolerance'), .01, .4, .06, 'background_tolerance'), 'show': [], 'close_up': None, 'parts': [], 'landmarks': []}
     names = [v for p in spec['pictures'] for v in p['views']]
     if 'show' in args:
         show = args['show']
         if not isinstance(show, list) or len(show) > SHOWN or any(v not in names for v in show) or len(set(show)) != len(show):
             raise CompareRefused('show', 'needs up to %d different views of pictures: %s' % (SHOWN, ', '.join(names)))
         spec['show'] = show
+    if 'parts' in args:
+        spec['parts'] = marks.parts_request(args['parts'], names)
+    if 'landmarks' in args:
+        spec['landmarks'] = marks.landmarks_request(args['landmarks'], names)
     if 'close_up' in args:
         spec['close_up'] = close_request(args['close_up'], names)
     return spec
@@ -72,8 +78,8 @@ def tool_schema():
                    'description': 'outline differences thinner than this share of the model height are left out (0.01: 1.7 cm on 1.7 m)'},
         colour_tolerance={'type': 'number', 'minimum': .02, 'maximum': 1, 'default': .15, 'description': 'colour differences below this share are left out'},
         show={'type': 'array', 'items': {'type': 'string', 'maxLength': 24}, 'maxItems': SHOWN,
-              'description': 'views the image shows, up to %d; default: the ones that differ most; [] for no image' % SHOWN},
-        close_up=close_schema())
+              'description': 'views to see as an image (picture, model, difference), up to %d. Without it the reply holds numbers only: look at one place with close_up, or at the views that differ' % SHOWN},
+        close_up=close_schema(), **marks.schemas())
     return {'type': 'object', 'required': ['model', 'pictures'], 'additionalProperties': False, 'properties': props}
 
 
@@ -149,7 +155,7 @@ def compare_view(fit, spec):
     step = max(right - left, top - bottom) / ROWS
     left, top = left - 3 * step, top + 3 * step
     width, height = int((right - left) / step) + 5, int((top - bottom) / step) + 5
-    drawing = look_mesh.Drawing(fit.model, fit.view, left, top, step, width, height)
+    drawing = fit.draw(left, top, step, width, height)
     solid = pv._bits(drawing.face, width, height)
     drawn = figure.bits(step / fit.scale, ((fit.x - left) / step, (top - fit.y) / step), width, height)
     limit = spec['tolerance'] * spec['tall']
@@ -213,7 +219,7 @@ def encode(width, rows):
 
 def _panels(fit, left, top, step, width, height, lines=False):
     """(picture, model, difference) of a part of a view: each a list of rows of RGB bytes."""
-    drawing = look_mesh.Drawing(fit.model, fit.view, left, top, step, width, height)
+    drawing = fit.draw(left, top, step, width, height)
     seen = look_mesh.colours(drawing, LIGHT)
     out = [], [], []
     marks = set(int(k * width / 10) for k in range(1, 10)) if lines else ()
@@ -274,6 +280,34 @@ def close_up(fit, close):
     return encode(len(rows[0]) // 3, rows)
 
 
+PARTS_NOTE = (' parts: visible is the share of the part this view would show with nothing in front of it, hidden_by which meshes cover how much; views that see '
+              'the part edge-on are left out. drawn_visible: the drawn area in the same measure; drawn_overlap: shared share of the drawn and the visible area.')
+LANDMARKS_NOTE = (' landmarks: move takes the place on the model to where the pictures draw it, off is its length, views the way to the right and up in each picture; '
+                  'views_disagree is what no place can meet: a wrong point, or pictures that do not show the same shape. With one view the depth stays.')
+
+
+def compact(reply):
+    """What an AI needs first of a reply: how good, the worst places, what is off."""
+    if 'views' not in reply:
+        return reply
+    places = []
+    for view in reply['views']:
+        places += [dict([('view', view['view'])] + [(k, p[k]) for k in ('only_in', 'thickness', 'at', 'mesh')]) for p in view['outline']]
+    places.sort(key=lambda p: -p['thickness'])
+    out = {'ok': reply['within_tolerance'], 'overlap': dict((v['view'], v['overlap']) for v in reply['views']), 'worst': places[:LISTED]}
+    colours = [dict([('view', v['view'])] + [(k, p[k]) for k in ('difference', 'at', 'mesh', 'picture', 'model')]) for v in reply['views'] for p in v.get('colour', {}).get('places', ())]
+    if colours:
+        out['colour'] = sorted(colours, key=lambda p: -p['difference'])[:3]
+    if 'parts' in reply:
+        out['parts'] = dict((p['name'], dict((v['view'], v['visible']) for v in p['views'])) for p in reply['parts'])
+    if 'landmarks' in reply:
+        out['landmarks'] = dict((m['name'], m['move']) for m in reply['landmarks'])
+    out['warnings'] = reply['warnings']
+    if 'image' in reply:
+        out['image'] = reply['image']
+    return out
+
+
 # ---- tool -----------------------------------------------------------------------------------------------------------
 
 def save(blob, runs, stem):
@@ -300,8 +334,7 @@ def run(args, runs, import_folder=None):
                 'image': save(blob, runs, 'compare'), 'started_houdini': False, '_picture': blob,
                 'image_shows': 'left: the picture, middle: the model, right: grey both, red only the picture, blue only the model. Faint lines every tenth of '
                                'the side, stronger in the middle: picture_trace takes places in this square as shares from its left upper corner'}
-    low, high = [min(p[k] for t in model.triangles for p in (model.points[v] for v in t)) for k in range(3)], \
-                [max(p[k] for t in model.triangles for p in (model.points[v] for v in t)) for k in range(3)]
+    low, high = model.limits()
     spec['tall'] = max(high[1] - low[1], 1e-9)
     fits = [pv.fit(figure, model) for figure in figures]
     views = [compare_view(fit, spec) for fit in fits]
@@ -310,7 +343,7 @@ def run(args, runs, import_folder=None):
         if view['overlap'] < .6:
             warnings.append('%s: the outlines cover each other badly (%g): check views, meshes and box, and that the model faces +z' % (view['view'], view['overlap']))
     order = sorted(range(len(fits)), key=lambda k: views[k]['overlap'])
-    chosen = [k for k in range(len(fits)) if (views[k]['view'] in spec['show'] if spec['show'] is not None else k in order[:SHOWN])]
+    chosen = [k for k in range(len(fits)) if views[k]['view'] in spec['show']]
     reply = {'model': label, 'height': round(spec['tall'], 4), 'within_tolerance': not any(v['outline'] or v.get('colour', {}).get('places') for v in views),
              'overlap': {'mean': round(sum(v['overlap'] for v in views) / len(views), 4), 'lowest': views[order[0]]['overlap'], 'lowest_view': views[order[0]]['view']},
              'views': views, 'warnings': warnings, 'started_houdini': False,
@@ -318,6 +351,12 @@ def run(args, runs, import_folder=None):
                      'model covers, the largest first; at is there on the model (beside it, as deep as its nearest part). Each picture is scaled and moved to cover '
                      'the model best, so a wrong overall size does not show. colour compares plain colours without lighting; light and shade drawn in '
                      'the pictures count as a difference.'}
+    if spec['parts']:
+        reply['parts'] = marks.parts_report(fits, spec['parts'])
+        reply['note'] += PARTS_NOTE
+    if spec['landmarks']:
+        reply['landmarks'] = marks.landmarks_report(fits, spec['landmarks'])
+        reply['note'] += LANDMARKS_NOTE
     if chosen:
         blob = overview([fits[k] for k in chosen])
         reply.update(image=save(blob, runs, 'compare'), image_views=[views[k]['view'] for k in chosen], _picture=blob,
