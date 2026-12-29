@@ -3,6 +3,7 @@ import json,sys,os,threading,queue,time
 from protocol_base import Server
 from worker_boundary import WorkerDirectoryEncodingError, WorkerDirectoryTooLong
 from node_help import node_description
+from houdini_host import host_state, mark_tools, start_note
 import copy
 from schema import PARAMS,MAX_NODES,MAX_LINKS,validate_call
 from worker_boundary import RequestedNormalsFailed, SopResultUnverified, WorkerBusy, WorkerTimedOut, OBJ_BEFORE, OBJ_RETURNED, OBJ_RAISED, OBJ_HOM_ERROR, OBJ_PYTHON_ERROR, OBJ_GEOMETRY_FAILED, OBJ_UV_FAILURES, SopObjReadbackFailed, SopWorkerAbnormalExit
@@ -338,9 +339,11 @@ class ProductionServer(Server):
  def tool_names(self):return [t['name'] for t in self.tool_catalog()]
  validate_job = staticmethod(validate_call)
  validation_error = 'Only bounded SOP/COP2 jobs with literal approved inputs'
- def __init__(self, runner):
+ def __init__(self, runner, host_state='ready'):
   super().__init__()
   self.runner = runner
+  # Whether this computer can start Houdini; main() measures it (houdini_host.host_state).
+  self.host_state = host_state if callable(host_state) else lambda: host_state
   self.jobs = 0
   # Read once at start: the user sets it when launching the server; no tool call can change it.
   self.job_budget = job_budget_from_env()
@@ -403,8 +406,8 @@ class ProductionServer(Server):
    response['result']['serverInfo']={'name':self.server_name,'version':'0.5.0'}
    if params.get('protocolVersion') in ELICITATION_VERSIONS:response['result']['protocolVersion']=params['protocolVersion']
    self.client_elicitation=response['result']['protocolVersion'] in ELICITATION_VERSIONS and client_can_elicit(params)
-  if method=='initialize' and 'result' in response:response['result']['instructions']=startup_instructions()
-  if method=='tools/list' and 'result' in response:response['result']['tools']=with_library_states(self.tool_catalog())
+  if method=='initialize' and 'result' in response:response['result']['instructions']=startup_instructions(self.host_state())
+  if method=='tools/list' and 'result' in response:response['result']['tools']=mark_tools(with_library_states(self.tool_catalog()),self.host_state())
   if method=='tools/call' and response.get('error',{}).get('message')=='Only the fixed argument-free read tools are allowed':
    if params.get('name')=='assembly_estimate' and not set(params)-{'name','arguments','_meta'}:
     return self.assembly_estimate_call(message['id'],params.get('arguments',{}))
@@ -534,7 +537,10 @@ class ProductionServer(Server):
  def run_call(self, name, args):
   """(tools/call result, job id or None) for a validated job request."""
   from server_status import LibraryUnavailable, refusal_text
+  from houdini_host import HOUDINI_TOOLS, HoudiniUnavailable, refusal_text as host_refusal
   job_id=None
+  if name in HOUDINI_TOOLS and self.host_state()!='ready':  # before any approval question
+   return {'content':[{'type':'text','text':host_refusal(HoudiniUnavailable(self.host_state()),name)}],'isError':True},None
   try:
    approval=self.approve(name,args)
   except Exception as refused:
@@ -558,6 +564,9 @@ class ProductionServer(Server):
   except LibraryUnavailable as missing:
    if counted:self.jobs-=1
    result={'content':[{'type':'text','text':refusal_text(missing,name)}],'isError':True}
+  except HoudiniUnavailable as missing:
+   if counted:self.jobs-=1
+   result={'content':[{'type':'text','text':host_refusal(missing,name)}],'isError':True}
   except (WorkerBusy, WorkerDirectoryTooLong, WorkerDirectoryEncodingError) as busy:
    if counted:self.jobs-=1
    result={'content':[{'type':'text','text':failure_text(busy)}],'isError':True}
@@ -687,13 +696,13 @@ def budget_text(budget):
 from usage_guide import guide as _guide
 GUIDE=_guide()
 
-def startup_instructions():
+def startup_instructions(host_state='ready'):
  """initialize instructions: the goal-based guide plus which folder libraries this process can use, without paths."""
  from server_status import libraries
- parts=['%s %s'%(name,state['state']) for name,state in libraries().items()]
+ parts=['%s %s'%(name,state['state']) for name,state in libraries().items() if host_state=='ready' or name in ('import','export')]
  from usage_guide import START
  # Clients may keep only the first 2048 characters, so START and the folder states come before the details.
- return START+'Folders at start: '+', '.join(parts)+'.\n\n'+GUIDE
+ return START+start_note(host_state)+'Folders at start: '+', '.join(parts)+'.\n\n'+GUIDE
 
 def with_library_states(catalog):
  from server_status import library_status
@@ -790,7 +799,7 @@ def main(server=None):
  from job_runner import ocl_device_type
  ocl_device_type()
  from job_runner import run_job
- if server is None:server=ProductionServer(run_job)
+ if server is None:server=ProductionServer(run_job,host_state)
  incoming=queue.Queue(maxsize=1);stream=os.fdopen(sys.stdin.fileno(),'rb',buffering=0,closefd=False)
  def read():
   while True:

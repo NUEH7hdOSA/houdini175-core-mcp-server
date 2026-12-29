@@ -1,3 +1,4 @@
+import os
 import json
 from pathlib import Path
 import re
@@ -67,6 +68,7 @@ class Tests(unittest.TestCase):
   for i in range(6):self.call('sop_graph_job',sample())
   self.assertTrue(self.call('sop_graph_job',sample())['result']['isError']);self.assertEqual(len(self.calls),6)
   self.assertIn('error',self.call('python',{}))
+@unittest.skipUnless(os.name == 'nt', 'runs a worker in a Windows Job Object')
 class SopObjFailureTests(unittest.TestCase):
     def invoke(self, worker, delivery=None, mock_timeout=None):
         import subprocess
@@ -80,7 +82,8 @@ class SopObjFailureTests(unittest.TestCase):
         directory = Path(__file__).resolve().parent / 'test-runs' / ('diagnostic-' + uuid.uuid4().hex)
         directory.mkdir(parents=True)
         # An own installation path: the one-job lock is per installation, so a real job on this PC cannot interfere.
-        with mock.patch.object(job_runner, 'BASE', directory), mock.patch.object(job_runner, 'HFS', directory / 'hfs'):
+        with mock.patch.object(job_runner, 'BASE', directory), mock.patch.object(
+                job_runner, 'HFS', directory / 'hfs'), mock.patch.object(job_runner, 'require_houdini'):
             with mock.patch.object(job_runner, 'run_worker') as launch:
                 def launch_fixture(argv, **kwargs):
                     if mock_timeout is not None:

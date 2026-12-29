@@ -93,6 +93,10 @@ BOUNDED_MCP_EXPORT_DIR = 'C:\path\to\io\export'
 
 `env` のフォルダーは先に作っておきます。使わないものは行ごと省けます。1 回のジョブはたいてい 4 分以内ですが、`assembly_controls_job` は Houdini を最大 5 回起動するので、待ち時間を長めにしています。
 
+### Windows 以外、または Houdini のない PC で使う
+
+サーバーは Python 3.12 以降だけで起動できます（Linux・macOS では `py -3.12` の代わりに `python3`）。見積り、髪・骨付け・画像との比較・服の検査など、Houdini を起動しないツールはそのまま使えます。Houdini を起動するツール（`*_job` と `inspect_assembly`）は、承認を聞く前に `houdini_unavailable` で断り、ジョブ枠は減りません。使えるかどうかは `server_status` の `houdini` と、ツールの説明の先頭に出ます。ジョブの実行には Windows と Houdini Core 17.5.460 が要ります。
+
 ### 新しい版にする・起動し直す
 
 動いているサーバーは、起動したときのコードのまま動きます。新しい版にするには `git pull` のあとで、クライアントからサーバーを起動し直します（Claude Code は `/mcp` から再接続、Codex は新しいチャットを開くか再起動）。`server_status` の `code.changed_on_disk_since_start` が `true` なら、まだ古いサーバーです。Houdini を起動するジョブの枠（1 プロセス 6 回）も、起動し直すと戻ります。
@@ -136,7 +140,7 @@ Houdini を起動するジョブは、1つのサーバープロセスにつき6�
 
 Houdini Core 17.5.460 / 同梱 Python 2.7.15 / Python 3.12 で確認しています。
 
-- 単体・回帰試験 1062 件（うち 27 件は Windows 専用で、Linux では実行できません。Windows の Python 3.12 ですべて合格。負荷の高い PC では `test_cli` と `test_local_page` が時間切れになることがあり、その場合は単独で実行します）
+- 単体・回帰試験 1069 件（Windows のジョブとパスを測る試験は、ほかの OS では飛ばします。Windows の Python 3.12 ですべて合格。負荷の高い PC では `test_cli` と `test_local_page` が時間切れになることがあり、その場合は単独で実行します）
 - 各機能は、追加のたびに実機の Core 17.5.460 でジョブを走らせ、保存したファイルを開き直して確かめています。`assembly_job` の骨・ウェイト・モーフ・表示の組み合わせ・FBX・GLB は、汎用の試験データ（Mixamo 風の骨名と cm 単位、骨のロール、既定外の捕捉領域を含む）と、手元の実際のキャラクターデータ（リポジトリには含めません）で確かめました。結果は [production/README.md](production/README.md) の各節に書いています。
 
 ## 注意

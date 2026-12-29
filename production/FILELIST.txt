@@ -36,6 +36,8 @@ example_catalog.json
 example_labs.json
 example_uv_box.json
 example_uv_ground.json
+houdini_host.py
+test_houdini_host.py
 noise_materials.py
 file_conversion.py
 file_security.py
