@@ -122,6 +122,15 @@ class RequestTests(unittest.TestCase):
         self.assertEqual(build.worker_turnaround_error('x\nValueError: turnaround_body body: too small\n'), 'turnaround_body body: too small')
         self.assertIsNone(build.worker_turnaround_error('ValueError: something else'))
 
+    def test_a_fault_of_the_server_names_its_place(self):
+        def said(action):
+            try:
+                action()
+            except ValueError:
+                return build._place()
+        self.assertEqual(said(lambda: build._need(False, 'x', 'y')), '')
+        self.assertRegex(said(lambda: int('x')), r'inside the server.*test_turnaround\.py line \d+')
+
 
 def capsule(p, a, b, r):
     a, b = np.array(a, float), np.array(b, float)
@@ -223,6 +232,25 @@ class PictureTests(unittest.TestCase):
         self.assertEqual(quads['turned_faces'], 0)
         a, b, c = [self.points[self.quads[:, k]] for k in range(3)]
         self.assertGreater((a * np.cross(b, c)).sum(), 0)      # outward
+
+    def test_more_points_than_32_bits_can_pair(self):
+        # numpy on Windows makes int32 of int; 46,341 * 46,341 does not fit in it
+        side = 160
+        index = np.arange(side * side, dtype=np.int32).reshape(side, side)
+        a, b, c, d = [np.roll(np.roll(index, -x, 0), -y, 1).ravel() for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        torus = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+        both = np.concatenate([torus, torus + np.int32(side * side)])
+        count = 2 * side * side
+        self.assertGreater(count, 46341)
+        self.assertEqual(both.dtype, np.int32)
+        self.assertEqual(quad_mesh.pair_keys(both[:, 0], both[:, 1], count).dtype, np.int64)
+        net = quad_mesh.Net(both, count)
+        self.assertTrue(all(net.twin[net.twin[h]] == h and net.start[net.after[h]] == net.start[net.twin[h]] for h in range(0, len(net.twin), 97)))
+        places = np.random.RandomState(1).rand(count, 3)
+        flat = np.tile(np.array([0., 0, 1]), (count, 1))
+        steps = quad_mesh.levels(places, flat, quad_mesh.edges_of(both), np.ones(count), np.ones(count), flat, np.ones(count))
+        for level in steps:
+            self.assertTrue(level.e.min() >= 0 and level.e.max() < len(level.p))
 
     def test_flips_and_a_left_facing_side_are_found(self):
         cut = {}
