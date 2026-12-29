@@ -26,7 +26,7 @@ class ToolGuideTests(unittest.TestCase):
                      'assembly_job', 'list_import_files', 'list_hip_files', 'hip_inspect_job', 'hip_edit_job',
                      'hda_library_job'):
             self.assertIn(tool, GUIDE)
-        self.assertIn(GUIDE, startup_instructions())
+        self.assertIn(GUIDE, startup_instructions(True))
 
     def test_assembly_schema_and_description_name_every_accepted_key(self):
         assembly = CATALOG['assembly_job']
