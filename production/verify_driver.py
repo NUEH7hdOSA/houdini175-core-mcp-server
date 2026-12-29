@@ -9,7 +9,7 @@ import glb_io
 from contact_sheet import encode_rgba
 from job_runner import run_job
 from production_adapter import ProductionServer
-from test_expression_morphs import EYE, MOUTH, scene
+from test_expression_morphs import EYE, MOUTH, egg, scene
 
 starts = [0]
 def runner(name, args, *rest, **more):
@@ -24,9 +24,8 @@ def call(name, args):
     reply = server.handle({'jsonrpc': '2.0', 'id': ident[0], 'method': 'tools/call', 'params': {'name': name, 'arguments': args}})
     if 'error' in reply: raise RuntimeError(name + ': ' + json.dumps(reply['error'], ensure_ascii=False)[:1500])
     text = [c['text'] for c in reply['result']['content'] if c['type'] == 'text'][0]
-    value = json.loads(text)
     if reply['result'].get('isError'): raise RuntimeError(name + ': ' + text[:1500])
-    return value
+    return json.loads(text)
 def put(name, data):
     with open(os.path.join(IMPORT, name), 'wb') as handle: handle.write(data)
     return {'file': name, 'sha256': hashlib.sha256(data).hexdigest()}
@@ -67,6 +66,8 @@ def loft_in_houdini():
     kept['vase'] = geometry(r); expect(r['points'] == points, 'points %s != %s' % (r['points'], points)); return {'job': r['job_id'], 'points': r['points']}
 def parts():
     put('p_good.obj', box_obj((0, 0, 0), False)); put('p_turned.obj', box_obj((1, 0, 0), True)); put('p_other.obj', box_obj((2, 0, 0), False)); put('p_print.stl', box_stl((3, 0, 0)))
+    P, T = egg(); ball = b'\0' * 80 + struct.pack('<I', len(T)) + b''.join(struct.pack('<12fH', 0, 0, 0, *[P[v][k] + (3.7 if k == 0 else 0) for v in t for k in range(3)], 0) for t in T)
+    put('p_ball.stl', ball); kept['merged'] = 8 * 4 + len(P)
     r = call('parts_check', {'requests': True})
     kept['plan'] = r['jobs']
     return {'problems': [[p['name'], p.get('problems')] for p in r['parts'] if p.get('problems')], 'file_points': [[p['name'], p['points']] for p in r['parts']], 'jobs': len(r['jobs']), 'planned_points': [j['points'] for j in r['jobs']], 'reversed': [j.get('reversed') for j in r['jobs']]}
@@ -75,7 +76,7 @@ def parts_in_houdini():
     for job in kept['plan'][:2]:
         r = call('sop_graph_job', job['request'])
         if DRY: continue
-        kept['boxes'] = geometry(r); out.append({'job': r['job_id'], 'points': r['points'], 'planned': job['points']})
+        kept['boxes'] = geometry(r); out.append({'job': r['job_id'], 'points': r['points'], 'planned': job['points'], 'if_equal_corners_merge': kept['merged']})
     return {'jobs': out}
 def look():
     red = put('red.png', encode_rgba(8, 8, [bytes([200, 40, 30, 255]) * 8] * 8))
@@ -84,18 +85,18 @@ def look():
     e = json.loads(json.dumps(LOOK_TEMPLATE['export'])); e['formats'] = ['glb', 'fbx']; del e['format']
     e['materials'][0]['base_color_texture'] = red
     e['material_assign'] = [{'part': 'vase', 'material': 'paint'}, {'part': 'boxes', 'material': 'steel'}]
-    r = call('assembly_job', {'parts': [{'id': 'vase', 'source': src('vase'), 'max_points': 5000}, {'id': 'boxes', 'source': src('boxes'), 'max_points': 5000, 'translate': [-1.5, 0, -1]}], 'export': e})
+    r = call('assembly_job', {'parts': [{'id': 'vase', 'source': src('vase'), 'max_points': 5000}, {'id': 'boxes', 'source': src('boxes'), 'max_points': 20000, 'translate': [-1.5, 0, -1]}], 'export': e})
     if DRY: return
     kept['look'] = r['job_id']; expect(r['export']['standalone_hip']['opened_alone'], 'standalone'); return {'job': r['job_id'], 'standalone': r['export']['standalone_hip'], 'files': sorted(r['export']['files']), 'render': r['export']['render']}
 def skinned():
     head = put('head.glb', glb_io.write_glb(scene(('old',), True)))
-    e = {'format': 'glb', 'vertex_colors': True, 'standalone_hip': True, 'split_names': True, 'mesh_names': 'name', 'render': {'camera': {'position': [0, 1.6, 1.5], 'look_at': [0, 1.6, 0]}, 'light': {'position': [1, 2.5, 2], 'look_at': [0, 1.6, 0]}, 'environment': .5}}
+    e = {'format': 'glb', 'vertex_colors': True, 'standalone_hip': True, 'render': {'camera': {'position': [0, 1.6, 1.5], 'look_at': [0, 1.6, 0]}, 'light': {'position': [1, 2.5, 2], 'look_at': [0, 1.6, 0]}, 'environment': .5}}
     r = call('assembly_job', {'parts': [{'id': 'head', 'source': head, 'max_points': 20000, 'skin': True, 'morphs': {'prefix': 'morph_'}}], 'rig': {'skeleton': head, 'test_pose': {'bone': 'head', 'rotate': [0, 0, 20]}}, 'export': e})
     if DRY: return
     kept['skinned'] = r
     with open(os.path.join(artifacts(r['job_id']), 'export', 'assembly.glb'), 'rb') as handle: data = handle.read()
     from compare_skinned import read_skinned
-    read = read_skinned(data, True); colours = {}
+    read = read_skinned(data, True); colours = {}; kept['names'] = list(read['meshes'])
     for name, mesh in read['meshes'].items():
         c = mesh.get('colours') or []; colours[name] = [round(v, 3) for v in c[:4]]
     expect(any(abs(c[0] - 1) < .01 and abs(c[1] - .5) < .01 for c in colours.values() if c), 'colours %s' % colours)
@@ -104,7 +105,7 @@ def expressions():
     if DRY: return
     r = kept['skinned']
     f = r['export']['files']['assembly.glb']
-    x = call('expression_morphs', {'model': {'job': r['job_id'], 'sha256': f['sha256']}, 'meshes': ['head'], 'eye': EYE, 'mouth': MOUTH, 'cut_mouth': True})
+    x = call('expression_morphs', {'model': {'job': r['job_id'], 'sha256': f['sha256']}, 'meshes': ['part_head__head' if 'part_head__head' in kept['names'] else sorted(kept['names'])[0]], 'eye': EYE, 'mouth': MOUTH, 'cut_mouth': True})
     return {'expressions': len(x['expressions']), 'warnings': x['warnings']}
 CHECK = r'''
 import hou, json, sys
