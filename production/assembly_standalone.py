@@ -14,7 +14,10 @@ NARROWED = 'keep_names'  # the blast after a part's File SOP that keeps only its
 
 
 def _files(hou):
-    return [n for n in hou.node('/obj').allSubChildren() if n.type().name() == 'file' and n.type().category().name() == 'Sop']
+    """The File SOPs that read next to the HIP. Lights and cameras hold File SOPs of their own, some in locked assets."""
+    return [n for n in hou.node('/obj').allSubChildren()
+            if n.type().name() == 'file' and n.type().category().name() == 'Sop' and not n.isInsideLockedHDA()
+            and n.parm('file').unexpandedString().startswith('$HIP/')]
 
 
 def _shown(hou, cook):

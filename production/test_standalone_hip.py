@@ -64,10 +64,15 @@ class Node(object):
         if self.lock:
             return self.kept
         if self.kind == 'file':
-            return self.scene.disk.get(os.path.join(self.scene.hip, self.parms['file'].value))
+            return self.scene.disk.get(os.path.join(self.scene.hip, self.parms['file'].value.replace('$HIP/', '')))
         return self.scene.nodes[self.source].geometry() if self.source in self.scene.nodes else None
 
+    def isInsideLockedHDA(self):
+        return self._path.startswith('/obj/light1/')
+
     def setHardLocked(self, on):
+        if self.isInsideLockedHDA():
+            raise RuntimeError('permission error')
         self.kept, self.lock = self.geometry(), on
 
     def isHardLocked(self):
@@ -81,10 +86,13 @@ class Node(object):
 
 
 class Parm(object):
-    value = None
+    value = ''
 
     def set(self, value):
         self.value = value
+
+    def unexpandedString(self):
+        return self.value
 
 
 class Scene(object):
@@ -99,10 +107,14 @@ class Scene(object):
                 ('/obj/a/skin', 'bonedeform', 'Sop', '/obj/a/load'), ('/obj/Rig', 'subnet', 'Object', None),
                 ('/obj/Rig/b', 'geo', 'Object', None), ('/obj/Rig/b/load', 'file', 'Sop', None),
                 ('/obj/Rig/b/keep_names', 'blast', 'Sop', '/obj/Rig/b/load'), ('/obj/Rig/b/skin', 'bonedeform', 'Sop', '/obj/Rig/b/keep_names'),
+                ('/obj/light1', 'hlight::2.0', 'Object', None), ('/obj/light1/shape', 'file', 'Sop', None),
+                ('/obj/cam', 'cam', 'Object', None), ('/obj/cam/icon', 'file', 'Sop', None),
                 ('/mat', 'mat', 'Manager', None), ('/mat/skin', 'principledshader::2.0', 'Vop', None)):
             self.nodes[path] = Node(self, path, kind, category, source)
-        self.nodes['/obj/a/load'].parm('file').set('parts/a')
-        self.nodes['/obj/Rig/b/load'].parm('file').set('parts/b')
+        self.nodes['/obj/a/load'].parm('file').set('$HIP/parts/a')
+        self.nodes['/obj/Rig/b/load'].parm('file').set('$HIP/parts/b')
+        self.nodes['/obj/light1/shape'].parm('file').set('$HIP/parts/b')
+        self.nodes['/obj/cam/icon'].parm('file').set('defcam.bgeo')
 
     def node(self, path):
         return self.nodes.get(path)
@@ -145,9 +157,10 @@ class WorkerTests(unittest.TestCase):
         report, path = self.write()
         self.assertEqual(report, {'file': 'standalone.hip', 'opened_alone': True, 'objects': 2, 'locked': 2, 'textures_next_to_it': ['skin.png']})
         self.assertEqual(path, os.path.join(self.folder, 'standalone.hip'))
-        self.assertEqual(self.scene.hip, self.folder)                       # opened where no parts/ is
+        self.assertEqual(os.path.normpath(self.scene.hip), os.path.normpath(self.folder))                       # opened where no parts/ is
         self.assertNotIn('/obj/Rig/b/load', self.scene.nodes)               # only the kept names are stored
         self.assertTrue(self.scene.nodes['/obj/a/load'].isHardLocked() and self.scene.nodes['/obj/Rig/b/keep_names'].isHardLocked())
+        self.assertFalse(self.scene.nodes['/obj/cam/icon'].isHardLocked())  # what lights and cameras are made of is left alone
         self.assertFalse(self.scene.nodes['/obj/a/skin'].isHardLocked())    # the skin stays live
         self.assertEqual(self.scene.nodes['/mat/skin'].parm('basecolor_texture').value, '$HIP/skin.png')
 
