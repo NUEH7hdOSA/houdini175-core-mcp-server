@@ -2,7 +2,14 @@
 import json,os,uuid,pathlib,threading,time
 from written_obj import retained_load_return, verify_saved_mesh, replay_returned_mesh, require_returned_replay, retained_rule_lookup, retained_export, retained_load_exception, worker_request_identity
 from native_readback import retained_readbacks, verified_sop_result, required_uv_status, required_normal_status, verified_native_delivery, verified_render, verified_textures
-from windows_worker import CleanupUnconfirmed, installation_job, run_worker, worker_base_path
+from houdini_host import HFS, require_houdini
+try:
+ from windows_worker import CleanupUnconfirmed, installation_job, run_worker, worker_base_path
+except ImportError:
+ if os.name=='nt':raise
+ # Elsewhere run_job stops at require_houdini, before any of these is used.
+ installation_job=run_worker=worker_base_path=None
+ class CleanupUnconfirmed(RuntimeError):pass
 from worker_logs import WorkerLogs
 from limits import job_seconds
 import job_stages
@@ -11,7 +18,6 @@ from sop_controls import require_matches
 from file_security import SecurityError, check_path
 from worker_boundary import obj_exception_status, OBJ_BEFORE, OBJ_RAISED, OBJ_HOM_ERROR, OBJ_PYTHON_ERROR, RequestedNormalsFailed, SopResultUnverified, WorkerTimedOut, SopObjReadbackFailed, SopWorkerAbnormalExit, read_obj_checkpoint
 BASE=pathlib.Path(__file__).resolve().parent
-HFS=pathlib.Path(os.environ['ProgramFiles'])/'Side Effects Software'/'Houdini 17.5.460'
 CLEANUP_UNCONFIRMED = threading.Event()
 def run_job(name,args,hip_approval=None):
  graph=validate_call(name,args)
@@ -48,6 +54,7 @@ def run_job(name,args,hip_approval=None):
   from hip_library import hip_path, worker_request
   hip_path(args['file'])
   args=worker_request(graph, hip_approval)
+ require_houdini()
  with installation_job(HFS) as job:
   return run_admitted_job(name, args, job)
 

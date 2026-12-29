@@ -297,6 +297,10 @@ def write_glb(scene):
             attributes['TEXCOORD_0'] = b.add(FLOAT, 'VEC2', mesh['uvs'], ARRAY_BUFFER)
         if mesh.get('uvs2'):
             attributes['TEXCOORD_1'] = b.add(FLOAT, 'VEC2', mesh['uvs2'], ARRAY_BUFFER)
+        if mesh.get('colors'):                  # linear r, g, b, a of every vertex; a viewer multiplies the material with them
+            if len(mesh['colors']) != 4 * count:
+                raise ValueError('mesh %s needs 4 colour values per vertex' % mesh['name'])
+            attributes['COLOR_0'] = b.add(FLOAT, 'VEC4', mesh['colors'], ARRAY_BUFFER)
         if mesh['skinned']:
             attributes['JOINTS_0'] = b.add(UBYTE if len(skin_joints) < 256 else USHORT, 'VEC4', mesh['joints'], ARRAY_BUFFER)
             attributes['WEIGHTS_0'] = b.add(FLOAT, 'VEC4', mesh['weights'], ARRAY_BUFFER)
@@ -398,6 +402,15 @@ def _accessor(document, blob, index, cache):
     return cache[index]
 
 
+def rgba(values, count):
+    """COLOR_0 values of count vertices as r, g, b, a."""
+    if len(values) == 4 * count:
+        return list(values)
+    if len(values) != 3 * count:
+        raise ValueError('COLOR_0 does not match its vertex count')
+    return [x for i in range(count) for x in list(values[3 * i:3 * i + 3]) + [1.]]
+
+
 def read_glb(data, weight_tolerance=WEIGHT_SUM_TOLERANCE):
     """Parse and check a GLB: header, chunks and 4-byte alignment, buffer views and accessors in range, POSITION
     min/max, indices and joints in range, weight sums of 1, morph target names. Returns {'document', 'joints':
@@ -476,6 +489,9 @@ def read_glb(data, weight_tolerance=WEIGHT_SUM_TOLERANCE):
         out = {'world': world_of(index), 'skinned': 'skin' in node, 'mesh_index': node['mesh'], 'shared_vertices': shared}
         for name in primitive['attributes']:
             out[name] = [v for g in groups for v in _accessor(document, blob, g['attributes'][name], cache)[0]]
+            if name == 'COLOR_0':
+                out[name] = [v for g in groups for v in rgba(_accessor(document, blob, g['attributes'][name], cache)[0],
+                                                             _accessor(document, blob, g['attributes']['POSITION'], cache)[1]['count'])]
         starts, start = [], 0
         for g in groups:
             if _accessor(document, blob, g['attributes']['POSITION'], cache)[1].get('min') is None:
