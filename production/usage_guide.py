@@ -15,7 +15,7 @@ START = (
         'will use.\n'
         '4. Estimate first, fix what it names, then run it by the id of the estimate: sop_graph_job {"base":"r12"}.\n'
         '5. Never resend a request to change it: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
-        '{"job":"r12"}. See usage_guide topic requests.\n'
+        '{"job":"r12"}. Several calls: run_batch. See usage_guide topic requests.\n'
         '6. Replies are short; the rest: job_result {"id","path"}. Lost reply: job_result {}.\n'
         'Which tool:\n'
         '- shapes, body from pictures, sculpt, shape keys, voxels, uv, bake, cloth, rigid bodies, fitting, LOD, textures, '
@@ -326,6 +326,9 @@ TOPICS = {
         'Files: {"job": "r12"} stands for job and sha256 of an earlier job in job_output, assembly sources, model, skin and '
         'so on; add "file" when several fit. For import files the first 8 digits of the SHA-256 are enough. "ref:r12.chains" '
         'as a value puts in that part of a reply. '
+        'save_as with a request that works keeps it under a name for later bases, for your own '
+        'templates. Several calls in one: run_batch, e.g. steps estimate, job {"base": "$1"}, picture_compare with model '
+        '{"job": "$2"}. '
         'Replies: id, ok, warnings, the main numbers; after a patch only what differs from the base (same_as_r12). more lists '
         'what was shortened: job_result {"id": "r12", "path": "simulations[0].cloth"}; path files gives the SHA-256s, * all, '
         'request what was sent. "response": "full" with any call returns everything at once.'),

@@ -347,3 +347,6 @@ request_book.py
 request_patch.py
 tool_calls.py
 test_tool_calls.py
+batch.py
+request_check.py
+test_batch.py

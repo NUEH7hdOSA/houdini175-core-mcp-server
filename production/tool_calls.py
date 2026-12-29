@@ -5,6 +5,7 @@
     {"base": "cloth_drape", ...}                      an example of sop_graph_examples as the start
     {"job": "r12"}                                    a file of that job, anywhere a job and sha256 are asked for
     "ref:r12.chains"                                  a part of that reply as the value of an argument
+    {"save_as": "small_wing"}                         keeps this request under a name, for base
     {"response": "full"}                              the whole reply instead of the short one
 
 Validators, approvals and jobs always see the whole request, exactly as if the client had sent it.
@@ -14,16 +15,17 @@ import copy
 import datetime
 import json
 import os
+import re
 
+import batch
 from input_errors import InputError
-from request_book import ID
+from request_book import ID, NAME
 from request_patch import apply, pick
 
 SETTING = 'BOUNDED_MCP_REPLY'
-CONTROLS = ('patch', 'response')
 FAMILIES = (('sop_graph_job', 'sop_graph_estimate'), ('assembly_job', 'assembly_estimate'))
 # Answers that are texts or live state: neither shortened nor kept.
-TEXTS = frozenset(('tool_help', 'usage_guide', 'sop_graph_examples', 'job_result', 'review_open', 'review_read', 'review_edit',
+TEXTS = frozenset(('run_batch', 'tool_help', 'usage_guide', 'sop_graph_examples', 'job_result', 'review_open', 'review_read', 'review_edit',
                    'review_carry', 'review_export', 'review_import'))
 NOT_KEPT = TEXTS | {'server_status', 'list_import_files', 'list_hip_files', 'session_library'}
 SAMPLES = frozenset(('cop2_soil_job', 'textured_soil_job'))
@@ -67,9 +69,12 @@ def base_request(server, name, base):
         from recipes import EXAMPLES
         if name in FAMILIES[0] and base in EXAMPLES:
             return copy.deepcopy(EXAMPLES[base]['request'])
-        raise InputError('base', 'needs an id of an earlier reply such as r12' + (
-            ', or the name of an example of sop_graph_examples' if name in FAMILIES[0] else ''))
-    entry = server.requests.load(base)
+        entry = server.requests.named(base)
+        if entry is None:
+            raise InputError('base', 'needs an id of an earlier reply such as r12, a name given with save_as (%s)%s' % (
+                ', '.join(server.requests.names()) or 'none yet', ' or an example of sop_graph_examples' if name in FAMILIES[0] else ''))
+    else:
+        entry = server.requests.load(base)
     if entry['tool'] not in family(name):
         raise InputError('base', '%s is a request of %s, not of %s' % (base, entry['tool'], name))
     return entry['arguments']
@@ -167,7 +172,14 @@ def short_call(server, message):
     response = args.pop('response', 'compact' if server.compact else 'full')
     if response not in ('compact', 'full'):
         return _refused(server, message['id'], InputError('response', 'needs compact or full'))
+    if name == batch.TOOL:
+        return _batch(server, message, args, list(tools), response)
     keep = name not in NOT_KEPT
+    save_as = args.pop('save_as', None)
+    if save_as is not None and not (keep and isinstance(save_as, str) and NAME.match(save_as)
+                                    and not ID.match(save_as) and not _example(save_as)):
+        return _refused(server, message['id'], InputError('save_as', 'needs a new name of 3 to 32 lowercase letters, digits or _ (not of an '
+                                                          'example), on a tool whose requests get an id'))
     try:
         whole = written_out(server, name, args, schema) if name not in TEXTS or name.startswith('review_') else args
     except InputError as refused:
@@ -176,10 +188,30 @@ def short_call(server, message):
     if answer is None:
         return None
     if 'error' in answer:
-        return _refusal(server, name, whole, answer, keep, response)
+        return _refusal(server, name, whole, answer, keep, response, schema)
     if name in TEXTS:
         return answer
+    if save_as is not None and not answer['result'].get('isError'):
+        server.requests.save_named(save_as, _entry(name, whole, 'ok', None, None))
     return _answer(server, name, whole, answer, keep, response, args.get('base') if 'patch' in args else None)
+
+
+def _example(name):
+    from recipes import EXAMPLES
+    return name in EXAMPLES
+
+
+def _batch(server, message, args, names, response):
+    params = message['params']
+
+    def call(tool, arguments):
+        inner = dict(params, name=tool, arguments=dict({'response': response}, **arguments))
+        return short_call(server, dict(message, params=inner))
+    try:
+        value = batch.run(args, names, call)
+    except InputError as refused:
+        return _refused(server, message['id'], refused)
+    return {'jsonrpc': '2.0', 'id': message['id'], 'result': {'content': [{'type': 'text', 'text': _dump(value)}], 'isError': False}}
 
 
 def _entry(name, whole, state, reply, job):
@@ -187,7 +219,25 @@ def _entry(name, whole, state, reply, job):
             'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}
 
 
-def _refusal(server, name, whole, answer, keep, response):
+def _explain(error, whole, schema):
+    """Adds the places where the request departs from the schema, when the refusal names none or there are more."""
+    from request_check import problems
+    found = problems(whole, schema)
+    if not found:
+        return
+    data = error.setdefault('data', {})
+    if not data.get('path'):
+        data['path'], reason = found[0]
+        error['message'] = ('%s: %s' % found[0]).lstrip(': ')
+        data.setdefault('reason', reason)
+        found = found[1:]
+    also = ['%s: %s' % (path, reason) for path, reason in found if path != data['path']
+            and not str(data['path']).startswith(path + '.') and not path.startswith(str(data['path']))]
+    if also:
+        data['also'] = also
+
+
+def _refusal(server, name, whole, answer, keep, response, schema):
     """A refused request is kept too, so the client sends only the field to change."""
     error = answer['error']
     ident = None
@@ -196,6 +246,8 @@ def _refusal(server, name, whole, answer, keep, response):
             ident = server.requests.save(_entry(name, whole, 'refused', {'error': error}, None))
         except ValueError:      # not JSON-safe, such as NaN: nothing worth keeping
             ident = None
+    if error.get('code') == -32602:
+        _explain(error, whole, schema)
     if response == 'full':
         if ident:
             error.setdefault('data', {}).update(base=ident)
@@ -256,7 +308,6 @@ def _answer(server, name, whole, answer, keep, response, base=None):
     if keep:
         job = _job_of(reply)
         if job is None and not ok:
-            import re
             found = re.search(r'\bJob ID: ([0-9a-f]{32})\b', text)
             job = found.group(1) if found else None
         try:
@@ -285,7 +336,7 @@ def kept_result(server, args):
     if 'id' not in args:
         if 'path' in args:
             raise InputError('id', 'path needs the id of a reply')
-        return {'newest': server.requests.recent()}
+        return dict({'newest': server.requests.recent()}, **({'saved_as': server.requests.names()} if server.requests.names() else {}))
     entry = server.requests.load(args['id'], 'id')
     ok, path = entry['state'] == 'ok', args.get('path')
     if path is None:

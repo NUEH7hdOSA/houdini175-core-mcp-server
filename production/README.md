@@ -143,6 +143,34 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 | `"sha256": "2d711642"` | 読み込みフォルダのファイルは先頭8文字で足りる。中身が変わっていれば拒否 |
 | `"ref:r12.chains"` | r12 の応答の一部を、引数の値として使う |
 
+`"save_as": "small_wing"` を付けて成功した要求は、その名前で `base` に使えます（`runs/requests/named/`。自動では消えません）。
+
+拒否の応答では、`error.message` が場所と理由、`error.data.base` が直すための元のID、`error.data.also` がほかの間違いです。場所を言わない検査の拒否は、`request_check.py` が型定義と見比べて、場所・使える項目・近い名前を補います。
+
+`run_batch` は、手順（最大12）を順に実行します。
+
+```json
+{"steps": [
+  {"tool": "sop_graph_estimate", "arguments": {"base": "r12", "patch": {"wing.size*": 1.05}}},
+  {"tool": "sop_graph_job", "arguments": {"base": "$1"}},
+  {"tool": "picture_compare", "arguments": {"base": "r9", "model": {"job": "$2"}}}
+]}
+```
+
+失敗した手順で止まります（`keep_going` を true にすると続けます）。クライアントの時間切れを避けるため、約200秒を過ぎたら次の手順を始めず、残りの数を `not_run` に返します。`{"tool", "base", "patches": [...]}` は、同じ元に変更を1つずつ試します。
+
+実測（o200k の数え方。クライアントやモデルにより異なります）：
+
+| 場面 | 変更前 | 変更後 |
+|---|---|---|
+| ツール一覧 | 204,732 | 7,363 |
+| 初期化応答の案内 | 7,661 | 522 |
+| 24束の髪の1束だけを5回直す（要求と応答） | 34,716 | 325 |
+| 見積もりの後の実行の要求（布の作例） | 370 | 6 |
+| `server_status` の応答 | 3,886 | 221 |
+
+変更後は、使うノードの項目を `tool_help` で読む分（6種類で約1,400）が加わります。
+
 短い応答は `reply_text.py` が作ります。成否、ID、警告（どの階層にあっても集めます）、主要な数値を残し、検証の証拠・ハッシュ・決まり文句・長いリストを省きます。省いた場所は `more` に出るので、`job_result {"id", "path"}` で読めます。自分用の短い形が要るツールは、モジュールに `compact(value)` を置きます。`response: "full"` か、起動時の `BOUNDED_MCP_REPLY=full` で全文になります。
 
 ### 目的別の手順を読む（usage_guide）

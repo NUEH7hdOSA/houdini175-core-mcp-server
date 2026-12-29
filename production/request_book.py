@@ -18,6 +18,7 @@ ID = re.compile(r'^r[1-9][0-9]{0,8}\Z')
 REFERENCE = re.compile(r'^ref:(r[1-9][0-9]{0,8})\.(\S{1,200})\Z')
 SHORT_SHA = re.compile(r'^[0-9a-f]{8,63}\Z')
 SHA = re.compile(r'^[0-9a-f]{64}\Z')
+NAME = re.compile(r'^[a-z][a-z0-9_]{2,31}\Z')
 KEEP = 400
 MAX_BYTES = 8 * 1024 * 1024
 FOLDER = 'requests'     # below runs/
@@ -28,6 +29,7 @@ class RequestBook:
         self.folder = folder
         self.memory = {}
         self.last = 0
+        self.names_in_memory = {}
 
     def _path(self, ident):
         return os.path.join(self.folder, ident + '.json')
@@ -87,6 +89,43 @@ class RequestBook:
                 pass
         recent = ', '.join('r%d' % n for n in sorted(set(self._numbers()) | set(self.memory))[-5:])
         raise InputError(where, 'no kept request %s; the newest are %s' % (ident, recent or 'none'))
+
+    # --- requests kept under a name (save_as): a template that patches adapt; never pruned ----------------------------
+
+    def _named_path(self, name):
+        return os.path.join(self.folder, 'named', name + '.json')
+
+    def save_named(self, name, entry):
+        """A later request of the same name replaces the earlier one."""
+        self.names_in_memory[name] = entry
+        if self.folder is not None:
+            try:
+                os.makedirs(os.path.join(self.folder, 'named'), exist_ok=True)
+                with open(self._named_path(name) + '.new', 'w', encoding='utf-8') as out:
+                    out.write(json.dumps(entry, allow_nan=False, ensure_ascii=False))
+                os.replace(self._named_path(name) + '.new', self._named_path(name))
+            except OSError:
+                pass
+
+    def named(self, name):
+        if not isinstance(name, str) or not NAME.match(name):
+            return None
+        if self.folder is not None:
+            try:
+                with open(self._named_path(name), encoding='utf-8') as handle:
+                    return json.loads(handle.read(4 * MAX_BYTES))
+            except (OSError, ValueError):
+                pass
+        return self.names_in_memory.get(name)
+
+    def names(self):
+        found = set(self.names_in_memory)
+        if self.folder is not None:
+            try:
+                found |= set(n[:-5] for n in os.listdir(os.path.join(self.folder, 'named')) if n.endswith('.json') and NAME.match(n[:-5]))
+            except OSError:
+                pass
+        return sorted(found)
 
     def recent(self, count=10):
         out = []
