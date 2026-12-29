@@ -9,25 +9,25 @@ CLIENT_TEXT_LIMIT = 2048  # characters a client may keep of the instructions or 
 
 START = (
         'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file paths.\n'
-        '1. server_status: folders, limits, jobs left (6 per server process unless the user set more).\n'
+        '1. server_status: folders, limits, jobs left.\n'
         '2. usage_guide topic: call order for your goal; sop_graph_examples: ready requests.\n'
-        '3. tools/list is short on purpose. tool_help gives exact parameters: ask only for the node types and blocks you '
+        '3. tools/list is short on purpose. tool_help gives exact parameters: ask only for what you '
         'will use.\n'
         '4. Estimate first, fix what it names, then run it by the id of the estimate: sop_graph_job {"base":"r12"}.\n'
         '5. Never resend a request to change it: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
         '{"job":"r12"}. Several calls: run_batch. See usage_guide topic requests.\n'
         '6. Replies are short; the rest: job_result {"id","path"}. Lost reply: job_result {}.\n'
         'Which tool:\n'
-        '- shapes, body from pictures, sculpt, shape keys, voxels, uv, bake, cloth, rigid bodies, fitting, LOD, textures, '
-        'materials, render, animation, HDA: sop_graph_estimate -> sop_graph_job\n'
+        '- shapes, body from pictures, sculpt, shape keys, uv, bake, cloth, rigid bodies, fitting, LOD, textures, '
+        'materials, render, HDA: sop_graph_estimate -> sop_graph_job\n'
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
-        'inspect_assembly; body proportions: assembly_controls_job\n'
-        '- check files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; clothes through a '
-        'moving body: clothes_check; loose skirts, capes: cloth_motion_job\n'
-        '- match pictures: picture_compare, picture_trace; hair: hair_locks; bones: character_rig; swap a mesh: '
-        'character_swap; whole character: usage_guide topic character\n'
+        'inspect_assembly; proportions: assembly_controls_job\n'
+        '- check files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; torn weights: '
+        'weights_check; clothes in the body: clothes_check, clothes_fit; loose skirts, capes: cloth_motion_job\n'
+        '- match pictures: picture_compare, picture_trace; hair: hair_locks; cross-sections: section_loft; part files: parts_check; bones: character_rig; swap a mesh: '
+        'character_swap; blink, moods: expression_morphs; whole character: topic character\n'
         '- show uvs: uv_view\n'
-        '- existing .hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n'
+        '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
         '- user files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
         '- notes and part names on a model: review_open -> review_read, review_edit, review_carry; JSON: review_export, '
         'review_import\n'
@@ -78,6 +78,21 @@ TOPICS = {
         'static GLB of the output node; exports writes other nodes as bgeo.sc/obj/ply/stl/abc/fbx files. '
         'Small pieces modelled larger and scaled down later: add final_check {scale} and read whether faces '
         'survive at that size.'),
+    'parts': ('bring in many part files at once: check them all, split them into jobs, join them',
+        'Many parts: parts_check (every .obj and .stl of the import folder, or name them) -> correct with_problems: inside_out with certain true is reversed by the plan, '
+        'otherwise look at it (picture_compare or review_open) and reverse it yourself; a size far from the others means other units -> parts_check with requests true -> send jobs[].request '
+        'one by one -> assembly_job with the {job, sha256} of each. One part changed later: send only the job that holds it again, then assembly_job with its new sha256.'),
+    'expressions': ('blinking, mouth shapes and moods for a face, as morph targets for a game',
+        'Expressions: work on the finished character .glb. Find the places in a front view of the head alone (picture_compare with close_up, or picture_trace: x and y of its points) -> '
+        'expression_morphs with eyes, mouth, brows and cut_mouth true when the lips are not apart -> look at the picture: eye colour that stays visible means that inner, outer or bottom lie too far '
+        'in; give both eyes when the face is not exactly symmetric -> change single expressions by their sliders and send the call again for the same model. Do this last: character_swap '
+        'of the head takes the morphs away. The game plays them by name, 0 to 1.'),
+    'sections': ('make a part from a series of cross-sections: torso, sleeve, horn, handle, petal, cape',
+        'Parts through sections: list the cuts you can see or measure along the part, 4 to 8 are usually enough (more where the shape changes quickly, crease true at a sharp step) -> '
+        'section_loft with picture true, several parts in one call -> read warnings (a surface that folds back: give direction [0, 1, 0] to keep the cuts of a torso or skirt level) and closed -> '
+        'picture_compare against your pictures, then change only the sections where it says the outline differs. Sleeve or skirt: ends open, thickness .002 to .005. '
+        'Petal, wing, cape: open true with an outline from edge to edge. To go on in Houdini (sculpt, booleans, bake, HIP): node job_output '
+        '{job, sha256 of the .obj, format obj}; each part is a primitive group. To move with a character: the .glb is a part of character_rig (follow, rigid or chains).'),
     'cloth': ('drape, pin, attach or sew cloth on a body',
         'Drape cloth or a bag on a body: cloth (grid, or your mesh) -> remesh (even triangles, declare '
         'max_points) -> group_box on the points to hold -> sim_cloth with the body on input 1 (<=5000 '
@@ -138,6 +153,8 @@ TOPICS = {
         'voxel_remesh again before sculpting on a stretched place. symmetry x repeats every stroke on the other side; '
         'sculpt_mirror copies a one-sided change (input 0 after, input 1 before). A stroke across the mirror plane (a mouth) starts a '
         'little on the other side, or taper leaves a gap in the middle. '
+        'A face: keep symmetry x on for sockets, cheeks, nose, lips and jaw, in that order, and check it from the front and the side with picture_compare close_up. When only one side came '
+        'out well, sculpt_mirror carries it over; leave wanted differences (a parting, a scar) for the last strokes without symmetry. '
         'Only a part: brush mask (or mask_group) first, '
         'then strokes with mask inside or outside. Read sculpts in the reply: warnings, then strokes (touched, max_move): touched_nothing = the path is far off or masked, '
         'finer_than_the_mesh = larger radius or smaller voxel_size, folded_faces = less strength in more strokes. '
@@ -254,7 +271,8 @@ TOPICS = {
         'geometry with the same points); every point outside them keeps its weights to the bit. '
         'rig.test_pose checks a swing in Houdini and in the GLB/FBX. inspect_assembly with the job_id lists '
         'the file dependencies of the assembled HIP and the parms to edit in it. A new bone tree for one '
-        'mesh: sop_graph_job rig (Capture Proximity).'),
+        'mesh: sop_graph_job rig (Capture Proximity). A .hip to hand over as one file (geometry inside, materials, camera and '
+        'lights): export.standalone_hip true with export.materials and export.render; look_template of this topic is a start.'),
     'proportions': ('change body proportions of a rigged model',
         'Change the proportions of a rigged model: rig.parametric in assembly_job takes one table of joint '
         'positions and section scales and carries weights, morphs and binds along. assembly_controls_job '
@@ -266,7 +284,15 @@ TOPICS = {
         'difference), compare_rebind (only the bones should have moved), motion_check (ground contact, '
         'turned or folded faces and joint determinants through an animation), measurement_report (PNG '
         'silhouettes and values measured in another program, tied to file hashes).'),
+    'weights': ('find and correct skin weights that tear or drag the mesh when the character moves',
+        'Bad weights: weights_check {skin} -> read meshes[].bad_edges and areas[]: where (centre, radius at rest), the two vertices of the worst edge '
+        'with their weights, pulled_apart_by, stray_patch (this joint does not belong there); picture true shows it, colours writes a .glb coloured by '
+        'stretch or by one joint. Then the same call with fix {}: stray patches go, weights are evened out around bad edges only. Where that is not '
+        'enough or takes the wrong joint, fix.rules with near and radius of the area: never or only for joints (a sleeve near a hand: never the hand), '
+        'follow for hard parts, hold for places that must stay. Read fix.bad_edges [before, after] and areas_left. A sharp bend with few faces needs more '
+        'edge loops, not other weights. Clothes and body changed: clothes_check again, because they now move differently.'),
     'clothes_motion': ('keep clothes and ornaments from breaking through the body when the character walks, jumps, squats',
+        'Clothes that cut into the body already at rest or are too tight: clothes_fit first (motions ["walk"] also makes room for the stride); it changes their shape. '
         'Clothes that hold in motion: (assembly_job export glb with body and clothes skinned, or a .glb of the import folder) -> '
         'clothes_check with body, clothes and motions, one garment per call -> read clothes[].where and the worst place -> the same '
         'call with fix {} -> read fix.before, fix.after and fix.warnings -> use {"job": fix.job, "sha256": fix.sha256} as skin for '
@@ -292,8 +318,8 @@ TOPICS = {
         ' (5) Clothes from the inside out: fitted ones as in the example clothes_from_body, loose ones as cloth_attach, hard ornaments from boxes, tubes, curves and '
         'polybevel; fuse (.003) between clip and polyextrude; compare each with its picture before the next. (6) uv and textures: uv_auto, then the paint block (topic turnaround), or bake and surface; head and body with '
         'textures of their own: merge the parts that share one image, then one uv_auto (uv_overlaps, uv_missing: a part brought its own uv or none); arms that hang elsewhere in the picture put their colours on the skirt: '
-        'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone; hair with uv packed; hair and clothes with paint.own_colors 1, so that no eye or hand lands on them; a head of its own with paint.lines = its sheet of normals: eyes, brows and mouth then land on the drawn ones; resolution 2048 keeps thin lines whole; line_match of .5 to .6 is a good fit and much_is_not_shown is normal there (hair hides the scalp), but look at the painted head from close up for steps at the outer ends of the brows and scraps of lashes; a light head: turnaround_body again with target_quads 3000 to 4000, as quad_reduce stops early on a face; put it on the body as in the example head_on_body. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
-        'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. Changing one part of the finished .glb later (new face, other hair, new colours): character_swap; bones, animations and simulated cloth stay. (9) clothes_check per garment with walk, jump and squat, fix '
+        'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone; hair with uv packed; hair and clothes with paint.own_colors 1, so that no eye or hand lands on them; a head of its own with paint.lines = its sheet of normals: eyes, brows and mouth then land on the drawn ones; resolution 2048 keeps thin lines whole; line_match of .5 to .6 is a good fit and much_is_not_shown is normal there (hair hides the scalp), but look at the painted head from close up for steps at the outer ends of the brows and scraps of lashes (cure: ask for the same head in colour with the fringe combed back, paint the face from it with the fringe and side locks left out of the mesh, the hair from the first picture); a light head: turnaround_body again with target_quads 3000 to 4000, as quad_reduce stops early on a face; put it on the body as in the example head_on_body. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
+        'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. Changing one part of the finished .glb later (new face, other hair, new colours): character_swap; bones, animations and simulated cloth stay. (9) weights_check, fix {} where edges tear; then clothes_check per garment with walk, jump and squat, fix '
         '{} where it breaks; a loose skirt or cape: cloth_motion_job. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
         'more Houdini jobs than 6: before step 2 ask the user to start the server with BOUNDED_MCP_JOB_BUDGET, such as 60. Report the numbers of picture_compare and the '
         'open warnings; do not call it finished because a tool ran.'),
@@ -341,7 +367,10 @@ TOPICS = {
         'tell the user its action. When the user listed several folders (libraries.<name>.choices), '
         'session_library switches to one of them by name for this server process after the user approves it. '
         'Never ask for or send a path. When the Houdini jobs (6, or BOUNDED_MCP_JOB_BUDGET) are used up, the user restarts the server (or '
-        'reconnects it in the client); before long work ask them to start it with a higher number; files of earlier jobs stay usable by job_id and sha256.'),
+        'reconnects it in the client); before long work ask them to start it with a higher number; files of earlier jobs stay usable by job_id and sha256. '
+        'Files attached to the chat are not in the import folder, and the server cannot fetch them: ask the user to put them there, or, when you '
+        'can write files and they agree, copy them yourself under new names that start with temp_, then list_import_files. Jobs keep their own copy '
+        'of what they read, so afterwards delete those temp_ copies, and nothing else in the folder.'),
 }
 
 # The first part of a tool description that is longer than CLIENT_TEXT_LIMIT.
@@ -373,7 +402,7 @@ SUMMARIES = {
         'test_pose. Optional variants and rules (which parts show together).\nOptional export: format fbx/glb '
         'or formats, split_names, joint_axes, materials + material_assign, colliders, attachments (points on '
         'the surface tied to a bone), hierarchy (own pivot and parent for static pieces), accessories '
-        '(swinging parts as GLBs with their own skeleton), render with a pose.\ndelivery is always hip_bgeo. Reply: job_id, export.files '
+        '(swinging parts as GLBs with their own skeleton), render with a pose, standalone_hip (one .hip without a parts folder).\ndelivery is always hip_bgeo. Reply: job_id, export.files '
         'with sha256, stages with seconds, and one check per block; a failed job names its stage. '
         'inspect_assembly opens the result again and lists what can be edited; compare_skinned compares its '
         'GLB with another.\nA request template and the full text of this description: usage_guide {"topic": '
@@ -386,6 +415,20 @@ ASSEMBLY_TEMPLATE = {
                'translate': [0, 1.6, 0]}],
     'rig': {'skeleton': {'file': 'character.glb', 'sha256': '0' * 64}},
     'export': {'format': 'glb', 'hierarchy': [{'mesh': 'hat', 'parent_bone': 'Head'}]},
+}
+
+LOOK_TEMPLATE = {
+    'parts': [{'id': 'body', 'source': {'job': '0' * 32, 'sha256': '0' * 64}, 'max_points': 20000},
+              {'id': 'trim', 'source': {'job': '1' * 32, 'sha256': '0' * 64}, 'max_points': 5000, 'translate': [0, 0.5, 0]}],
+    'export': {'format': 'glb', 'standalone_hip': True,
+               'materials': [{'name': 'paint', 'base_color': [0.6, 0.05, 0.04], 'roughness': 0.35},
+                             {'name': 'steel', 'base_color': [0.55, 0.56, 0.58], 'metallic': 1, 'roughness': 0.5}],
+               'material_assign': [{'part': 'body', 'material': 'paint'}, {'part': 'trim', 'material': 'steel'}],
+               'render': {'camera': {'position': [2.2, 1.6, 3.2], 'look_at': [0, 0.5, 0], 'focal': 50},
+                          'light': {'type': 'area', 'position': [2.5, 3, 2.5], 'look_at': [0, 0.5, 0], 'intensity': 25},
+                          'extra_lights': [{'type': 'area', 'position': [-3, 1.5, 2], 'look_at': [0, 0.5, 0], 'intensity': 4},
+                                           {'type': 'area', 'position': [0, 2.5, -3], 'look_at': [0, 0.5, 0], 'intensity': 6}],
+                          'environment': 0.3, 'resolution': [640, 480], 'samples': 4, 'engine': 'pbrraytrace'}},
 }
 
 
@@ -415,9 +458,11 @@ def usage_call(args, descriptions):
         raise ValueError('unknown topic %r; one of %s' % (topic, ', '.join(list(TOPICS) + sorted(SUMMARIES))))
     if topic in ('assembly', 'assembly_job'):
         value['request_template'] = ASSEMBLY_TEMPLATE
+        value['look_template'] = LOOK_TEMPLATE
         value['template_note'] = ('The shape of an assembly_job request, not a runnable one: a skinned GLB of the import '
                                   'folder with a hat from an earlier job on its Head bone. Put in your own files, '
-                                  'hashes, job id and bone name, then call assembly_estimate.')
+                                  'hashes, job id and bone name, then call assembly_estimate. look_template: a material '
+                                  'per part, key, fill and rim light, camera, and one .hip with all of it.')
     return value
 
 

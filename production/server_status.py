@@ -167,6 +167,7 @@ class StatusBook:
         return dict(record, request_sha256=digest, server_instance=self.instance)
 
     def status(self, server):
+        from houdini_host import status as host_status
         now = self.clock()
         return {
             'server': server.server_name, 'version': '0.5.0', 'server_instance': self.instance, 'process_id': os.getpid(),
@@ -180,6 +181,7 @@ class StatusBook:
             'jobs': {'budget': server.job_budget, 'used': server.jobs, 'remaining': max(0, server.job_budget - server.jobs),
                      'note': 'Houdini jobs per server process; list tools, server_status and job_result do not count. '
                              'When none remain, the user restarts the MCP server.'},
+            'houdini': host_status(server.host_state()) if hasattr(server, 'host_state') else None,
             'note': 'The server answers one call at a time, so this reply also means no job is running now.',
             'last_job': self.last_job,
             'results_kept': len(self.results),

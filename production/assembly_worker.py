@@ -300,5 +300,9 @@ def main():
    from skinned_files import kind
    report['rig']['skeleton']=_fingerprint(os.path.join(out,'rig','skeleton'+(kind(spec['rig']['skeleton']['file']) or '.json')))
    report['rig'].update(unit_info)
+ if spec.get('export',{}).get('standalone_hip'):
+  from assembly_standalone import write_standalone
+  report['export']['standalone_hip'],alone=write_standalone(hou,spec,os.path.join(out,'export'),_cook)
+  report['export']['files'][os.path.basename(alone)]=_fingerprint(alone)
  with open(os.path.join(out,'ASSEMBLY.json'),'w') as handle:json.dump(report,handle,indent=2)
 if __name__=='__main__':main()

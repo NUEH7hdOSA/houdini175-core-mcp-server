@@ -60,10 +60,11 @@ def _material_paths(geo):
     return None
 
 
-def mesh_data(geo, label, skin, offsets, world, table=None):
+def mesh_data(geo, label, skin, offsets, world, table=None, colors=False):
     """(writer mesh, check info) for one mesh. skin: (per-point {bone: weight}, joint index) or None;
     offsets: [(morph name, flat per-point offsets)]; world: object matrix (static meshes) or None; table: a
-    MaterialTable giving each primitive's material (one primitive per material, polygons kept in order within it)."""
+    MaterialTable giving each primitive's material (one primitive per material, polygons kept in order within it);
+    colors: write Cd and Alpha as COLOR_0."""
     polygons, corners = _polygons(geo, label)
     groups = [None] * len(polygons)
     if table is not None:
@@ -74,21 +75,28 @@ def mesh_data(geo, label, skin, offsets, world, table=None):
     uv = _attribute(geo, 'uv', 2)
     uv2 = _attribute(geo, 'uv2', 2)
     normal = _attribute(geo, 'N', 3)
-    keyed = [a for a in (uv, uv2, normal) if a[0] == 'vertex']
+    cd = _attribute(geo, 'Cd', 3) if colors else (None, 0, None)
+    alpha = _attribute(geo, 'Alpha', 1) if colors else (None, 0, None)
+    keyed = [a for a in (uv, uv2, normal, cd, alpha) if a[0] == 'vertex']
     keys = None
     if keyed:
-        keys = [tuple(_value(a[0], a[1], a[2], w, None, c) if a[0] == 'vertex' else None for a, w in ((uv, 2), (uv2, 2), (normal, 3)))
+        keys = [tuple(_value(a[0], a[1], a[2], w, None, c) if a[0] == 'vertex' else None for a, w in ((uv, 2), (uv2, 2), (normal, 3), (cd, 3), (alpha, 1)))
                 for polygon in corners for c in polygon]
     points, kept, indices = triangulate(polygons, keys)
     P = geo.pointFloatAttribValues('P')
     positions, normals = [], [] if normal[0] else None
+    tints = [] if cd[0] or alpha[0] else None
     uvs, uvs2 = [] if uv[0] else None, [] if uv2[0] else None
-    for point, key in zip(points, kept if keys is not None else [(None, None, None)] * len(points)):
+    for point, key in zip(points, kept if keys is not None else [(None,) * 5] * len(points)):
         positions.extend(P[3 * point:3 * point + 3])
         for values, attrib, slot in ((uvs, uv, 0), (uvs2, uv2, 1)):
             if values is not None:
                 u, v = key[slot] if attrib[0] == 'vertex' else _value(attrib[0], attrib[1], attrib[2], 2, point, None)
                 values.extend((u, 1. - v))
+        if tints is not None:
+            for attrib, slot, width in ((cd, 3, 3), (alpha, 4, 1)):
+                got = (1.,) * width if attrib[0] is None else key[slot] if attrib[0] == 'vertex' else _value(attrib[0], attrib[1], attrib[2], width, point, None)
+                tints.extend(min(1., max(0., x)) for x in got)
         if normals is not None:
             n = key[2] if normal[0] == 'vertex' else _value(normal[0], normal[1], normal[2], 3, point, None)
             length = math.sqrt(sum(x * x for x in n))
@@ -105,7 +113,7 @@ def mesh_data(geo, label, skin, offsets, world, table=None):
             primitives.append({'material': group, 'indices': list(indices[start:end])})
         start = end
     mesh = {'name': label, 'world': world, 'skinned': skin is not None, 'positions': positions, 'normals': normals,
-            'uvs': uvs, 'uvs2': uvs2, 'indices': indices, 'primitives': primitives,
+            'uvs': uvs, 'uvs2': uvs2, 'colors': tints, 'indices': indices, 'primitives': primitives,
             'targets': [(name, [o for p in points for o in values[3 * p:3 * p + 3]]) for name, values in offsets]}
     trimmed, most = [], 0
     if skin is not None:
@@ -121,7 +129,8 @@ def mesh_data(geo, label, skin, offsets, world, table=None):
     info = {'polygons': polygons, 'P': P, 'points': points, 'skin': skin, 'offsets': offsets, 'world': world,
             'corners': corners, 'keys': keys,
             'trimmed_points': sum(1 for t in trimmed if t > 0), 'largest_trimmed_share': max(trimmed or [0.]),
-            'most_influences': most, 'normals': normals is not None, 'uvs': uvs is not None}
+            'most_influences': most, 'normals': normals is not None, 'uvs': uvs is not None,
+            'colors_left_out': not colors and any(find('Cd') is not None for find in (geo.findVertexAttrib, geo.findPointAttrib))}
     return mesh, info
 
 
@@ -140,11 +149,14 @@ def compare(read, mesh, info):
     if worst > POSITION_TOLERANCE:
         raise ValueError('positions differ by %.6g' % worst)
     result = {'vertices': len(pos) // 3, 'triangles': len(tri) // 3, 'position_max_error': worst,
-              'normals': 'NORMAL' in read, 'uvs': 'TEXCOORD_0' in read, 'uvs2': 'TEXCOORD_1' in read}
+              'normals': 'NORMAL' in read, 'uvs': 'TEXCOORD_0' in read, 'uvs2': 'TEXCOORD_1' in read,
+              'vertex_colors': 'COLOR_0' in read}
+    if info.get('colors_left_out'):
+        result['vertex_colors_left_out'] = 'Cd is there; export.vertex_colors true writes it'
     if [(p['material'], len(p['indices'])) for p in read['primitives']] != [(p.get('material'), len(p['indices'])) for p in mesh.get('primitives') or [mesh]]:
         raise ValueError('primitives or their materials differ from the scene')
     result['primitives'] = [{'material': p['material'], 'triangles': len(p['indices']) // 3} for p in read['primitives']]
-    for name, key in (('NORMAL', 'normals'), ('TEXCOORD_0', 'uvs'), ('TEXCOORD_1', 'uvs2')):
+    for name, key in (('NORMAL', 'normals'), ('TEXCOORD_0', 'uvs'), ('TEXCOORD_1', 'uvs2'), ('COLOR_0', 'colors')):
         if (name in read) != (mesh.get(key) is not None):
             raise ValueError('%s differs from the scene' % name)
         if name in read:
@@ -472,7 +484,7 @@ def _meshes(hou, plan, regions, joint_index, cook, export, table):
             points, _ = weights(geo, len(regions))
             skin = ([dict((regions[r][0], w) for r, w in entry) for entry in points], joint_index)
         offsets = [(morph, _offsets(geo, attribute, kind)) for morph, attribute in pairs]
-        mesh, info = mesh_data(geo, name, skin, offsets, None if part['skin'] else tuple(obj.worldTransform().asTuple()), table)
+        mesh, info = mesh_data(geo, name, skin, offsets, None if part['skin'] else tuple(obj.worldTransform().asTuple()), table, bool(export.get('vertex_colors')))
         if export.get('morph_normals') and pairs:
             from assembly_morph_normals import add_morph_normals
             try:

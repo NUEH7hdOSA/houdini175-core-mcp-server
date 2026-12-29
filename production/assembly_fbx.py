@@ -19,7 +19,7 @@ GLB_FILE = 'assembly.glb'
 FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments', 'morph_normals', 'hierarchy', 'accessories', 'glb_patch'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'vertex_colors', 'standalone_hip', 'colliders', 'render', 'attachments', 'morph_normals', 'hierarchy', 'accessories', 'glb_patch'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
@@ -88,6 +88,16 @@ def validate_export(value, part_ids=(), rig=None, skinned=(), morphed=()):
     if 'textures' in value and 'glb' not in formats:
         raise InputError('export.textures', 'only changes the GLB: add "glb" to the formats')
     result['textures'] = str(textures)
+    if 'vertex_colors' in value:
+        if type(value['vertex_colors']) is not bool:
+            raise InputError('export.vertex_colors', 'needs true or false')
+        if 'glb' not in formats:
+            raise InputError('export.vertex_colors', 'only changes the GLB: add "glb" to the formats')
+        result['vertex_colors'] = value['vertex_colors']
+    if 'standalone_hip' in value:
+        if type(value['standalone_hip']) is not bool:
+            raise InputError('export.standalone_hip', 'needs true or false')
+        result['standalone_hip'] = value['standalone_hip']
     if 'colliders' in value:
         if not rig:
             raise InputError('export.colliders', 'needs a rig')
@@ -160,7 +170,8 @@ def expected_files(spec):
         + ([RENDER] if 'render' in spec['export'] else []) + sorted(texture_files(spec)) \
         + ['accessory_%s.glb' % a['id'] for a in spec['export'].get('accessories') or []] \
         + (['joint_axes.json'] if 'glb' in spec['export']['formats'] and 'rig' in spec else []) \
-        + (['patched.glb'] if 'glb_patch' in spec['export'] else [])
+        + (['patched.glb'] if 'glb_patch' in spec['export'] else []) \
+        + (['standalone.hip'] if spec['export'].get('standalone_hip') else [])
 
 
 def naming(mode):
@@ -292,6 +303,8 @@ def check_report(spec, report, folder):
             read_glb(handle.read())
         if (export.get('glb_patch') or {}).get('checked') is not True:
             raise ValueError('the patched GLB was not read back')
+    if spec['export'].get('standalone_hip') and (export.get('standalone_hip') or {}).get('opened_alone') is not True:
+        raise ValueError('the standalone HIP was not opened on its own')
     if 'render' in spec['export']:
         from assembly_render import FILE as RENDER
         from render_png import read_png
