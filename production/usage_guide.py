@@ -418,11 +418,11 @@ LOOK_TEMPLATE = {
               {'id': 'trim', 'source': {'job': '1' * 32, 'sha256': '0' * 64}, 'max_points': 5000, 'translate': [0, 0.5, 0]}],
     'export': {'format': 'glb', 'standalone_hip': True,
                'materials': [{'name': 'paint', 'base_color': [0.6, 0.05, 0.04], 'roughness': 0.35},
-                             {'name': 'steel', 'base_color': [0.55, 0.56, 0.58], 'metallic': 1, 'roughness': 0.3}],
+                             {'name': 'steel', 'base_color': [0.55, 0.56, 0.58], 'metallic': 1, 'roughness': 0.5}],
                'material_assign': [{'part': 'body', 'material': 'paint'}, {'part': 'trim', 'material': 'steel'}],
                'render': {'camera': {'position': [2.2, 1.6, 3.2], 'look_at': [0, 0.5, 0], 'focal': 50},
                           'light': {'type': 'area', 'position': [2.5, 3, 2.5], 'look_at': [0, 0.5, 0], 'intensity': 25},
-                          'extra_lights': [{'type': 'area', 'position': [-3, 1.5, 2], 'look_at': [0, 0.5, 0], 'intensity': 8},
+                          'extra_lights': [{'type': 'area', 'position': [-3, 1.5, 2], 'look_at': [0, 0.5, 0], 'intensity': 4},
                                            {'type': 'area', 'position': [0, 2.5, -3], 'look_at': [0, 0.5, 0], 'intensity': 6}],
                           'environment': 0.3, 'resolution': [640, 480], 'samples': 4, 'engine': 'pbrraytrace'}},
 }
