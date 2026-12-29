@@ -11,14 +11,14 @@ START = (
         'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file '
         'paths.\n1. server_status: folders ready or not, limits, jobs '
         'left.\n2. usage_guide: call order for your goal by topic, and full tool descriptions; '
-        'sop_graph_examples: ready requests to adapt. Both start no Houdini. This text may be cut by your '
-        'client, those replies are not.\n3. Before each job send the same arguments to its estimate tool, fix '
+        'sop_graph_examples: ready requests to adapt. Both start no Houdini. '
+        '\n3. Before each job send the same arguments to its estimate tool, fix '
         'what it names (error.data.path), then send the job once.\n4. Lost reply: job_result with '
         'request_sha256, do not resend.\nWhich tool:\n- geometry, body from front/side/back pictures, sculpting, shape keys, voxels, auto uv, map baking, cloth, rigid bodies, fitting, LOD, textures, '
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; skin weights that tear: weights_check; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; skin weights that tear: weights_check; clothes breaking through a moving body: clothes_check; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; parts through cross-sections: section_loft; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- user notes on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -68,6 +68,12 @@ TOPICS = {
         'static GLB of the output node; exports writes other nodes as bgeo.sc/obj/ply/stl/abc/fbx files. '
         'Small pieces modelled larger and scaled down later: add final_check {scale} and read whether faces '
         'survive at that size.'),
+    'sections': ('make a part from a series of cross-sections: torso, sleeve, horn, handle, petal, cape',
+        'Parts through sections: list the cuts you can see or measure along the part, 4 to 8 are usually enough (more where the shape changes quickly, crease true at a sharp step) -> '
+        'section_loft with picture true, several parts in one call -> read warnings (a surface that folds back: give direction [0, 1, 0] to keep the cuts of a torso or skirt level) and closed -> '
+        'picture_compare against your pictures, then change only the sections where it says the outline differs. Sleeve or skirt: ends open, thickness .002 to .005. '
+        'Petal, wing, cape: open true with an outline from edge to edge. To go on in Houdini (sculpt, booleans, bake, HIP): node job_output '
+        '{job, sha256 of the .obj, format obj}; each part is a primitive group. To move with a character: the .glb is a part of character_rig (follow, rigid or chains).'),
     'cloth': ('drape, pin, attach or sew cloth on a body',
         'Drape cloth or a bag on a body: cloth (grid, or your mesh) -> remesh (even triangles, declare '
         'max_points) -> group_box on the points to hold -> sim_cloth with the body on input 1 (<=5000 '
