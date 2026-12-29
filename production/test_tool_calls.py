@@ -52,6 +52,7 @@ class PatchTests(unittest.TestCase):
             self.assertEqual(self.changed({path: [1, 1, 1]})['nodes'][0]['params']['size'], [1, 1, 1], path)
         self.assertEqual(self.changed({'wing': {'size': [3, 3, 3], 'center': [0, 1, 0]}})['nodes'][0]['params'],
                          {'size': [3, 3, 3], 'center': [0, 1, 0]})
+        self.assertEqual(self.changed({'nodes': {'wing': {'size*': 2}}})['nodes'][0]['params'], {'size': [2, 4, 8]})
         self.assertEqual(self.changed({'wing.type': 'sphere'})['nodes'][0]['type'], 'sphere')
 
     def test_multiply_add_append_replace_and_remove(self):
