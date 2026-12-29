@@ -43,6 +43,9 @@ weights_check.py
 section_loft.py
 test_vertex_colors.py
 parts_check.py
+expression_morphs.py
+test_expression_morphs.py
+EXPRESSIONS.md
 test_parts_check.py
 test_section_loft.py
 test_weights_check.py

@@ -18,7 +18,7 @@ START = (
         'materials, render, animation, new HDA: sop_graph_estimate -> sop_graph_job\n- put parts together, '
         'bones, weights, morphs, spring chains, game FBX/GLB: assembly_estimate -> assembly_job; look inside '
         'the result: inspect_assembly; several body proportions: assembly_controls_job\n- check finished '
-        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; skin weights that tear: weights_check; clothes through the body: clothes_check, clothes_fit; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; cross-sections: section_loft; many part files: parts_check; bones and weights: character_rig; swap a mesh: character_swap; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
+        'files without Houdini: compare_skinned, compare_rebind, motion_check, measurement_report; torn skin weights: weights_check; clothes through the body: clothes_check, clothes_fit; loose skirts and capes: cloth_motion_job\n- match reference pictures: picture_compare, picture_trace; hair: hair_locks; cross-sections: section_loft; many part files: parts_check; bones and weights: character_rig; swap a mesh: character_swap; blink, moods: expression_morphs; whole character: usage_guide topic character\n- show the uvs to the user: uv_view\n- existing '
         '.hip: list_hip_files -> hip_inspect_job -> hip_edit_job or hip_rig_job\n- user files: '
         'list_import_files; user HDAs: hda_library_job; another folder: session_library\n- user notes on a 3D model, named parts: review_open -> review_read, review_edit, review_carry (new model); as JSON for others: review_export, review_import\nUnits: metres, Y up, '
         "degrees, 24 fps. VEX, HScript, and HDA or .hip files with code need the user's approval: say so "
@@ -72,6 +72,11 @@ TOPICS = {
         'Many parts: parts_check (every .obj and .stl of the import folder, or name them) -> correct with_problems: inside_out with certain true is reversed by the plan, '
         'otherwise look at it (picture_compare or review_open) and reverse it yourself; a size far from the others means other units -> parts_check with requests true -> send jobs[].request '
         'one by one -> assembly_job with the {job, sha256} of each. One part changed later: send only the job that holds it again, then assembly_job with its new sha256.'),
+    'expressions': ('blinking, mouth shapes and moods for a face, as morph targets for a game',
+        'Expressions: work on the finished character .glb. Find the places in a front view of the head alone (picture_compare with close_up, or picture_trace: x and y of its points) -> '
+        'expression_morphs with eyes, mouth, brows and cut_mouth true when the lips are not apart -> look at the picture: eye colour that stays visible means that inner, outer or bottom lie too far '
+        'in; give both eyes when the face is not exactly symmetric -> change single expressions by their sliders and send the call again for the same model. Do this last: character_swap '
+        'of the head takes the morphs away. The game plays them by name, 0 to 1.'),
     'sections': ('make a part from a series of cross-sections: torso, sleeve, horn, handle, petal, cape',
         'Parts through sections: list the cuts you can see or measure along the part, 4 to 8 are usually enough (more where the shape changes quickly, crease true at a sharp step) -> '
         'section_loft with picture true, several parts in one call -> read warnings (a surface that folds back: give direction [0, 1, 0] to keep the cuts of a torso or skirt level) and closed -> '
