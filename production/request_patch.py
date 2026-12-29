@@ -128,7 +128,7 @@ def _put(request, box, key, value, how, where, default):
         else:
             box[key] = _scaled(old, value, where)
         return None
-    if how == '' and exists and isinstance(box[key], dict) and isinstance(value, dict):
+    if how == '' and exists and isinstance(box[key], (dict, list)) and isinstance(value, dict):     # in a list by id or name
         for name, inner in value.items():
             _change(request, box[key], name, inner, where, default)
         return None
