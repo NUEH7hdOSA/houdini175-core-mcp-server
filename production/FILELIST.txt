@@ -184,6 +184,7 @@ assembly_colliders.py
 assembly_regions.py
 test_assembly_regions.py
 assembly_render.py
+assembly_standalone.py
 assembly_glb_patch.py
 assembly_fbx.py
 fbx_ascii.py
@@ -198,6 +199,7 @@ test_cloth_pins.py
 test_assembly_chains.py
 test_chain_export.py
 test_assembly_render.py
+test_standalone_hip.py
 test_colliders.py
 test_weights_and_fbx_pose.py
 test_assembly_fbx.py

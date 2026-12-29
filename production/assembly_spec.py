@@ -905,6 +905,10 @@ def assembly_schema():
                                                      'vertex_colors': {'type': 'boolean', 'default': False,
                                                                        'description': 'GLB: write Cd and Alpha as vertex colours (COLOR_0, linear). Viewers multiply the '
                                                                                       'material with them, so leave it out when Cd only holds masks'},
+                                                     'standalone_hip': {'type': 'boolean', 'default': False,
+                                                                        'description': 'also write standalone.hip, one file that opens on another computer without the parts '
+                                                                                       'folder: geometry locked inside, bones, morphs and materials live, with render also '
+                                                                                       'the camera and lights; material PNGs lie next to it'},
                                                      'morph_normals': {'default': False, 'oneOf': [
                                                          {'type': 'boolean'}, {'type': 'string', 'enum': ['turn']},
                                                          {'type': 'object', 'additionalProperties': False, 'properties': {

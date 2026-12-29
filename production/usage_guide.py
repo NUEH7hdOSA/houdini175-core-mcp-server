@@ -143,6 +143,8 @@ TOPICS = {
         'voxel_remesh again before sculpting on a stretched place. symmetry x repeats every stroke on the other side; '
         'sculpt_mirror copies a one-sided change (input 0 after, input 1 before). A stroke across the mirror plane (a mouth) starts a '
         'little on the other side, or taper leaves a gap in the middle. '
+        'A face: keep symmetry x on for sockets, cheeks, nose, lips and jaw, in that order, and check it from the front and the side with picture_compare close_up. When only one side came '
+        'out well, sculpt_mirror carries it over; leave wanted differences (a parting, a scar) for the last strokes without symmetry. '
         'Only a part: brush mask (or mask_group) first, '
         'then strokes with mask inside or outside. Read sculpts in the reply: warnings, then strokes (touched, max_move): touched_nothing = the path is far off or masked, '
         'finer_than_the_mesh = larger radius or smaller voxel_size, folded_faces = less strength in more strokes. '
@@ -259,7 +261,8 @@ TOPICS = {
         'geometry with the same points); every point outside them keeps its weights to the bit. '
         'rig.test_pose checks a swing in Houdini and in the GLB/FBX. inspect_assembly with the job_id lists '
         'the file dependencies of the assembled HIP and the parms to edit in it. A new bone tree for one '
-        'mesh: sop_graph_job rig (Capture Proximity).'),
+        'mesh: sop_graph_job rig (Capture Proximity). A .hip to hand over as one file (geometry inside, materials, camera and '
+        'lights): export.standalone_hip true with export.materials and export.render; look_template of this topic is a start.'),
     'proportions': ('change body proportions of a rigged model',
         'Change the proportions of a rigged model: rig.parametric in assembly_job takes one table of joint '
         'positions and section scales and carries weights, morphs and binds along. assembly_controls_job '
@@ -331,7 +334,10 @@ TOPICS = {
         'tell the user its action. When the user listed several folders (libraries.<name>.choices), '
         'session_library switches to one of them by name for this server process after the user approves it. '
         'Never ask for or send a path. When the Houdini jobs (6, or BOUNDED_MCP_JOB_BUDGET) are used up, the user restarts the server (or '
-        'reconnects it in the client); before long work ask them to start it with a higher number; files of earlier jobs stay usable by job_id and sha256.'),
+        'reconnects it in the client); before long work ask them to start it with a higher number; files of earlier jobs stay usable by job_id and sha256. '
+        'Files attached to the chat are not in the import folder, and the server cannot fetch them: ask the user to put them there, or, when you '
+        'can write files and they agree, copy them yourself under new names that start with temp_, then list_import_files. Jobs keep their own copy '
+        'of what they read, so afterwards delete those temp_ copies, and nothing else in the folder.'),
 }
 
 # The first part of a tool description that is longer than CLIENT_TEXT_LIMIT.
@@ -363,7 +369,7 @@ SUMMARIES = {
         'test_pose. Optional variants and rules (which parts show together).\nOptional export: format fbx/glb '
         'or formats, split_names, joint_axes, materials + material_assign, colliders, attachments (points on '
         'the surface tied to a bone), hierarchy (own pivot and parent for static pieces), accessories '
-        '(swinging parts as GLBs with their own skeleton), render with a pose.\ndelivery is always hip_bgeo. Reply: job_id, export.files '
+        '(swinging parts as GLBs with their own skeleton), render with a pose, standalone_hip (one .hip without a parts folder).\ndelivery is always hip_bgeo. Reply: job_id, export.files '
         'with sha256, stages with seconds, and one check per block; a failed job names its stage. '
         'inspect_assembly opens the result again and lists what can be edited; compare_skinned compares its '
         'GLB with another.\nA request template and the full text of this description: usage_guide {"topic": '
@@ -376,6 +382,20 @@ ASSEMBLY_TEMPLATE = {
                'translate': [0, 1.6, 0]}],
     'rig': {'skeleton': {'file': 'character.glb', 'sha256': '0' * 64}},
     'export': {'format': 'glb', 'hierarchy': [{'mesh': 'hat', 'parent_bone': 'Head'}]},
+}
+
+LOOK_TEMPLATE = {
+    'parts': [{'id': 'body', 'source': {'job': '0' * 32, 'sha256': '0' * 64}, 'max_points': 20000},
+              {'id': 'trim', 'source': {'job': '1' * 32, 'sha256': '0' * 64}, 'max_points': 5000, 'translate': [0, 0.5, 0]}],
+    'export': {'format': 'glb', 'standalone_hip': True,
+               'materials': [{'name': 'paint', 'base_color': [0.6, 0.05, 0.04], 'roughness': 0.35},
+                             {'name': 'steel', 'base_color': [0.55, 0.56, 0.58], 'metallic': 1, 'roughness': 0.3}],
+               'material_assign': [{'part': 'body', 'material': 'paint'}, {'part': 'trim', 'material': 'steel'}],
+               'render': {'camera': {'position': [2.2, 1.6, 3.2], 'look_at': [0, 0.5, 0], 'focal': 50},
+                          'light': {'type': 'area', 'position': [2.5, 3, 2.5], 'look_at': [0, 0.5, 0], 'intensity': 25},
+                          'extra_lights': [{'type': 'area', 'position': [-3, 1.5, 2], 'look_at': [0, 0.5, 0], 'intensity': 8},
+                                           {'type': 'area', 'position': [0, 2.5, -3], 'look_at': [0, 0.5, 0], 'intensity': 15}],
+                          'environment': 0.3, 'resolution': [640, 480], 'samples': 4, 'engine': 'pbrraytrace'}},
 }
 
 
@@ -405,9 +425,11 @@ def usage_call(args, descriptions):
         raise ValueError('unknown topic %r; one of %s' % (topic, ', '.join(list(TOPICS) + sorted(SUMMARIES))))
     if topic in ('assembly', 'assembly_job'):
         value['request_template'] = ASSEMBLY_TEMPLATE
+        value['look_template'] = LOOK_TEMPLATE
         value['template_note'] = ('The shape of an assembly_job request, not a runnable one: a skinned GLB of the import '
                                   'folder with a hat from an earlier job on its Head bone. Put in your own files, '
-                                  'hashes, job id and bone name, then call assembly_estimate.')
+                                  'hashes, job id and bone name, then call assembly_estimate. look_template: a material '
+                                  'per part, key, fill and rim light, camera, and one .hip with all of it.')
     return value
 
 
