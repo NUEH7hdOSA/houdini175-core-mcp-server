@@ -7,6 +7,7 @@
 A figure is scaled to the height the model has in the same view and moved a little until the outlines cover each other
 best.  Pictures are taken as parallel projections.  No Houdini, no numpy.  Python 3 (parent).
 """
+import operator
 import re
 
 import compare_skinned as cs
@@ -22,6 +23,7 @@ MAX_VIEWS = 12
 MASK_SIDE = 768       # a picture is thinned to at most this many pixels per side before the figure is cut out
 LINE_SHARE, LINE_ROWS = .6, .012     # a floor line: runs over this share of the width, at most this share of the height thick
 FIT_ROWS = 160        # height of the outlines while they are laid over each other
+FINE_ROWS = 640       # and once they are nearly there
 VIEW_NOTE = ('Views are named by where the viewer stands: front, left, back, right (the own sides of the character: left shows its left '
              'side), side (either one, found by the outline), top, bottom, turn<degrees> from the front towards its left hand (turn30, turn330), '
              'also with up or down (turn30up20).')
@@ -67,11 +69,11 @@ def _missing(where):
     raise CompareRefused(where, 'needs numbers')
 
 
-def model_request(value):
-    """{'source', 'meshes', 'box'} of the model argument."""
+def model_request(value, sourced=True):
+    """{'source', 'meshes', 'box'} of the model argument; sourced False: only meshes and box, for a part of a model."""
     if not isinstance(value, dict) or set(value) - {'file', 'job', 'sha256', 'meshes', 'box'}:
         raise CompareRefused('model', 'takes file or job, with sha256; optional meshes and box')
-    out = {'source': source(dict((k, value[k]) for k in ('file', 'job', 'sha256') if k in value), 'model', FILE, '.glb or .obj'),
+    out = {'source': source(dict((k, value[k]) for k in ('file', 'job', 'sha256') if k in value), 'model', FILE, '.glb or .obj') if sourced else None,
            'meshes': None, 'box': None}
     if 'meshes' in value:
         names = value['meshes']
@@ -329,6 +331,9 @@ def _cut(mask, a, b, c, d, step, left, top):
 
 # ---- laying over ----------------------------------------------------------------------------------------------------
 
+DIGITS = b'0' + b'1' * 255
+
+
 class Figure(object):
     """One view of a picture.  left, top: picture pixel of the mask corner; step: picture pixels per mask pixel."""
 
@@ -342,19 +347,41 @@ class Figure(object):
         dx, dy, out = shift[0], shift[1], []
         columns = [int(((x + .5 - dx) * step) // self.step) for x in range(width)]
         inside = [(x, c) for x, c in enumerate(columns) if 0 <= c < len(self.mask[0])]
-        lead, picks = (inside[0][0], [c for _, c in inside]) if inside else (0, [])
+        if not inside:
+            return [0] * height
+        last = inside[-1]
+        pick, known = operator.itemgetter(*[c for _, c in inside] + [last[1]]), {}
         for y in range(height):
             r = int(((y + .5 - dy) * step) // self.step)
-            if not 0 <= r < len(self.mask) or not picks:
+            if not 0 <= r < len(self.mask):
                 out.append(0)
                 continue
-            row = self.mask[r]
-            out.append(int(''.join('1' if row[c] else '0' for c in picks), 2) << (width - lead - len(picks)))
+            if r not in known:          # the last column is taken twice, so that there are always several, and dropped again
+                known[r] = int(bytes(pick(self.mask[r])).translate(DIGITS), 2) >> 1 << (width - 1 - last[0])
+            out.append(known[r])
         return out
 
 
 def _bits(face, width, height):
-    return [int(''.join('1' if t >= 0 else '0' for t in face[y * width:(y + 1) * width]), 2) for y in range(height)]
+    whole = ''.join(['1' if t >= 0 else '0' for t in face])
+    return [int(whole[y * width:(y + 1) * width], 2) for y in range(height)]
+
+
+def _ends(rows):
+    """(per row (first, last) column of the outline or None, the same per column)."""
+    width = FINE_ROWS
+    level = [(width - r.bit_length(), width - (r & -r).bit_length()) if r else None for r in rows]
+    first, last, seen = [None] * width, [None] * width, 0
+    for order, out in ((range(len(rows)), first), (range(len(rows) - 1, -1, -1), last)):
+        seen = 0
+        for y in order:
+            new = rows[y] & ~seen
+            seen |= new
+            while new:
+                low = new & -new
+                out[width - low.bit_length()] = y
+                new ^= low
+    return level, [None if a is None else (a, b) for a, b in zip(first, last)]
 
 
 def overlap(a, b):
@@ -366,7 +393,8 @@ def overlap(a, b):
 class Fit(object):
     """A figure over the model.  scale: metres per picture pixel; x, y: view coordinates (metres) of the figure's corner."""
 
-    def __init__(self, figure, model, turn, up):
+    def __init__(self, figure, model, turn, up, near=None):
+        """near: the Fit of the same figure over a model that is almost the same; only small corrections are looked for then."""
         self.figure, self.model, self.turn, self.up_angle = figure, model, turn, up
         self.view = look_mesh.View(turn, up)
         self.box = left, bottom, right, top = look_mesh.bounds(model, self.view)
@@ -377,7 +405,13 @@ class Fit(object):
         step = size / FIT_ROWS
         middle, centre = (left + right) / 2., (bottom + top) / 2.
         corner = middle - size / 2., centre + size / 2.
-        drawing = look_mesh.Drawing(model, self.view, corner[0], corner[1], step, FIT_ROWS, FIT_ROWS)
+        self.fine = look_mesh.Fine(model, self.view, self.box) if len(model.triangles) > look_mesh.LARGE else None
+        self.size = max(tall, wide)
+        if near:
+            self.overlap, self.scale, self.x, self.y = 0., near.scale, near.x, near.y
+            self._settle(corner, size)
+            return
+        drawing = self.draw(corner[0], corner[1], step, FIT_ROWS, FIT_ROWS)
         solid = _bits(drawing.face, FIT_ROWS, FIT_ROWS)
         best = None
         x, y = middle - base * figure.width / 2., (centre + base * figure.height / 2.) if flat else top
@@ -393,7 +427,41 @@ class Fit(object):
                 if best is None or value > best[0] + 1e-9:
                     best = value, scale, px, py
         self.overlap, self.scale, self.x, self.y = best
-        self.size = max(tall, wide)
+        self._settle(corner, size)
+
+    def _settle(self, corner, size):
+        """Size and place to a fraction of a step: row by row and column by column the ends of both outlines agree on the whole."""
+        step, figure = size / FINE_ROWS, self.figure
+        solid = _bits(self.draw(corner[0], corner[1], step, FINE_ROWS, FINE_ROWS).face, FINE_ROWS, FINE_ROWS)
+        mine = _ends(solid)
+        rows = lambda s, x, y: figure.bits(step / s, ((x - corner[0]) / step, (corner[1] - y) / step), FINE_ROWS, FINE_ROWS)
+        now = rows(self.scale, self.x, self.y)
+        kept = overlap(now, solid)
+        self.overlap = self.overlap or kept
+        for _ in range(3):
+            seen = [(side, a - b, b) for side, (one, two) in enumerate(zip(mine, _ends(now))) for p, q in zip(one, two) if p and q for a, b in zip(p, q)]
+            if len(seen) < 40:
+                break
+            limit = 2.5 * sorted(abs(d) for _, d, _ in seen)[len(seen) // 2] + 1
+            middle = (self.x + figure.width * self.scale / 2. - corner[0]) / step, (corner[1] - self.y + figure.height * self.scale / 2.) / step
+            # off = shift of its axis + growth * distance from the middle
+            seen = [(side, d, at - middle[side]) for side, d, at in seen if abs(d) <= limit]
+            count = [sum(side == k for side, _, _ in seen) + 1e-6 for k in (0, 1)]
+            mean = [[sum(v[n] for v in seen if v[0] == k) / count[k] for n in (1, 2)] for k in (0, 1)]
+            growth = sum((d - mean[k][0]) * (f - mean[k][1]) for k, d, f in seen) / max(sum((f - mean[k][1]) ** 2 for k, _, f in seen), 1e-6)
+            shift = [mean[k][0] - growth * mean[k][1] for k in (0, 1)]
+            scale = self.scale * (1 + growth)
+            x = self.x + shift[0] * step - (scale - self.scale) * figure.width / 2.
+            y = self.y - shift[1] * step + (scale - self.scale) * figure.height / 2.
+            now = rows(scale, x, y)
+            found = overlap(now, solid)
+            if found <= kept:
+                break
+            kept, self.scale, self.x, self.y, self.overlap = found, scale, x, y, found
+
+    def draw(self, left, top, step, width, height):
+        """The model in this view."""
+        return (self.fine.draw if self.fine else look_mesh.Drawing)(*(() if self.fine else (self.model, self.view)) + (left, top, step, width, height))
 
     def from_picture(self, px, py):
         """View coordinates (metres) of a place in the picture (pixels)."""

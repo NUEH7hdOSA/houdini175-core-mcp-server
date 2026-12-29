@@ -70,7 +70,11 @@ def limits():
     import section_loft
     import expression_morphs
     import parts_check
+    import hair_refine
     import look_mesh
+    import mesh_untangle
+    import picture_fit
+    import picture_marks
     import picture_trace
     import picture_views
     import surface_spec
@@ -127,7 +131,8 @@ def limits():
                         'vertices_x_times': clothes_check.MAX_WORK},
         'clothes_check': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
                           'vertices_x_times': clothes_check.MAX_WORK},
-        'picture_compare': {'views': picture_views.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'pixels_per_picture': measurement_report.MAX_PIXELS},
+        'picture_compare': {'views': picture_views.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'pixels_per_picture': look_mesh.MAX_PIXELS,
+                            'parts': picture_marks.MAX_PARTS, 'landmarks': picture_marks.MAX_LANDMARKS},
         'picture_trace': {'lines': picture_trace.MAX_LINES, 'points_per_line': picture_trace.MAX_POINTS, 'points_returned_per_line': picture_trace.MAX_COUNT},
         'character_rig': {'parts': character_rig.MAX_PARTS, 'vertices': character_rig.MAX_VERTICES, 'chains': character_rig.MAX_CHAINS,
                           'bones_per_chain': character_rig.MAX_LINKS, 'bones': character_rig.MAX_BONES},
@@ -136,7 +141,9 @@ def limits():
         'section_loft': {'parts': section_loft.MAX_PARTS, 'sections_per_part': section_loft.MAX_SECTIONS, 'places_per_outline': section_loft.MAX_OUTLINE,
                          'faces': section_loft.MAX_QUADS},
         'hair_locks': {'locks': hair_locks.MAX_LOCKS, 'locks_with_fill': hair_locks.MAX_ALL, 'triangles': hair_locks.MAX_TRIANGLES,
-                       'points_per_path': hair_locks.MAX_PATH},
+                       'points_per_path': hair_locks.MAX_PATH, 'sections_per_lock': hair_locks.MAX_SECTIONS, 'refine_rounds': hair_refine.MAX_ROUNDS},
+        'picture_fit': {'rounds': picture_fit.MAX_ROUNDS, 'seconds_until_last_round': picture_fit.SECONDS},
+        'mesh_untangle': {'triangles': mesh_untangle.MAX_TRIANGLES, 'rounds': mesh_untangle.MAX_ROUNDS},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},

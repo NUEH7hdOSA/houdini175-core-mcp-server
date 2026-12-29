@@ -148,7 +148,7 @@ def source_bytes(source, where, runs, import_folder=None):
             record = _read_json(written)
             # a tool may have written several files; the record itself names the first
             record = next((f for f in record.get('files') or [] if isinstance(f, dict) and f.get('sha256') == source['sha256']), record)
-            if record.get('sha256') != source['sha256'] or not FILE_RE.match(str(record.get('file'))):
+            if record.get('sha256') != source['sha256'] or not FILE_RE.match(re.sub(r'\.obj\Z', '.glb', str(record.get('file')))):
                 raise CompareRefused(where + '.sha256', 'job %s lists no .glb with that SHA-256' % source['job'])
             return _checked_bytes(os.path.join(run, 'artifacts', 'export', record['file']),
                                   'job %s %s' % (source['job'], record['file']), source['sha256'], where)
@@ -170,8 +170,8 @@ def source_bytes(source, where, runs, import_folder=None):
 
 
 def written_record(run):
-    """The record of a .glb a tool of this server wrote itself (clothes_check, weights_check, character_rig, character_swap, hair_locks, cloth_motion_job, section_loft, clothes_fit, expression_morphs), or None."""
-    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json', 'WEIGHTS.json', 'LOFT.json', 'FITTED.json', 'EXPRESSIONS.json')) if os.path.isfile(path)), None)
+    """The record of a .glb a tool of this server wrote itself (clothes_check, weights_check, character_rig, character_swap, hair_locks, cloth_motion_job, section_loft, clothes_fit, expression_morphs, or an .obj or .glb of mesh_untangle and picture_fit), or None."""
+    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json', 'WEIGHTS.json', 'LOFT.json', 'FITTED.json', 'EXPRESSIONS.json', 'EDITED.json')) if os.path.isfile(path)), None)
 
 
 def _checked_bytes(path, label, sha256, where):
@@ -186,7 +186,7 @@ def _checked_bytes(path, label, sha256, where):
 
 # ---- lenient reader --------------------------------------------------------------------------------------------
 
-def read_skinned(data, triangles=False):
+def read_skinned(data, triangles=False, most=None):
     """{'joints': {name: {'world', 'inverse_bind', 'parent'}}, 'meshes': {name: mesh}} from any triangle GLB.
 
     mesh: {'skinned', 'world', 'P' [xyz...], 'N', 'UV', 'influences' [[(joint name, weight)]], 'targets'
@@ -298,8 +298,8 @@ def read_skinned(data, triangles=False):
         if 'colours' in out:
             out['colours'] += [1.] * (4 * (len(out['P']) // 3) - len(out['colours']))
         total += len(out['P']) // 3
-        if total > MAX_VERTICES:
-            raise ValueError('more than %d vertices' % MAX_VERTICES)
+        if total > (most or MAX_VERTICES):
+            raise ValueError('more than %d vertices' % (most or MAX_VERTICES))
         meshes[name] = out
     return {'joints': joints, 'meshes': meshes, 'parents': parent, 'nodes': nodes, 'worlds': worlds,
             'document': document, 'blob': blob, 'cache': cache}

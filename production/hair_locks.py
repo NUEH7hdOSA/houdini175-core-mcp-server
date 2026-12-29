@@ -14,7 +14,9 @@ import uuid
 import character_rig as cr
 import compare_skinned as cs
 import glb_io
+import hair_check
 import hair_fit
+import hair_refine
 import picture_views as pv
 from compare_skinned import CompareRefused
 from picture_trace import spaced
@@ -25,10 +27,14 @@ MAX_ALL = 400           # with mirrored and blended ones
 MAX_PATH = 32
 MAX_TRIANGLES = 100000
 FINE = 48               # places a path is smoothed to
-KEYS = {'locks', 'fill', 'center', 'head', 'cap', 'sides', 'segments', 'uv', 'chain_links', 'material', 'seed', 'name', 'fit'}
+KEYS = {'locks', 'fill', 'center', 'head', 'cap', 'sides', 'segments', 'uv', 'chain_links', 'material', 'seed', 'name', 'fit', 'covers', 'separate', 'groups'}
 SHAPE = {'width': (.0005, 5., .03), 'thickness': (.0002, 5., .012), 'root': (.05, 2., .6), 'tip': (0., 2., 0.), 'belly': (.05, .95, .3),
          'ridge': (0., 1., .4), 'twist': (-1080., 1080., 0.)}
-LOCK = {'name', 'path', 'mirror'} | set(SHAPE)
+LENGTH = .1, 4.
+GROUP = {'name', 'locks', 'length', 'width', 'thickness'}
+MAX_SECTIONS = 12
+SECTION = {'width': (0., 4.), 'thickness': (0., 4.), 'twist': (-1080., 1080.)}
+LOCK = {'name', 'path', 'mirror', 'sections', 'length'} | set(SHAPE)
 FILL = {'from', 'to', 'count', 'vary'}
 
 
@@ -47,6 +53,58 @@ def _name(value, where, taken):
         raise CompareRefused(where, 'needs its own name of small letters, digits and _, starting with a letter')
     taken.add(value)
     return value
+
+
+def _sections(value, where):
+    """[(at, width, thickness, twist)] with None for what a section leaves open."""
+    if not isinstance(value, list) or not 1 <= len(value) <= MAX_SECTIONS:
+        raise CompareRefused(where, 'needs 1 to %d sections {at, width, thickness, twist}' % MAX_SECTIONS)
+    out = []
+    for n, item in enumerate(value):
+        at = '%s[%d]' % (where, n)
+        if not isinstance(item, dict) or 'at' not in item or set(item) - {'at'} - set(SECTION) or len(item) < 2:
+            raise CompareRefused(at, 'needs at (0 root to 1 tip) and width, thickness or twist')
+        out.append((pv.number(item['at'], 0, 1, None, at + '.at'),) + tuple(pv.number(item.get(k), low, high, None, '%s.%s' % (at, k)) for k, (low, high) in SECTION.items()))
+        if out[-1][0] is None or n and out[-1][0] <= out[-2][0]:
+            raise CompareRefused(at + '.at', 'needs numbers that grow from section to section')
+    if all(s[1] == 0 for s in out) and any(s[1] is not None for s in out):
+        raise CompareRefused(where, 'at least one width must be above 0')
+    return out
+
+
+def longer(path, factor):
+    """The path from its root, cut or run on until it is factor times as long."""
+    if factor == 1:
+        return path
+    steps = [math.dist(a, b) for a, b in zip(path, path[1:])]
+    if factor > 1:
+        more = (factor - 1) * sum(steps) / steps[-1]
+        return path + [tuple(b + more * (b - a) for a, b in zip(path[-2], path[-1]))]
+    left, out = factor * sum(steps), [path[0]]
+    for a, b, step in zip(path, path[1:], steps):
+        if step >= left:
+            return out + [tuple(p + left / step * (q - p) for p, q in zip(a, b))]
+        out.append(b)
+        left -= step
+    return out
+
+
+def _groups(value, locks, taken):
+    """Changes the locks of every group by its factors."""
+    if not isinstance(value, list) or len(value) > MAX_LOCKS:
+        raise CompareRefused('groups', 'needs a list of {name, locks} with length, width or thickness')
+    names = set()
+    for n, item in enumerate(value):
+        where = 'groups[%d]' % n
+        if not isinstance(item, dict) or set(item) - GROUP or not {'name', 'locks'} <= set(item):
+            raise CompareRefused(where, 'needs name and locks; optional length, width, thickness (factors, 1 changes nothing)')
+        _name(item['name'], where + '.name', names)
+        if not isinstance(item['locks'], list) or not item['locks'] or any(not isinstance(k, str) or k not in taken for k in item['locks']):
+            raise CompareRefused(where + '.locks', 'needs names of locks')
+        length, width, thickness = (pv.number(item.get(k), LENGTH[0], LENGTH[1], 1., '%s.%s' % (where, k)) for k in ('length', 'width', 'thickness'))
+        for lock in locks:
+            if lock['name'] in item['locks'] or lock['name'][-2:] == '_m' and lock['name'][:-2] in item['locks']:
+                lock.update(path=longer(lock['path'], length), width=lock['width'] * width, thickness=lock['thickness'] * thickness)
 
 
 def validate(args):
@@ -78,10 +136,14 @@ def validate(args):
             raise CompareRefused(where + '.path', 'two places in a row are the same')
         for key, (low, high, default) in SHAPE.items():
             lock[key] = pv.number(item.get(key), low, high, default, '%s.%s' % (where, key))
+        lock['path'] = longer(lock['path'], pv.number(item.get('length'), LENGTH[0], LENGTH[1], 1., where + '.length'))
+        lock['sections'] = _sections(item['sections'], where + '.sections') if 'sections' in item else None
         spec['locks'].append(lock)
         if lock['mirror']:
             _name(lock['name'] + '_m', where + '.name', taken)
-            spec['locks'].append(dict(lock, name=lock['name'] + '_m', path=[(-x, y, z) for x, y, z in lock['path']], twist=-lock['twist']))
+            spec['locks'].append(dict(lock, name=lock['name'] + '_m', path=[(-x, y, z) for x, y, z in lock['path']], twist=-lock['twist'],
+                                      sections=lock['sections'] and [(a, w, h, None if turn is None else -turn) for a, w, h, turn in lock['sections']]))
+    _groups(args.get('groups', []), spec['locks'], taken)
     fill, total = args.get('fill', []), len(spec['locks'])
     if not isinstance(fill, list):
         raise CompareRefused('fill', 'needs a list')
@@ -115,6 +177,10 @@ def validate(args):
         if not all(a < b for a, b in zip(low, high)):
             raise CompareRefused('cap', 'low must lie below high on every axis')
         spec['cap'] = {'low': low, 'high': high, 'lift': pv.number(cap.get('lift'), 0, 1, .003, 'cap.lift')}
+    spec['covers'] = hair_check.validate(args['covers'], spec['head'] is not None) if 'covers' in args else []
+    spec['separate'] = args.get('separate', False)
+    if type(spec['separate']) is not bool:
+        raise CompareRefused('separate', 'needs true or false')
     spec['fit'] = hair_fit.validate(args['fit'], taken, spec['head'] is not None) if 'fit' in args else None
     return spec
 
@@ -132,6 +198,12 @@ def tool_schema():
         'locks': {'type': 'array', 'minItems': 1, 'maxItems': MAX_LOCKS, 'items': {'type': 'object', 'required': ['name', 'path'], 'additionalProperties': False, 'properties': dict(
             shape, name=name, path={'type': 'array', 'items': vec, 'minItems': 2, 'maxItems': MAX_PATH,
                                     'description': 'root to tip in metres, such as a path of picture_trace; a smooth curve is laid through it. Begin a little inside the head'},
+            length={'type': 'number', 'minimum': LENGTH[0], 'maximum': LENGTH[1], 'default': 1, 'description': 'factor: the lock is cut or runs on at its tip'},
+            sections={'type': 'array', 'minItems': 1, 'maxItems': MAX_SECTIONS, 'description': 'the lock section by section, in place of root, tip, belly and twist: what lies between runs smoothly', 'items': {
+                'type': 'object', 'required': ['at'], 'additionalProperties': False, 'properties': {
+                    'at': {'type': 'number', 'minimum': 0, 'maximum': 1, 'description': '0 root, 1 tip'}, 'width': {'type': 'number', 'minimum': 0, 'maximum': 4, 'description': 'share of the width of the lock'},
+                    'thickness': {'type': 'number', 'minimum': 0, 'maximum': 4, 'description': 'share of its thickness; left out everywhere: as width'},
+                    'twist': {'type': 'number', 'minimum': -1080, 'maximum': 1080, 'description': 'degrees the flat side is turned there'}}}},
             mirror={'type': 'boolean', 'default': False, 'description': 'also make it on the other side (x to -x), called <name>_m'})}},
         'fill': {'type': 'array', 'items': {'type': 'object', 'required': ['from', 'to', 'count'], 'additionalProperties': False, 'properties': {
             'from': name, 'to': name, 'count': {'type': 'integer', 'minimum': 1, 'maximum': 40},
@@ -146,7 +218,11 @@ def tool_schema():
         'segments': {'type': 'integer', 'minimum': 2, 'maximum': 32, 'default': 8, 'description': 'steps along a lock; a lock has about 2 x sides x segments triangles'},
         'uv': {'type': 'string', 'enum': ['shared', 'own', 'packed'], 'default': 'shared', 'description': 'v runs from the root (1, top of the picture) to the tip (0). shared: every lock shows the whole picture '
                '(one drawn strand serves all); own: each lock has its own column; packed: each lock has a place of its own in its true size, for paint, bake and surface'},
-        'fit': hair_fit.schema(name),
+        'groups': {'type': 'array', 'items': {'type': 'object', 'required': ['name', 'locks'], 'additionalProperties': False, 'properties': dict(
+            {'name': name, 'locks': {'type': 'array', 'items': name, 'minItems': 1}}, **dict((k, {'type': 'number', 'minimum': LENGTH[0], 'maximum': LENGTH[1], 'default': 1}) for k in ('length', 'width', 'thickness')))},
+            'description': 'locks changed together by factors, such as {"name": "bangs", "locks": [...], "length": 1.05, "width": 0.95}; mirrored ones follow'},
+        'fit': hair_fit.schema(name), 'covers': hair_check.schema(),
+        'separate': {'type': 'boolean', 'default': False, 'description': 'lift locks that pass through another one over it (not those in fit.keep)'},
         'chain_links': {'type': 'integer', 'minimum': 0, 'maximum': 6, 'default': 3, 'description': 'bones per lock in chains of the reply; 0: none'},
         'material': material, 'seed': {'type': 'integer', 'minimum': 0, 'maximum': 65535, 'default': 0}, 'name': dict(name, default='hair', description='file name without .glb')}}
 
@@ -201,7 +277,12 @@ def blend(one, two, t, center):
         away = tuple(((1 - t) * ra + t * rb) * k for k in turned) if turned else tuple((1 - t) * m + t * n for m, n in zip(a, b))
         path.append((center[0] + away[0], center[1] + away[1] + (1 - t) * low[0] + t * low[1], center[2] + away[2]))
     out = dict((k, (1 - t) * one[k] + t * two[k]) for k in SHAPE)
-    out['path'] = path
+    out['path'], out['sections'] = path, None
+    if one.get('sections') or two.get('sections'):
+        out['sections'] = []
+        for k in range(MAX_SECTIONS):
+            at = k / (MAX_SECTIONS - 1.)
+            out['sections'].append((at,) + tuple((1 - t) * a + t * b for a, b in zip(_profile(one, at), _profile(two, at))))
     return out
 
 
@@ -239,27 +320,61 @@ def frames(path, center):
 
 
 def _profile(lock, t):
+    """(width, thickness, twist) at t: shares of those of the lock, and degrees."""
     belly = lock['belly']
     low, share = (lock['root'], t / belly) if t < belly else (lock['tip'], (1 - t) / (1 - belly))
-    return low + (1 - low) * math.sin(min(1., share) * math.pi / 2)
+    size = low + (1 - low) * math.sin(min(1., share) * math.pi / 2)
+    if not lock.get('sections'):
+        return size, size, lock['twist'] * t
+    width = _between([(s[0], s[1]) for s in lock['sections'] if s[1] is not None], t, lock['root'], lock['tip'], size)
+    return (width, _between([(s[0], s[2]) for s in lock['sections'] if s[2] is not None], t, lock['root'], lock['tip'], width),
+            _between([(s[0], s[3]) for s in lock['sections'] if s[3] is not None], t, 0., None, lock['twist'] * t))
+
+
+def _between(known, t, first, last, other):
+    """The value at t of a smooth line through known [(at, value)] that does not swing beyond them; first and last: the ends where none are
+    given (last None: as the last one known); other: when nothing is known."""
+    if not known:
+        return other
+    known = ([] if known[0][0] <= 0 else [(0., first)]) + known + ([] if known[-1][0] >= 1 else [(1., known[-1][1] if last is None else last)])
+    steps = [(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(known, known[1:])]
+    slopes = [steps[0]] + [0. if a * b <= 0 else 2 * a * b / (a + b) for a, b in zip(steps, steps[1:])] + [steps[-1]]
+    k = max(0, min(len(steps) - 1, sum(at <= t for at, _ in known) - 1))
+    (a, one), (b, two) = known[k], known[k + 1]
+    wide, s = b - a, (t - a) / (b - a)
+    return (one * (1 + 2 * s) * (1 - s) ** 2 + two * s * s * (3 - 2 * s) + wide * (slopes[k] * s * (1 - s) ** 2 - slopes[k + 1] * s * s * (1 - s)))
+
+
+def _pointed(lock):
+    return _profile(lock, 1.)[0] <= 1e-6
+
+
+def rings(lock, path, center):
+    """[(place, across, outward, half width, thickness)] along the path; the flat side turned as the lock says."""
+    out = []
+    for k, (p, across, outward) in enumerate(frames(path, center)):
+        width, thick, turn = _profile(lock, k / (len(path) - 1.))
+        c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+        across, outward = tuple(c * a + s * b for a, b in zip(across, outward)), tuple(c * b - s * a for a, b in zip(across, outward))
+        out.append((p, across, outward, .5 * max(width, 0.) * lock['width'], .6667 * max(thick, 0.) * lock['thickness']))
+    return out
 
 
 def tube(lock, path, center, sides, segments):
     """(points, uv, triangles, first point of each place that two points share) of one closed lock."""
-    pointed, points, uv, triangles, twin = lock['tip'] <= 0, [], [], [], {}
-    rows = frames(path, center)
+    pointed, points, uv, triangles, twin = _pointed(lock), [], [], [], {}
+    rows = rings(lock, path, center)
     for k in range(segments if pointed else segments + 1):
         t = k / float(segments)
-        (p, across, outward), size, turn = rows[k], _profile(lock, t), math.radians(lock['twist'] * t)
-        c, s = math.cos(turn), math.sin(turn)
-        across, outward = tuple(c * a + s * b for a, b in zip(across, outward)), tuple(c * b - s * a for a, b in zip(across, outward))
+        p, across, outward, half, thick = rows[k]
+        half, thick = max(half, 1e-6), max(thick, 1e-6)
         for i in range(sides + 1):
             angle = 2 * math.pi * i / sides - math.pi / 2       # begins in the middle of the inner side, where the uv seam hides
             x, y = math.cos(angle), math.sin(angle)
             y = (1 - lock['ridge']) * y + lock['ridge'] * (1 - abs(x)) if y > 0 else .5 * y   # flatter towards the head
             if i == sides:
                 twin[len(points)] = len(points) - sides
-            points.append(tuple(p[a] + .5 * size * (lock['width'] * x * across[a] + 1.333 * lock['thickness'] * y * outward[a]) for a in range(3)))
+            points.append(tuple(p[a] + half * x * across[a] + thick * y * outward[a] for a in range(3)))
             uv.append((i / float(sides), 1. - t))
     ring = sides + 1
     for k in range(segments - 1 if pointed else segments):
@@ -319,6 +434,26 @@ class Head(object):
         return [tuple(self.points[v][k] + box['lift'] * flat[3 * v + k] for k in range(3)) for v in used], [tuple(new[v] for v in t) for t in kept]
 
 
+def compact(reply):
+    """What an AI needs first of a reply: the file, what the check found, how near the pictures are."""
+    if 'check' not in reply:
+        return reply
+    check, fit = reply['check'], reply.get('fit')
+    seen = {'through': ['%s %s' % tuple(t['locks']) for t in check['through'][:3]], 'sunk': [s['name'] for s in check['sunk'][:3]]}
+    seen = dict([(k, v + (['%d in all' % check[k + '_in_all']] if check[k + '_in_all'] > len(v) else [])) for k, v in seen.items()],
+                off_head=dict((k, v['most']) for k, v in check.get('off_head', {}).items()), covers=dict((c['name'], c['covered']) for c in check.get('covers', ())))
+    out = dict((k, reply[k]) for k in ('job', 'file', 'sha256', 'delivered_to_export_folder', 'warnings') if k in reply)
+    out.update(locks=reply['locks_in_all'], triangles=sum(m['triangles'] for m in reply['meshes']), check=seen)
+    if reply['chains']:
+        out['chains'] = [c['name'] for c in reply['chains']]
+    if fit:
+        out['fit'] = {'overlap': dict((v['view'], v['overlap']) for v in fit['views'])}
+        if 'refined' in fit:
+            out['fit'].update(hair_overlap=dict((v['view'], [v['before'], v['after']]) for v in fit['refined']['hair_overlap']),
+                              not_met=[dict((k, p[k]) for k in ('view', 'only_in', 'thickness', 'at')) for p in fit['refined']['not_met'][:3]])
+    return out
+
+
 # ---- tool -----------------------------------------------------------------------------------------------------------
 
 def _mesh(name, points, uv, triangles, normals):
@@ -330,6 +465,8 @@ def build(locks, spec, head, warnings):
     """The locks as one mesh: points, uv, triangles, normals; owner: the lock of each point; paths and sizes (girth, length)
     of the locks; moved: how many were pushed out of the head."""
     out = {'points': [], 'uv': [], 'triangles': [], 'normals': [], 'owner': [], 'paths': [], 'sizes': [], 'moved': 0}
+    if spec['separate']:
+        locks = hair_check.separated(locks, lambda lock: rings(lock, smooth_path(lock['path'], 2 * spec['segments'] + 1), spec['center']), spec['fit']['keep'] if spec['fit'] else (), spec['center'])
     for n, lock in enumerate(locks):
         path = smooth_path(lock['path'], FINE)
         if head:
@@ -371,9 +508,12 @@ def run(args, runs, import_folder=None):
     locks, fitted = filled(spec), None
     if spec['fit']:
         figures = pv.load_figures(spec['fit']['pictures'], spec['fit']['tolerance'], runs, import_folder)
-        locks, fitted = hair_fit.run(spec['fit'], locks, lambda now: build(now, spec, head, []), (head.points, head.triangles) if head else None, figures)
-        fitted['locks'] = [{'name': lock['name'], 'path': [[round(v, 4) for v in p] for p in lock['path']]} for lock in locks if lock['given']]
+        locks, fitted = hair_fit.run(spec['fit'], locks, lambda now: build(now, dict(spec, separate=False), head, []), (head.points, head.triangles) if head else None, figures, dict(spec, cap_mesh=head.cap(spec['cap']) if spec['cap'] else None))
+        fitted['locks'] = [{'name': lock['name'], 'width': round(lock['width'], 4), 'path': [[round(v, 4) for v in p] for p in lock['path']]} for lock in locks if lock['given']]
     hair = build(locks, spec, head, warnings)
+    found = hair_check.look([hair_check.Ringed(lock['name'], rings(lock, path, spec['center'])) for lock, path in zip(locks, hair['paths'])], head, .25 * head.tall if head else 0.)
+    if spec['covers']:
+        found['covers'] = hair_check.covered(spec['covers'], model, hair)
     points, uv, sizes, cap = hair['points'], hair['uv'], hair['sizes'], None
     if spec['cap']:
         P, T = head.cap(spec['cap'])
@@ -416,7 +556,7 @@ def run(args, runs, import_folder=None):
     low, high = [min(p[k] for p in points) for k in range(3)], [max(p[k] for p in points) for k in range(3)]
     reply = {'job': job, 'file': name, 'sha256': digest, 'bytes': len(data), 'locks_in_all': len(locks), 'locks': listed, 'pushed_out_of_the_head': hair['moved'],
              'meshes': [{'name': m['name'], 'vertices': len(m['positions']) // 3, 'triangles': len(m['primitives'][0]['indices']) // 3} for m in meshes],
-             'bounds': {'low': [round(v, 4) for v in low], 'high': [round(v, 4) for v in high]}, 'chains': chains, **({'fit': fitted} if fitted else {}), 'warnings': warnings, 'started_houdini': False,
+             'bounds': {'low': [round(v, 4) for v in low], 'high': [round(v, 4) for v in high]}, 'check': found, 'chains': chains, **({'fit': fitted} if fitted else {}), 'warnings': warnings, 'started_houdini': False,
              'use': '{"job", "sha256"} is a model for picture_compare and a part for character_rig: bind chains with chains of this reply for long hair, bind rigid with bone head for short '
                     'hair. To change the hair send the locks again with other numbers.'}
     if deliver_exports(os.path.join(runs, job), job, folder='export'):

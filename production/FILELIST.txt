@@ -345,6 +345,7 @@ test_clothes_check.py
 CLOTHES_IN_MOTION.md
 look_mesh.py
 picture_views.py
+picture_marks.py
 picture_compare.py
 picture_trace.py
 body_joints.py
@@ -356,7 +357,14 @@ test_job_budget.py
 CHARACTER_FROM_PICTURES.md
 hair_locks.py
 hair_fit.py
+hair_refine.py
+hair_check.py
 test_hair_locks.py
+mesh_edit.py
+mesh_untangle.py
+test_mesh_untangle.py
+picture_fit.py
+test_picture_fit.py
 character_swap.py
 test_character_swap.py
 tool_texts.py
