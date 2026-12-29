@@ -22,7 +22,7 @@ import os
 import re
 import struct
 
-from glb_io import BIN_CHUNK, JSON_CHUNK, MAGIC, _accessor, compose, inverse, multiply
+from glb_io import BIN_CHUNK, JSON_CHUNK, MAGIC, _accessor, compose, inverse, multiply, rgba
 
 MAX_BYTES = 256 * 1024 * 1024
 MAX_VERTICES = 400000
@@ -265,6 +265,9 @@ def read_skinned(data, triangles=False):
             out['P'] += P
             out['N'] += _accessor(document, blob, attributes['NORMAL'], cache)[0] if 'NORMAL' in attributes else [0.] * (3 * count)
             out['UV'] += _accessor(document, blob, attributes['TEXCOORD_0'], cache)[0] if 'TEXCOORD_0' in attributes else [0.] * (2 * count)
+            if 'COLOR_0' in attributes:           # r, g, b, a; white where another primitive has none
+                tint = out.setdefault('colours', [])
+                tint += [1.] * (4 * (len(out['P']) // 3 - count) - len(tint)) + rgba(_accessor(document, blob, attributes['COLOR_0'], cache)[0], count)
             out['ids'] += [(p, v) for v in range(count)]
             if skin_names is not None:
                 J = _accessor(document, blob, attributes['JOINTS_0'], cache)[0] if 'JOINTS_0' in attributes else [0] * (4 * count)
@@ -292,6 +295,8 @@ def read_skinned(data, triangles=False):
                 values += [0.] * (start - len(values)) + offsets
         for values in out['targets'].values():
             values += [0.] * (len(out['P']) - len(values))
+        if 'colours' in out:
+            out['colours'] += [1.] * (4 * (len(out['P']) // 3) - len(out['colours']))
         total += len(out['P']) // 3
         if total > MAX_VERTICES:
             raise ValueError('more than %d vertices' % MAX_VERTICES)

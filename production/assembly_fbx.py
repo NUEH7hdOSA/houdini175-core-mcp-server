@@ -19,7 +19,7 @@ GLB_FILE = 'assembly.glb'
 FILES = {'fbx': FILE, 'glb': GLB_FILE}
 VARIANTS = 'variants.json'
 DRIVER = 'assembly_fbx'
-KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'colliders', 'render', 'attachments', 'morph_normals', 'hierarchy', 'accessories', 'glb_patch'))
+KEYS = set(('format', 'formats', 'split_names', 'joint_axes', 'mesh_names', 'materials', 'material_assign', 'textures', 'vertex_colors', 'colliders', 'render', 'attachments', 'morph_normals', 'hierarchy', 'accessories', 'glb_patch'))
 VERTEX_TOLERANCE = 1e-5
 WEIGHT_TOLERANCE = 1e-5
 BONE_TOLERANCE = 1e-4
@@ -88,6 +88,12 @@ def validate_export(value, part_ids=(), rig=None, skinned=(), morphed=()):
     if 'textures' in value and 'glb' not in formats:
         raise InputError('export.textures', 'only changes the GLB: add "glb" to the formats')
     result['textures'] = str(textures)
+    if 'vertex_colors' in value:
+        if type(value['vertex_colors']) is not bool:
+            raise InputError('export.vertex_colors', 'needs true or false')
+        if 'glb' not in formats:
+            raise InputError('export.vertex_colors', 'only changes the GLB: add "glb" to the formats')
+        result['vertex_colors'] = value['vertex_colors']
     if 'colliders' in value:
         if not rig:
             raise InputError('export.colliders', 'needs a rig')

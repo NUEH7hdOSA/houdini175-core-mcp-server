@@ -41,6 +41,7 @@ example_uv_ground.json
 houdini_host.py
 weights_check.py
 section_loft.py
+test_vertex_colors.py
 parts_check.py
 test_parts_check.py
 test_section_loft.py

@@ -828,6 +828,7 @@ GLB を書き出すと、`export/joint_axes.json` も書きます。関節ごと
 
 - `materials`：最大 32 個。`name`（英字で始まる英数字と `_`、32 字まで。`default` は使えません）、`base_color`（リニアの RGB、既定 0.8）、`opacity`（既定 1）、`roughness`（既定 0.5）、`metallic`（既定 0）、`emission`（RGB、既定 0）と `emission_intensity`（既定 1）、`double_sided`（既定 false、GLB だけ）、`base_color_texture`・`emission_texture`（読み込みフォルダの PNG、`{"file", "sha256"}`）。開き直したシーンの `/mat/<name>` に Principled Shader 2.0 として作り、PNG は書き出しフォルダにコピーします。
 - `material_assign`：最大 64 個の `{"part", "material", "names"?}`。`names` が無ければ部品全体に、あればその name 属性の値を持つプリミティブにだけ付けます（Material SOP）。後の項目が勝ちます。部品に無い名前は断ります。
+- `"vertex_colors"`：`true` で、`Cd` と `Alpha` を GLB の頂点色（`COLOR_0`、線形）に書きます。既定は `false` です。表示側は材質の色に頂点色を掛けるので、`Cd` をマスクに使っているときは付けません。`false` のときに `Cd` があれば、応答のそのメッシュに `vertex_colors_left_out` が付きます。GLB を部品として読むときは、頂点色が `Cd`（と `Alpha`）になります。`character_rig` と `character_swap` は、頂点色を持つ部品の色をそのまま残します。
 - `"textures"`：GLB のテクスチャを `"embed"`（既定、GLB の中に PNG を入れる）か `"file"`（GLB の隣の PNG を `uri` で指す）にします。応答の `glb.textures` にどちらにしたかを書きます。
 
 GLB は、プリミティブの `shop_materialpath`（無ければ `material`）属性ごとに、メッシュの中を primitive に分けます（頂点は共有します）。要求で付けたものだけでなく、部品が元から持っているマテリアルの割り当ても同じように扱います。Principled Shader 2.0（またはそれを `shader` という名前で持つ Material Builder）を pbrMetallicRoughness に写します。
