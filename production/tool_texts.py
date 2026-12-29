@@ -27,7 +27,8 @@ SHORT = {
     'server_status': 'Folders ready or not, limits, Houdini jobs left, last job.',
     'usage_guide': 'Call order and advice for one goal (topic); without topic, the list of topics.',
     'sop_graph_examples': 'Ready sop_graph_job requests for common goals; without name, the list.',
-    'job_result': 'The reply of an earlier job of this process by its request_sha256. Use it when a reply was lost.',
+    'job_result': '{"id"} an earlier reply again, {"id","path"} one part of the full reply (path from more, files, request, *), {} '
+                  'the newest ids. After a lost reply use this, do not send the job again.',
     'sop_graph_estimate': 'Check a sop_graph_job request without Houdini: point counts, limits, hints, or the field to fix.',
     'sop_graph_job': 'Build geometry, textures, simulations, renders and exports from nodes in one Houdini job. nodes '
                      '[{id,type,params}], connections [{src,dst,input}] forward only, output = id of the node to deliver. Node '

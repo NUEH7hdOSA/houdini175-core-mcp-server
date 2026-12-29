@@ -125,6 +125,26 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 `tool_help` の表記：`0..1` は範囲、`a|b` は選択肢、`!` は必須、`=x` は既定値、`(...)` は説明です。
 
+### 前の要求を直して使う（base・patch・ID）
+
+引数のある要求には、成功・失敗・拒否のどれでも `r12` のようなIDが付きます。要求の全文、応答の全文、ジョブIDを `runs/requests/` に新しい順に400件まで残すので、サーバーを再起動しても使えます。検査・承認・ジョブは、いつも書き戻した全文の要求に対して行います。
+
+| 書き方 | 意味 |
+|---|---|
+| `{"base": "r12"}` | r12 の要求をもう一度。見積もりのIDを `sop_graph_job` に渡せば、そのまま実行 |
+| `{"base": "cloth_drape"}` | `sop_graph_examples` の作例から始める |
+| `"patch": {"wing.size": [1, 1, 1]}` | id か name が `wing` のもの（ノード、毛束、部品など）の値を変える。`nodes[3].params.size` や `render.camera.focal` も可 |
+| `"wing.size*": 1.05` | 掛ける。省略されていた値は既定値から計算 |
+| `"nodes+": {...}` | リストに足す。数値なら加える |
+| `"render=": {...}` | 中身を混ぜずに置き換える |
+| `"wing": null` | 取り除く。ノードならつながりも消える |
+| `"connections.a>b": null` | a から b へのつながりを外す |
+| `{"job": "r12"}` | `job` と `sha256` の代わり。合うファイルが複数あるときは `file` を足す |
+| `"sha256": "2d711642"` | 読み込みフォルダのファイルは先頭8文字で足りる。中身が変わっていれば拒否 |
+| `"ref:r12.chains"` | r12 の応答の一部を、引数の値として使う |
+
+短い応答は `reply_text.py` が作ります。成否、ID、警告（どの階層にあっても集めます）、主要な数値を残し、検証の証拠・ハッシュ・決まり文句・長いリストを省きます。省いた場所は `more` に出るので、`job_result {"id", "path"}` で読めます。自分用の短い形が要るツールは、モジュールに `compact(value)` を置きます。`response: "full"` か、起動時の `BOUNDED_MCP_REPLY=full` で全文になります。
+
 ### 目的別の手順を読む（usage_guide）
 
 `usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`cloth`・`softbody`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。

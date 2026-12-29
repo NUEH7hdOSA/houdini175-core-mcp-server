@@ -36,7 +36,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `review_open`・`review_read`・`review_edit`・`review_carry`・`review_export`・`review_import` | 3Dモデルの決まった場所に、注釈（指示・指摘）とパーツ名を付けます。使用者はブラウザーの画面でモデルをクリックして書き、AI はツールで読んで直し、状態と返信を付けます。形を変えた後も同じ場所に付いていき、JSON でほかの AI とやり取りできます。パーツは `part_group`・`part_names` で Houdini のグループと名前になります。Houdini は起動しません。[使い方](production/MODEL_REVIEW.md) |
 | `uv_view` | UVの2Dマップと3Dモデルを並べたページをブラウザーで開きます。島や面をクリックすると両方で光り、テクスチャ使用率・重なり・伸びと、`uv_auto` の別案を見比べられます。Houdini は起動しません |
 | `session_library` | 起動時に使用者が並べておいたフォルダーの中から、このサーバープロセスの間だけ import・hip・hda・export のフォルダーを切り替えます。AI は名前だけを選び、使用者が承認画面でパスを確かめて許可します。サーバーが終わると元に戻ります。Houdini は起動しません |
-| `job_result` | 要求ハッシュ（`request_sha256`）で、このサーバーで終わったジョブの結果をもう一度受け取ります。Houdini は起動しません |
+| `job_result` | 前の応答をIDで読み直します。`{"id": "r12"}` で短い応答、`{"id": "r12", "path": "files"}` で全文の一部、`{}` で新しい順のID一覧。要求ハッシュ（`request_sha256`）でも引けます。Houdini は起動しません |
 | `assembly_job` | 前のジョブの出力や読み込みフォルダの bgeo・スキン付き FBX・GLB を部品として1つの HIP にまとめます。既存の骨を保ったまま揺れ用の骨の列を足し、範囲を限ってウェイトを付けられます。既存の骨とスキンウェイト（どの骨格 JSON でも、骨格なしでも可）、形状に入っているモーフ、表示の組み合わせとルールを引き継ぎ、ゲーム用の FBX・GLB（骨・スキン・モーフ・マテリアル付き。GLB の骨の静止時の向きは骨格ファイルの回転や既存の GLB に合わせられます）を書き出して読み直しで確かめます |
 | `inspect_assembly` | 前の `assembly_job` のジョブIDから、組み立てた HIP のファイル依存（外への依存が0か）と、編集できるパラメータ・骨・バリアントを返します。別のフォルダーで開き直して、元と同じに調理できるかも確かめます |
 | `assembly_controls_job` | 体の比率を変える操作を宣言し、条件ごとに組み直し・キャプチャのやり直し・書き出しを 1 回の呼び出しで行います。既定の値に戻した回が最初の回と頂点・モーフまで一致することも確かめます |
@@ -48,7 +48,16 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 
 初めて使う AI 向けに、初期化応答の `instructions` に、最初に呼ぶツールと目的別のツールの選び方を短くまとめています。詳しい手順は `usage_guide` で目的ごとに読めます。
 
-AI のトークンを節約するため、ツール一覧（`tools/list`）には短い説明と項目の名前だけを載せています（約74万文字から約3万文字になりました）。ノードごとの入力の意味、範囲、既定値は、使うものだけを `tool_help` で取り出します。以前のように全文を載せたいときは、環境変数 `BOUNDED_MCP_TOOL_TEXT=full` を付けて起動します。どちらでも、要求の検査は同じです。
+AI のトークンを節約するため、ツール一覧（`tools/list`）には短い説明と項目の名前だけを載せています（約74万文字から約3万文字になりました）。ノードごとの入力の意味、範囲、既定値は、使うものだけを `tool_help` で取り出します。一度送った要求と結果には `r12` のような短いIDが付き、サーバーを再起動しても使えます。
+
+- 見積もりをそのまま実行：`{"base": "r12"}`
+- 一部だけ変えて実行：`{"base": "r12", "patch": {"wing.size*": 1.05}}`（変えた要求の応答には、元と違う項目だけが載ります）
+- 前のジョブのファイルを使う：`job` と `sha256` の代わりに `{"job": "r12"}`
+- 応答は成否・ID・警告・主要な数値だけです。詳しい内容は `job_result` で必要な部分だけ読むか、`"response": "full"` を付けます
+
+書き方の全体は [production/README.md](production/README.md) の「前の要求を直して使う」にあります。
+
+ツール一覧を以前のように全文にしたいときは、環境変数 `BOUNDED_MCP_TOOL_TEXT=full` を付けて起動します。どちらでも、要求の検査は同じです。
 
 重ね着や細かい布の作り方（手順、そのまま使える要求、値の選び方、注意点）は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md) にあります。閉じた柔らかい形の一部を留めて吊り、部品を追従させる方法は [production/CLOSED_BODY.md](production/CLOSED_BODY.md) に、形の彫り方と画像への焼き込みは [production/SCULPTING.md](production/SCULPTING.md) に、変形の差分の保存・再適用とシェイプキーは [production/SHAPE_KEYS.md](production/SHAPE_KEYS.md) に、素材を重ねた質感の作り方は [production/SURFACES.md](production/SURFACES.md) に、動いても服が体を突き抜けないようにする方法は [production/CLOTHES_IN_MOTION.md](production/CLOTHES_IN_MOTION.md) にあります。参考画像に合わせてモデルを直し、骨を付ける方法は [production/CHARACTER_FROM_PICTURES.md](production/CHARACTER_FROM_PICTURES.md) にあります。
 
@@ -130,6 +139,7 @@ AI のツール呼び出しからは変えられません。MCP クライアン�
 | `BOUNDED_MCP_OCL_DEVICETYPE=GPU` | 布・ソフトボディ・粒（Vellum）の OpenCL を GPU で動かす。CPU の OpenCL で失敗する PC（ログに `clBuildProgram` の失敗が出る）で使います |
 | `BOUNDED_MCP_JOB_BUDGET` | 1つのサーバープロセスで Houdini を起動できる回数（1〜1000、未指定なら6）。起動時に一度だけ読み、AI からは変えられません |
 | `BOUNDED_MCP_TOOL_TEXT` | `full` にすると、ツール一覧に説明と型定義の全文を載せます（約74万文字）。未指定なら短い一覧で、詳細は `tool_help` で読みます |
+| `BOUNDED_MCP_REPLY` | `full` にすると、応答を短くせずに返します。未指定なら短い応答です |
 | `BOUNDED_MCP_IDLE_TIMEOUT_SECONDS` | 何もしない時間がこの秒数（60〜604800）続いたらサーバーを終了。未指定なら、クライアントが接続を閉じるまで動き続けます |
 
 自動承認は、誰もコードを読まずに実行することになります。信頼できる用途だけで使ってください。

@@ -13,8 +13,10 @@ START = (
         '2. usage_guide topic: call order for your goal; sop_graph_examples: ready requests.\n'
         '3. tools/list is short on purpose. tool_help gives exact parameters: ask only for the node types and blocks you '
         'will use.\n'
-        '4. Send a job to its estimate tool first, fix what it names (error.data.path), then send it once.\n'
-        '5. Lost reply: job_result, do not resend.\n'
+        '4. Estimate first, fix what it names, then run it by the id of the estimate: sop_graph_job {"base":"r12"}.\n'
+        '5. Never resend a request to change it: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
+        '{"job":"r12"}. See usage_guide topic requests.\n'
+        '6. Replies are short; the rest: job_result {"id","path"}. Lost reply: job_result {}.\n'
         'Which tool:\n'
         '- shapes, body from pictures, sculpt, shape keys, voxels, uv, bake, cloth, rigid bodies, fitting, LOD, textures, '
         'materials, render, animation, HDA: sop_graph_estimate -> sop_graph_job\n'
@@ -311,6 +313,22 @@ TOPICS = {
     'hda': ("use the user's own HDAs",
         "Use the user's HDAs: hda_library_job (assets, parms and ranges) -> user_hda0..2 nodes in "
         'sop_graph_job.'),
+    'requests': ('send and read less: base, patch, ids, short replies',
+        'Every reply of a tool that takes a real request has an id such as r12; ids stay valid after a restart of the server. '
+        'base: {"base": "r12"} is that request again; an estimate id runs the job, a job id can be estimated. sop_graph_job '
+        'also takes the name of an example: {"base": "cloth_drape"}. Fields sent beside base replace those of the base. '
+        'patch changes single values, path to value: "wing.size" is the param of the node (or lock, part, texture node) with '
+        'that id or name; "nodes[3].params.size" and "render.camera.focal" work too. A path ending in * multiplies '
+        '("wing.size*": 1.05 or [1, 1.05, 1]; a left-out value counts as its default), in + adds to a number or appends to a '
+        'list ("nodes+": {...}, "connections+": [...]), in = replaces an object that would else be merged. null removes; '
+        'a removed node takes its connections along. "connections.a>b" is the connection from a to b. A refused request also '
+        'has an id (error.data.base): send only the corrected field. '
+        'Files: {"job": "r12"} stands for job and sha256 of an earlier job in job_output, assembly sources, model, skin and '
+        'so on; add "file" when several fit. For import files the first 8 digits of the SHA-256 are enough. "ref:r12.chains" '
+        'as a value puts in that part of a reply. '
+        'Replies: id, ok, warnings, the main numbers; after a patch only what differs from the base (same_as_r12). more lists '
+        'what was shortened: job_result {"id": "r12", "path": "simulations[0].cloth"}; path files gives the SHA-256s, * all, '
+        'request what was sent. "response": "full" with any call returns everything at once.'),
     'folders': ('input and output folders, job budget, restart',
         'Folders: the user sets them when the server starts. When a library in server_status is not ready, '
         'tell the user its action. When the user listed several folders (libraries.<name>.choices), '

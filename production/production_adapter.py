@@ -302,9 +302,9 @@ def tools():
  ('sop_graph_estimate','Check a sop_graph_job request without running it: same arguments as sop_graph_job. Starts no Houdini and does not use the job budget. Returns the projected points of every node, the output and the whole graph against the limits (per node, per graph, node count, connections), simulations (end frame in seconds, collider, for sim_rigid the most pieces its frame x substeps allow, group_points: how many points each pin, attach or stitch group holds, or the reason why only Houdini can tell, which groups are checked when the job cooks), hints (fields that pass but are probably not what was meant, each with its path) with the headroom left; or the same located refusal sop_graph_job would give (error.data.path).',input_schema()),
  ('assembly_estimate','Check an assembly_job request without running it: same arguments. Starts no Houdini and does not use the job budget. Returns each part with the point and primitive counts its earlier job recorded (for a skinned .fbx/.glb its meshes, joints and weights; a .glb also gives each joint head and the skinned mesh bounds in metres, to place add_chains, colliders and a render camera), the scene totals against the limits and the checked rig and export, or the located refusal (names, groups and bones the files cannot meet are refused here).',assembly_input_schema()),
  ('server_status','Light status of this MCP server; starts no Houdini and does not use the job budget. Returns server_instance (new for every server process) and process_id, started_at, uptime, idle time before this call, idle_timeout_seconds (null = no idle limit), the job budget used and remaining, the last job (tool, request_sha256, succeeded/failed, job_id) and, for each folder library (import, hip, hda, export, labs), enabled/readable and a state: ready, directory_unset, not_absolute, not_found, not_a_directory, not_a_file, access_denied, not_writable or scan_failed, with the action the user takes first. It also returns code (sha256_at_start of the server files, git_commit_at_start, and changed_on_disk_since_start: true means this process is older than the files on disk and the user restarts the MCP server), tools (the tool names this process serves) and features (the optional keys of assembly_job parts/export/chain_weights and of the simulation nodes) and limits (per tool: the largest accepted counts, points, bytes and the job time limits in seconds, read from the same constants that refuse a request; plan and split work with them before you send a job). No paths or file names. Use it first to check that the server has the features you need, and to tell a dropped client connection from a failed worker.',{'type':'object','properties':{},'additionalProperties':False}),
- ('usage_guide','How to use this server, by goal; starts no Houdini and does not use the job budget. Without arguments: the working steps, the topics, the rules and what needs approval. With {"topic"}: the call order for that goal (geometry, cloth, softbody, turnaround, sculpt, shape_keys, review, bake, uv, rigid, fit, lod, groups, textures, surface, render, assembly, proportions, check_files, clothes_motion, character, pictures, hip, hda, folders), or the full description of sop_graph_job or assembly_job, which some clients cut short. Read the topic of your goal before the first job.',usage_schema()),
+ ('usage_guide','How to use this server, by goal; starts no Houdini and does not use the job budget. Without arguments: the working steps, the topics, the rules and what needs approval. With {"topic"}: the call order for that goal (geometry, cloth, softbody, turnaround, sculpt, shape_keys, review, bake, uv, rigid, fit, lod, groups, textures, surface, render, assembly, proportions, check_files, clothes_motion, character, pictures, hip, hda, requests, folders), or the full description of sop_graph_job or assembly_job, which some clients cut short. Read the topic of your goal before the first job.',usage_schema()),
  ('sop_graph_examples','Worked sop_graph_job requests for common goals; starts no Houdini and does not use the job budget. Without arguments it lists the examples (cloth_drape: drape a cloth over a body, settle, clean, GLB; cloth_pinned: a cloth pinned at one end that falls over a body; cloth_attach: a skirt held to a body at its top ring; cloth_stitch: two panels sewn along an edge; cloth_layer: a fine garment draped by a light copy over a lower layer; body_hang: a filled closed shape held at its top, with a strap that follows; turnaround: a quad base body with a colour texture from front, side and back pictures; paint_mesh: a texture for a body you already have from its four views; sculpt_form: a head built from volumes and shaped with symmetric brush strokes; head_on_body: a head made on its own put on a figure, with a neck between; head_split: head and body as two files with their own uv; clothes_from_body: a fitted garment from the faces of the body; shape_keys: sculpted changes kept as named shapes and applied at any strength; bake_detail: a light mesh with automatic uv and baked normal, AO and wear maps; uv_layouts: automatic uv in several patterns, the best kept, with a page to compare them; layered_surface: paint, rust and dust layers on steel as a tiling PBR set; worn_prop: paint worn off at the baked edges of a model; rigid_drop: boxes and balls falling with a contact report; lod: levels of detail with exports; quad_light: fewer polygons, still quads, with the same look; group_transfer: a group from where two meshes meet; surface_fit: a ring fitted around a limb with the gap read all around; pbr_textures: a tileable albedo, normal and ORM set). With {"name"} it returns the steps, what to change for your own model, and a full request that passes sop_graph_estimate. Read one before building a pipeline you have not built before.',examples_schema()),
- ('job_result','Look up the finished result of an earlier tools/call in this server process by its request_sha256 (every job reply carries it; it is SHA-256 of {"arguments":...,"name":...} as JSON with sorted keys, no spaces, UTF-8). Returns the same result content, or status unknown when this process never finished that request. Use it after a lost reply instead of sending the job again. Starts no Houdini; the last 32 results are kept in memory only.',{'type':'object','required':['request_sha256'],'properties':{'request_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'}},'additionalProperties':False}),
+ ('job_result','Read an earlier reply again. {}: the newest ids with tool and state (after a lost reply). {"id"}: its short reply. {"id", "path"}: one part of the full reply. {"request_sha256"}: look up the finished result of an earlier tools/call in this server process by its request_sha256 (every job reply carries it; it is SHA-256 of {"arguments":...,"name":...} as JSON with sorted keys, no spaces, UTF-8). Returns the same result content, or status unknown when this process never finished that request. Use it after a lost reply instead of sending the job again. Starts no Houdini; the last 32 results are kept in memory only.',{'type':'object','properties':{'id':{'type':'string','maxLength':10,'description':'id of an earlier reply, such as r12'},'path':{'type':'string','maxLength':200,'description':'part of the full reply, such as files or simulations[0].cloth; * for all of it, request for the arguments'},'request_sha256':{'type':'string','pattern':'^[0-9a-f]{64}$'}},'additionalProperties':False}),
  ('assembly_controls_job','Declarative controls for a rigged model, re-proportioned, re-captured and re-exported per condition in one call. assembly: assembly_job arguments with rig.skeleton, skinned parts and a GLB export (no rig.parametric, no add_chains). controls (up to 16): {name, min, max, default, drives: [{bone, head [dx,dy,dz], tail [dx,dy,dz] (metres per unit), section (radial scale per unit)}]}; several controls on one bone add up. Optional mirror as rig.parametric.mirror. conditions (1-3): {name, values {control: value within min..max}}. Each condition becomes a rig.parametric table and its own assembly_job (a new Houdini process: capture renewed from the new rest, morphs and weights carried, files written and read back, all assembly checks); the defaults run first and again last (so up to 5 Houdini runs, one call, one budget job; allow several minutes). Then, without Houdini, each condition GLB is compared with the defaults (largest change by vertex and morph) and the closing defaults run must equal the first exactly (every vertex, morph, weight and joint, <=1e-9) or the call fails. Every condition is validated and its sources checked before the first run.',controls_input_schema()),
  ('compare_skinned','Compare two skinned glTF binaries without Houdini (no job budget): base and target are each a .glb of the import folder ({"file","sha256"} from list_import_files) or a .glb export of an earlier verified assembly_job ({"job","sha256"} as its reply listed under export.files). Any exporter\'s triangle GLB is read (separate vertex arrays per primitive, several skins, morph names from mesh.extras.targetNames). Meshes pair by name or the meshes pairs; vertices by index (match index) or by nearest rest position (match position, match_tolerance, ties by normal and uv). Per mesh it returns the largest difference, the vertex that has it (index in each file and its primitive and vertex in that primitive) and how many exceed tolerance for: rest positions as stored, rest skinned positions (weights x joint world x inverse bind, so other joint axes with matching binds read the same), each morph target alone, each joint weight (as shares by joint name); per joint the world rest and inverse bind difference; optional pose (up to 16 joints rotated about world X, Y, Z at their head, carried to the joints below) compares posed skinned positions too. within_tolerance sums it up.',compare_skinned_schema()),
  ('compare_rebind','Check without Houdini (no job budget) that a skin was only bound again to moved bones: base and target are two skinned .glb as for compare_skinned. A moved joint is expected here, not a difference. It returns together: only_bones_moved (at least one joint moved and everything else stayed), positions_unchanged (largest difference of the stored and of the skinned rest position, with its vertex), influences_unchanged (the non-zero influences of each vertex and their shares), every joint whose world rest matrix changed (world_base, world_target, head_moved in metres, turned_degrees, how many vertices follow it), stale_binds (the joint moved but its inverse bind did not follow, so its vertices leave their place at rest) and rows with the original position and the influences of both files for vertices you name, or for those that follow the moved joints most. Use it after assembly_job re-binds a part to another rig.skeleton; use compare_skinned for any other difference and for morphs.',file_tool_schema('compare_rebind')),
@@ -341,8 +341,12 @@ class ProductionServer(Server):
  def tool_names(self):return [t['name'] for t in self.tool_catalog()]
  validate_job = staticmethod(validate_call)
  validation_error = 'Only bounded SOP/COP2 jobs with literal approved inputs'
- def __init__(self, runner):
+ def __init__(self, runner, compact=False, requests=None):
+  """compact: short replies unless a call asks for response full.  requests: folder that keeps requests by id."""
   super().__init__()
+  self.compact = compact
+  from request_book import RequestBook
+  self.requests = RequestBook(requests)
   self.runner = runner
   self.jobs = 0
   # Read once at start: the user sets it when launching the server; no tool call can change it.
@@ -401,6 +405,13 @@ class ProductionServer(Server):
   self.request_ids.add(ident)
   if in_batch and message['method'] == 'initialize':
    return self._invalid_request(ident, 'Initialization requires a standalone request')
+  if message['method']=='tools/call' and self.ready:
+   from tool_calls import short_call
+   return short_call(self,message)
+  return self._dispatch(message)
+
+ def _dispatch(self, message):
+  """The answer to one checked message whose arguments are written out in full."""
   response=super().handle(message)
   if not isinstance(message,dict) or response is None:return response
   method=message.get('method');params=message.get('params',{})
@@ -453,9 +464,10 @@ class ProductionServer(Server):
   return response
 
  def listed_tools(self):
-  if self.full_tool_text:return with_library_states(self.tool_catalog())
+  from tool_calls import with_base
+  if self.full_tool_text:return with_base(with_library_states(self.tool_catalog()))
   from tool_texts import short_catalog
-  return short_catalog(self.tool_catalog())
+  return with_base(short_catalog(self.tool_catalog()))
 
  def help_call(self, ident, args):
   from tool_texts import tool_help
@@ -544,6 +556,12 @@ class ProductionServer(Server):
    if args!={}:return {'jsonrpc':'2.0','id':ident,'error':{'code':-32602,'message':'server_status takes no arguments'}}
    value=self.book.status(self)
   else:
+   if isinstance(args,dict) and 'request_sha256' not in args:
+    from tool_calls import kept_result
+    from input_errors import InputError
+    try:value=kept_result(self,args)
+    except InputError as refused:return {'jsonrpc':'2.0','id':ident,'error':validation_refusal('job_result',refused)}
+    return {'jsonrpc':'2.0','id':ident,'result':{'content':[{'type':'text','text':json.dumps(value,allow_nan=False,ensure_ascii=False,separators=(',',':'))}],'isError':False}}
    digest=args.get('request_sha256') if isinstance(args,dict) else None
    if set(args if isinstance(args,dict) else {'x'})-{'request_sha256'} or not isinstance(digest,str) or len(digest)!=64 or set(digest)-set('0123456789abcdef'):
     return {'jsonrpc':'2.0','id':ident,'error':{'code':-32602,'message':'job_result takes request_sha256: 64 lowercase hex digits','data':{'path':'request_sha256'}}}
@@ -810,7 +828,10 @@ def main(server=None):
  from job_runner import ocl_device_type
  ocl_device_type()
  from job_runner import run_job
- if server is None:server=ProductionServer(run_job)
+ if server is None:
+  from request_book import FOLDER
+  from tool_calls import compact_from_env
+  server=ProductionServer(run_job,compact_from_env(),os.path.join(os.path.dirname(os.path.abspath(__file__)),'runs',FOLDER))
  incoming=queue.Queue(maxsize=1);stream=os.fdopen(sys.stdin.fileno(),'rb',buffering=0,closefd=False)
  def read():
   while True:
