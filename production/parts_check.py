@@ -314,6 +314,23 @@ def _look(part, runs, folder):
     return entry, problems, size, groups, None if ending == '.glb' else node
 
 
+def compact(value):
+    """For the short reply: the parts of every problem, and where the request of each job is."""
+    problems = {}
+    for part in value['parts']:
+        for one in part.get('problems') or ():
+            problems.setdefault(one['problem'], []).append(part['name'])
+    out = dict((k, v) for k, v in value.items() if k not in ('parts', 'with_problems', 'jobs'))
+    out.update(parts=len(value['parts']), problems=dict((k, ', '.join(names[:12]) + (', +%d more' % (len(names) - 12) if len(names) > 12 else ''))
+                                                        for k, names in problems.items()), jobs=[])
+    for k, job in enumerate(value['jobs']):
+        one = {'parts': len(job['parts']), 'points': job['points']}
+        if 'request' in job:
+            one['request_at'] = 'job_result path jobs[%d].request' % k
+        out['jobs'].append(one)
+    return out
+
+
 def run(args, runs, import_folder=None):
     """The parts_check reply (CompareRefused for a refused request)."""
     parts = validate(args)

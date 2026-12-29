@@ -47,6 +47,7 @@ expression_morphs.py
 test_expression_morphs.py
 EXPRESSIONS.md
 test_parts_check.py
+test_short_replies_of_checks.py
 test_section_loft.py
 test_weights_check.py
 test_houdini_host.py
@@ -358,3 +359,13 @@ hair_fit.py
 test_hair_locks.py
 character_swap.py
 test_character_swap.py
+tool_texts.py
+test_tool_texts.py
+reply_text.py
+request_book.py
+request_patch.py
+tool_calls.py
+test_tool_calls.py
+batch.py
+request_check.py
+test_batch.py

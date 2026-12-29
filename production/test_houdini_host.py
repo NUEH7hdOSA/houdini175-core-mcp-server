@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 
 
 def started(state, runner=None):
-    server = ProductionServer(runner or (lambda name, args: {'job_id': 'x'}), state)
+    server = ProductionServer(runner or (lambda name, args: {'job_id': 'x'}), host_state=state)
     server.handle({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26'}})
     server.handle({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
     return server
@@ -65,7 +65,7 @@ class HostTests(unittest.TestCase):
 
     def test_start_text_stays_inside_what_clients_keep(self):
         for state in houdini_host.ACTIONS:
-            self.assertLessEqual(startup_instructions(state).index('Details ('), 2048, state)
+            self.assertLessEqual(startup_instructions(True, state).index('Details ('), 2048, state)
 
     def test_stdio_answers_on_this_computer(self):
         messages = [{'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26'}},
@@ -76,7 +76,7 @@ class HostTests(unittest.TestCase):
                               input=''.join(json.dumps(m) + '\n' for m in messages), capture_output=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         last = json.loads(done.stdout.splitlines()[-1])
-        self.assertTrue(json.loads(last['result']['content'][0]['text'])['valid'])
+        self.assertTrue(json.loads(last['result']['content'][0]['text'])['ok'])
 
     @unittest.skipIf(os.name == 'nt', 'the refusal of run_job on other systems')
     def test_run_job_refuses_by_itself(self):
