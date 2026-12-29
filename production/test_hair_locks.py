@@ -14,6 +14,7 @@ import hair_fit
 import hair_locks
 import look_mesh
 import picture_compare
+import reply_text
 from compare_skinned import CompareRefused, read_skinned, source_bytes
 from test_character_rig import figure, glb
 
@@ -204,6 +205,15 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(changed['short'], reply()['short'])
         self.refused('groups[0].locks', groups=[{'name': 'bangs', 'locks': ['nobody']}])
         self.refused('groups[0].length', groups=[{'name': 'bangs', 'locks': ['short'], 'length': 9}])
+
+    def test_how_far_hair_lies_off_the_head(self):
+        near = self.make(head=self.head)['check']['off_head']
+        lifted = dict(SHORT, path=[[p[0], p[1] + .05, p[2]] for p in SHORT['path']])
+        reply = self.make(locks=[lifted], head=self.head)
+        self.assertGreater(reply['check']['off_head']['roots']['most'], near['roots']['most'] + .02)
+        short = reply_text.compact(reply, hair_locks.compact)
+        self.assertEqual(short['check']['off_head']['roots'], reply_text.number(reply['check']['off_head']['roots']['most']))
+        self.assertLess(len(json.dumps(short)), 500)
 
     def test_what_the_hair_covers(self):
         top = max(p[1] for p in self.body[0])

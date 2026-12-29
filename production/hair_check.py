@@ -96,6 +96,25 @@ def _samples(lock):
     return out
 
 
+def off_head(locks, head, reach):
+    """How far the hair lies off the head (metres, 0 where it is inside): at the roots, and at its farthest in the upper half of a lock."""
+    out = {}
+    for key, shares in (('roots', (.03,)), ('upper_half', (.15, .25, .35, .5))):
+        far = []
+        for lock in locks:
+            most, faces = 0., None
+            for t in shares:
+                ring = lock.rings[int(round(t * (len(lock.rings) - 1)))]
+                inner = tuple(a - ring[4] / 2 * b for a, b in zip(ring[0], ring[2]))
+                found = head.surface.nearest(inner, reach, faces)
+                faces = found[1] if found else None
+                most = max(most, reach if not found else found[0] if found[3] > 0 else 0.)
+            far.append((round(most, 4), lock.name))
+        far.sort()
+        out[key] = {'middle': far[len(far) // 2][0], 'most': far[-1][0], 'lock': far[-1][1]}
+    return out
+
+
 def look(locks, head, reach):
     """{'sunk': [...], 'through': [...]} of [Ringed]."""
     sunk, through = [], []
@@ -135,7 +154,10 @@ def look(locks, head, reach):
             seen.add((min(one, two), max(one, two)))
             listed.append({'locks': [one, two], 'at': [round(v, 4) for v in at]})
     sunk.sort(key=lambda s: -s['share'])
-    return {'sunk': sunk[:LISTED], 'sunk_in_all': len(sunk), 'through': listed[:LISTED], 'through_in_all': len(listed)}
+    out = {'sunk': sunk[:LISTED], 'sunk_in_all': len(sunk), 'through': listed[:LISTED], 'through_in_all': len(listed)}
+    if head and locks:
+        out['off_head'] = off_head(locks, head, reach)
+    return out
 
 
 # ---- laid apart -----------------------------------------------------------------------------------------------------

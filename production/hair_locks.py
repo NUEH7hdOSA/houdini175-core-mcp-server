@@ -434,6 +434,26 @@ class Head(object):
         return [tuple(self.points[v][k] + box['lift'] * flat[3 * v + k] for k in range(3)) for v in used], [tuple(new[v] for v in t) for t in kept]
 
 
+def compact(reply):
+    """What an AI needs first of a reply: the file, what the check found, how near the pictures are."""
+    if 'check' not in reply:
+        return reply
+    check, fit = reply['check'], reply.get('fit')
+    seen = {'through': ['%s %s' % tuple(t['locks']) for t in check['through'][:3]], 'sunk': [s['name'] for s in check['sunk'][:3]]}
+    seen = dict([(k, v + (['%d in all' % check[k + '_in_all']] if check[k + '_in_all'] > len(v) else [])) for k, v in seen.items()],
+                off_head=dict((k, v['most']) for k, v in check.get('off_head', {}).items()), covers=dict((c['name'], c['covered']) for c in check.get('covers', ())))
+    out = dict((k, reply[k]) for k in ('job', 'file', 'sha256', 'delivered_to_export_folder', 'warnings') if k in reply)
+    out.update(locks=reply['locks_in_all'], triangles=sum(m['triangles'] for m in reply['meshes']), check=seen)
+    if reply['chains']:
+        out['chains'] = [c['name'] for c in reply['chains']]
+    if fit:
+        out['fit'] = {'overlap': dict((v['view'], v['overlap']) for v in fit['views'])}
+        if 'refined' in fit:
+            out['fit'].update(hair_overlap=dict((v['view'], [v['before'], v['after']]) for v in fit['refined']['hair_overlap']),
+                              not_met=[dict((k, p[k]) for k in ('view', 'only_in', 'thickness', 'at')) for p in fit['refined']['not_met'][:3]])
+    return out
+
+
 # ---- tool -----------------------------------------------------------------------------------------------------------
 
 def _mesh(name, points, uv, triangles, normals):
