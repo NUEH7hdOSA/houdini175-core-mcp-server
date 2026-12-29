@@ -19,6 +19,7 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 | `hip_rig_job` | HIP のコピーのリグに骨の列を足し、指定した範囲の点だけウェイトを書き換えて別名で保存します。ほかの点と骨が変わっていないこと、静止時に動かないことを確かめます |
 | `sop_graph_estimate` | `sop_graph_job` と同じ引数で、ノードごとの見積り点数と上限までの余裕、シミュレーションの終わりの秒数や剛体のピース数の上限、通るけれど意図と違いそうな指定のヒントを返します。Houdini は起動しません |
 | `usage_guide` | 目的別（形・布・剛体・輪を沿わせる・LOD・テクスチャ・レンダー・組み立て・体の比率・ファイルの検査・HIP・HDA など）の手順と、`sop_graph_job`・`assembly_job` の説明の全文、`assembly_job` の要求のひな形を返します。クライアントが長い説明を途中で切っても、ここから全文を読めます。Houdini は起動しません |
+| `tool_help` | ツールの正確な項目を、必要な分だけ返します。`{"tool"}` で項目とノードの種類の一覧、`{"tool", "nodes": ["box"]}` でそのノードのパラメータ・範囲・既定値、`{"tool", "block": "render"}` で1つの項目の中身、`{"tool", "find": "cloth"}` で言葉からノードを探せます。Houdini は起動しません |
 | `sop_graph_examples` | よくある目的（布を体に掛ける、端を留めて垂らす、体に貼る、縫い合わせる、剛体を落とす、LOD、接している所をグループにする、首で頭と体に分けて別々のUVを付ける、体から服を作る、輪を手足に沿わせる、つなぎ目のない albedo・normal・ORM を作る）の、そのまま見積りを通る `sop_graph_job` の要求と手順を返します。Houdini は起動しません |
 | `server_status` | サーバーの状態（起動からの時間、アイドル上限、ジョブ枠の残り、直近のジョブ、各フォルダーの有効・無効と読み取り可否、起動時のコードのハッシュとコミット、ツールごとの上限、起動後にファイルが更新されたか、使えるツールと機能のキー）。Houdini は起動しません |
 | `compare_skinned` | スキン付き GLB を 2 つ（読み込みフォルダのファイルか、前の assembly_job の書き出し）比べ、静止時の位置、逆バインドを通したスキンの位置、モーフ単独、骨ごとのウェイト、関節の行列について、最大の差とその頂点の番号を返します。任意のポーズでも比べられます。Houdini は起動しません |
@@ -45,7 +46,9 @@ Windows 上の **Houdini Core 17.5.460** を、MCP クライアント（Claude�
 
 `assembly_job` の書き出しでは、動かす部品ごとの原点と親（`hierarchy`）、揺れる付属品を独自の骨格の GLB に分けること（`accessories`）、面の上の取り付け点（`attachments`）、当たり判定（`colliders`）もできます。
 
-初めて使う AI 向けに、初期化応答の `instructions` の先頭に、最初に呼ぶツールと目的別のツールの選び方を短くまとめ、その後に詳しい手順を入れています。長い文を先頭の約 2048 文字で切るクライアント（Claude Code など）でも、先頭だけで使い始められ、続きは `usage_guide` で読めます。`sop_graph_job` の型定義では、すべてのノードの種類に入力の意味（入力0・入力1が何か）の説明を、数値とメニューのパラメータに省略したときの既定値を付けています。
+初めて使う AI 向けに、初期化応答の `instructions` に、最初に呼ぶツールと目的別のツールの選び方を短くまとめています。詳しい手順は `usage_guide` で目的ごとに読めます。
+
+AI のトークンを節約するため、ツール一覧（`tools/list`）には短い説明と項目の名前だけを載せています（約74万文字から約3万文字になりました）。ノードごとの入力の意味、範囲、既定値は、使うものだけを `tool_help` で取り出します。以前のように全文を載せたいときは、環境変数 `BOUNDED_MCP_TOOL_TEXT=full` を付けて起動します。どちらでも、要求の検査は同じです。
 
 重ね着や細かい布の作り方（手順、そのまま使える要求、値の選び方、注意点）は [production/LAYERED_CLOTH.md](production/LAYERED_CLOTH.md) にあります。閉じた柔らかい形の一部を留めて吊り、部品を追従させる方法は [production/CLOSED_BODY.md](production/CLOSED_BODY.md) に、形の彫り方と画像への焼き込みは [production/SCULPTING.md](production/SCULPTING.md) に、変形の差分の保存・再適用とシェイプキーは [production/SHAPE_KEYS.md](production/SHAPE_KEYS.md) に、素材を重ねた質感の作り方は [production/SURFACES.md](production/SURFACES.md) に、動いても服が体を突き抜けないようにする方法は [production/CLOTHES_IN_MOTION.md](production/CLOTHES_IN_MOTION.md) にあります。参考画像に合わせてモデルを直し、骨を付ける方法は [production/CHARACTER_FROM_PICTURES.md](production/CHARACTER_FROM_PICTURES.md) にあります。
 
@@ -126,6 +129,7 @@ AI のツール呼び出しからは変えられません。MCP クライアン�
 | `BOUNDED_MCP_HIP_AUTO_APPROVE=1` | コードを含む自分の HIP を承認画面なしで開く |
 | `BOUNDED_MCP_OCL_DEVICETYPE=GPU` | 布・ソフトボディ・粒（Vellum）の OpenCL を GPU で動かす。CPU の OpenCL で失敗する PC（ログに `clBuildProgram` の失敗が出る）で使います |
 | `BOUNDED_MCP_JOB_BUDGET` | 1つのサーバープロセスで Houdini を起動できる回数（1〜1000、未指定なら6）。起動時に一度だけ読み、AI からは変えられません |
+| `BOUNDED_MCP_TOOL_TEXT` | `full` にすると、ツール一覧に説明と型定義の全文を載せます（約74万文字）。未指定なら短い一覧で、詳細は `tool_help` で読みます |
 | `BOUNDED_MCP_IDLE_TIMEOUT_SECONDS` | 何もしない時間がこの秒数（60〜604800）続いたらサーバーを終了。未指定なら、クライアントが接続を閉じるまで動き続けます |
 
 自動承認は、誰もコードを読まずに実行することになります。信頼できる用途だけで使ってください。
@@ -136,7 +140,7 @@ Houdini を起動するジョブは、1つのサーバープロセスにつき6�
 
 Houdini Core 17.5.460 / 同梱 Python 2.7.15 / Python 3.12 で確認しています。
 
-- 単体・回帰試験 1064 件（うち 27 件は Windows 専用で、Linux では実行できません。Windows の Python 3.12 ですべて合格。負荷の高い PC では `test_cli` と `test_local_page` が時間切れになることがあり、その場合は単独で実行します）
+- 単体・回帰試験 1076 件（うち 27 件は Windows 専用で、Linux では実行できません。Windows の Python 3.12 ですべて合格。負荷の高い PC では `test_cli` と `test_local_page` が時間切れになることがあり、その場合は単独で実行します）
 - 各機能は、追加のたびに実機の Core 17.5.460 でジョブを走らせ、保存したファイルを開き直して確かめています。`assembly_job` の骨・ウェイト・モーフ・表示の組み合わせ・FBX・GLB は、汎用の試験データ（Mixamo 風の骨名と cm 単位、骨のロール、既定外の捕捉領域を含む）と、手元の実際のキャラクターデータ（リポジトリには含めません）で確かめました。結果は [production/README.md](production/README.md) の各節に書いています。
 
 ## 注意
