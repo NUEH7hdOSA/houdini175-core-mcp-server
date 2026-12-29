@@ -23,10 +23,12 @@ class ShortClientTests(unittest.TestCase):
     def test_start_and_folder_states_fit_in_the_kept_part(self):
         # The longest state names every folder library can have.
         with mock.patch('server_status._state', return_value='directory_unset'):
-            text = startup_instructions()
+            text, short = startup_instructions(True), startup_instructions()
         self.assertTrue(text.startswith(START))
         self.assertLess(text.index('Details (usage_guide'), CLIENT_TEXT_LIMIT)
-        for name in ('server_status', 'usage_guide', 'sop_graph_examples', 'job_result'):
+        self.assertLess(len(short), CLIENT_TEXT_LIMIT)
+        self.assertTrue(text.startswith(short))
+        for name in ('server_status', 'usage_guide', 'tool_help', 'sop_graph_examples', 'job_result'):
             self.assertIn(name, START)
 
     def test_start_names_every_tool_but_the_soil_samples(self):
@@ -57,7 +59,7 @@ class UsageGuideTests(unittest.TestCase):
         for name in TOPICS:
             self.assertEqual(ask({'topic': name})['text'], TOPICS[name][1])
             self.assertIn(name, DESCRIPTIONS['usage_guide'])
-            self.assertIn(TOPICS[name][1], startup_instructions())
+            self.assertIn(TOPICS[name][1], startup_instructions(True))
 
     def test_long_descriptions_come_back_whole(self):
         for name in SUMMARIES:
