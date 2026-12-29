@@ -88,10 +88,10 @@ class Model(object):
 
 # ---- reading --------------------------------------------------------------------------------------------------------
 
-def load(data, name):
-    """Model of the bytes of a .glb or .obj."""
+def load(data, name, textures_of=None):
+    """Model of the bytes of a .glb or .obj.  textures_of: only the pictures of these meshes are read (large ones take seconds)."""
     try:
-        return _glb(data) if name.lower().endswith('.glb') or data[:4] == b'glTF' else _obj(data)
+        return _glb(data, textures_of) if name.lower().endswith('.glb') or data[:4] == b'glTF' else _obj(data)
     except LookError:
         raise
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
@@ -109,15 +109,16 @@ def _obj(data):
     return Model(points, triangles, mesh_of=owner, names=names)
 
 
-def _glb(data):
+def _glb(data, textures_of=None):
     from compare_skinned import _skinned, read_skinned
     from glb_io import _accessor
     scene = read_skinned(data, triangles=True, most=MAX_VERTICES)
     document, blob, cache = scene['document'], scene['blob'], scene['cache']
     warnings = []
-    materials = [_material(document, blob, m, warnings) for m in document.get('materials', [])] + [None]
     points, uv, colours, triangles, owner, material_of, names = [], [], {}, [], [], [], []
     by_name = _mesh_documents(document)
+    shown = None if textures_of is None else set(p.get('material') for n in textures_of for p in by_name.get(n, {}).get('primitives', []))
+    materials = [_material(document, blob, m, warnings, shown is None or k in shown) for k, m in enumerate(document.get('materials', []))] + [None]
     for name, mesh in scene['meshes'].items():
         start, flat, index = len(points), _skinned(mesh, scene['joints']), mesh.get('triangles') or []
         points += [tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)]
@@ -167,10 +168,10 @@ def _display(linear):
     return 12.92 * v if v <= .0031308 else 1.055 * v ** (1 / 2.4) - .055
 
 
-def _material(document, blob, material, warnings):
+def _material(document, blob, material, warnings, shown=True):
     pbr = material.get('pbrMetallicRoughness') or {}
     image, texture = None, pbr.get('baseColorTexture')
-    if texture is not None and not texture.get('texCoord'):
+    if shown and texture is not None and not texture.get('texCoord'):
         source = document['images'][document['textures'][texture['index']]['source']]
         if 'bufferView' in source:
             view = document['bufferViews'][source['bufferView']]

@@ -7,7 +7,7 @@ Blend Shapes SOPs). Each skinned mesh's captured rest geometry (its Capture Over
 merged; blend shape targets become point attributes morph_<target> holding the offsets from the rest. The joints are
 the imported nulls; their world transforms must equal the file's bind matrices (Cluster TransformLink).
 GLB: the server's reader; each skinned mesh's vertices become points (positions skinned to the rest pose, normals,
-uv), triangles keep the file's order (wound back to Houdini's clockwise), weights go into an unpacked capture that
+uv, vertex colours as Cd and Alpha), triangles keep the file's order (wound back to Houdini's clockwise), weights go into an unpacked capture that
 Capture Attribute Pack packs; morph targets become morph_<name>. Joints come from the skin.
 Parts with skin false take every mesh as static geometry (object transform applied, no capture).
 The converted geometry's weights are compared with the file's per point and the result is reported.
@@ -277,6 +277,13 @@ def convert_glb(hou, path, target, skin, info):
             uv = mesh['TEXCOORD_0']
             geo.addAttrib(hou.attribType.Point, 'uv', (0., 0., 0.))
             geo.setPointFloatAttribValues('uv', [x for i in range(count) for x in (uv[2 * i], 1. - uv[2 * i + 1], 0.)])
+        if 'COLOR_0' in mesh:
+            tint = mesh['COLOR_0']
+            geo.addAttrib(hou.attribType.Point, 'Cd', (1., 1., 1.))
+            geo.setPointFloatAttribValues('Cd', [x for i in range(count) for x in tint[4 * i:4 * i + 3]])
+            if min(tint[3::4]) < 1.:
+                geo.addAttrib(hou.attribType.Point, 'Alpha', 1.)
+                geo.setPointFloatAttribValues('Alpha', tint[3::4])
         _named(hou, geo, name)
         _glb_origin(hou, geo, mesh)
         morphs = [(t, offsets) for t, offsets in mesh['targets']] if skin else []

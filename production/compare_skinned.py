@@ -22,7 +22,7 @@ import os
 import re
 import struct
 
-from glb_io import BIN_CHUNK, JSON_CHUNK, MAGIC, _accessor, compose, inverse, multiply
+from glb_io import BIN_CHUNK, JSON_CHUNK, MAGIC, _accessor, compose, inverse, multiply, rgba
 
 MAX_BYTES = 256 * 1024 * 1024
 MAX_VERTICES = 400000
@@ -146,6 +146,8 @@ def source_bytes(source, where, runs, import_folder=None):
         written = written_record(run)
         if written:
             record = _read_json(written)
+            # a tool may have written several files; the record itself names the first
+            record = next((f for f in record.get('files') or [] if isinstance(f, dict) and f.get('sha256') == source['sha256']), record)
             if record.get('sha256') != source['sha256'] or not FILE_RE.match(re.sub(r'\.obj\Z', '.glb', str(record.get('file')))):
                 raise CompareRefused(where + '.sha256', 'job %s lists no .glb with that SHA-256' % source['job'])
             return _checked_bytes(os.path.join(run, 'artifacts', 'export', record['file']),
@@ -168,8 +170,8 @@ def source_bytes(source, where, runs, import_folder=None):
 
 
 def written_record(run):
-    """The record of a .glb a tool of this server wrote itself (clothes_check, character_rig, character_swap, hair_locks, cloth_motion_job, or an .obj or .glb of mesh_untangle and picture_fit), or None."""
-    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json', 'EDITED.json')) if os.path.isfile(path)), None)
+    """The record of a .glb a tool of this server wrote itself (clothes_check, weights_check, character_rig, character_swap, hair_locks, cloth_motion_job, section_loft, clothes_fit, expression_morphs, or an .obj or .glb of mesh_untangle and picture_fit), or None."""
+    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json', 'WEIGHTS.json', 'LOFT.json', 'FITTED.json', 'EXPRESSIONS.json', 'EDITED.json')) if os.path.isfile(path)), None)
 
 
 def _checked_bytes(path, label, sha256, where):
@@ -263,6 +265,9 @@ def read_skinned(data, triangles=False, most=None):
             out['P'] += P
             out['N'] += _accessor(document, blob, attributes['NORMAL'], cache)[0] if 'NORMAL' in attributes else [0.] * (3 * count)
             out['UV'] += _accessor(document, blob, attributes['TEXCOORD_0'], cache)[0] if 'TEXCOORD_0' in attributes else [0.] * (2 * count)
+            if 'COLOR_0' in attributes:           # r, g, b, a; white where another primitive has none
+                tint = out.setdefault('colours', [])
+                tint += [1.] * (4 * (len(out['P']) // 3 - count) - len(tint)) + rgba(_accessor(document, blob, attributes['COLOR_0'], cache)[0], count)
             out['ids'] += [(p, v) for v in range(count)]
             if skin_names is not None:
                 J = _accessor(document, blob, attributes['JOINTS_0'], cache)[0] if 'JOINTS_0' in attributes else [0] * (4 * count)
@@ -290,6 +295,8 @@ def read_skinned(data, triangles=False, most=None):
                 values += [0.] * (start - len(values)) + offsets
         for values in out['targets'].values():
             values += [0.] * (len(out['P']) - len(values))
+        if 'colours' in out:
+            out['colours'] += [1.] * (4 * (len(out['P']) // 3) - len(out['colours']))
         total += len(out['P']) // 3
         if total > (most or MAX_VERTICES):
             raise ValueError('more than %d vertices' % (most or MAX_VERTICES))

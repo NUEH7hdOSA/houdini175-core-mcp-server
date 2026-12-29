@@ -22,6 +22,10 @@ WELL_SEEN = .5              # and at least one of a pair must be seen this much:
 HIDDEN = .5                 # how much hidden lines still count
 FAR = .07                   # and they move by no more than this share of the height
 TWINS = .03                 # left and right features mirror each other this closely
+FAINT = .03                 # lines weaker than this (sRGB) are the grain of the picture
+ALONE = .9                  # a feature seen this much finds its own place: no drawn face is quite even
+EVEN = .025                 # and leaves that of its pair by this share of the height at most
+MOSTLY = .6                 # a drawn stroke with this share inside the box of a feature belongs to it, tips and all
 STEP = .03                  # how far the rows of a side view may lie off those of the front view
 SQUARE = .5                 # a feature is taken from views it faces this much: ears from the side
 PLAIN_SKIN = .05            # colours this far from the skin (sRGB) are neither light nor shade of it
@@ -90,7 +94,7 @@ class LinesOn(object):
         self.at = ys, xs
         self.middle = np.array([(low[0] + high[0]) / 2, (low[1] + high[1]) / 2])
         self.whole = np.array([1., 1., 0., 0.])      # size across and up, shift across and up
-        self.features, self.steps = [], None
+        self.features, self.steps, self.strokes = [], None, None
         self.normals = normals
 
     def pixels(self, x, y):
@@ -102,7 +106,9 @@ class LinesOn(object):
     def score(self, x, y, wanted, level, shown_only=False):
         column, row = self.pixels(x, y)
         found, clear = at(self.soft_colors[level], row, column), at(self.colored.usable, row, column)
-        return cosine(wanted * np.maximum(clear, HIDDEN) if shown_only else wanted, found, clear), clear
+        agree = cosine(wanted * np.maximum(clear, HIDDEN) if shown_only else wanted, found, clear)
+        power = (found * found * clear).sum()
+        return agree * float(np.sqrt(power / (power + FAINT ** 2 * clear.sum() + 1e-12))), clear
 
     def bring_together(self, start=None):
         """Size and place of the whole picture, coarse to fine."""
@@ -174,7 +180,24 @@ class LinesOn(object):
                     value, how = best
             for (f, sign), clear in zip(pair, seen):
                 f.update(how=how * np.array([1, 1, sign, 1]), match=value, seen=clear)
+                if value and clear > ALONE and not lone:
+                    f['how'] = self.on_its_own(f)
         return self
+
+    def on_its_own(self, one):
+        """The place of one of a pair, near the one both have."""
+        start = one['how']
+
+        def attempt(how):
+            off = how[2:] - start[2:]
+            if np.abs(off).max() > EVEN * self.tall or np.abs(np.log(how[:2] / start[:2])).max() > .05:
+                return -1.
+            px, py = self.moved(one['at'][0], one['at'][1], how, one['middle'])
+            return self.score(px, py, one['wanted'], 1, True)[0] - .1 * float(off.dot(off)) / (EVEN * self.tall) ** 2
+        best = attempt(start), start
+        for scale in (1., .5, .25):
+            best = climb(attempt, best, np.array([.02, .02, .008 * self.tall, .008 * self.tall]) * scale)
+        return best[1]
 
     def form(self, flat):
         """(lines, across, up) of the drawn normals at places of the mesh."""
@@ -213,9 +236,33 @@ class LinesOn(object):
                 found = np.maximum(found, np.clip((1.15 - away) / .3, 0, 1) * level)
         return found
 
-    def places(self, flat):
-        """(across, up) in metres on the mesh -> the same in the coloured picture."""
-        _, x, y = self.form(flat)
+    def take_strokes(self, skin):
+        """Which feature every drawn stroke belongs to: lashes often reach beyond the eye of the form."""
+        values = np.sqrt(np.clip(self.colored.picture.values, 0, 1))
+        names, sizes = label((np.sqrt(((values - skin) ** 2).sum(axis=2)) > PLAIN_SKIN) & self.colored.clear)
+        self.strokes = np.full(names.shape, -1)
+        for k, one in enumerate(self.features):
+            if one['match'] and one['square'] > SQUARE:
+                left, right, bottom, top = one['box']
+                across, up = np.meshgrid(np.linspace(left, right, 200), np.linspace(bottom, top, 200))
+                column, row = self.pixels(*self.places(np.stack([across.ravel(), up.ravel()], 1), False))
+                box = slice(max(int(row.min()), 0), int(row.max()) + 2), slice(max(int(column.min()), 0), int(column.max()) + 2)
+                inside = np.bincount(names[box].ravel(), minlength=len(sizes))
+                mine = inside > MOSTLY * np.maximum(sizes, 1)
+                mine[0] = False
+                self.strokes[mine[names]] = k
+
+    def stroke(self, flat):
+        """1 on the strokes of the features this view shows."""
+        column, row = self.pixels(*self.places(flat))
+        tall, wide = self.strokes.shape
+        found = self.strokes[np.clip(np.round(row).astype(int), 0, tall - 1), np.clip(np.round(column).astype(int), 0, wide - 1)]
+        depth = np.array([one.get('depth', 0.) for one in self.features] + [0.])[found]
+        return ((found >= 0) & (np.abs(flat[:, 2] - depth) < DEEP * self.tall)).astype(float)
+
+    def places(self, flat, mesh=True):
+        """(across, up) in metres on the mesh, or on the form, -> the same in the coloured picture."""
+        x, y = self.form(flat)[1:] if mesh else flat.T
         sx, sy = self.moved(x, y, self.whole, self.middle)
         total, dx, dy = np.full(len(x), .02), np.zeros(len(x)), np.zeros(len(x))
         for one in self.features:
@@ -280,6 +327,7 @@ def line_up(looks, forms, places, normals, turned, belongs):
                 there = (facing > 0) & (flat[:, 0] > left) & (flat[:, 0] < right) & (flat[:, 1] > bottom) & (flat[:, 1] < top)
                 one['square'] = float(facing[there].mean()) if there.any() else 0.
                 one['depth'] = float(np.median(places[there].dot(look.axes[2]))) if there.any() else 0.
+            found.take_strokes(look.skin)
     front = [look for look in looks if look.picture.name == 'front' and look.lines is not None]
     for look in looks:
         if front and look.picture.name in ('side', 'left', 'right') and look.lines is not None:
@@ -338,7 +386,9 @@ def shown(look, rgb, flat):
         return np.ones(len(rgb))
     away = np.sqrt(((np.sqrt(np.clip(rgb, 0, 1)) - look.skin) ** 2).sum(axis=1))
     plain = np.clip(2 - away / PLAIN_SKIN, 0, 1)
-    return plain if look.lines is None else np.maximum(plain, look.lines.zone(flat))
+    if look.lines is None:
+        return plain
+    return np.maximum(plain, np.maximum(look.lines.zone(flat), look.lines.stroke(flat)))
 
 
 def climb(attempt, best, steps):

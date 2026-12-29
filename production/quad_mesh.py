@@ -33,6 +33,12 @@ def gather(index, values, count):
     return np.stack([np.bincount(index, values[:, k], count) for k in range(values.shape[1])], 1)
 
 
+def pair_keys(a, b, count):
+    """One number for each pair of point numbers below count.  In 64 bits: numpy on Windows counts in 32, which overflow when
+    a mesh has more than 46,340 points."""
+    return np.asarray(a, np.int64) * int(count) + b
+
+
 # ---- dense mesh ---------------------------------------------------------------------------------------------------
 
 def without_pinches(field):
@@ -257,7 +263,7 @@ def levels(points, normals, edges, area, size, guide, pull, smallest=60):
         new.guide[up[at]] = here.guide[at]
         new.guide = unit(new.guide - new.n * dot(new.guide, new.n)[:, None])
         a, b = up[here.e[:, 0]], up[here.e[:, 1]]
-        keys = a * size_up + b
+        keys = pair_keys(a, b, size_up)
         found, back = np.unique(keys[a != b], return_inverse=True)
         new.e = np.stack([found // size_up, found % size_up], 1)
         new.w = np.bincount(back, here.w[a != b], len(found))
@@ -382,8 +388,9 @@ class Net(object):
         self.before = (half - half % 3 + (half + 2) % 3).tolist()
         self.face_of = (half // 3).tolist()
         a, b = triangles.ravel(), triangles[:, [1, 2, 0]].ravel()
-        one, two = np.argsort(a * count + b), np.argsort(b * count + a)
-        if (np.sort(a * count + b) != np.sort(b * count + a)).any() or len(np.unique(a * count + b)) != len(a):
+        ahead, back = pair_keys(a, b, count), pair_keys(b, a, count)
+        one, two = np.argsort(ahead), np.argsort(back)
+        if (ahead[one] != back[two]).any() or len(np.unique(ahead)) != len(a):
             raise ValueError('the dense mesh is not closed')
         twin = np.empty(3 * n, int)
         twin[one] = two
@@ -621,7 +628,7 @@ def quality(points, quads):
     """Checks for the report: closed, handles, shape of the faces, share of regular points."""
     a, b = quads.ravel(), quads[:, [1, 2, 3, 0]].ravel()
     n = len(points)
-    keys, back = np.sort(a * n + b), np.sort(b * n + a)
+    keys, back = np.sort(pair_keys(a, b, n)), np.sort(pair_keys(b, a, n))
     closed = bool((keys == back).all() and len(np.unique(keys)) == len(keys))
     corners = points[quads]
     ahead = unit(np.roll(corners, -1, 1) - corners)
