@@ -11,8 +11,8 @@ START = (
         'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file paths.\n'
         '1. server_status: folders, limits, jobs left.\n'
         '2. usage_guide topic: call order for your goal; sop_graph_examples: ready requests.\n'
-        '3. tools/list is short on purpose. tool_help gives exact parameters: only what you will use.\n'
-        '4. Estimate first, fix what it names, then run it by the id of the estimate: sop_graph_job {"base":"r12"}.\n'
+        '3. tools/list is short on purpose. tool_help gives exact parameters.\n'
+        '4. Estimate first, fix what it names, then run it by its id: sop_graph_job {"base":"r12"}.\n'
         '5. Never resend a request to change it: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
         '{"job":"r12"}. Several calls: run_batch. See usage_guide topic requests.\n'
         '6. Replies are short; the rest: job_result {"id","path"}. Lost reply: job_result {}.\n'
@@ -23,8 +23,8 @@ START = (
         'inspect_assembly; proportions: assembly_controls_job\n'
         '- check files: compare_skinned, compare_rebind, motion_check, measurement_report; torn weights: '
         'weights_check; self-crossing mesh: mesh_untangle; clothes in the body: clothes_check, clothes_fit; skirts, capes: cloth_motion_job\n'
-        '- pictures: picture_compare, picture_fit, picture_trace; hair: hair_locks; cross-sections: section_loft; part files: parts_check; bones: character_rig; swap a mesh: '
-        'character_swap; blink, moods: expression_morphs; whole character: topic character\n'
+        '- pictures: picture_compare, picture_fit, picture_trace; one picture to 3D or other views: picture_generate; hair: hair_locks; sections: section_loft; part files: parts_check; bones: character_rig; swap a mesh: '
+        'character_swap; blink, moods: expression_morphs; all: topic character\n'
         '- show uvs: uv_view\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
         '- user files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
@@ -86,6 +86,15 @@ TOPICS = {
         'expression_morphs with eyes, mouth, brows and cut_mouth true when the lips are not apart -> look at the picture: eye colour that stays visible means that inner, outer or bottom lie too far '
         'in; give both eyes when the face is not exactly symmetric -> change single expressions by their sliders and send the call again for the same model. Do this last: character_swap '
         'of the head takes the morphs away. The game plays them by name, 0 to 1.'),
+    'one_picture': ('one picture to a 3D model, to pictures from more directions, and to a coloured model',
+        'One picture: server_status generator must be ready, else tell the user what its action says. The picture: PNG, the whole subject once, from the front, plain or transparent background, '
+        'no shadow; a character with the arms away from the body. (1) picture_generate {make: "model", picture, height}; it takes minutes: ask again with {job, wait: 240}. Look at the picture of the reply; '
+        'try two or three seeds and keep the best, picture_compare against the drawing tells which. (2) sop_graph_job: job_output {job, sha256 of the .obj, format obj, max_points} -> optional sculpt, or voxel_remesh -> quad_reduce '
+        'for quads -> uv_auto -> normal, delivery hip_bgeo_glb. (3) picture_generate {make: "views", picture, model: the .glb of step 2, about: a short description}: six pictures that fit the mesh. '
+        '(4) sop_graph_job: job_output of step 2 -> paint {sheet, order} exactly as the reply gives them, material with base_color_texture paint_color. (5) picture_compare, then review_open for the user; character_rig for bones. '
+        'Only pictures wanted: make views without model; read them as a proposal for the back and sides. A character whose face and fingers have to be right: topic character, since a body from normal maps '
+        'is cleaner than a generated one; the generated pictures and model then serve as references. turnaround_body needs pictures of normals: these are colours, so they only fit paint. '
+        'The back and all hidden places are invented: show them to the user before you build on them.'),
     'sections': ('make a part from a series of cross-sections: torso, sleeve, horn, handle, petal, cape',
         'Parts through sections: list the cuts you can see or measure along the part, 4 to 8 are usually enough (more where the shape changes quickly, crease true at a sharp step) -> '
         'section_loft with picture true, several parts in one call -> read warnings (a surface that folds back: give direction [0, 1, 0] to keep the cuts of a torso or skirt level) and closed -> '

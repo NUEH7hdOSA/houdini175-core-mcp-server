@@ -7,6 +7,7 @@ Python 2.7 and 3, no Houdini and no numpy imports: the parent process has neithe
 import re
 
 from input_errors import InputError, at, shown
+from job_outputs import PICTURE_RE
 
 try:
     STRINGS = (basestring,)  # noqa: F821  Python 2.7 worker
@@ -88,8 +89,8 @@ def direction(view):
 def check_pictures(p):
     given = [k for k in ('sheet',) + VIEWS if p[k]]
     for key, name in [(key, p[key]) for key in given] + [('extra', name) for _, name in extras(p)]:
-        if '..' in name or name.lower().startswith('job_') or not name.lower().endswith(PICTURES):
-            raise InputError('.' + key, 'needs the name of a picture of the import folder ending in ' + ', '.join(PICTURES))
+        if '..' in name or (name.lower().startswith('job_') and not PICTURE_RE.match(name)) or not name.lower().endswith(PICTURES):
+            raise InputError('.' + key, 'needs the name of a picture of the import folder ending in ' + ', '.join(PICTURES) + ', or job_<job>_<view>.png of a picture_generate')
     if not given:
         raise InputError('.sheet', 'needs one picture with all views next to each other, or front, side (or left and right) and back as single pictures')
     if p['sheet'] and len(given) > 1:

@@ -168,7 +168,7 @@ SUMMARY = {
                        'Feet at y 0, facing +z. The reply (turnarounds) says how well the views fit together.',
     'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply). '
                   'With part it reads one part of an earlier assembly_job, bone weights included: so a skinned .glb or .fbx gets here. '
-                  'With format obj it reads the .obj of section_loft: quads, uv and a primitive group per part.',
+                  'With format obj it reads the .obj of section_loft (quads, uv and a primitive group per part) or picture_generate (triangles).',
     'test_rubbertoy': 'Built-in rubber toy test model (about 13000 points).',
 }
 
@@ -253,7 +253,7 @@ PARAMETERS = {
                                     'moves each section as a whole with the skin under it',
     ('fuse', 'distance'): 'm',
     ('remesh', 'target_edge'): 'edge length m',
-    ('job_output', 'format'): 'obj: the .obj of an earlier section_loft (sha256 of that file in its reply)',
+    ('job_output', 'format'): 'obj: the .obj of an earlier section_loft or picture_generate (sha256 of that file in its reply)',
     ('job_output', 'part'): 'id of a part of an earlier assembly_job, in its own place before translate, rotate and scale; all of its file is read, also when the part was given names: keep_names after it picks them. sha256 is then '
                             'parts[].copy.converted.sha256 of that reply (parts[].copy.sha256 for a .bgeo). Empty: the output of a sop_graph_job',
     ('remesh', 'max_points'): 'declared upper bound of the points remesh makes (about 1.2 x surface area / '

@@ -1,0 +1,310 @@
+"""picture_generate: one picture to more views or a 3D model.  A small stand-in takes the place of the image models."""
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+import compare_skinned as cs
+import file_io
+import generator_setup
+import look_mesh
+import picture_generate as pg
+import turnaround_spec
+from job_outputs import check_job_outputs, made_picture
+from picture_compare import encode
+
+try:
+    import numpy as np
+    import scipy  # noqa: F401
+    import skimage  # noqa: F401
+    import generator_worker as gw
+except ImportError:
+    np = None
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+STAND_IN = r'''
+import json, os, struct, sys, time
+sys.path.insert(0, %r)
+from picture_compare import encode
+home, job = sys.argv[1:3]
+request = json.load(open(os.path.join(job, 'REQUEST.json')))
+def put(**state):
+    with open(os.path.join(job, 'STATUS.json.new'), 'w') as out: json.dump(state, out)
+    os.replace(os.path.join(job, 'STATUS.json.new'), os.path.join(job, 'STATUS.json'))
+put(state='running', stage='drawing', step=1, steps=2, seconds=.1)
+if request['seed'] == 1: sys.stdin.read()                       # goes on until it is ended
+if request['seed'] == 2: put(state='failed', stage='error', seconds=1, reason='the GPU ran out of memory'); sys.exit(1)
+if request['seed'] == 3: sys.exit(1)
+if request['make'] == 'model':
+    points = [(-1, 0, -1), (1, 0, -1), (0, 0, 1), (0, 2, 0)]
+    faces = [(0, 1, 2), (0, 3, 1), (1, 3, 2), (2, 3, 0)]
+    if request['seed'] == 4: faces = [(0, 1, 9)]
+    if request['seed'] == 5: faces = faces[1:]
+    with open(os.path.join(job, 'points.bin'), 'wb') as out: out.write(struct.pack('<12f', *[c for p in points for c in p]))
+    with open(os.path.join(job, 'triangles.bin'), 'wb') as out: out.write(struct.pack('<%%dI' %% (3 * len(faces)), *[v for f in faces for v in f]))
+else:
+    side, names = request['size'], [v['name'] for v in request['views']]
+    def tiles(count): return encode(side * count, [(b'\x80' * (3 * 100) + b'\x20\x60\xc0' * (side - 200) + b'\x80' * 300) * count if 50 < y < side - 50 else b'\x80' * (3 * side * count) for y in range(side)])
+    for name in names + ['sheet']:
+        with open(os.path.join(job, 'artifacts', 'export', name + '.png'), 'wb') as out: out.write(tiles(len(names) if name == 'sheet' and request['seed'] != 4 else 1))
+put(state='made', stage='done', seconds=2, info={'device': 'cpu'})
+''' % HERE
+
+
+def drawing(width=300, height=600, margin=60):
+    """A dark figure on white."""
+    row = b'\xff\xff\xff' * margin + b'\x30\x50\x70' * (width - 2 * margin) + b'\xff\xff\xff' * margin
+    return encode(width, [row if margin <= y < height - margin else b'\xff' * 3 * width for y in range(height)])
+
+
+class Ready(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.home, True)
+        self.addCleanup(pg._end)
+        self.runs, self.files, self.generator = (os.path.join(self.home, n) for n in ('runs', 'import', 'generator'))
+        for folder in (self.runs, self.files, self.generator):
+            os.mkdir(folder)
+        worker = os.path.join(self.home, 'stand_in.py')
+        with open(worker, 'w') as out:
+            out.write(STAND_IN)
+        for patch in (mock.patch.dict(os.environ, {pg.SETTING: self.generator}), mock.patch.object(pg, 'WORKER', worker),
+                      mock.patch.object(generator_setup, 'python_of', lambda folder: sys.executable),
+                      mock.patch.object(generator_setup, 'state', lambda folder: {'views': True, 'model': True})):
+            patch.start()
+            self.addCleanup(patch.stop)
+        os.environ.pop('BOUNDED_MCP_EXPORT_DIR', None)
+        self.picture = self.put('figure.png', drawing())
+
+    def put(self, name, data):
+        with open(os.path.join(self.files, name), 'wb') as out:
+            out.write(data)
+        return {'file': name, 'sha256': hashlib.sha256(data).hexdigest()}
+
+    def run_it(self, **args):
+        return pg.run(dict({'picture': self.picture, 'wait': 60}, **args), self.runs, self.files)
+
+    def refused(self, where, **args):
+        with self.assertRaises(cs.CompareRefused) as caught:
+            self.run_it(**args)
+        self.assertEqual(caught.exception.path, where)
+        return str(caught.exception)
+
+
+class RunTests(Ready):
+    def test_a_model_reaches_picture_tools_and_sop_graph_job(self):
+        reply = self.run_it(make='model', name='figure')
+        self.assertEqual((reply['state'], reply['points'], reply['faces'], reply['open_edges'], reply['started_houdini']), ('done', 4, 4, 0, False))
+        self.assertTrue(reply['_picture'].startswith(b'\x89PNG'))
+        glb, obj = reply['files']
+        data, _ = cs.source_bytes({'job': reply['job'], 'sha256': glb['sha256']}, 'model', self.runs)
+        self.assertEqual(look_mesh.load(data, 'x').limits(), ([-1, 0, -1], [1, 2, 1]))
+        node = {'id': 'm', 'type': 'job_output', 'params': {'job': reply['job'], 'sha256': obj['sha256'], 'format': 'obj', 'part': '', 'max_points': 10}}
+        self.assertEqual(check_job_outputs({'nodes': [node]}, self.runs)[0]['points'], 4)
+        again = pg.run({'job': reply['job']}, self.runs)
+        self.assertEqual(again['files'], reply['files'])
+
+    def test_views_reach_paint_by_name(self):
+        reply = self.run_it(make='views', size=512)
+        self.assertEqual([f['file'] for f in reply['files']], ['sheet.png'] + [n + '.png' for n in pg.AROUND.split('_')])
+        self.assertEqual(reply['order'], pg.AROUND)
+        self.assertRegex(reply['order'], turnaround_spec.ORDER)
+        path, sha = made_picture(self.runs, reply['sheet'])
+        self.assertEqual(sha, reply['files'][0]['sha256'])
+        self.assertTrue(cs.source_bytes({'job': reply['job'], 'sha256': sha}, 'picture', self.runs)[0].startswith(b'\x89PNG'))
+        paint = {'sheet': reply['sheet'], 'order': reply['order'], 'extra': '', 'front': '', 'side': '', 'back': '', 'left': '', 'right': ''}
+        turnaround_spec.check_pictures(paint)
+        graph = {'nodes': [], 'paint': paint, 'imports': [reply['sheet']]}
+        file_io.check_imports_exist(graph, self.runs)       # no import folder is needed
+        out = os.path.join(self.runs, 'c' * 32, 'artifacts')
+        os.makedirs(out)
+        with mock.patch('turnaround_build.build_turnarounds', return_value=[], create=True) if np else mock.patch.dict(sys.modules, {'turnaround_build': mock.Mock(build_turnarounds=lambda *a: [])}):
+            self.assertEqual([r['sha256'] for r in file_io.copy_imports(mock.Mock(), graph, out)], [sha])
+        with open(path, 'ab') as handle:
+            handle.write(b'x')
+        with self.assertRaisesRegex(ValueError, 'changed since'):
+            file_io.check_imports_exist(graph, self.runs)
+        for name in ('job_%s_sheet.png' % ('d' * 32), 'job_%s_top.png' % reply['job']):
+            with self.assertRaises(ValueError):
+                made_picture(self.runs, name)
+        with self.assertRaises(ValueError):
+            turnaround_spec.check_pictures(dict(paint, sheet='job_x.png'))
+
+    def test_views_of_a_mesh_come_with_what_each_pixel_shows(self):
+        made = self.run_it(make='model')
+        reply = self.run_it(make='views', model={'job': made['job'], 'sha256': made['files'][0]['sha256']}, size=512)
+        self.assertEqual(reply['order'], pg.ON_MESH)
+        folder = os.path.join(self.runs, reply['job'])
+        faces = pg._floats(folder, 'faces.bin', 'i')
+        self.assertEqual(len(faces), 6 * 512 * 512)
+        self.assertEqual(set(faces[5 * 512 * 512:]), {-1, 0})       # from below only the floor
+        self.assertEqual(set(faces[4 * 512 * 512:5 * 512 * 512]), {-1, 1, 2, 3})
+
+    def test_it_goes_on_between_calls_and_can_be_ended(self):
+        reply = self.run_it(make='model', seed=1, wait=1)
+        self.assertEqual((reply['state'], reply['stage']), ('running', 'drawing'))
+        self.assertIn('running already', self.refused('make', make='model'))
+        process = pg.RUNNING['process']
+        self.assertEqual(pg.run({'job': reply['job'], 'stop': True}, self.runs)['state'], 'stopped')
+        self.assertIsNotNone(process.poll())
+        with self.assertRaisesRegex(cs.CompareRefused, 'stopped'):
+            pg.run({'job': reply['job']}, self.runs)
+
+    def test_failures_are_told(self):
+        self.assertIn('out of memory', self.refused('job', make='model', seed=2))
+        self.assertIn('ended before', self.refused('job', make='model', seed=3))
+        for make in ('model', 'views'):
+            with self.assertRaisesRegex(ValueError, 'the generator left'):
+                self.run_it(make=make, seed=4, size=512) if make == 'views' else self.run_it(make=make, seed=4)
+        self.assertIn('edges are open', self.run_it(make='model', seed=5)['warnings'][-1])
+
+    def test_doubtful_pictures_are_named(self):
+        self.picture = self.put('small.png', drawing(150, 300, 20))
+        self.assertIn('pixels high', self.run_it(make='model')['warnings'][0])
+        row = (b'\xff' * 180 + b'\x30\x50\x70' * 200 + b'\xff' * 180) * 2
+        self.picture = self.put('two.png', encode(640, [row if y > 60 else b'\xff' * 1920 for y in range(600)]))
+        told = ' '.join(self.run_it(make='model')['warnings'])
+        self.assertIn('touches the edge', told)
+        self.assertIn('2 separate figures', told)
+        self.picture = self.put('empty.png', encode(300, [b'\xff' * 900] * 300))
+        self.refused('picture', make='model')
+
+    def test_requests_are_checked(self):
+        self.refused('make', make='film')
+        self.refused('faces', make='views', faces=5000)
+        self.refused('views', make='model', views='front_back')
+        self.refused('views', make='views', views='front_top')
+        self.refused('views', make='views', views='front_front')
+        self.refused('views', make='views', views='front_back', model={'file': 'm.glb', 'sha256': 'a' * 64})
+        self.refused('size', make='views', size=1000)
+        self.refused('guidance', make='model', guidance=0)
+        self.refused('name', make='model', name='../x')
+        self.refused('steps', make='model', steps=True)
+        for wrong in ({'job': 'x'}, {'job': 'a' * 32, 'seed': 1}, {'job': 'a' * 32}, {}, []):
+            with self.assertRaises(cs.CompareRefused):
+                pg.run(wrong, self.runs)
+        self.assertEqual([n for n in os.listdir(self.runs)], [])
+
+    def test_without_a_generator_the_reply_says_what_to_do(self):
+        with mock.patch.dict(os.environ, {pg.SETTING: ''}):
+            self.assertIn('generator_setup.py', self.refused('make', make='model'))
+            self.assertEqual(pg.generator()['state'], 'not_set_up')
+        with mock.patch.dict(os.environ, {pg.SETTING: os.path.join(self.home, 'gone')}):
+            self.assertEqual(pg.generator()['state'], 'not_found')
+        with mock.patch.object(generator_setup, 'state', lambda folder: {'views': False, 'model': True}):
+            self.assertIn('--parts views', self.refused('make', make='views'))
+        with mock.patch.object(generator_setup, 'state', lambda folder: {'views': False, 'model': False}):
+            self.assertEqual(pg.generator()['state'], 'incomplete')
+        from server_status import _generator
+        self.assertNotIn(self.generator, json.dumps(_generator()))
+
+    def test_schema(self):
+        schema = pg.tool_schema()
+        self.assertEqual(set(schema['properties']), pg.KEYS | {'job', 'stop'})
+        json.dumps(schema)
+        self.assertTrue(re.match(schema['properties']['name']['pattern'], 'model'))
+
+
+class SetupTests(unittest.TestCase):
+    def test_state_needs_every_folder(self):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.assertEqual(generator_setup.state(folder), {'views': False, 'model': False})
+        with open(os.path.join(folder, generator_setup.READY), 'w') as out:
+            json.dump({'parts': ['views', 'model']}, out)
+        python = generator_setup.python_of(folder)
+        os.makedirs(os.path.dirname(python))
+        open(python, 'w').close()
+        os.makedirs(os.path.join(folder, 'source', 'TripoSG'))
+        self.assertEqual(generator_setup.state(folder)['model'], False)
+        os.makedirs(os.path.join(folder, 'models', 'triposg'))
+        self.assertEqual(generator_setup.state(folder), {'views': False, 'model': True})
+
+
+@unittest.skipUnless(np, 'needs numpy, scipy and scikit-image, as in the generator folder')
+class WorkerTests(unittest.TestCase):
+    def ball(self, depth=6, start=4):
+        return gw.field_surface(lambda p: .6 - np.linalg.norm(p - [.1, .2, 0], axis=1), depth, start)
+
+    def test_the_surface_of_a_field_is_closed_and_in_place(self):
+        points, triangles = self.ball()
+        np.testing.assert_allclose(np.linalg.norm(points - [.1, .2, 0], axis=1), .6, atol=.002)
+        edges = np.sort(np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]), axis=1)
+        self.assertEqual(set(np.unique(edges, axis=0, return_counts=True)[1]), {2})
+        same = gw.outward(points, triangles)
+        a, b, c = (points[same[:, k]] for k in range(3))
+        self.assertAlmostEqual(np.einsum('ij,ij->', a, np.cross(b, c)) / 6, 4 / 3 * math.pi * .6 ** 3, places=2)
+        np.testing.assert_array_equal(same, gw.outward(points, triangles[:, ::-1]))
+
+    def test_a_thin_part_is_followed_and_a_cut_shape_is_closed(self):
+        points, triangles = gw.field_surface(lambda p: np.where((np.abs(p[:, 0]) < .05) & (np.abs(p[:, 1]) < .5), 1., -1.), 7, 5)
+        self.assertGreater(np.ptp(points[:, 2]), 2.)        # reaches both ends of the space
+        edges = np.sort(np.concatenate([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]]), axis=1)
+        self.assertEqual(set(np.unique(edges, axis=0, return_counts=True)[1]), {2})
+        with self.assertRaises(gw.Refused):
+            gw.field_surface(lambda p: -np.ones(len(p)), 5, 4)
+
+    def test_crumbs_go_and_the_rest_stands_on_the_ground(self):
+        points, triangles = self.ball()
+        more = np.concatenate([points, [[5, 5, 5], [5, 6, 5], [6, 5, 5]]])
+        kept, faces, crumbs = gw.without_crumbs(more, np.concatenate([triangles, [[len(points), len(points) + 1, len(points) + 2]]]))
+        self.assertEqual((len(kept), len(faces), crumbs), (len(points), len(triangles), 1))
+        stood = gw.stood_up(kept, 1.7)
+        np.testing.assert_allclose((stood.min(axis=0)[1], stood.max(axis=0)[1]), (0, 1.7), atol=1e-9)
+
+    def test_each_pixel_of_a_mesh_looks_at_the_viewer(self):
+        """The server draws the frames, the worker reads them: both must mean the same directions."""
+        points, triangles = self.ball(5, 4)
+        triangles = gw.outward(points, triangles)
+        points = points * 1.5 + [3, 1, -2]
+        model = look_mesh.Model([tuple(p) for p in points.tolist()], [tuple(t) for t in triangles.tolist()])
+        names, side = pg.ON_MESH.split('_'), 48
+        frames = pg._frames(model, names, side)
+        faces = np.array([look_mesh.Drawing(model, v, x, y, s, side, side).face for v, x, y, s in frames])
+        control, shown = gw.surface_maps(points, triangles, faces, [{'left': x, 'top': y, 'step': s, 'right': v.right, 'up': v.up} for v, x, y, s in frames], side)
+        self.assertAlmostEqual(shown.mean(), math.pi / 4 / pg.FRAME ** 2, delta=.03)
+        for k, name in enumerate(names):
+            towards = gw.towards(*pg.pv.direction(name))
+            place, normal = control[k][:3, side // 2, side // 2] - .5, control[k][3:, side // 2, side // 2] * 2 - 1
+            self.assertGreater(normal @ towards, .97, name)
+            self.assertAlmostEqual(place @ towards, .5, delta=.03, msg=name)
+        self.assertTrue((control[0][:, 0, 0] == .5).all())
+        # in the picture from above, the front of the subject (-y there) is at the upper edge, as the model learned it
+        row = np.flatnonzero(shown[4].any(axis=1))[0]
+        self.assertLess(control[4][1, row, side // 2], .2)
+
+    def test_direction_maps_point_to_the_viewer(self):
+        maps = gw.direction_maps([(0, 0), (90, 0), (0, 90)], 4)
+        self.assertEqual(maps.shape, (3, 6, 4, 4))
+        np.testing.assert_allclose(maps[:, 3:, 0, 0] * 2 - 1, [[0, -1, 0], [1, 0, 0], [0, 0, 1]], atol=1e-6)
+
+    def test_the_subject_is_cut_out_and_centred(self):
+        pixels = np.full((200, 100, 4), 255, np.uint8)
+        pixels[40:180, 30:60, :3] = 40
+        pixels[90:110, 40:50, :3] = 255              # white inside the figure stays part of it
+        mask = gw.subject(pixels, .06)
+        self.assertGreater(mask[100, 45], .4)
+        self.assertEqual((mask[10, 10], mask[60, 45]), (0, 1))
+        try:
+            import PIL  # noqa: F401
+        except ImportError:
+            return
+        square = gw.framed(pixels, mask, 100, .5)
+        dark = np.argwhere(square[..., 0] < .3)
+        np.testing.assert_allclose(dark.min(axis=0) + dark.max(axis=0), 99, atol=2)
+        self.assertAlmostEqual(np.ptp(dark[:, 0]) + 1, 90, delta=2)
+        clear = np.zeros((50, 50, 4), np.uint8)
+        clear[10:40, 10:40] = 255
+        self.assertEqual(gw.subject(clear, .06).sum(), 900)
+        with self.assertRaises(gw.Refused):
+            gw.subject(np.full((50, 50, 4), 255, np.uint8), .06)
+
+
+if __name__ == '__main__':
+    unittest.main()

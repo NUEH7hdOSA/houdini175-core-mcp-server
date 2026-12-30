@@ -377,3 +377,8 @@ test_tool_calls.py
 batch.py
 request_check.py
 test_batch.py
+picture_generate.py
+generator_setup.py
+generator_worker.py
+test_picture_generate.py
+PICTURE_TO_3D.md

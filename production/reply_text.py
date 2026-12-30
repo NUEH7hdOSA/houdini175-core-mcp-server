@@ -149,6 +149,8 @@ def status(value):
     out = {'version': value['version'], 'jobs_left': value['jobs']['remaining'], 'libraries': libraries,
            'approval_prompts': value['client_can_show_approval_prompts'],
            'restart_needed': value['code']['changed_on_disk_since_start'], 'git_commit': (value['code']['git_commit_at_start'] or '')[:8]}
+    if value.get('generator'):
+        out['picture_generate'] = ', '.join(value['generator']['parts']) or value['generator']['state']
     last = value.get('last_job')
     if last:
         out['last_job'] = dict((k, last[k]) for k in ('tool', 'status', 'finished_at'))
