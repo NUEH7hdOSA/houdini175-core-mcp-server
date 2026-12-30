@@ -18,6 +18,9 @@ PAINT_KEYS = ('mesh', 'group', 'group_side', 'own_colors', 'foreign_colors', 'li
 VIEW_KEYS = ('box', 'flips', 'rim_match', 'normal_share', 'turn', 'up', 'roll', 'overlap', 'used', 'looks_like')
 
 
+TRUSTED = 10.            # degrees between the normals of a picture and of a finished mesh at which the picture counts half
+
+
 def _need(ok, where, message):
     if not ok:
         raise ValueError('%s: %s' % (where, message))
@@ -113,7 +116,7 @@ def other_side(name):
     return name.replace('left', 'RIGHT').replace('right', 'left').replace('RIGHT', 'right')
 
 
-def fitted(points, quads, views, facing, p):
+def fitted(points, quads, views, facing, p, room=None):
     """The mesh moved (a head stays as it is) to agree with all views, {view: how it lies} and {view: degrees between drawn and real normals}."""
     import quad_mesh
     import view_fit
@@ -154,10 +157,12 @@ def fitted(points, quads, views, facing, p):
             shot, used = shots[name]
             if used:
                 view = views[name]
-                out.append((shot, view.n, view.cover, 1.))
+                # a finished mesh has a form of its own: a picture that shows another one bends it less
+                weight = 1. / (1 + (miss[name] / TRUSTED) ** 2) if p.get('start') else 1.
+                out.append((shot, view.n, view.cover, weight))
                 if p['symmetry']:
                     other, normals = shot.mirrored(view.n)
-                    out.append((other, normals, view.cover[:, ::-1], 1.))
+                    out.append((other, normals, view.cover[:, ::-1], weight))
         return out
     def look_again():
         samples = view_fit.cloud(points, quads)
@@ -170,14 +175,14 @@ def fitted(points, quads, views, facing, p):
     base = [name for name in views if name in VIEWS]
     lay(base, points, near)
     if drawn() and p['form'] == 'body':
-        points = view_fit.improve(points, quads, drawn())
+        points = view_fit.improve(points, quads, drawn(), room=room)
     more = [name for name in views if name not in VIEWS]
     if more:
         look_again()
         # pictures painted by hand agree less well; the first views say how well these do
-        lay(more, points, min(near, max(15., 2 * max(miss.values()))))
+        lay(more, points, near if p.get('start') else min(near, max(15., 2 * max(miss.values()))))
         if any(shots[name][1] for name in more) and p['form'] == 'body':
-            points = view_fit.improve(points, quads, drawn())
+            points = view_fit.improve(points, quads, drawn(), room=room)
     look_again()
     for name, (shot, used) in shots.items():
         said[name] = {'turn': round(float(shot.turn) % 360, 1), 'up': round(float(shot.up), 1), 'roll': shot.roll, 'overlap': round(float(shot.overlap), 3),
@@ -192,8 +197,9 @@ def body_from_start(mesh, cut, p):
     flips = {'auto': None, 'opengl': (1, 1, 1), 'directx': (1, -1, 1)}[p['normal_format']]
     views = dict((name, solve.View(name, rgb, mask, view_rows(mask), flips, False)) for name, (rgb, mask) in cut.items())
     said = dict((name, {'box': list(v.box), 'flips': list(v.flips), 'rim_match': round(v.rim_match, 3), 'normal_share': round(v.unit_share, 3)}) for name, v in views.items())
-    points, quads, facts = rough_mesh.started(mesh[0], mesh[1], p['target_quads'], p['adaptivity'])
-    out, laid, miss = fitted(points, quads, views, {}, p)
+    points, quads, facts = rough_mesh.started(mesh[0], mesh[1], p['target_quads'], p['adaptivity'],
+                                               [direction(name) + (view,) for name, view in sorted(views.items()) if direction(name)])
+    out, laid, miss = fitted(points, quads, views, {}, p, facts['room'])
     for name in said:
         said[name].update(laid[name])
     return out, quads, summary(out, quads, said, miss, facts, p, {'side_faces': 'left', 'side_sure': 1., 'front_back_overlap': 1., 'colour_lean': 0., 'straightened': False})

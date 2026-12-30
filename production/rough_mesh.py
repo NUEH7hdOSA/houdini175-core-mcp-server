@@ -6,6 +6,7 @@ import quad_mesh
 
 REACH = 1.5             # cells up to which distances are told apart
 SKIN = .9               # the surface of the cells lies this far outside the mesh, so that walls thinner than a cell stay whole
+FINEST = .3             # edge length where the pictures show the finest forms, against 1 elsewhere
 CELLS = 60, 130         # along the longest side
 
 
@@ -107,8 +108,39 @@ def closed_field(points, triangles, cell):
     return field, low
 
 
-def started(points, triangles, target, adaptivity):
-    """(points, quads, facts) of about target quads over the mesh, at its own size and place."""
+def fine_places(view, reach=.012):
+    """0 to 1 for each pixel of a view: how much its normals change within a small part of its height, as at eyes and lips; not at the outline."""
+    import turnaround_solve as solve
+    step = max(1, int(round(reach * view.n.shape[0])))
+    inside = view.inside.astype(float)[:, :, None]
+    around = solve.blurred(view.n * inside, 2 * step ** 2) / np.maximum(solve.blurred(inside, 2 * step ** 2), 1e-3)
+    change = np.sqrt(((view.n - around) ** 2).sum(axis=2)) * solve.shrink(view.inside, 3 * step)
+    change = solve.blurred(change[:, :, None], 2 * step ** 2)[:, :, 0]
+    usual = np.median(change[view.inside])              # locks of hair all over are no reason to prefer one place
+    return np.clip((change - usual) / max(.07, 3 * usual), 0, 1)
+
+
+def finer_at(views, points):
+    """The finer of quad_mesh.remesh from pictures of a mesh, [(turn, up, view)]: smaller faces where a picture that looks at the surface has fine forms there."""
+    import view_fit
+    laid = []
+    for turn, up, view in views:
+        shot = view_fit.Shot('', view.inside, turn, up)
+        shot.lay(points, turn, up, 0)
+        laid.append((shot, fine_places(view)))
+
+    def finer(at, normals):
+        most = np.zeros(len(at))
+        for shot, fine in laid:
+            x, y, _ = shot.place(at)
+            seen = view_fit.sampled(fine[:, :, None], x, y)[:, 0]
+            most = np.maximum(most, seen * np.clip(normals.dot(shot.axes[2]) * 2 - .4, 0, 1))
+        return 1 - (1 - FINEST) * most
+    return finer
+
+
+def started(points, triangles, target, adaptivity, views=()):
+    """(points, quads, facts) of about target quads over the mesh, at its own size and place; more of them where views, [(turn, up, view)], show fine forms."""
     a, b, c = (points[triangles[:, k]] for k in range(3))
     area = np.sqrt((np.cross(b - a, c - a) ** 2).sum(axis=1)).sum() / 2
     long_side = (points.max(axis=0) - points.min(axis=0)).max()
@@ -116,13 +148,20 @@ def started(points, triangles, target, adaptivity):
         raise ValueError('start: the mesh has no size')
     cell = long_side / float(np.clip(long_side / (np.sqrt(area / (target / 4.)) / 3.2), *CELLS))
     field, low = closed_field(points, triangles, cell)
-    out, quads, facts = quad_mesh.remesh(field, target, adaptivity)
+    finer = finer_at(views, points) if adaptivity and views else None
+    out, quads, facts = quad_mesh.remesh(field, target, adaptivity, finer and (lambda at, normals: finer(at * cell + low, normals) ** adaptivity))
     faces = quad_mesh.triangles_of(out, quads)
-    deep, normals, going = np.zeros(len(out)), quad_mesh.point_normals(out, faces), np.ones(len(out), bool)
-    for step in range(2, 9):                            # how thick it is under each point, up to four cells
-        at = np.clip(np.floor(out - normals * step / 2. + .5).astype(int), 0, np.array(field.shape) - 1)
-        going &= field[at[:, 0], at[:, 1], at[:, 2]] > 0
-        deep[going] = step / 2.
+    normals = quad_mesh.point_normals(out, faces)
+
+    def way(sign):
+        """How thick it is under each point (-1), or how wide the air above it (1), in cells; up to nine are told apart."""
+        far, going = np.zeros(len(out)), np.ones(len(out), bool)
+        for step in range(2, 19):
+            at = np.clip(np.floor(out + sign * normals * step / 2. + .5).astype(int), 0, np.array(field.shape) - 1)
+            going &= (field[at[:, 0], at[:, 1], at[:, 2]] > 0) == (sign < 0)
+            far[going] = step / 2.
+        return far
+    deep, wide = way(-1), way(1)
     back = np.minimum(SKIN, .35 * deep)                 # from the skin back to the mesh, but never through a thin wall
     a, b = np.sort(faces, axis=1)[:, [0, 1]], np.sort(faces, axis=1)[:, [1, 2]]
     pairs = np.concatenate([a, b])
@@ -133,4 +172,16 @@ def started(points, triangles, target, adaptivity):
         back = np.minimum(back, least + .15)
     for _ in range(3):
         out = out - quad_mesh.point_normals(out, faces) * back[:, None] / 3.
-    return out * cell + low, quads, facts
+    out = out * cell + low
+    room = np.minimum(np.minimum(deep, wide) / 9., 1)
+    along = out[pairs[:, 1]] - out[pairs[:, 0]]         # a sharp crease: the normals of neighbours lean towards each other
+    normals = quad_mesh.point_normals(out, faces)
+    lean = ((normals[pairs[:, 0]] - normals[pairs[:, 1]]) * along).sum(axis=1) / np.sqrt(np.maximum((along ** 2).sum(axis=1), 1e-18))
+    room[pairs[lean > .5]] = 0
+    for _ in range(5):                                  # grows softly over the neighbours
+        least = room.copy()
+        np.minimum.at(least, pairs[:, 0], room[pairs[:, 1]] + .15)
+        np.minimum.at(least, pairs[:, 1], room[pairs[:, 0]] + .15)
+        room = least
+    facts['room'] = room                                # for view_fit.improve
+    return out, quads, facts

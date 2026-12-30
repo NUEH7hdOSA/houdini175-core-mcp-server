@@ -485,6 +485,43 @@ def in_place(points, part, whole, height):
     return (points - (low + high) / 2) * scale + place
 
 
+def front_depth(points, triangles, low, cell, shape):
+    """The largest z of a mesh over each cell of a grid in x and y, -inf where it is not."""
+    a, b, c = (points[triangles[:, k]] for k in range(3))
+    out = np.full(shape, -np.inf)
+    longest = np.sqrt(np.max([((u - v)[:, :2] ** 2).sum(axis=1) for u, v in ((a, b), (b, c), (c, a))], axis=0))
+    parts = np.minimum(np.ceil(longest / (.7 * cell)).astype(int) + 1, 400)
+    for n in np.unique(parts):
+        i, j = np.meshgrid(np.arange(n + 1), np.arange(n + 1))
+        u, v = (k[i + j <= n] / n for k in (i, j))
+        some = np.flatnonzero(parts == n)
+        for first in range(0, len(some), max(1, 1000000 // len(u))):
+            one = some[first:first + max(1, 1000000 // len(u))]
+            at = (a[one][:, None] + (b - a)[one][:, None] * u[None, :, None] + (c - a)[one][:, None] * v[None, :, None]).reshape(-1, 3)
+            column, row = np.floor((at[:, :2] - low) / cell).astype(int).T
+            good = (column >= 0) & (row >= 0) & (column < shape[1]) & (row < shape[0])
+            np.maximum.at(out, (row[good], column[good]), at[good, 2])
+    return out
+
+
+def depth_beside(piece, whole, across=160):
+    """How far a piece must move along z to lie where the mesh of the whole figure shows it from the front, or None.
+
+    Both are (points, triangles) at the same size and place in x and y.  Where something hides the piece the figure lies
+    further in front by any amount; where it shows, all places ask for nearly the same: the closest third of them wins."""
+    low, high = piece[0][:, :2].min(axis=0), piece[0][:, :2].max(axis=0)
+    cell = (high - low).max() / across
+    shape = tuple(np.ceil((high - low) / cell).astype(int)[::-1] + 1)
+    own, other = (front_depth(points, triangles, low, cell, shape) for points, triangles in (piece, whole))
+    both = np.isfinite(own) & np.isfinite(other)
+    if both.sum() < max(30, .5 * np.isfinite(own).sum()):
+        return None
+    apart = np.sort((other - own)[both])
+    count = max(2, len(apart) // 3)
+    first = np.argmin(apart[count - 1:] - apart[:len(apart) - count + 1])
+    return float(np.median(apart[first:first + count]))
+
+
 def laid_back(square, mask):
     """The square of framed(mask, ...) back at its place in the canvas of the mask again: height, width, channels."""
     from PIL import Image
@@ -572,10 +609,15 @@ def make_model(home, job, request, status):
         points = in_place(points, bounds(piece), bounds(whole), request['height'])
     else:
         points = stood_up(points, request['height'])
+    depth = None
+    if request.get('beside'):
+        whole_mesh = np.fromfile(os.path.join(job, 'points.bin'), '<f4').reshape(-1, 3).astype(float), np.fromfile(os.path.join(job, 'triangles.bin'), '<u4').reshape(-1, 3).astype(int)
+        depth = depth_beside((points, triangles), whole_mesh)
+        points = points + [0, 0, depth or 0.]
     points, triangles = parted(points, outward(points, triangles))
     np.asarray(points, '<f4').tofile(os.path.join(job, 'points.bin'))
     np.asarray(triangles, '<u4').tofile(os.path.join(job, 'triangles.bin'))
-    return {'faces_before': full, 'crumbs_removed': crumbs, 'device': where}
+    return {'faces_before': full, 'crumbs_removed': crumbs, 'device': where, 'depth': depth}
 
 
 def normals_of(home, squares, status):
@@ -945,11 +987,25 @@ def make_views(home, job, request, status):
     return {'device': device()[0], 'drawn': drawn}
 
 
+def pipe_is_open():
+    """Windows: whether the server still holds the other end of stdin.  Only a look, no read: while a read waits there,
+    loading the libraries of numpy and torch looks at stdin too, and waits for ever."""
+    import ctypes
+    import msvcrt
+    look = ctypes.WinDLL('kernel32', use_last_error=True).PeekNamedPipe
+    look.argtypes, look.restype = [ctypes.c_void_p] * 2 + [ctypes.c_uint32] + [ctypes.c_void_p] * 3, ctypes.c_int
+    return bool(look(msvcrt.get_osfhandle(0), None, 0, None, None, None))
+
+
 def end_with_server():
     """The server holds the other end of stdin; when it is gone, nobody waits for this work."""
     try:
-        while os.read(0, 1):                # not through sys.stdin, whose lock would break the end of the program
-            pass
+        if os.name == 'nt':
+            while pipe_is_open():
+                time.sleep(.5)
+        else:
+            while os.read(0, 1):            # not through sys.stdin, whose lock would break the end of the program
+                pass
     finally:
         os._exit(3)
 

@@ -5,6 +5,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -144,6 +145,12 @@ class RunTests(Ready):
         with open(os.path.join(self.runs, piece['job'], 'REQUEST.json')) as source:
             self.assertEqual(json.load(source)['place'], {'box': [100, 60, 200, 160], 'whole': [60, 60, 240, 540]})
         self.assertIn('size and place', piece['use'])
+        mesh = {'job': piece['job'], 'sha256': piece['files'][0]['sha256']}
+        deep = self.run_it(make='model', picture={'job': reply['job'], 'sha256': face['sha256']}, model=mesh)
+        with open(os.path.join(self.runs, deep['job'], 'REQUEST.json')) as source:
+            self.assertTrue(json.load(source)['beside'])
+        self.assertIn('centred on 0', ' '.join(deep['warnings']))       # the stand-in of the worker finds no depth
+        self.assertIn('piece', self.refused('model', make='model', model=mesh))
         self.refused('region', make='layers', region=[0, 0, 1, .5])
         self.refused('size', make='layers', size=512)
         self.refused('steps', make='layers', steps=10)
@@ -485,6 +492,26 @@ class WorkerTests(unittest.TestCase):
             np.testing.assert_allclose(middle, ((part[0] + part[2] - 100) / 200, 1.8 - (part[1] + part[3]) / 200, 0), atol=1e-6)
         with self.assertRaises(gw.Refused):
             gw.within(mask, [0, 0, .05, 1])
+
+    def test_a_piece_gets_its_depth_from_the_whole_figure(self):
+        points, triangles = self.ball()
+        points = points - points.mean(axis=0)
+        fringe = points * [.8, .4, .1] + [0, .5, 1.4]                        # hides a part of the face
+        whole = np.concatenate([points + [0, 0, .3], fringe]), np.concatenate([triangles, triangles + len(points)])
+        self.assertAlmostEqual(gw.depth_beside((points, triangles), whole), .3, delta=.02)
+        self.assertIsNone(gw.depth_beside((points + [5, 0, 0], triangles), whole))
+
+    def test_the_worker_ends_with_the_server_and_loads_libraries_meanwhile(self):
+        code = ('import sys, threading, time; sys.path.insert(0, %r); import generator_worker as gw; '
+                'threading.Thread(target=gw.end_with_server, daemon=True).start(); time.sleep(.3); import sqlite3, ctypes, ssl; print("loaded", flush=True); time.sleep(60)') % HERE
+        child = subprocess.Popen([sys.executable, '-c', code], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(child.stdout.close)
+        self.addCleanup(child.wait)
+        self.addCleanup(child.kill)
+        self.assertEqual(child.stdout.readline().strip(), b'loaded')
+        self.assertIsNone(child.poll())
+        child.stdin.close()
+        self.assertEqual(child.wait(20), 3)
 
     def test_touching_walls_are_parted(self):
         def boxes(*corners):

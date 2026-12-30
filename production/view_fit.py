@@ -30,13 +30,17 @@ def axes(turn, up, roll=0):
 
 
 def cloud(points, quads, count=SAMPLES):
-    """Even samples of the faces."""
-    k = max(1, int(np.ceil(np.sqrt(count / float(len(quads))))))
-    s = (np.arange(k) + .5) / k
-    a, b = [v.reshape(-1) for v in np.meshgrid(s, s)]
+    """Even samples of the faces: more on the larger ones."""
     p = points[quads]
-    weights = np.stack([(1 - a) * (1 - b), a * (1 - b), a * b, (1 - a) * b], 1)
-    return np.concatenate([points] + [(p * w[None, :, None]).sum(axis=1) for w in weights])
+    area = np.sqrt((np.cross(p[:, 2] - p[:, 0], p[:, 3] - p[:, 1]) ** 2).sum(axis=1))
+    each = np.maximum(1, np.ceil(np.sqrt(count * area / max(area.sum(), 1e-30)))).astype(int)
+    out = [points]
+    for k in np.unique(each):
+        s, some = (np.arange(k) + .5) / k, p[each == k]
+        a, b = [v.reshape(-1) for v in np.meshgrid(s, s)]
+        weights = np.stack([(1 - a) * (1 - b), a * (1 - b), a * b, (1 - a) * b], 1)
+        out += [(some * w[None, :, None]).sum(axis=1) for w in weights]
+    return np.concatenate(out)
 
 
 class Shot(object):
@@ -293,13 +297,17 @@ def miss_of(shot, picture, mesh, points, normals):
     return float(np.degrees(np.arccos(np.clip(dot(shown[used], normals[used]), -1, 1))).mean())
 
 
-def improve(points, quads, shots, rounds=7):
-    """shots: [(Shot, normals (h, w, 3) as the viewer sees them, coverage, weight)].  Returns the moved points."""
+def improve(points, quads, shots, rounds=7, room=None):
+    """shots: [(Shot, normals (h, w, 3) as the viewer sees them, coverage, weight)].  Returns the moved points.
+
+    room: 0 to 1 for each point, how much air or wall it has before the next surface: where it is narrow, as deep in an ear, the
+    points stay, since a picture sees too little there and the walls would go through each other."""
     points, triangles = points.copy(), triangles_of(points, quads)
     edges = edges_of(triangles)
     i, j = edges[:, 0], edges[:, 1]
     count = len(points)
     unit_length = shots[0][0].size
+    stay = np.full(count, STAY) if room is None else STAY + 2 * (1 - room) ** 2
     for turn in range(rounds):
         normals, samples = point_normals(points, triangles), cloud(points, quads)
         wish, trust = np.zeros((count, 3)), np.zeros(count)
@@ -323,7 +331,7 @@ def improve(points, quads, shots, rounds=7):
         lean = np.clip(dot(between, unit(normals[i] + normals[j])), .3, 1)
         rows.add(i, j, rise / lean, np.minimum(sure[i], sure[j]) * lean ** 2)
         rows.add(i, j, np.zeros(len(i)), SMOOTH * (1 + LOOSE * (1 - np.minimum(sure[i], sure[j]))))
-        rows.add(np.arange(count), None, np.zeros(count), np.full(count, STAY))
+        rows.add(np.arange(count), None, np.zeros(count), stay)
         move = np.clip(rows.solve(np.zeros(count), 400, 1e-5), -4, 4)
         points += normals * move[:, None] * unit_length
     return points

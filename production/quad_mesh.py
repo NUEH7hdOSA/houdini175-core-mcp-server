@@ -577,8 +577,10 @@ def refine(field, points, quads, rounds=20):
     return on_surface(field, points, 3)
 
 
-def remesh(field, target, adaptivity=.5):
-    """All-quad mesh of the zero surface of field with about target faces; returns points (grid units), quads, facts."""
+def remesh(field, target, adaptivity=.5, finer=None):
+    """All-quad mesh of the zero surface of field with about target faces; returns points (grid units), quads, facts.
+
+    finer(points, normals): a factor below 1 for the edges where more faces are wanted than the form asks for."""
     points, faces, parts = dense_mesh(field)
     triangles = triangles_of(points, faces)
     normals = point_normals(points, triangles)
@@ -590,6 +592,8 @@ def remesh(field, target, adaptivity=.5):
     area = surface_area(points, triangles)
     share = gather(triangles.ravel(), np.repeat(area / 3, 3), len(points))
     wish, far = sizes(points, edges, k1, k2, adaptivity)
+    if finer:
+        wish = wish * finer(points, normals)
     shape = levels(points, normals, edges, share, wish, guide, pull)
     o = directions(shape)
     crosses = crosses_per_level(shape, o)

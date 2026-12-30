@@ -26,7 +26,7 @@ from compare_skinned import CompareRefused
 SETTING = 'BOUNDED_MCP_GENERATOR_DIR'
 RECORD = 'GENERATED.json'
 KEYS = {'make', 'picture', 'model', 'views', 'about', 'seed', 'steps', 'guidance', 'size', 'faces', 'detail', 'height', 'background_tolerance', 'name', 'region', 'whole', 'normals', 'own', 'wait'}
-ONLY = {'model': ('views',), 'own': ('views',), 'views': ('views',), 'about': ('views',), 'normals': ('views', 'layers'), 'size': ('views', 'normals', 'layers'), 'steps': ('views', 'model', 'layers'), 'seed': ('views', 'model', 'layers'), 'guidance': ('views', 'model'),
+ONLY = {'model': ('views', 'model'), 'own': ('views',), 'views': ('views',), 'about': ('views',), 'normals': ('views', 'layers'), 'size': ('views', 'normals', 'layers'), 'steps': ('views', 'model', 'layers'), 'seed': ('views', 'model', 'layers'), 'guidance': ('views', 'model'),
         'faces': ('model',), 'detail': ('model',), 'height': ('model',), 'name': ('model',), 'whole': ('model',), 'region': ('views', 'normals', 'model')}
 STEPS = {'views': 40, 'model': 50, 'layers': 30, 'normals': 8}         # normals takes one step, whatever stands here
 AROUND = 'front_turn45_left_back_right_turn315'      # the directions the image model was trained with
@@ -165,6 +165,7 @@ def validate(args):
             raise CompareRefused('own', 'needs {view: picture} for some of the views or of front, left, back, right, top, bottom, and model')
         spec['own'] = dict((n, pv.source(v, 'own.' + n, pv.PNG, '.png')) for n, v in sorted(spec['own'].items()))
     elif make == 'model':
+        spec['model'] = pv.model_request(args['model']) if 'model' in args else None
         spec.update(faces=_whole(args, 'faces', 500, 200000, 12000), detail=_whole(args, 'detail', 7, 9, 9),
                     height=pv.number(args.get('height'), .001, 1000, 1.7, 'height'), name=args.get('name', 'model'), whole=pv.source(args['whole'], 'whole', pv.PNG, '.png') if 'whole' in args else None)
         if not isinstance(spec['name'], str) or not NAME.match(spec['name']):
@@ -179,7 +180,7 @@ def tool_schema():
         'make': {'type': 'string', 'enum': ['views', 'normals', 'layers', 'model'], 'description': 'layers: a drawn character taken apart into hair, face, eyes, clothes, shoes, accessories, each a transparent picture with its hidden places filled in; views: the subject of the picture seen from more directions; normals: the normal map of the picture, of the same size; model: a closed 3D mesh of it, without colours'},
         'picture': {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'properties': source,
                     'description': 'one PNG with the whole subject once, from the front, on a plain or transparent background'},
-        'model': dict(props['model'], description='views only: a finished mesh of the subject (upright, facing +z); the pictures then follow its form and fit it exactly, ready for paint'),
+        'model': dict(props['model'], description='views: a finished mesh of the subject (upright, facing +z); the pictures then follow its form and fit it exactly, ready for paint. model, for a layer or region: the mesh made from the whole picture with the same height; the piece gets its depth from it'),
         'views': {'type': ['string', 'array'], 'maxLength': 240, 'minItems': 1, 'maxItems': MAX_VIEWS, 'items': {'type': ['string', 'array'], 'items': {'type': 'number'}, 'minItems': 4, 'maxItems': 4},
                   'description': 'which directions: a preset (%s); or up to %d joined by _ of front, left, back, right, top, bottom, turn<degrees> (towards its left hand), turn<degrees>up<degrees> or down<degrees>; or a list of such names and quaternions [x, y, z, w] that turn the viewer from the front ([0, 0, 0, 1]) around the subject: [0, sin(a/2), 0, cos(a/2)] is turn a. '
                   'Ask only for what the part needs. Default six with model, around without; without model only 2 to 6 at eye level, best around' % ('; '.join('%s: %s' % (k, v.replace('_', ' ')) for k, v in PRESETS.items()), MAX_VIEWS)},
@@ -296,6 +297,11 @@ def _begin(spec, args, runs, import_folder):
     if spec['make'] == 'model' and whole is None:
         request['place'] = _layer_place(spec['picture'], runs)
     model = None
+    if spec['make'] == 'model' and spec['model']:
+        if not (request.get('place') or request['region'] or whole is not None):
+            raise CompareRefused('model', 'gives a piece its depth: picture must be a layer of make layers, or come with region or whole')
+        model, model_label = pv.load_model(spec['model'], runs, import_folder)
+        request['beside'] = True
     if spec['make'] == 'views':
         names = [n for n, _ in spec['views']]
         request['mesh'] = spec['model'] is not None
@@ -328,11 +334,12 @@ def _begin(spec, args, runs, import_folder):
         used = dict((v, k) for k, v in enumerate(model.used))
         _dump(folder, 'points.bin', 'f', (c for v in model.used for c in model.points[v]))
         _dump(folder, 'triangles.bin', 'I', (used[v] for t in model.triangles for v in t))
-        faces = array.array('i')
-        for view, x, y, s in frames:
-            faces.extend(look_mesh.Drawing(model, view, x, y, s, spec['size'], spec['size']).face)
-        _dump(folder, 'faces.bin', 'i', faces)
-        for name, (picture, _) in own.items():
+        if spec['make'] == 'views':
+            faces = array.array('i')
+            for view, x, y, s in frames:
+                faces.extend(look_mesh.Drawing(model, view, x, y, s, spec['size'], spec['size']).face)
+            _dump(folder, 'faces.bin', 'i', faces)
+        for name, (picture, _) in (own.items() if spec['make'] == 'views' else ()):
             with open(os.path.join(folder, 'own_%s.png' % name), 'xb') as out:
                 out.write(picture)
     with open(os.path.join(folder, 'picture.png'), 'xb') as out:
@@ -540,12 +547,15 @@ def _finish(folder, job, status):
             warnings.append('%d edges are open or shared by more than two faces: fuse, clean or remesh before booleans and simulations' % facts['open_edges'])
         if info.get('crumbs_removed'):
             warnings.append('%d loose crumbs were left out' % info['crumbs_removed'])
+        if request.get('beside') and info.get('depth') is None:
+            warnings.append('model: this mesh does not lie behind or around the piece as seen from the front (another height or place?): the depth is centred on 0')
         from section_loft import picture
         shown = picture(model.points, model.triangles)
         use = ('Look at it: front, left and from above. The .glb is a model for picture_compare, picture_fit, review_open and picture_generate make views; the .obj is node job_output {job, sha256, '
                'format "obj", max_points %d} of sop_graph_job (uv_auto, sculpt, paint). The back and what is hidden are guessed; triangles, no uv, no colours.' % facts['points'])
         if part:
-            use += (' It has its size and place (x, y) from the picture; its depth (z) is not known from the front and is centred on 0: move it against the body with node transform.')
+            use += (' It has its size and place (x, y) from the picture; ' + ('its depth (z) is where the mesh you gave shows it.' if info.get('depth') is not None else
+                    'its depth (z) is not known from the front and is centred on 0: give model, the mesh of the whole picture, or move it with node transform.'))
     else:
         files, names = [], [v['name'] for v in request['views'][:request.get('wanted')]]
         maps = ['sheetnormals'] + ['normal' + n for n in names] if request.get('normals') else []

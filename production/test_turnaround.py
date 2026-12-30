@@ -307,9 +307,51 @@ class PictureTests(unittest.TestCase):
         self.assertTrue(info['closed'])
         self.assertEqual(set(info), set(build.KEYS) - {'id', 'type', 'seconds'})
         self.assertTrue(all(v['used'] for v in info['views'].values()), info)
-        self.assertLess(distance_to_shape(points), .7 * distance_to_shape(rough))
+        self.assertLess(distance_to_shape(points - [2, 0, 0]), .7 * distance_to_shape(rough - [2, 0, 0]))
         self.assertAlmostEqual(points[:, 0].mean(), 2, delta=.03)       # where the mesh was
         self.assertAlmostEqual(np.ptp(points[:, 1]), np.ptp(rough[:, 1]), delta=.06)
+
+    def test_samples_cover_large_faces_as_well_as_small_ones(self):
+        import view_fit
+        points = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [1.01, 0, 0], [1.01, 1, 0]], float)
+        found = view_fit.cloud(points, np.array([[0, 1, 2, 3], [1, 4, 5, 2]]), 10000)
+        large = (found[:, 0] < 1).sum()
+        self.assertGreater(large, 9000)
+        self.assertLess(len(found) - large, 600)
+
+    def test_a_deep_crease_is_told_from_open_surface(self):
+        import rough_mesh
+        y, x = np.mgrid[-1:1:41j, -1:1:41j]
+        z = np.minimum(np.abs(x) * 4, .8)                                 # a plate with a sharp valley along x = 0
+        top = np.stack([x, y, z], 2).reshape(-1, 3)
+        points = np.concatenate([top, top * [1, 1, 0] - [0, 0, .8]])
+        k = np.arange(41 * 41).reshape(41, 41)
+        a, b, c, d = (v.ravel() for v in (k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]))
+        triangles = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+        rim = np.concatenate([k[0], k[:, -1], k[-1, ::-1], k[::-1, 0]])
+        wall = np.concatenate([np.stack([rim[:-1], rim[1:], rim[1:] + 1681], 1), np.stack([rim[:-1], rim[1:] + 1681, rim[:-1] + 1681], 1)])
+        out, _, facts = rough_mesh.started(points, np.concatenate([triangles, triangles[:, ::-1] + 1681, wall]), 3000, .5)
+        room, inner = facts['room'], np.abs(out[:, 1]) < .8
+        self.assertLess(np.median(room[inner & (np.abs(out[:, 0]) < .03) & (out[:, 2] > -.2)]), .3)
+        self.assertGreater(np.median(room[inner & (np.abs(np.abs(out[:, 0]) - .6) < .1) & (out[:, 2] > .5)]), .9)
+
+    def test_more_faces_lie_where_a_picture_shows_fine_forms(self):
+        import rough_mesh
+        import turnaround_solve as solve
+        y, x = np.mgrid[0:200, 0:200]
+        a, b = (x - 99.5) / 90., (99.5 - y) / 90.
+        ball = np.stack([a, b, np.sqrt(np.maximum(1 - a ** 2 - b ** 2, .02))], 2)
+        eye = np.exp(-((a - .4) ** 2 + (b - .3) ** 2) / .01)[:, :, None]
+        drawn = solve.unit(ball + eye * np.stack([np.sin(a * 40), np.sin(b * 40), 0 * a], 2) * .6)
+        view = solve.View('front', drawn / 2 + .5, a ** 2 + b ** 2 < 1, 200, (1, 1, 1), False)
+        fine = rough_mesh.fine_places(view)
+        self.assertGreater(fine.max(), .9)
+        self.assertLess(np.median(fine[view.inside]), .3)
+        points = solve.unit(np.random.RandomState(1).normal(size=(4000, 3)))
+        factor = rough_mesh.finer_at([(0, 0, view)], points)(points, points)
+        at = points.dot(solve.unit(np.array([.4, .3, .866])))
+        self.assertLess(factor[at > .995].mean(), .75)
+        self.assertGreater(factor[points[:, 2] < 0].min(), .999)         # the picture does not see the back
 
     def test_air_does_not_get_in_and_gaps_stay_open(self):
         import rough_mesh
