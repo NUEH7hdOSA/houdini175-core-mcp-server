@@ -225,8 +225,10 @@ def carried(maps, shown, frames, colours, target, box, weights=None):
         column, row = (places @ right - frame['left']) / frame['step'], (frame['top'] - places @ up) / frame['step']
         inside = (column >= 1) & (column < side - 1) & (row >= 1) & (row < side - 1) & (square > .1)
         i, j = column.clip(0, side - 1).astype(int), row.clip(0, side - 1).astype(int)
-        # seen there, and not something in front of it
-        solid = ndimage.binary_erosion(shown[k], iterations=2)
+        # seen there, and not something in front of it; near a rim the picture shows its outline, or what lies behind, not this place
+        depth = np.where(shown[k], np.einsum('i,ijk->jk', np.cross(right, up) * [1, -1, 1], maps[k][[0, 2, 1]]), -9.)
+        reach = 2 * max(2, side // 150) + 1
+        solid = shown[k] & (ndimage.maximum_filter(depth, reach) - ndimage.minimum_filter(depth, reach) < .02 + 3 * reach / side)       # steeper than 3:1 is a step
         seen = inside & solid[j, i]
         there = back(maps[k][:3][:, j, i] - .5, size) + middle
         seen &= np.abs(((there - places) * np.cross(right, up)).sum(axis=1)) < .02 * size
@@ -251,10 +253,13 @@ def stretched(picture, source, target, shape):
     return np.pad(small, ((top, shape[0] - bottom), (left, shape[1] - right), (0, 0)), mode='edge')
 
 
-def without_ground(mask, colours):
-    """The colours, with those of the nearest solid pixels where there is no subject."""
+def without_ground(mask, colours, rim=0):
+    """The colours, with those of the nearest solid pixels where there is no subject, and in a rim of so many pixels (a drawn outline is no colour of the thing)."""
     from scipy import ndimage
-    near = ndimage.distance_transform_edt(mask <= .9, return_distances=False, return_indices=True)
+    solid = mask > .9
+    inner = ndimage.binary_erosion(solid, iterations=rim) if rim else solid
+    wide = ndimage.binary_dilation(inner, iterations=2 * rim + 1) if rim else solid            # thin parts, such as a strand, keep their own
+    near = ndimage.distance_transform_edt(~(inner | solid & ~wide), return_distances=False, return_indices=True)
     return colours[tuple(near)]
 
 
@@ -280,9 +285,15 @@ def field_surface(values_at, depth, start=7, bound=1.005):
 
     def ask(cells, count):
         return values_at((cells.astype(np.float32) / count * 2 - 1) * bound)
+    box = np.ones((3, 3, 3), bool)
+
+    def around_surface(grid):
+        inside = grid > 0
+        return ndimage.binary_dilation(inside, box) & ~ndimage.binary_erosion(inside, box, border_value=1)
     count = 2 ** start
     cells = np.stack(np.meshgrid(*[np.arange(count + 1)] * 3, indexing='ij'), axis=-1).reshape(-1, 3)
     grid = ask(cells, count).reshape((count + 1,) * 3)
+    known = np.ones(grid.shape, bool)
     for level in range(start + 1, depth + 1):
         count = 2 ** level
         fine = np.empty((count + 1,) * 3, np.float32)
@@ -290,19 +301,23 @@ def field_surface(values_at, depth, start=7, bound=1.005):
         fine[1::2, ::2, ::2] = (grid[1:] + grid[:-1]) / 2
         fine[:, 1::2, ::2] = (fine[:, 2::2, ::2] + fine[:, :-2:2, ::2]) / 2
         fine[:, :, 1::2] = (fine[:, :, 2::2] + fine[:, :, :-2:2]) / 2
-        inside = grid > 0
-        box = np.ones((3, 3, 3), bool)
-        near = ndimage.binary_dilation(inside, box) & ~ndimage.binary_erosion(inside, box, border_value=1)
-        near = ndimage.binary_dilation(near, box)
-        wanted = np.zeros(fine.shape, bool)
-        i, j, k = (2 * n for n in np.nonzero(near))
+        old, known = known, np.zeros(fine.shape, bool)
+        known[::2, ::2, ::2] = old
+        # Between known places the values are only guessed.  Where asking moves the surface, its new surroundings are asked too:
+        # a guess next to an answer would leave ridges that are not there.
+        wide = np.zeros(fine.shape, bool)
+        i, j, k = (2 * n for n in np.nonzero(ndimage.binary_dilation(around_surface(grid), box)))
         for a in (-1, 0, 1):
             for b in (-1, 0, 1):
                 for c in (-1, 0, 1):
-                    wanted[(i + a).clip(0, count), (j + b).clip(0, count), (k + c).clip(0, count)] = True
-        wanted[::2, ::2, ::2] = False       # known already
-        cells = np.argwhere(wanted)
-        fine[wanted] = ask(cells, count)
+                    wide[(i + a).clip(0, count), (j + b).clip(0, count), (k + c).clip(0, count)] = True
+        for _ in range(12):
+            wanted = wide & ~known
+            if not wanted.any():
+                break
+            fine[wanted] = ask(np.argwhere(wanted), count)
+            known |= wanted
+            wide = around_surface(fine)
         grid = fine
     # closed also where the shape touches the edge of the space
     grid = np.pad(grid, 1, constant_values=-1.)
@@ -761,9 +776,9 @@ def add_adapter(pipe, path, kind, **more):
     pipe.load_custom_adapter(weights, weight_name='')
 
 
-def make_views(home, job, request, status):
+def draw_views(home, request, control, seen, status):
+    """The pictures (RGB) of the image model for these control maps, one per direction."""
     import torch
-    from PIL import Image
     from diffusers import AutoencoderKL
     sys.path.insert(0, os.path.join(home, 'source', 'MV-Adapter'))
     from mvadapter.models.attention_processor import DecoupledMVRowColSelfAttnProcessor2_0
@@ -772,27 +787,13 @@ def make_views(home, job, request, status):
     where, kind = device()
     if where == 'cpu':
         kind = torch.bfloat16               # as 32-bit numbers the models alone would take some 20 GB
-    side, every, shown = request['size'], request['views'], None
-    views = every[:request.get('drawn', len(every))]            # the image model draws these; the mesh carries their colours to the others
-    picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
-    mask, colours = subject(picture, request['background_tolerance'])
-    square = framed(within(mask, request['region']), colours, side, .5)
-    seen = Image.fromarray((square * 255 + .5).astype(np.uint8))
-    seen.save(os.path.join(job, 'artifacts', 'seen.png'))
-    if request['mesh']:
-        points = np.fromfile(os.path.join(job, 'points.bin'), '<f4').reshape(-1, 3).astype(np.float64)
-        triangles = np.fromfile(os.path.join(job, 'triangles.bin'), '<u4').reshape(-1, 3).astype(np.int64)
-        faces = np.fromfile(os.path.join(job, 'faces.bin'), '<i4').reshape(len(every), -1)
-        maps, shown = surface_maps(points, triangles, faces, request['frames'], side)
-        control = maps[:len(views)]
-    else:
-        control = direction_maps([v['direction'] for v in views], side)
+    side = request['size']
     status.put('running', 'loading')
     vae = AutoencoderKL.from_pretrained(os.path.join(home, 'models', 'sdxl-vae'), torch_dtype=kind)
     pipe = MVAdapterI2MVSDXLPipeline.from_pretrained(os.path.join(home, 'models', 'sdxl'), vae=vae, torch_dtype=kind, variant='fp16', use_safetensors=True)
     pipe.scheduler = ShiftSNRScheduler.from_scheduler(pipe.scheduler, shift_mode='interpolated', shift_scale=8.)
     add_adapter(pipe, os.path.join(home, 'models', 'mv-adapter', 'mvadapter_%s_sdxl.safetensors' % ('ig2mv' if request['mesh'] else 'i2mv')), kind,
-                num_views=len(views), **({'self_attn_processor': DecoupledMVRowColSelfAttnProcessor2_0} if request['mesh'] else {}))
+                num_views=len(control), **({'self_attn_processor': DecoupledMVRowColSelfAttnProcessor2_0} if request['mesh'] else {}))
     pipe.cond_encoder.to(device=where, dtype=kind)
     pipe.set_progress_bar_config(disable=True)
     pipe.enable_vae_slicing()
@@ -806,36 +807,66 @@ def make_views(home, job, request, status):
         return {}
     with torch.no_grad():
         images = pipe(request['about'] or 'high quality', height=side, width=side, num_inference_steps=steps, guidance_scale=request['guidance'],
-                      num_images_per_prompt=len(views), control_image=torch.from_numpy(control).to(where, kind), control_conditioning_scale=1.,
+                      num_images_per_prompt=len(control), control_image=torch.from_numpy(control).to(where, kind), control_conditioning_scale=1.,
                       reference_image=seen, reference_conditioning_scale=1., negative_prompt=NEGATIVE,
                       generator=torch.Generator('cpu').manual_seed(request['seed']), callback_on_step_end=tell).images
-    status.put('running', 'saving')
-    folder = os.path.join(job, 'artifacts', 'export')
-    images = [image.convert('RGB') for image in images]
-    alphas = None if shown is None else [np.asarray(s, np.float32) for s in shown]
-    own = {}
-    if request.get('own') or len(every) > len(views):
-        fitted = dict((k, np.asarray(image, np.float32) / 255) for k, image in enumerate(images))
+    return [image.convert('RGB') for image in images]
+
+
+ENOUGH = .7            # this share of a view seen by pictures of the user: the nearest colours do for the rest (the rim is never counted as seen), and nothing is drawn
+
+
+def make_views(home, job, request, status):
+    from PIL import Image
+    side, every, shown = request['size'], request['views'], None
+    views = every[:request.get('wanted', len(every))]           # the others only lend their colours
+    tolerance, folder = request['background_tolerance'], os.path.join(job, 'artifacts', 'export')
+    picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
+    mask, colours = subject(picture, tolerance)
+    square = framed(within(mask, request['region']), colours, side, .5)
+    seen = Image.fromarray((square * 255 + .5).astype(np.uint8))
+    seen.save(os.path.join(job, 'artifacts', 'seen.png'))
+    own, fitted, images, found, drawn = {}, {}, {}, {}, True
+    if request['mesh']:
+        points = np.fromfile(os.path.join(job, 'points.bin'), '<f4').reshape(-1, 3).astype(np.float64)
+        triangles = np.fromfile(os.path.join(job, 'triangles.bin'), '<u4').reshape(-1, 3).astype(np.int64)
+        faces = np.fromfile(os.path.join(job, 'faces.bin'), '<i4').reshape(len(every), -1)
+        maps, shown = surface_maps(points, triangles, faces, request['frames'], side)
+        box, alphas = (points.min(axis=0), points.max(axis=0)), [np.asarray(s, np.float32) for s in shown]
         for k, view in enumerate(every):
             path = os.path.join(job, 'own_%s.png' % view['name'])
             if os.path.isfile(path):                            # a picture of the user wins over a drawn one
-                mask, colours = subject(np.asarray(Image.open(path).convert('RGBA')), request['background_tolerance'])
+                mask, colours = subject(np.asarray(Image.open(path).convert('RGBA')), tolerance)
+                if view['name'] == 'front' and request.get('front_is_picture'):
+                    mask = within(mask, request['region'])
                 colours = without_ground(mask, colours)
                 own[k] = framed(mask, colours, side, 0., 1 / FRAME), framed(mask, np.ones_like(colours), side, 0., 1 / FRAME)[..., 0]
-                fitted[k] = stretched(colours, bounds(mask), bounds(shown[k].astype(np.float32)), (side, side))
-        status.put('running', 'carrying')
-        box = points.min(axis=0), points.max(axis=0)
-        images += [None] * (len(every) - len(views))
-        for k in range(len(every)):
-            if k in own:
-                share = np.maximum(own[k][1], 1e-3)[..., None]
-                images[k], alphas[k] = Image.fromarray(((own[k][0] / share).clip(0, 1) * 255 + .5).astype(np.uint8)), own[k][1]
-            elif k >= len(views):
-                images[k] = Image.fromarray((carried(maps, shown, request['frames'], fitted, k, box, dict((n, 4.) for n in own))[0] * 255 + .5).astype(np.uint8))
-    views = every
-    upright = list(images)
+                left, top, right, bottom = bounds(mask)
+                fitted[k] = stretched(without_ground(mask, colours, max(1, round(.008 * max(right - left, bottom - top)))), bounds(mask), bounds(shown[k].astype(np.float32)), (side, side))
+
+        def carry(k):
+            return carried(maps, shown, request['frames'], fitted, k, box, dict((n, 12. if every[n]['name'] == 'front' else 4.) for n in own))         # where two differ, the front is what people look at
+        if own:
+            status.put('running', 'carrying')
+            found = dict((k, carry(k)) for k in range(len(views)) if k not in own)
+            found = dict((k, image) for k, (image, known) in found.items() if known[shown[k]].mean() >= ENOUGH)
+            drawn = len(found) + sum(k in own for k in range(len(views))) < len(views)
+        if drawn:
+            for k, image in zip(request['draw'], draw_views(home, request, maps[request['draw']], seen, status)):
+                images[k] = image
+                fitted.setdefault(k, np.asarray(image, np.float32) / 255)
+            status.put('running', 'carrying')
+            found.update((k, carry(k)[0]) for k in range(len(views)) if k not in own and k not in images and k not in found)
+        for k, image in found.items():              # rather from the user's pictures than from the image model
+            images[k] = Image.fromarray((image * 255 + .5).astype(np.uint8))
+        for k, (image, alpha) in own.items():
+            images[k], alphas[k] = Image.fromarray(((image / np.maximum(alpha, 1e-3)[..., None]).clip(0, 1) * 255 + .5).astype(np.uint8)), alpha
+    else:
+        images = dict(enumerate(draw_views(home, request, direction_maps([v['direction'] for v in views], side), seen, status)))
+    status.put('running', 'saving')
+    upright = [images[k] for k in range(len(views))]
     sheet = Image.new('RGBA' if shown is not None else 'RGB', (side * len(views), side))
-    for k, (view, image) in enumerate(zip(views, images)):
+    for k, (view, image) in enumerate(zip(views, upright)):
         if shown is not None:
             image = image.copy()
             image.putalpha(Image.fromarray((alphas[k] * 255 + .5).astype(np.uint8)))
@@ -846,9 +877,9 @@ def make_views(home, job, request, status):
     sheet.save(os.path.join(folder, 'sheet.png'))
     if request.get('normals'):
         import gc
-        pipe = vae = None
-        gc.collect()
-        if where == 'cuda':
+        import torch
+        gc.collect()                            # the image model is no longer needed
+        if torch.cuda.is_available():
             torch.cuda.empty_cache()
         cuts = []
         for k, image in enumerate(upright):
@@ -876,7 +907,7 @@ def make_views(home, job, request, status):
             image.save(os.path.join(folder, 'normal' + view['name'] + '.png'))
             sheet.paste(image, (side * k, 0))
         sheet.save(os.path.join(folder, 'sheetnormals.png'))
-    return {'device': where}
+    return {'device': device()[0], 'drawn': drawn}
 
 
 def end_with_server():

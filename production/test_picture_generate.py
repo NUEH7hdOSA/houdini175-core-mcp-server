@@ -58,11 +58,11 @@ elif request['make'] == 'layers':
 elif request['make'] == 'normals':
     with open(os.path.join(job, 'artifacts', 'export', 'normals.png'), 'wb') as out: out.write(encode(8, [b'\x80\x80\xff' * 8] * 8))
 else:
-    side, names = request['size'], [v['name'] for v in request['views']]
+    side, names = request['size'], [v['name'] for v in request['views'][:request.get('wanted')]]
     def tiles(count): return encode(side * count, [(b'\x80' * (3 * 100) + b'\x20\x60\xc0' * (side - 200) + b'\x80' * 300) * count if 50 < y < side - 50 else b'\x80' * (3 * side * count) for y in range(side)])
     for name in names + ['sheet'] + (['normal' + n for n in names] + ['sheetnormals'] if request['normals'] else []):
         with open(os.path.join(job, 'artifacts', 'export', name + '.png'), 'wb') as out: out.write(tiles(len(names) if name.startswith('sheet') and request['seed'] != 4 else 1))
-put(state='made', stage='done', seconds=2, info={'device': 'cpu'})
+put(state='made', stage='done', seconds=2, info={'device': 'cpu', 'drawn': request['seed'] != 6})
 ''' % HERE
 
 
@@ -209,7 +209,8 @@ class RunTests(Ready):
         folder = os.path.join(self.runs, reply['job'])
         with open(os.path.join(folder, 'REQUEST.json')) as source:
             request = json.load(source)
-        self.assertEqual((request['drawn'], request['own'], len(request['frames'])), (6, ['front', 'left'], 10))
+        self.assertEqual((request['draw'], request['wanted'], request['own'], len(request['frames'])), ([0, 1, 2, 3, 4, 5], 10, ['front', 'left'], 10))
+        self.assertTrue(request['front_is_picture'])
         self.assertTrue(all(os.path.isfile(os.path.join(folder, 'own_%s.png' % n)) for n in request['own']))
         self.assertEqual(len(pg._floats(folder, 'faces.bin', 'i')), 10 * 512 * 512)
         for block in (dict({'sheet': '', 'side': '', 'order': 'front_side_back'}, **reply['paint']), {'sheet': reply['turnaround']['sheet'], 'order': pg.TEN, 'extra': '', 'front': '', 'side': '', 'back': '', 'left': '', 'right': ''}):
@@ -218,6 +219,53 @@ class RunTests(Ready):
         self.refused('own', make='views', own={'left': left})
         self.refused('own', make='views', model=model, own={'turn45': left})
         self.refused('views', make='views', views=pg.TEN)
+
+    def test_a_part_gets_only_the_views_it_needs(self):
+        made = self.run_it(make='model')
+        model, half = {'job': made['job'], 'sha256': made['files'][0]['sha256']}, lambda a: math.radians(a) / 2
+        reply = self.run_it(make='views', model=model, views='eye', size=512, normals=True, seed=6)
+        self.assertEqual((reply['order'], reply['drawn']), (pg.PRESETS['eye'], False))
+        self.assertEqual([f['file'] for f in reply['files']], ['sheet.png', 'front.png', 'turn30.png', 'turn330.png', 'sheetnormals.png', 'normalfront.png', 'normalturn30.png', 'normalturn330.png'])
+        self.assertNotIn('turnaround', reply)                   # no side view: it could not tell the depth
+        with open(os.path.join(self.runs, reply['job'], 'REQUEST.json')) as source:
+            request = json.load(source)
+        self.assertEqual(([v['name'] for v in request['views']], request['draw'], request['wanted'], request['own']),
+                         (['front', 'turn30', 'turn330', 'left', 'back', 'right', 'top', 'bottom'], [0, 3, 4, 5, 6, 7], 3, ['front']))
+        tilted = [0, 0, math.sin(half(20)), math.cos(half(20))]
+        reply = self.run_it(make='views', model=model, views=['front', 'left', [0, 2 * math.sin(half(30.4)), 0, 2 * math.cos(half(30.4))], tilted, 'turn330down20'], size=512, normals=True)
+        self.assertEqual(reply['order'], 'front_left_turn30_look1_turn330down20')
+        for block in (reply['paint'], reply['turnaround']):
+            block = dict({'sheet': '', 'side': '', 'back': '', 'right': '', 'order': 'front_side_back'}, **block)
+            turnaround_spec.check(block)
+            self.assertEqual(sorted(turnaround_spec.views_of(block)), ['front', 'left', 'turn30', 'turn330down20'])
+        made_picture(self.runs, 'job_%s_normalturn330down20.png' % reply['job'])
+        with open(os.path.join(self.runs, reply['job'], 'REQUEST.json')) as source:
+            frames = json.load(source)['frames']
+        self.assertAlmostEqual(frames[2]['right'][2], -math.sin(math.radians(30.4)))        # the exact turn, whatever the name says
+        self.assertAlmostEqual(frames[3]['right'][1], math.sin(math.radians(20)))
+        # the picture from a side alone
+        self.assertNotIn('paint', self.run_it(make='views', model=dict(model), views='left', own={'front': self.put('f.png', drawing())}, size=512))
+        for wrong in ('nose', 'side', 'front_front', 'turn90_left', '', [], [[0, 0, 0, 0]], [[0, 0, 1]], [[0, 0, 0, True]], ['front', [0, 0, 0, 5]], [5], 5, 'front_auto1', ['front_left'], [[0, 0, 0, float('nan')]]):
+            self.refused('views', make='views', model=model, views=wrong)
+        for wrong in ('six', 'hair', 'left', 'front_turn30up20', ['front', [0, .3, 0, .95]]):
+            self.assertIn('make model first', self.refused('views', make='views', views=wrong))
+        self.assertEqual(self.run_it(make='views', views='eye', size=512)['order'], pg.PRESETS['eye'])
+
+    def test_a_quaternion_means_the_view_of_its_name(self):
+        def turned(turn, up):
+            a, b = math.radians(turn) / 2, -math.radians(up) / 2          # around y, after rising around x
+            return [math.cos(a) * math.sin(b), math.sin(a) * math.cos(b), -math.sin(a) * math.sin(b), math.cos(a) * math.cos(b)]
+        for name in ['front', 'left', 'back', 'right', 'top', 'bottom', 'turn30', 'turn200up35', 'turn330down20', 'turn90up10', 'turn0down45']:
+            q = turned(*pg.pv.direction(name))
+            for sign in (1, -1):
+                self.assertEqual(pg.directions([[sign * v for v in q]])[0][0], name)
+            plain, view = look_mesh.View(*pg.pv.direction(name)), pg._view(0, 0, q)
+            for one, two in ((plain.right, view.right), (plain.up, view.up), (plain.towards, view.towards)):
+                for a, b in zip(one, two):
+                    self.assertAlmostEqual(a, b, places=9)
+        self.assertEqual([n for n, _ in pg.directions([turned(40, 85), [0, 0, 1, 0], turned(0, 90)])], ['look1', 'look2', 'top'])
+        for preset in pg.PRESETS.values():
+            self.assertRegex(preset, turnaround_spec.ORDER)
 
     def test_it_goes_on_between_calls_and_can_be_ended(self):
         reply = self.run_it(make='model', seed=1, wait=1)
@@ -254,7 +302,6 @@ class RunTests(Ready):
         self.refused('views', make='model', views='front_back')
         self.refused('views', make='views', views='front_top')
         self.refused('views', make='views', views='front_front')
-        self.refused('views', make='views', views='front_back', model={'file': 'm.glb', 'sha256': 'a' * 64})
         self.refused('size', make='views', size=1000)
         self.refused('guidance', make='model', guidance=0)
         self.refused('name', make='model', name='../x')
@@ -324,6 +371,19 @@ class WorkerTests(unittest.TestCase):
             gw.field_surface(lambda p: -np.ones(len(p)), 5, 4)
         with self.assertRaisesRegex(gw.Refused, 'whole space'):     # a field with its signs the other way round
             gw.field_surface(lambda p: np.linalg.norm(p, axis=1) - .5, 5, 4)
+
+    def test_a_thin_wave_is_found_as_if_every_place_was_asked(self):
+        """Guessed values between the known places may not stand in for answers: they left gaps and ridges."""
+        asked = []
+
+        def field(p):
+            asked.append(len(p))
+            return (.004 - np.abs(p[:, 2] - .15 * np.sin(3 * p[:, 0]) * np.cos(2 * p[:, 1]))).clip(-.05, .05).astype(np.float32)
+        points, _ = gw.field_surface(field, 7, 5)
+        few = sum(asked)
+        every, _ = gw.field_surface(field, 7, 7)
+        self.assertEqual(len(points), len(every))
+        self.assertLess(few, .2 * 129 ** 3)
 
     def test_crumbs_go_and_the_rest_stands_on_the_ground(self):
         points, triangles = self.ball()
@@ -425,7 +485,7 @@ class WorkerTests(unittest.TestCase):
         points = points * 1.5 + [3, 1, -2]
         model = look_mesh.Model([tuple(p) for p in points.tolist()], [tuple(t) for t in triangles.tolist()])
         names, side = pg.ON_MESH.split('_'), 48
-        frames = pg._frames(model, names, side)
+        frames = pg._frames(model, [(n, None) for n in names], side)
         faces = np.array([look_mesh.Drawing(model, v, x, y, s, side, side).face for v, x, y, s in frames])
         control, shown = gw.surface_maps(points, triangles, faces, [{'left': x, 'top': y, 'step': s, 'right': v.right, 'up': v.up} for v, x, y, s in frames], side)
         self.assertAlmostEqual(shown.mean(), math.pi / 4 / pg.FRAME ** 2, delta=.03)
@@ -445,7 +505,7 @@ class WorkerTests(unittest.TestCase):
         points = points * [1, 1.2, .8] + [3, 1, -2]
         model = look_mesh.Model([tuple(p) for p in points.tolist()], [tuple(t) for t in triangles.tolist()])
         names, side = pg.TEN.split('_'), 96
-        looks = pg._frames(model, names, side)
+        looks = pg._frames(model, [(n, None) for n in names], side)
         frames = [{'left': x, 'top': y, 'step': s, 'right': list(v.right), 'up': list(v.up)} for v, x, y, s in looks]
         maps, shown = gw.surface_maps(points, triangles, np.array([look_mesh.Drawing(model, v, x, y, s, side, side).face for v, x, y, s in looks]), frames, side)
         places = [m[:3].transpose(1, 2, 0) for m in maps]                   # each place in its own colour, so that a wrong place shows
@@ -454,6 +514,41 @@ class WorkerTests(unittest.TestCase):
             self.assertGreater(known[shown[k]].mean(), .97)
             self.assertLess(np.abs(out - places[k])[known].mean(), .01)
             self.assertTrue((out[~shown[k]] == 1).all())
+
+    def test_nothing_is_drawn_where_the_pictures_show_enough(self):
+        from PIL import Image
+        points, triangles = self.ball(5, 4)
+        triangles = gw.outward(points, triangles)
+        points = points * [1, 1, .3]                            # flat like an eye in its socket: the front shows nearly all of it
+        model, side = look_mesh.Model([tuple(p) for p in points.tolist()], [tuple(t) for t in triangles.tolist()]), 96
+        job, asked = tempfile.mkdtemp(), []
+        self.addCleanup(shutil.rmtree, job, True)
+        os.makedirs(os.path.join(job, 'artifacts', 'export'))
+        points.astype('<f4').tofile(os.path.join(job, 'points.bin'))
+        triangles.astype('<u4').tofile(os.path.join(job, 'triangles.bin'))
+        for name in ('picture.png', 'own_front.png'):
+            with open(os.path.join(job, name), 'wb') as out:
+                out.write(drawing(300, 300))
+
+        def draw(home, request, control, seen, status):
+            asked.append(control.shape)
+            return [Image.new('RGB', (side, side), (255, 0, 0))] * len(control)
+        for names, wanted, drawn in ((pg.PRESETS['eye'], 3, False), ('front_turn30_back', 3, True)):
+            names = names.split('_') + [n for n in pg.ON_MESH.split('_') if n not in names.split('_')]
+            looks = pg._frames(model, [(n, None) for n in names], side)
+            np.concatenate([np.array(look_mesh.Drawing(model, v, x, y, s, side, side).face, '<i4') for v, x, y, s in looks]).tofile(os.path.join(job, 'faces.bin'))
+            request = {'size': side, 'views': [{'name': n} for n in names], 'wanted': wanted, 'draw': [names.index(n) for n in pg.ON_MESH.split('_')], 'mesh': True, 'own': ['front'], 'front_is_picture': True,
+                       'frames': [{'left': x, 'top': y, 'step': s, 'right': list(v.right), 'up': list(v.up)} for v, x, y, s in looks], 'background_tolerance': .06, 'region': None, 'normals': True}
+            with mock.patch.object(gw, 'draw_views', draw), mock.patch.object(gw, 'device', lambda: ('cpu', None)), mock.patch.dict(sys.modules, {'torch': mock.MagicMock()}), \
+                    mock.patch.object(gw, 'normals_of', lambda home, squares, status: [np.zeros((side, side, 3), np.float32) + np.array([0, 0, 1], np.float32) for _ in squares]):
+                self.assertEqual(gw.make_views('', job, request, mock.Mock())['drawn'], drawn)
+            export = os.path.join(job, 'artifacts', 'export')
+            self.assertEqual(Image.open(os.path.join(export, 'sheetnormals.png')).size, (side * wanted, side))
+            middle = np.asarray(Image.open(os.path.join(export, 'turn30.png')))[side // 2, side // 2]
+            self.assertLess(np.abs(middle[:3].astype(int) - [0x30, 0x50, 0x70]).max(), 6)       # in the colour of the picture
+            self.assertFalse(os.path.exists(os.path.join(export, 'top.png')))
+        self.assertEqual(asked, [(6, 6, side, side)])
+        self.assertEqual(tuple(np.asarray(Image.open(os.path.join(export, 'back.png')))[side // 2, side // 2][:3]), (255, 0, 0))
 
     def test_large_forms_come_from_the_mesh_and_small_ones_from_the_picture(self):
         y, x = np.mgrid[:200, :200]

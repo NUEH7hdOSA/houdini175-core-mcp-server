@@ -32,11 +32,15 @@ STEPS = {'views': 40, 'model': 50, 'layers': 30, 'normals': 8}         # normals
 AROUND = 'front_turn45_left_back_right_turn315'      # the directions the image model was trained with
 ON_MESH = 'front_left_back_right_top_bottom'
 TEN = ON_MESH + '_turn45_turn135_turn225_turn315'     # the image model draws the first six, the mesh carries their colours to the diagonals
+# What a part needs to be seen from: an eye has no back.  The first is what the image model learned without a mesh, the second what it learned with one.
+PRESETS = {'around': AROUND, 'six': ON_MESH, 'ten': TEN, 'eye': 'front_turn30_turn330', 'face': 'front_turn45_left_right_turn315',
+           'hair': 'front_turn45_left_turn135_back_turn225_right_turn315_top', 'clothes': 'front_turn45_left_turn135_back_turn225_right_turn315'}
 SPIN = re.compile(r'^(?:front|left|back|right|turn(?:[1-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9]))\Z')
 NAME = re.compile(r'^[a-z][a-z0-9_]{0,31}\Z')
 FRONT = re.compile(r'^(?!job_)[A-Za-z0-9][A-Za-z0-9 _-]*\.png\Z', re.I)      # the names paint accepts
 SIZES = (512, 640, 768)
 LAYER_SIZES = (768, 1024, 1280)
+MAX_VIEWS = 12
 MAX_WAIT, MAX_SECONDS = 240, 3 * 3600
 FRAME = 1.1                 # as in generator_worker.py
 WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generator_worker.py')
@@ -59,6 +63,64 @@ def _region(value):
     if not isinstance(value, list) or len(value) != 4 or any(type(v) not in (int, float) or not 0 <= v <= 1 for v in value) or value[2] - value[0] < .02 or value[3] - value[1] < .02:
         raise CompareRefused('region', 'needs [left, top, right, bottom] as shares of the picture from 0 to 1, at least .02 wide and high, such as [.3, 0, .7, .25] for a head')
     return [float(v) for v in value]
+
+
+def _turned(q, p):
+    """p turned by the quaternion [x, y, z, w] of length 1."""
+    x, y, z, w = q
+    tx, ty, tz = 2 * (y * p[2] - z * p[1]), 2 * (z * p[0] - x * p[2]), 2 * (x * p[1] - y * p[0])
+    return p[0] + w * tx + y * tz - z * ty, p[1] + w * ty + z * tx - x * tz, p[2] + w * tz + x * ty - y * tx
+
+
+def _view(turn, up, q=None):
+    """The look_mesh.View of a direction, or of the viewer in front (right +x, up +y, looking along -z) carried around the subject by a quaternion."""
+    view = look_mesh.View(turn, up)
+    if q:
+        view.right, view.up, view.towards = (_turned(q, p) for p in ((1., 0., 0.), (0., 1., 0.), (0., 0., 1.)))
+    return view
+
+
+def _named(q):
+    """(name, quaternion or None) of a turn: the name the other tools know where there is one, else None as name.  Within half a degree of a side it is that side."""
+    view = _view(0, 0, q)
+    for name in ON_MESH.split('_'):
+        side = look_mesh.View(*pv.direction(name))
+        if all(sum(a * b for a, b in zip(u, v)) > math.cos(math.radians(.5)) for u, v in ((view.up, side.up), (view.towards, side.towards))):
+            return name, None
+    up = math.degrees(math.asin(max(-1., min(1., view.towards[1]))))
+    if abs(view.right[1]) > math.sin(math.radians(1)) or view.up[1] < 0 or abs(round(up)) > 80:       # tilted, upside down, or nearly from above
+        return None, q
+    turn, up = round(math.degrees(math.atan2(view.towards[0], view.towards[2]))) % 360, round(up)
+    if not up and turn % 90 == 0:
+        return ('front', 'left', 'back', 'right')[turn // 90], q
+    return 'turn%d%s' % (turn, '%s%d' % ('up' if up > 0 else 'down', abs(up)) if up else ''), q
+
+
+def directions(value):
+    """[(name, quaternion or None)] of views: a preset, names joined by _, or a list of names and quaternions."""
+    entries = PRESETS.get(value, value).split('_') if isinstance(value, str) else value
+    if not isinstance(entries, list) or not 1 <= len(entries) <= MAX_VIEWS:
+        raise CompareRefused('views', 'needs a preset (%s), 1 to %d directions joined by _, or a list of directions and quaternions' % (', '.join(PRESETS), MAX_VIEWS))
+    out, free = [], 0
+    for entry in entries:
+        if isinstance(entry, list):
+            size = math.sqrt(sum(v * v for v in entry)) if len(entry) == 4 and all(type(v) in (int, float) and abs(v) <= 1e6 for v in entry) else 0
+            if not size > 1e-6:
+                raise CompareRefused('views', 'a quaternion is four numbers [x, y, z, w], not all 0; [0, 0, 0, 1] is the front')
+            name, q = _named([v / size for v in entry])
+            if name is None:
+                free += 1
+                name = 'look%d' % free
+            out.append((name, q))
+        elif isinstance(entry, str) and entry != 'side' and pv.VIEWS.match(entry) and '_' not in entry:
+            turn, up = pv.direction(entry)
+            out.append((('front', 'left', 'back', 'right')[turn // 90] if not up and turn % 90 == 0 else entry, None))
+        else:
+            raise CompareRefused('views', '%s is no direction: front, left, back, right, top, bottom, turn<degrees>, turn<degrees>up<degrees> or down<degrees>, or [x, y, z, w]' % json.dumps(entry)[:60])
+    names = [name for name, _ in out]
+    if len(set(names)) != len(names):
+        raise CompareRefused('views', 'names a direction twice (%s; quaternions less than a degree apart count as one)' % ', '.join(names))
+    return out
 
 
 def validate(args):
@@ -94,17 +156,14 @@ def validate(args):
             raise CompareRefused('normals', 'needs true or false')
     if make == 'views':
         spec['model'] = pv.model_request(args['model']) if 'model' in args else None
-        views = args.get('views', ON_MESH if spec['model'] else AROUND)
-        names = views.split('_') if isinstance(views, str) else []
-        if spec['model'] and views not in (ON_MESH, TEN):
-            raise CompareRefused('views', 'with model are %s or %s' % (ON_MESH, TEN))
+        spec['views'] = directions(args.get('views', 'six' if spec['model'] else 'around'))
+        names = [name for name, _ in spec['views']]
+        if not spec['model'] and (not 2 <= len(names) <= 6 or not all(SPIN.match(n) for n in names) or any(q for _, q in spec['views'])):
+            raise CompareRefused('views', 'without model are 2 to 6 directions at eye level (front, left, back, right, turn<degrees>), such as the preset around; more of them, from above or below, or in between need a mesh: make model first')
         spec['own'] = args.get('own', {})
-        if not isinstance(spec['own'], dict) or set(spec['own']) - set(names) or spec['own'] and not spec['model']:
-            raise CompareRefused('own', 'needs {view: picture} for some of the views, and model')
+        if not isinstance(spec['own'], dict) or set(spec['own']) - set(names) - set(ON_MESH.split('_')) or spec['own'] and not spec['model']:
+            raise CompareRefused('own', 'needs {view: picture} for some of the views or of front, left, back, right, top, bottom, and model')
         spec['own'] = dict((n, pv.source(v, 'own.' + n, pv.PNG, '.png')) for n, v in sorted(spec['own'].items()))
-        if not spec['model'] and (not 2 <= len(names) <= 6 or len(set(names)) != len(names) or not all(SPIN.match(n) for n in names)):
-            raise CompareRefused('views', 'needs 2 to 6 different directions around the subject joined by _, of front, left, back, right and turn<degrees>, such as ' + AROUND)
-        spec['views'] = names
     elif make == 'model':
         spec.update(faces=_whole(args, 'faces', 500, 200000, 12000), detail=_whole(args, 'detail', 7, 9, 9),
                     height=pv.number(args.get('height'), .001, 1000, 1.7, 'height'), name=args.get('name', 'model'), whole=pv.source(args['whole'], 'whole', pv.PNG, '.png') if 'whole' in args else None)
@@ -121,8 +180,10 @@ def tool_schema():
         'picture': {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'properties': source,
                     'description': 'one PNG with the whole subject once, from the front, on a plain or transparent background'},
         'model': dict(props['model'], description='views only: a finished mesh of the subject (upright, facing +z); the pictures then follow its form and fit it exactly, ready for paint'),
-        'views': {'type': 'string', 'maxLength': 80, 'default': AROUND, 'description': 'with model: %s for ten (diagonals too), else six; without model: 2 to 6 of front, left, back, right, turn<degrees> joined by _ ; the default works best' % TEN},
-        'own': {'type': 'object', 'additionalProperties': False, 'properties': dict((n, {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'properties': source}) for n in TEN.split('_')),
+        'views': {'type': ['string', 'array'], 'maxLength': 240, 'minItems': 1, 'maxItems': MAX_VIEWS, 'items': {'type': ['string', 'array'], 'items': {'type': 'number'}, 'minItems': 4, 'maxItems': 4},
+                  'description': 'which directions: a preset (%s); or up to %d joined by _ of front, left, back, right, top, bottom, turn<degrees> (towards its left hand), turn<degrees>up<degrees> or down<degrees>; or a list of such names and quaternions [x, y, z, w] that turn the viewer from the front ([0, 0, 0, 1]) around the subject: [0, sin(a/2), 0, cos(a/2)] is turn a. '
+                  'Ask only for what the part needs. Default six with model, around without; without model only 2 to 6 at eye level, best around' % ('; '.join('%s: %s' % (k, v.replace('_', ' ')) for k, v in PRESETS.items()), MAX_VIEWS)},
+        'own': {'type': 'object', 'additionalProperties': False, 'properties': {}, 'patternProperties': {'^[a-z0-9]{3,16}$': {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'properties': source}},
                 'description': 'views with model: your own pictures of the same subject from other sides, {view: picture}; they are kept as they are and win over drawn ones (front: picture)'},
         'normals': {'type': 'boolean', 'default': False, 'description': 'views, layers: a normal map of every picture too; of views also the sheet of them for turnaround_body'},
         'about': {'type': 'string', 'maxLength': 300, 'description': 'views: what it is, in English, such as "a girl in a blue coat, short hair"'},
@@ -190,17 +251,17 @@ def _end():
 
 # ---- starting ---------------------------------------------------------------------------------------------------------
 
-def _frames(model, names, side):
+def _frames(model, looks, side):
     """How the server looks at the mesh for each picture: the box middle in the middle, its longest side 1 / FRAME of the picture."""
     low, high = model.limits()
     size, middle = max(b - a for a, b in zip(low, high)), [(a + b) / 2. for a, b in zip(low, high)]
     if size <= 0:
         raise CompareRefused('model', 'has no size')
     step, out = FRAME * size / side, []
-    for name in names:
-        turn, up = pv.direction(name)
+    for name, q in looks:
+        turn, up = (0, 0) if q else pv.direction(name)
         # top and bottom are drawn with the front the other way up, as the model learned them
-        view = look_mesh.View(180 if up else turn, up)
+        view = _view(180 if name in ('top', 'bottom') else turn, up, q)
         x, y, _ = view.flat(middle)
         out.append((view, x - step * side / 2, y + step * side / 2, step))
     return out
@@ -236,14 +297,17 @@ def _begin(spec, args, runs, import_folder):
         request['place'] = _layer_place(spec['picture'], runs)
     model = None
     if spec['make'] == 'views':
-        request['views'] = [{'name': n, 'direction': list(pv.direction(n))} for n in spec['views']]
+        names = [n for n, _ in spec['views']]
         request['mesh'] = spec['model'] is not None
         if spec['model']:
             model, model_label = pv.load_model(spec['model'], runs, import_folder)
-            frames = _frames(model, spec['views'], spec['size'])
-            request['drawn'] = 6
+            # Only the six directions the image model learned are drawn, all of them or none; the mesh carries their colours to every other one.
+            looks = spec['views'] + [(n, None) for n in ON_MESH.split('_') if n not in names]
+            frames = _frames(model, looks, spec['size'])
+            request.update(wanted=len(names), draw=[[n for n, _ in looks].index(n) for n in ON_MESH.split('_')])
             own = dict(((n, _file_bytes(v, 'own.' + n, runs, import_folder)) for n, v in spec['own'].items()))
-            if spec['own'] or len(spec['views']) > 6:
+            if spec['own'] or '_'.join(names) != ON_MESH:
+                request['front_is_picture'] = 'front' not in own
                 own.setdefault('front', (data, label))
             for name, (picture, named) in own.items():
                 try:
@@ -252,7 +316,10 @@ def _begin(spec, args, runs, import_folder):
                     raise CompareRefused('own.' + name, '%s: %s' % (named, refused))
             request['own'] = sorted(own)
             request['frames'] = [{'left': x, 'top': y, 'step': s, 'right': list(v.right), 'up': list(v.up)} for v, x, y, s in frames]
-        elif '_'.join(spec['views']) != AROUND:
+            request['views'] = [{'name': n} for n, _ in looks]
+        else:
+            request['views'] = [{'name': n, 'direction': list(pv.direction(n))} for n in names]
+        if not spec['model'] and '_'.join(names) != AROUND:
             warnings.append('the image model learned the directions %s: others are less certain' % AROUND)
     job = uuid.uuid4().hex
     folder = os.path.join(runs, job)
@@ -409,11 +476,17 @@ def _smaller(data, width):
 def _paint(job, names, picture):
     """The paint block for the mesh of these views; the front from the user's own picture where paint can read it."""
     own = picture['file'] if 'file' in picture and FRONT.match(picture['file']) else None
-    sides = ('front', 'left', 'back', 'right')
-    block = dict((n, 'job_%s_%s.png' % (job, n)) for n in names if n in sides)
+    block = _single(job, names)
     if own:
         block['front'] = own
-    return dict(block, extra=','.join('%s=job_%s_%s.png' % (n, job, n) for n in names if n not in sides))
+    return block if 'front' in block else None
+
+
+def _single(job, names, kind=''):
+    """Views as pictures of their own for paint and turnaround_body, which know no tilted ones and take 9 besides the four sides."""
+    sides, name = ('front', 'left', 'back', 'right'), 'job_%s_%s%%s.png' % (job, kind)
+    block = dict((n, name % n) for n in names if n in sides)
+    return dict(block, extra=','.join('%s=%s' % (n, name % n) for n in [n for n in names if n not in sides and not n.startswith('look')][:9]))
 
 
 def _finish(folder, job, status):
@@ -460,7 +533,7 @@ def _finish(folder, job, status):
         if part:
             use += (' It has its size and place (x, y) from the picture; its depth (z) is not known from the front and is centred on 0: move it against the body with node transform.')
     else:
-        files, names = [], [v['name'] for v in request['views']]
+        files, names = [], [v['name'] for v in request['views'][:request.get('wanted')]]
         maps = ['sheetnormals'] + ['normal' + n for n in names] if request.get('normals') else []
         for name in ['sheet'] + names + maps:
             with open(os.path.join(folder, 'artifacts', 'export', name + '.png'), 'rb') as source:
@@ -473,11 +546,14 @@ def _finish(folder, job, status):
                 shown = _smaller(data, 1200)
         reply.update(order='_'.join(names), sheet='job_%s_sheet.png' % job)
         if request['mesh']:
-            reply['paint'] = _paint(job, names, {} if request.get('region') or request.get('own') else asked['arguments']['picture'])
-        if maps:
-            reply['turnaround'] = {'sheet': 'job_%s_sheetnormals.png' % job, 'order': '_'.join(names)}
+            paint = _paint(job, names, {} if request.get('region') or request.get('own') else asked['arguments']['picture'])
+            if paint:
+                reply['paint'] = paint
+            reply['drawn'] = info.get('drawn', True)
+        if maps and 'front' in names and {'left', 'right'} & set(names):
+            reply['turnaround'] = _single(job, names, 'normal') if any(n.startswith('look') for n in names) else {'sheet': 'job_%s_sheetnormals.png' % job, 'order': '_'.join(names)}
         use = ('Look at the pictures: the same subject in all of them? Else another seed. paint is the ready paint block of sop_graph_job for this mesh (its front is your picture, whose face is better than a drawn one); without a mesh sheet and order go there; '
-               '{job, sha256} is a picture of picture_compare and picture_fit. ' + ('turnaround holds sheet and order of the normal maps for turnaround_body, normal<view>.png is each alone.' if maps else 'These are colours: turnaround_body needs normals true.'))
+               '{job, sha256} is a picture of picture_compare and picture_fit. drawn false: your pictures showed all that these views need, nothing was invented. ' + ('normal<view>.png are the normal maps; turnaround, where the views allow it, goes to turnaround_body as it is.' if maps else 'These are colours: turnaround_body needs normals true.'))
     record = dict(files[0], files=files, request=asked['arguments'])
     if request['make'] == 'layers':
         record['whole'] = info['whole']
