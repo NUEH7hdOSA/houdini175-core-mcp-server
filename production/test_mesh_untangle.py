@@ -74,7 +74,7 @@ class Tests(unittest.TestCase):
         self.assertLess(reply['largest_move'], .05)
         data = self.written(reply)
         self.assertIn(b'mtllib a.mtl', data)
-        self.assertNotIn(b'vn ', data)
+        self.assertIn(b'\nvn 0 0 1\n', data)             # the normals away from the change stay
         model = look_mesh.load(data, 'a.obj')
         self.assertEqual(model.triangles, look_mesh.load(obj(points, faces), 'a.obj').triangles)
         far = [math.dist(p, q) for p, q in zip(points, model.points) if abs(p[0]) > .16 and p[1] > .3]

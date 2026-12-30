@@ -65,7 +65,10 @@ SHORT = {
     'character_rig': 'Give a character bones and skin weights and join its parts into one skinned GLB.',
     'character_swap': 'Exchange meshes of a finished skinned GLB; bones, animations and other meshes stay.',
     'hair_locks': 'Make hair from paths: each lock a closed strand with uv, as GLB.',
+    'mesh_deform': 'Move only a part of a large model; point order, weights, uv and morphs stay.',
     'mesh_untangle': 'Find where a mesh goes through itself, and push the sides apart.',
+    'variation_check': 'Compare shapes and expressions of one model with its base: new, continued, resolved crossings with face numbers, fixed faces, '
+                       'attached parts, spring-bone colliders.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
@@ -181,10 +184,12 @@ def _object(schema, notes, depth):
 # --- tools/list -----------------------------------------------------------------------------------------------------
 
 def _short_field(schema):
-    """One top-level field for tools/list: its type, small menus and ranges, and the names inside a nested one."""
+    """One top-level field for tools/list: its type, small menus and ranges of counts, and the names inside a nested one."""
     kind = schema.get('type')
     if kind in ('number', 'integer', 'boolean', 'string') or 'enum' in schema:
         kept = dict((key, schema[key]) for key in ('type', 'enum', 'minimum', 'maximum') if key in schema)
+        if kind == 'number':        # tool_help and every refusal give these; counts are what a client guesses wrong
+            kept = dict((key, kept[key]) for key in kept if key not in ('minimum', 'maximum'))
         if len(str(schema.get('enum', ''))) > 400:
             kept.pop('enum')
         return kept

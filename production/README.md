@@ -191,7 +191,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 ### 目的別の手順を読む（usage_guide）
 
-`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`cloth`・`softbody`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`weights`・`parts`・`sections`・`expressions`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
+`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`large_mesh`・`cloth`・`softbody`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`weights`・`parts`・`sections`・`expressions`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
 
 ### 作例（sop_graph_examples）
 
@@ -254,9 +254,41 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 どれも Houdini を起動せず、ジョブ枠も使いません。手順・引数・測った精度・できないことは [CHARACTER_FROM_PICTURES.md](CHARACTER_FROM_PICTURES.md) にあります。
 
+### 大きなモデルの一部だけを、同じ頂点順で変形する（mesh_deform）
+
+Houdini のジョブに入らない大きさの GLB・OBJ（150万点・150万三角形、256 MB まで。骨の数の上限はありません）でも、選んだ範囲の点だけを動かし、元の番号に戻します。Houdini を起動せず、ジョブ枠も使いません。変わるのは、範囲の点の位置と、その周りの法線だけです。
+
+1. `{"model": {...}}` だけで呼ぶと、メッシュの名前・点数・大きさと骨の名前を返します
+2. `edits` を付けると、上から順に変形して新しいファイルを書きます
+
+```json
+{"model": {"file": "body.glb", "sha256": "..."},
+ "edits": [{"do": "inflate", "by": 0.01, "region": {"meshes": ["body"], "sphere": {"center": [0, 1.2, 0.1], "radius": 0.15}}},
+           {"do": "smooth", "times": 5, "region": {"sphere": {"center": [0, 1.2, 0.1], "radius": 0.2}}}],
+ "hold": [{"box": {"low": [-1, 1.3, -1], "high": [1, 2, 1]}}]}
+```
+
+- `do`：`move`（移動）・`rotate`（回転）・`scale`（拡大縮小）・`inflate`（面の外側へふくらませる。負の値は内側）・`smooth`（ならす）・`put_back`（下の説明）
+- `region`：`meshes`・`box`・`sphere`・`path`（線の周り）・`points`（頂点番号の範囲）・`bones`（その骨のウェイトの分だけ動く）を組み合わせ、すべてに当てはまる点を選びます。`seed` は、その場所とつながった面だけに絞ります
+- `fade`：範囲の端から何メートルかけて変形を強めるか。省くと、箱は短い辺の4分の1、球と線は半径の半分です。範囲が面を切らないとき（部品を丸ごと選んだとき）は 0 です
+- `hold`：何があっても動かさない範囲
+- 同じ場所に重なる頂点（UVの切れ目、角の立った辺）は必ず一緒に動くので、継ぎ目は開きません
+
+書いたファイルは読み直し、元のファイルと比べます（`checked`）。面・UV・頂点色・ウェイト・モーフ・材質・アニメーション・骨のどれかが違うとき、または範囲の外の点が少しでも動いたときは、ファイルを残さず断ります。`turned_faces` は折れ返った面の数です。
+
+スカルプトや曲げなど、自由な変形は Houdini と組み合わせます。
+
+1. `take` に範囲を書くと、その部分だけの小さな OBJ を書きます（Houdini に渡せるのは 20,000 点まで）
+2. `sop_graph_job` で、`job_output`（`format` は `obj`）に読み、点と面を保つノードで変形し、`delivery` を `hip_bgeo_obj` にします
+3. 同じモデルに `{"do": "put_back", "part": {take の job と sha256}, "result": {そのジョブの ID と geometry.obj の sha256}, "fade": 0.02}` を送ると、動いた分だけを元の頂点番号に足します。点の数か面が変わっていれば断ります
+
+できないこと：FBX・BGEO の直接の読み書き、圧縮した GLB、点や面の追加・削除。モーフの差分は元の値のままなので、大きく拡大した場所では表情の動きが相対的に小さくなります。接線（TANGENT）も元のままです。
+
+測った値（Linux の Python）：30万点・60万三角形・300骨の GLB で3,207点の変形が約8秒、74万点・148万三角形で約21秒（メモリ約3 GB）。
+
 ### メッシュが自分自身を突き抜ける場所を直す（mesh_untangle）
 
-`{"model": {...}}` で、メッシュの面どうしが突き抜けた数と、場所・深さを返します。`"fix": true` を付けると、埋まった点と相手側の点を半分ずつ外へ動かし、周りの点をなめらかに付いて行かせた新しいファイルを書きます。変わるのは点と法線だけです（OBJ の法線は書かず、読む側で作り直します）。
+`{"model": {...}}` で、メッシュの面どうしが突き抜けた数と、場所・深さを返します。`"fix": true` を付けると、埋まった点と相手側の点を半分ずつ外へ動かし、周りの点をなめらかに付いて行かせた新しいファイルを書きます。変わるのは点と法線だけです（法線は動いた面の向きに合わせて回し、離れた場所の法線は元のまま残します）。
 
 - `gap`：両側の間に残すすき間（メートル）。`most`：点が動いてよい最大の距離（初めはモデルの大きさの5%）
 - `model.meshes`・`model.box`：調べて動かす範囲
@@ -265,6 +297,10 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 - 厚みの薄い布が粗い面で折れ重なった場所は、押し分けるすき間がなく、残ることがあります（`crossings_left`・`left`）。面を細かくするか、その場所の形を先に直してください
 
 測った値（Linux の Python）：50万三角形の検出は約25秒。人体の太ももの重なり（7,707三角形、190か所、深さ約4 cm）は6回で0になりました。
+
+### 体型の変化と表情を、基準とまとめて比べる（variation_check）
+
+同じ点と面を持つ複数の形やモーフを基準と比べ、完全一致・固定した面・取り付け面・交差の変化・揺れ骨の当たり形状を1回で調べます。使い方と限界は [VARIATIONS.md](VARIATIONS.md) にあります。
 
 ### 動きの中で服が体を突き抜けないか調べて直す（clothes_check）
 

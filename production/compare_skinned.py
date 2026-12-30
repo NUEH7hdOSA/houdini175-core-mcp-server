@@ -170,7 +170,7 @@ def source_bytes(source, where, runs, import_folder=None):
 
 
 def written_record(run):
-    """The record of a .glb a tool of this server wrote itself (clothes_check, weights_check, character_rig, character_swap, hair_locks, cloth_motion_job, section_loft, clothes_fit, expression_morphs, or an .obj or .glb of mesh_untangle and picture_fit, or anything of picture_generate), or None."""
+    """The record of a .glb a tool of this server wrote itself (clothes_check, weights_check, character_rig, character_swap, hair_locks, cloth_motion_job, section_loft, clothes_fit, expression_morphs, or an .obj or .glb of mesh_deform, mesh_untangle and picture_fit, or anything of picture_generate), or None."""
     return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json', 'WEIGHTS.json', 'LOFT.json', 'FITTED.json', 'EXPRESSIONS.json', 'EDITED.json', 'GENERATED.json')) if os.path.isfile(path)), None)
 
 
