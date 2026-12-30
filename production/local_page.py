@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SETTING = 'BOUNDED_MCP_LOCAL_PAGES'
 MAX_BODY = 12 * 1024 * 1024
 MAX_PAGES = 64
+MAX_DROPPED = 1024 * 1024   # of a refused request's body, read and thrown away
 _lock = threading.Lock()
 _server = None
 _pages = {}   # key -> page
@@ -42,6 +43,7 @@ def enabled(environ=None):
 class Handler(BaseHTTPRequestHandler):
     server_version, sys_version, protocol_version = 'local', '', 'HTTP/1.1'
     timeout = 30
+    unread = 0   # bytes of the request's body not read yet
 
     def log_message(self, *args):  # stdout and stderr belong to the MCP connection
         pass
@@ -58,6 +60,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Connection', 'close')
         self.end_headers()
         self.wfile.write(data)
+        if self.close_connection and self.unread:
+            self._drop()
+
+    def _drop(self):
+        """Read the rest of a refused body: closing with bytes unread resets the connection, and the reply can be lost."""
+        left, self.unread = min(self.unread, MAX_DROPPED), 0
+        try:
+            self.connection.settimeout(2)
+            while left > 0:
+                part = self.rfile.read1(min(left, 65536))
+                if not part:
+                    return
+                left -= len(part)
+        except OSError:
+            pass
 
     def _json(self, value, status=200):
         self._reply(status, 'application/json; charset=utf-8', json.dumps(value, ensure_ascii=False, allow_nan=False).encode('utf-8'))
@@ -93,11 +110,12 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(200, value[0], value[1])
 
     def do_POST(self):
+        size = self.headers.get('Content-Length', '')
+        self.unread = int(size) if size.isdigit() else 0
         found = self._page()
         if not found:
             return
         page, name = found
-        size = self.headers.get('Content-Length', '')
         if self.headers.get('Origin') != 'http://127.0.0.1:%d' % self.server.server_port \
                 or self.headers.get('Content-Type', '').split(';')[0] != 'application/json' or not size.isdigit():
             self._json({'error': 'refused'}, 403)
@@ -106,7 +124,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json({'error': 'too large'}, 413)
             return
         try:
-            data = json.loads(self.rfile.read(int(size)).decode('utf-8'))
+            body, self.unread = self.rfile.read(int(size)), 0
+            data = json.loads(body.decode('utf-8'))
             if not isinstance(data, dict):
                 raise ValueError('needs a JSON object')
             value = page.post(name, data)

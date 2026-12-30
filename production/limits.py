@@ -85,6 +85,9 @@ def limits():
     import turnaround_spec
     import uv_view
     import variation_check
+    import array_changes
+    import skeleton_check
+    import clothes_exact
     import vex_policy
     import review_mesh
     import review_store
@@ -131,7 +134,7 @@ def limits():
         'weights_check': {'vertices_x_times': weights_check.MAX_WORK, 'rules': weights_check.MAX_RULES},
         'clothes_fit': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
                         'vertices_x_times': clothes_check.MAX_WORK},
-        'clothes_check': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES,
+        'clothes_check': {'meshes': clothes_check.MAX_MESHES, 'motions': clothes_check.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES, 'openings_per_garment': clothes_exact.MAX_OPENINGS,
                           'vertices_x_times': clothes_check.MAX_WORK},
         'picture_compare': {'views': picture_views.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'pixels_per_picture': look_mesh.MAX_PIXELS,
                             'parts': picture_marks.MAX_PARTS, 'landmarks': picture_marks.MAX_LANDMARKS},
@@ -150,6 +153,8 @@ def limits():
         'mesh_untangle': {'triangles': mesh_untangle.MAX_TRIANGLES, 'rounds': mesh_untangle.MAX_ROUNDS},
         'variation_check': {'states': variation_check.MAX_STATES, 'expressions': variation_check.MAX_EXPRESSIONS, 'states_x_expressions': variation_check.MAX_ROWS,
                             'triangles_per_file': variation_check.MAX_TRIANGLES, 'triangles_per_crossings_check': variation_check.MAX_REGION, 'seconds_until_last_row': variation_check.SECONDS},
+        'array_changes': {'rows_of_values': array_changes.MAX_ROWS, 'numbers_in_the_file': array_changes.MAX_FILE_NUMBERS, 'expected': array_changes.MAX_EXPECTED},
+        'skeleton_check': {'equipment': skeleton_check.MAX_EQUIPMENT, 'renames': skeleton_check.MAX_RENAMES},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},
