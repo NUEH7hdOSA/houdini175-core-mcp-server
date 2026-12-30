@@ -65,6 +65,8 @@ SHORT = {
     'character_swap': 'Exchange meshes of a finished skinned GLB; bones, animations and other meshes stay.',
     'hair_locks': 'Make hair from paths: each lock a closed strand with uv, as GLB.',
     'mesh_untangle': 'Find where a mesh goes through itself, and push the sides apart.',
+    'variation_check': 'Compare shapes and expressions of one model with its base: new, continued, resolved crossings with face numbers, fixed faces, '
+                       'attached parts, spring-bone colliders.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
