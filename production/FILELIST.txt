@@ -369,6 +369,14 @@ test_mesh_untangle.py
 crossing_places.py
 variation_check.py
 test_variation_check.py
+eye_view.py
+test_eye_view.py
+array_changes.py
+test_array_changes.py
+skeleton_check.py
+test_skeleton_check.py
+clothes_exact.py
+test_clothes_exact.py
 VARIATIONS.md
 picture_fit.py
 test_picture_fit.py

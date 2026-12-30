@@ -1,5 +1,7 @@
 import json
 import os
+import socket
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -65,6 +67,19 @@ class LocalPageTests(unittest.TestCase):
         status, body, _ = self.ask(self.url + 'bad', {}, **good)
         self.assertEqual((status, json.loads(body)), (409, {'error': 'not like this'}))
         self.assertEqual(self.ask(self.url + 'ops', [1], **good)[0], 409)
+
+    def test_a_refused_body_does_not_break_the_connection(self):
+        address, body = self.url.split('/')[2], b'x' * 300000
+        head = 'POST /%s/ops HTTP/1.1\r\nHost: %s\r\nContent-Length: %d\r\n\r\n' % (self.url.split('/')[3], address, len(body))
+        with socket.create_connection(address.split(':'), timeout=10) as client:
+            client.sendall(head.encode())
+            answer = client.recv(65536)
+            for part in range(3):  # a server that closed without reading would reset the connection here
+                time.sleep(0.1)
+                client.sendall(body[part * 100000:(part + 1) * 100000])
+            while client.recv(65536):
+                pass
+        self.assertIn(b' 403 ', answer.split(b'\r\n')[0])
 
     def test_the_user_can_turn_pages_off(self):
         with mock.patch.dict(os.environ, {local_page.SETTING: '0'}):

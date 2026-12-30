@@ -18,6 +18,7 @@ MAX_SHORT = 240         # characters of one short description
 MAX_NODES_ASKED = 24    # node types per tool_help call
 MAX_FOUND = 40
 MAX_BLOCK = 6000        # characters of one block reply; a longer one gives the names of its deeper fields only
+UNSAID = {'readOnlyHint': False, 'destructiveHint': True, 'idempotentHint': False, 'openWorldHint': True}     # what the protocol assumes
 INLINE = 60             # characters a nested field may take in tools/list
 TOOL = 'tool_help'
 
@@ -52,7 +53,7 @@ SHORT = {
     'compare_rebind': 'Check that a skin was only bound again to moved bones.',
     'motion_check': 'Pose a skinned GLB through a motion; measure ground contact, turned faces and joint limits.',
     'measurement_report': 'Tie outside measurements to files by SHA-256 and count pixel differences of PNG pairs.',
-    'clothes_check': 'Find where clothes break through the moving body of a skinned GLB, and fix it.',
+    'clothes_check': 'Find where clothes break through the moving body of a skinned GLB, and fix it; openings, crossing faces, distances, re-check of changed parts.',
     'clothes_fit': 'Move clothes that cut into the body outwards, at rest and through motions, by reshaping them at rest.',
     'weights_check': 'Find skin weights that tear or drag a skinned GLB when it moves, and repair the certain ones.',
     'section_loft': 'Closed surface with uv through a series of cross-sections (torso, sleeve, horn, petal).',
@@ -68,7 +69,9 @@ SHORT = {
     'mesh_deform': 'Move only a part of a large model; point order, weights, uv and morphs stay.',
     'mesh_untangle': 'Find where a mesh goes through itself, and push the sides apart.',
     'variation_check': 'Compare shapes and expressions of one model with its base: new, continued, resolved crossings with face numbers, fixed faces, '
-                       'attached parts, spring-bone colliders.',
+                       'attached parts, eyes that must close (also in combinations), spring-bone colliders.',
+    'array_changes': 'Return only the rows of arrays that differ between two versions of a .glb or .obj, and confirm that everything else is the same.',
+    'skeleton_check': 'Find joints of clothes and ornaments whose name, parent or rest place does not fit the body skeleton, and the meshes that suffer.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
@@ -216,11 +219,14 @@ def short_schema(schema):
 
 
 def short_catalog(catalog):
-    """The tools/list entries with short texts; names and annotations stay."""
+    """The tools/list entries with short texts; names stay, and annotations that say more than the default of the protocol."""
     out = []
     for tool in catalog:
         text = SHORT.get(tool['name']) or first_sentence(tool['description'])
-        out.append(dict(tool, description=text, inputSchema=short_schema(tool['inputSchema'])))
+        entry = dict(tool, description=text, inputSchema=short_schema(tool['inputSchema']))
+        if 'annotations' in tool:
+            entry['annotations'] = dict((k, v) for k, v in tool['annotations'].items() if UNSAID.get(k) is not v)
+        out.append(entry)
     return out
 
 

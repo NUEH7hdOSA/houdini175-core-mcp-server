@@ -7,6 +7,8 @@
   attachments  a part that sits on a surface must keep its place on it: no gap, no sinking in, no sliding
   crossings    faces that go through each other: new, continued, resolved, told apart into meant overlaps at joints and surfaces
                that are pierced, with the face numbers of the file
+  eyes         does an eye close, alone and together with other expressions; do the lids keep their depth, the iris its shape
+  combine      expressions put on together, every one of a list with every one of another
   sway         collision shapes of spring bones: do they still fit the body, and do chains start inside them
 A state is set against the base, an expression of a state against the same expression of the base, so what is reported comes from the
 state.  An expression of the base is set against the base without it.  Everything is at the rest pose.  Python 3 (parent).
@@ -18,6 +20,7 @@ import time
 import compare_skinned as cs
 import picture_views as pv
 from compare_skinned import CompareRefused, _apply, _number
+from eye_view import Eye
 from crossing_places import Region, changes, crossed, places
 from glb_io import compose, multiply
 from surface_query import Surface
@@ -38,7 +41,7 @@ ALL_PAIRS = 40000        # of a whole reply
 SECONDS = 200            # no new row that would pass this: clients wait 300 s at most
 NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,47}\Z')
 STATUSES = ('new', 'continued', 'resolved')
-KEYS = {'base', 'states', 'expressions', 'fixed', 'attachments', 'crossings', 'sway', 'tolerance', 'pairs'}
+KEYS = {'base', 'states', 'expressions', 'fixed', 'attachments', 'crossings', 'sway', 'tolerance', 'pairs', 'eyes', 'combine'}
 
 
 # ---- request --------------------------------------------------------------------------------------------------------
@@ -70,6 +73,16 @@ def tool_schema():
                 {'name': name}, **dict(source, morphs=morphs, colliders=colliders, identical={'type': 'boolean', 'default': False, 'description': 'this state must be the base exactly, such as strength 0'}))}},
         'expressions': {'type': 'object', 'minProperties': 1, 'maxProperties': MAX_EXPRESSIONS, 'description': 'name: {morph: strength}, or name: true for the morph of that name at 1; tried on the base and every state',
                         'additionalProperties': {'oneOf': [{'type': 'boolean', 'const': True}, morphs]}},
+        'combine': {'type': 'object', 'required': ['each', 'with'], 'additionalProperties': False, 'description': 'every expression of each added to every one of with, as extra rows "a + b" (a blink during a smile)', 'properties': dict(
+            (k, {'type': 'array', 'items': name, 'minItems': 1, 'maxItems': MAX_EXPRESSIONS, 'description': 'names of expressions'}) for k in ('each', 'with'))},
+        'eyes': checks(['eye', 'skin', 'closed_by'], 'eyes that must close and keep their iris', eye=region('what is seen of the eye when it is open: the eyeball, or the faces a painted eye lies on'),
+                       skin=region('what covers it: the face with its lids; faces of eye do not count'), iris=region('the iris (with pupil); its shape is checked while it can be seen'),
+                       closed_by={'type': 'array', 'items': {'type': 'string', 'maxLength': 128}, 'minItems': 1, 'maxItems': 16,
+                                  'description': 'every morph that closes this eye at 1 ("blink", "blinkLeft", a smile with closed eyes): where their strengths add up to 1 or more the eye must be closed'},
+                       front=dict(vec, description='from the face to the viewer; default [0, 0, 1]'),
+                       open=number(0, 1, 'share of the open eye that may stay visible when closed', default=.01),
+                       depth=number(0, 10, 'metres the closed lid may lie before or behind the lid of the closing morph alone', default=.001),
+                       stretch=number(0, 10, 'share an edge of the iris may get longer or shorter', default=.1)),
         'fixed': checks(['region'], 'faces that must not move in any state or expression', region=region('the faces'), tolerance=number(0, 10, 'metres; default tolerance')),
         'attachments': checks(['part', 'on'], 'parts that must keep their place on a surface that changes', part=region('the part; its points within reach of the surface at rest count'),
                               on=region('the surface it sits on'), reach=number(1e-6, 10, 'metres; default 1 % of the size of the model'),
@@ -176,7 +189,7 @@ def validate(args):
     pairs = args.get('pairs', 200)
     if type(pairs) is not int or not 0 <= pairs <= MAX_PAIRS:
         raise CompareRefused('pairs', 'needs a whole number from 0 to %d' % MAX_PAIRS)
-    spec = {'base': _model(args['base'], 'base'), 'states': [], 'expressions': {}, 'fixed': [], 'attachments': [], 'crossings': [], 'sway': None,
+    spec = {'base': _model(args['base'], 'base'), 'states': [], 'expressions': {}, 'fixed': [], 'attachments': [], 'crossings': [], 'eyes': [], 'parts': {}, 'sway': None,
             'tolerance': _number(args.get('tolerance'), 0, 1, 1e-5, 'tolerance'), 'pairs': pairs}
     rows, seen = args.get('states', []), {'base'}
     if 'states' in args and (not isinstance(rows, list) or not 1 <= len(rows) <= MAX_STATES):
@@ -197,6 +210,19 @@ def validate(args):
         for name, value in wanted.items():
             _name(name, 'expressions', set())
             spec['expressions'][name] = {name: 1.} if value is True else _morphs(value, 'expressions.' + name)
+    if 'combine' in args:
+        _object(args['combine'], 'combine', ('each', 'with'))
+        for key in ('each', 'with'):
+            names = args['combine'][key]
+            if not isinstance(names, list) or not 1 <= len(names) <= MAX_EXPRESSIONS or not all(isinstance(n, str) and n in spec['expressions'] for n in names):
+                raise CompareRefused('combine.' + key, 'needs names of expressions: ' + (', '.join(spec['expressions']) or 'none are given'))
+        for one in args['combine']['each']:
+            for two in args['combine']['with']:
+                if one != two and not any(set(p) == {one, two} for p in spec['parts'].values()):
+                    whole = '%s + %s' % (one, two)
+                    spec['parts'][whole] = one, two
+                    a, b = spec['expressions'][one], spec['expressions'][two]
+                    spec['expressions'][whole] = dict((k, a.get(k, 0.) + b.get(k, 0.)) for k in list(a) + [k for k in b if k not in a])
     if (len(spec['states']) + 1) * (len(spec['expressions']) + 1) - 1 > MAX_ROWS:
         raise CompareRefused('expressions', 'states times expressions give more than %d rows: check them in several calls' % MAX_ROWS)
     for where, row, out in _checks(args, 'fixed', ('region',), ('tolerance',)):
@@ -215,6 +241,16 @@ def validate(args):
             out['joints'].append((_box(joint, here), _number(joint.get('depth'), 0, 100, math.inf, here + '.depth')))
         spec['crossings'].append(dict(out, where=where, a=_region(row['a'], where + '.a'), b=_region(row['b'], where + '.b') if 'b' in row else None,
                                       touch=_number(row.get('touch'), 0, 1, None, where + '.touch'), deeper=_number(row.get('deeper'), 0, 10, .001, where + '.deeper')))
+    for where, row, out in _checks(args, 'eyes', ('eye', 'skin', 'closed_by'), ('iris', 'front', 'open', 'depth', 'stretch')):
+        names = row['closed_by']
+        if not isinstance(names, list) or not 1 <= len(names) <= 16 or not all(isinstance(n, str) and n for n in names) or len(set(names)) < len(names):
+            raise CompareRefused(where + '.closed_by', 'needs 1 to 16 names of morphs')
+        front = pv.vector(row.get('front', [0, 0, 1]), 3, -1e6, 1e6, where + '.front')
+        if math.hypot(*front) < 1e-9:
+            raise CompareRefused(where + '.front', 'needs a direction')
+        spec['eyes'].append(dict(out, where=where, closed_by=names, front=front, eye=_region(row['eye'], where + '.eye'), skin=_region(row['skin'], where + '.skin'),
+                                 iris=_region(row['iris'], where + '.iris') if 'iris' in row else None, open=_number(row.get('open'), 0, 1, .01, where + '.open'),
+                                 depth=_number(row.get('depth'), 0, 10, .001, where + '.depth'), stretch=_number(row.get('stretch'), 0, 10, .1, where + '.stretch')))
     if 'sway' in args:
         value = args['sway']
         _object(value, 'sway', (), ('on', 'chains', 'tolerance'))
@@ -230,8 +266,8 @@ def validate(args):
                     raise CompareRefused(here + '.joints', 'needs 1 to 64 joint names')
                 radius = _number(chain.get('radius'), 0, 10, 0., here + '.radius')
                 spec['sway']['chains'].append([(j, radius) for j in chain['joints']])
-    if not (spec['fixed'] or spec['attachments'] or spec['crossings'] or spec['sway'] or any(s['identical'] for s in spec['states'])):
-        raise CompareRefused('', 'needs something to check: identical in a state, fixed, attachments, crossings or sway')
+    if not (spec['fixed'] or spec['attachments'] or spec['crossings'] or spec['eyes'] or spec['sway'] or any(s['identical'] for s in spec['states'])):
+        raise CompareRefused('', 'needs something to check: identical in a state, fixed, attachments, crossings, eyes or sway')
     if not spec['states'] and not spec['expressions'] and not spec['crossings']:
         raise CompareRefused('states', 'needs states or expressions to compare with the base')
     return spec
@@ -631,6 +667,19 @@ class Crossing(object):
         return reply, used
 
 
+def _eye(model, P, spec):
+    iris = _faces(model, P, spec['iris']) if spec['iris'] else []
+    lost = model.missing(spec['closed_by'])
+    if lost:
+        raise CompareRefused(spec['where'] + '.closed_by', 'the base has no morph %s; it has %s' % (', '.join(lost), ', '.join(sorted(model.targets)[:40]) or 'none'))
+    eye = Eye(model.triangles, P, spec, _faces(model, P, spec['eye']), _faces(model, P, spec['skin']), iris)
+    if not eye.skin:
+        raise CompareRefused(spec['where'] + '.skin', 'has no faces besides those of the eye')
+    if not eye.seen or iris and not eye.iris_seen:
+        raise CompareRefused(spec['where'] + ('.eye' if not eye.seen else '.iris'), 'cannot be seen from the front in the base: another front, or skin that covers it')
+    return eye
+
+
 def _axis(p, ends):
     """The distance of a place to the middle line of a collision shape."""
     a, b = ends[0], ends[-1]
@@ -739,6 +788,11 @@ def compact(reply):
             for one in row.get(check, ()):
                 if not one['ok']:
                     entry[one['name']] = one.get('largest_move', one.get('largest_shift'))
+        for one in row.get('eyes', ()):
+            if not one['ok']:
+                entry[one['name']] = dict((k, v) for k, v in one.items() if k in ('problems', 'visible', 'height', 'lid_depth_change', 'iris', 'closed_more_than_once'))
+        if 'parts_that_fail_alone' in row:
+            entry['parts_that_fail_alone'] = row['parts_that_fail_alone']
         for one in row.get('crossings', ()):
             if not one['ok']:
                 entry[one['name']] = dict(one['problems'], worst=dict((k, v) for k, v in one['list'][0].items() if k in ('at', 'depth', 'meshes')))
@@ -771,6 +825,7 @@ def run(args, runs, import_folder=None):
     fixed = [Fixed(base, P, s) for s in spec['fixed']]
     attached = [Attachment(base, P, s, size) for s in spec['attachments']]
     crossings = [Crossing(base, P, s, size, spec['pairs']) for s in spec['crossings']]
+    eyes = [_eye(base, P, s) for s in spec['eyes']]
     sway = Sway(base, P, spec['sway'], spec['base']) if spec['sway'] else None
     warnings, rows, room = [], [], ALL_PAIRS
     neutral = [c.look(P) for c in crossings]
@@ -840,10 +895,26 @@ def run(args, runs, import_folder=None):
                 listed, used = one.check(old, new, room)
                 room -= used
                 row['crossings'].append(listed)
+        if eyes:
+            alone = {}
+
+            def only(morph):
+                wanted = mix(own, {morph: 1. - own.get(morph, 0.)})
+                if wanted == mix(own, extra):
+                    return None
+                key = name, morph
+                if any(key not in e.alone for e in eyes) and key not in alone:
+                    alone[key] = model.placed(wanted)
+                return key, alone.get(key)
+            row['eyes'] = [e.check(Q, mix(own, extra), only) for e in eyes]
         if sway and state and expression is None:
             same = model is base and state['colliders'] is None
             row['sway'] = sway.check(model, Q, state['colliders'] if state['colliders'] is not None else sway.colliders if same else None)
-        row['ok'] = row.get('identical', True) and all(c['ok'] for key in ('fixed', 'attachments', 'crossings') for c in row.get(key, ())) and row.get('sway', {'ok': True})['ok']
+        row['ok'] = row.get('identical', True) and all(c['ok'] for key in ('fixed', 'attachments', 'crossings', 'eyes') for c in row.get(key, ())) and row.get('sway', {'ok': True})['ok']
+        if expression in spec['parts'] and not row['ok']:
+            alone = [p for p in spec['parts'][expression] if any(r['state'] == name and r.get('expression') == p and not r['ok'] for r in rows)]
+            if alone:
+                row['parts_that_fail_alone'] = alone
         rows.append(row)
     if any(any(w for w in (m.get('weights') or ())) for f in files.values() if f.read for m in f.read['document'].get('meshes', []) + f.read['nodes']):
         warnings.append('a file starts with morphs switched on; here every morph is 0 unless it is named')
