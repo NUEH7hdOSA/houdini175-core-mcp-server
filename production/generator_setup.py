@@ -36,11 +36,19 @@ TORCH = {'cu126': 'https://download.pytorch.org/whl/cu126', 'cu128': 'https://do
 PACKAGES = ['diffusers==0.35.2', 'transformers>=4.49,<5', 'accelerate', 'einops', 'safetensors', 'pillow', 'numpy', 'scipy', 'scikit-image', 'trimesh',
             'jaxtyping', 'typeguard', 'omegaconf', 'fast-simplification', 'peft', 'huggingface_hub', 'sentencepiece']
 FETCH = '''
-import json, sys
+import json, sys, time
 from huggingface_hub import snapshot_download
 for repo, folder, files in json.loads(sys.argv[1]):
     print("weights:", repo, flush=True)
-    snapshot_download(repo, local_dir=folder, allow_patterns=files)
+    for attempt in range(5):            # several GB: a lost connection goes on where it stopped
+        try:
+            snapshot_download(repo, local_dir=folder, allow_patterns=files)
+            break
+        except Exception as error:
+            if attempt == 4:
+                raise
+            print("trying again:", type(error).__name__, flush=True)
+            time.sleep(5 * 2 ** attempt)
 '''
 
 

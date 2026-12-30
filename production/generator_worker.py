@@ -190,6 +190,9 @@ def field_surface(values_at, depth, start=7, bound=1.005):
         grid = fine
     # closed also where the shape touches the edge of the space
     grid = np.pad(grid, 1, constant_values=-1.)
+    rim = np.concatenate([grid.take(n, axis).ravel() for axis in range(3) for n in (1, -2)])
+    if (rim > 0).mean() > .5:
+        raise Refused('the model filled the whole space instead of drawing a shape: try another seed')
     if not (grid > 0).any():
         raise Refused('the model saw no solid shape in this picture: try another seed or a clearer picture')
     points, triangles, _, _ = measure.marching_cubes(grid, 0.)
@@ -257,9 +260,11 @@ def make_model(home, job, request, status):
 
         def values(places):
             out = np.empty(len(places), np.float32)
+            asked = -(-len(places) // 200000)
             for first in range(0, len(places), 200000):
+                status.put('running', 'surface', step=first // 200000 + 1, steps=asked)
                 part = torch.from_numpy(places[first:first + 200000])[None].to(where, kind)
-                out[first:first + 200000] = field(part).float().cpu().numpy().reshape(-1)
+                out[first:first + 200000] = -field(part).float().cpu().numpy().reshape(-1)     # a distance: negative inside
             return out
         return [field_surface(values, request['detail'])]
     from triposg.pipelines import pipeline_triposg
@@ -303,6 +308,25 @@ def halved(forward):
     return run
 
 
+def add_adapter(pipe, path, kind, **more):
+    """The layers of MV-Adapter with their weights, as 16-bit numbers from the start: its own way takes some 10 GB more for a while."""
+    import torch
+    from safetensors import safe_open
+    usual = torch.get_default_dtype()
+    torch.set_default_dtype(kind)
+    try:
+        pipe.init_custom_adapter(copy_attn_weights=False, **more)
+    finally:
+        torch.set_default_dtype(usual)
+    with safe_open(path, framework='pt', device='cpu') as source:
+        weights = dict((key, source.get_tensor(key).to(kind)) for key in source.keys())
+    # nothing that was added may stay without its weights
+    fresh = [key for key in pipe.unet.state_dict() if '.processor.' in key] + list(pipe.cond_encoder.state_dict())
+    if set(fresh) - set(weights):
+        raise Refused('the weights of MV-Adapter do not fit its program: the user runs generator_setup.py again')
+    pipe.load_custom_adapter(weights, weight_name='')
+
+
 def make_views(home, job, request, status):
     import torch
     from PIL import Image
@@ -312,6 +336,8 @@ def make_views(home, job, request, status):
     from mvadapter.pipelines.pipeline_mvadapter_i2mv_sdxl import MVAdapterI2MVSDXLPipeline
     from mvadapter.schedulers.scheduling_shift_snr import ShiftSNRScheduler
     where, kind = device()
+    if where == 'cpu':
+        kind = torch.bfloat16               # as 32-bit numbers the models alone would take some 20 GB
     side, views, shown = request['size'], request['views'], None
     picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
     square = framed(picture, subject(picture, request['background_tolerance']), side, .5)
@@ -328,12 +354,8 @@ def make_views(home, job, request, status):
     vae = AutoencoderKL.from_pretrained(os.path.join(home, 'models', 'sdxl-vae'), torch_dtype=kind)
     pipe = MVAdapterI2MVSDXLPipeline.from_pretrained(os.path.join(home, 'models', 'sdxl'), vae=vae, torch_dtype=kind, variant='fp16', use_safetensors=True)
     pipe.scheduler = ShiftSNRScheduler.from_scheduler(pipe.scheduler, shift_mode='interpolated', shift_scale=8.)
-    if request['mesh']:
-        pipe.init_custom_adapter(num_views=len(views), self_attn_processor=DecoupledMVRowColSelfAttnProcessor2_0)
-    else:
-        pipe.init_custom_adapter(num_views=len(views))
-    pipe.load_custom_adapter(os.path.join(home, 'models', 'mv-adapter'), weight_name='mvadapter_%s_sdxl.safetensors' % ('ig2mv' if request['mesh'] else 'i2mv'))
-    pipe.unet.to(dtype=kind)
+    add_adapter(pipe, os.path.join(home, 'models', 'mv-adapter', 'mvadapter_%s_sdxl.safetensors' % ('ig2mv' if request['mesh'] else 'i2mv')), kind,
+                num_views=len(views), **({'self_attn_processor': DecoupledMVRowColSelfAttnProcessor2_0} if request['mesh'] else {}))
     pipe.cond_encoder.to(device=where, dtype=kind)
     pipe.set_progress_bar_config(disable=True)
     pipe.enable_vae_slicing()
@@ -368,7 +390,7 @@ def make_views(home, job, request, status):
 def end_with_server():
     """The server holds the other end of stdin; when it is gone, nobody waits for this work."""
     try:
-        while sys.stdin.buffer.read(1):
+        while os.read(0, 1):                # not through sys.stdin, whose lock would break the end of the program
             pass
     finally:
         os._exit(3)

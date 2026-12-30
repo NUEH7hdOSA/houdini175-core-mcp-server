@@ -249,6 +249,8 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(set(np.unique(edges, axis=0, return_counts=True)[1]), {2})
         with self.assertRaises(gw.Refused):
             gw.field_surface(lambda p: -np.ones(len(p)), 5, 4)
+        with self.assertRaisesRegex(gw.Refused, 'whole space'):     # a field with its signs the other way round
+            gw.field_surface(lambda p: np.linalg.norm(p, axis=1) - .5, 5, 4)
 
     def test_crumbs_go_and_the_rest_stands_on_the_ground(self):
         points, triangles = self.ball()

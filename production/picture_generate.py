@@ -358,8 +358,8 @@ def _finish(folder, job, status):
             if name == 'sheet':
                 shown = _smaller(data, 1200)
         reply.update(order='_'.join(names), sheet='job_%s_sheet.png' % job)
-        use = ('Look at the pictures: the same subject in all of them? Else another seed. sheet and order go as they are into the paint block and turnaround_body of sop_graph_job (there also job_<job>_<view>.png); '
-               '{job, sha256} is a picture of picture_compare and picture_fit. These are colours, not normals.')
+        use = ('Look at the pictures: the same subject in all of them? Else another seed. sheet and order go as they are into the paint block of sop_graph_job (single views there: job_<job>_<view>.png); '
+               '{job, sha256} is a picture of picture_compare and picture_fit. These are colours, not normals: not for turnaround_body.')
     record = dict(files[0], files=files, request=asked['arguments'])
     with open(os.path.join(folder, RECORD + '.new'), 'w', encoding='utf-8') as out:
         json.dump(dict(record, reply=dict(reply, files=files, warnings=warnings)), out, indent=2)
