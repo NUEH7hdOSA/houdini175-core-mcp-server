@@ -64,6 +64,7 @@ SHORT = {
     'character_rig': 'Give a character bones and skin weights and join its parts into one skinned GLB.',
     'character_swap': 'Exchange meshes of a finished skinned GLB; bones, animations and other meshes stay.',
     'hair_locks': 'Make hair from paths: each lock a closed strand with uv, as GLB.',
+    'mesh_deform': 'Move only a part of a large model; point order, weights, uv and morphs stay.',
     'mesh_untangle': 'Find where a mesh goes through itself, and push the sides apart.',
     'variation_check': 'Compare shapes and expressions of one model with its base: new, continued, resolved crossings with face numbers, fixed faces, '
                        'attached parts, spring-bone colliders.',

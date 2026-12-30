@@ -361,6 +361,8 @@ hair_refine.py
 hair_check.py
 test_hair_locks.py
 mesh_edit.py
+mesh_deform.py
+test_mesh_deform.py
 mesh_untangle.py
 test_mesh_untangle.py
 crossing_places.py

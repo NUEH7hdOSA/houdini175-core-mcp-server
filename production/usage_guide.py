@@ -14,7 +14,7 @@ START = (
         '3. tools/list is short on purpose. tool_help gives exact parameters: only what you will use.\n'
         '4. Estimate first, fix what it names, then run it by the id of the estimate: sop_graph_job {"base":"r12"}.\n'
         '5. Never resend a request to change it: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
-        '{"job":"r12"}. Several calls: run_batch. See usage_guide topic requests.\n'
+        '{"job":"r12"}. Several calls: run_batch. See topic requests.\n'
         '6. Replies are short; the rest: job_result {"id","path"}. Lost reply: job_result {}.\n'
         'Which tool:\n'
         '- shapes, body from pictures, sculpt, shape keys, uv, bake, cloth, rigid bodies, fitting, LOD, textures, '
@@ -22,9 +22,9 @@ START = (
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
         'inspect_assembly; proportions: assembly_controls_job\n'
         '- check files: compare_skinned, compare_rebind, motion_check, measurement_report; torn weights: '
-        'weights_check; self-crossing: mesh_untangle; variants: variation_check; clothes in body: clothes_check, clothes_fit; skirts, capes: cloth_motion_job\n'
-        '- pictures: picture_compare, picture_fit, picture_trace; hair: hair_locks; cross-sections: section_loft; part files: parts_check; bones: character_rig; swap mesh: '
-        'character_swap; blink, moods: expression_morphs; whole character: topic character\n'
+        'weights_check; self-crossing: mesh_untangle; large mesh: mesh_deform; variants: variation_check; clothes: clothes_check, clothes_fit; skirts, capes: cloth_motion_job\n'
+        '- pictures: picture_compare, picture_fit, picture_trace; hair: hair_locks; sections: section_loft; part files: parts_check; bones: character_rig; swap mesh: '
+        'character_swap; blink, moods: expression_morphs; character: topic character\n'
         '- show uvs: uv_view\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
         '- user files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
@@ -290,6 +290,12 @@ TOPICS = {
         'face numbers of the file. new and deeper surfaces are faults of the state; continued ones were in the base (base_crossings). sway compares the collision shapes of spring bones: '
         'export them with assembly_job export.colliders or give them per state as colliders. Correct: sculpt or change the morph there, mesh_untangle to push faces apart, then the same call again. '
         'It looks at the rest pose only; for motion clothes_check and motion_check.'),
+    'large_mesh': ('change a part of a model that is too large for the Houdini jobs, with the same point order',
+        'A part of a large finished .glb or .obj: mesh_deform {model} lists meshes, sizes and joints -> mesh_deform with edits: move, rotate, scale, inflate, smooth, each with a region '
+        '(meshes, box, sphere, path, points, bones, seed) and fade; hold for places that must stay -> read turned_faces, warnings, checked (all else compared with the old file) -> picture_compare. '
+        'Freer shapes: mesh_deform with take (a region of at most 20000 points) -> sop_graph_job: job_output {job, sha256, format obj, max_points} -> sculpt, bend or other nodes that keep points and faces '
+        '(no remesh, fuse, subdivide), delivery hip_bgeo_obj -> mesh_deform on the same model with edits [{do: put_back, part: {job, sha256} of the take, result: {job, sha256} of geometry.obj, fade}]. '
+        'Several parts: take each from the same model, put all back in one call. Points at the border of the part keep the surface closed; fade makes the change run out before it.'),
     'weights': ('find and correct skin weights that tear or drag the mesh when the character moves',
         'Bad weights: weights_check {skin} -> read meshes[].bad_edges and areas[]: where (centre, radius at rest), the two vertices of the worst edge '
         'with their weights, pulled_apart_by, stray_patch (this joint does not belong there); picture true shows it, colours writes a .glb coloured by '
