@@ -91,7 +91,7 @@ TOPICS = {
         'no shadow; a character with the arms away from the body. (1) picture_generate {make: "model", picture, height}; it takes minutes: ask again with {job, wait: 240}. Look at the picture of the reply; '
         'try two or three seeds and keep the best, picture_compare against the drawing tells which. (2) sop_graph_job: job_output {job, sha256 of the .obj, format obj, max_points} -> optional sculpt, or voxel_remesh -> quad_reduce '
         'for quads -> uv_auto -> normal, delivery hip_bgeo_glb. (3) picture_generate {make: "views", picture, model: the .glb of step 2, about: a short description}: six pictures that fit the mesh. '
-        '(4) sop_graph_job: job_output of step 2 -> paint {sheet, order} exactly as the reply gives them, material with base_color_texture paint_color. (5) picture_compare, then review_open for the user; character_rig for bones. '
+        '(4) sop_graph_job: job_output of step 2 -> paint {sheet, order} exactly as the reply gives them, or better front = the picture of the user with left, back and right = job_<job>_left.png and so on, since a drawn face is worse than the original; material with base_color_texture paint_color. (5) picture_compare, then review_open for the user; character_rig for bones. '
         'Only pictures wanted: make views without model; read them as a proposal for the back and sides. A character whose face and fingers have to be right: topic character, since a body from normal maps '
         'is cleaner than a generated one; the generated pictures and model then serve as references. turnaround_body needs pictures of normals: these are colours, so they only fit paint. '
         'The back and all hidden places are invented: show them to the user before you build on them.'),

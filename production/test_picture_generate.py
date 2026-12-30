@@ -290,20 +290,27 @@ class WorkerTests(unittest.TestCase):
         pixels = np.full((200, 100, 4), 255, np.uint8)
         pixels[40:180, 30:60, :3] = 40
         pixels[90:110, 40:50, :3] = 255              # white inside the figure stays part of it
-        mask = gw.subject(pixels, .06)
+        pixels[60:64, 31:34, :3] = 255               # a gap near the outline does not
+        mask, colours = gw.subject(pixels, .06)
+        self.assertEqual(mask[61, 32], 0)
         self.assertGreater(mask[100, 45], .4)
         self.assertEqual((mask[10, 10], mask[60, 45]), (0, 1))
         try:
             import PIL  # noqa: F401
         except ImportError:
             return
-        square = gw.framed(pixels, mask, 100, .5)
+        square = gw.framed(mask, colours, 100, .5)
         dark = np.argwhere(square[..., 0] < .3)
         np.testing.assert_allclose(dark.min(axis=0) + dark.max(axis=0), 99, atol=2)
         self.assertAlmostEqual(np.ptp(dark[:, 0]) + 1, 90, delta=2)
         clear = np.zeros((50, 50, 4), np.uint8)
         clear[10:40, 10:40] = 255
-        self.assertEqual(gw.subject(clear, .06).sum(), 900)
+        self.assertEqual(gw.subject(clear, .06)[0].sum(), 900)
+        blurred = np.full((60, 60, 4), 255, np.uint8)
+        blurred[20:40, 20:40, :3], blurred[20:40, 19, :3] = 55, 155
+        mask, colours = gw.subject(blurred, .06)        # half background: half the share, but the colour of the inside
+        self.assertAlmostEqual(mask[30, 19], .5, places=2)
+        self.assertAlmostEqual(colours[30, 19, 0], 55 / 255, places=2)
         with self.assertRaises(gw.Refused):
             gw.subject(np.full((50, 50, 4), 255, np.uint8), .06)
 

@@ -51,36 +51,46 @@ class Status(object):
 # ---- the picture ----------------------------------------------------------------------------------------------------
 
 def subject(pixels, tolerance):
-    """0-1 mask of the subject of an RGBA picture: its own transparency, or everything a flat background does not reach."""
+    """(0-1 mask of the subject of an RGBA picture, its colours 0-1 without the background): by its own transparency, or
+    everything a flat background does not reach, less small gaps near the outline, as between strands of hair."""
     from scipy import ndimage
-    alpha = pixels[..., 3].astype(np.float32) / 255.
+    alpha, colour = pixels[..., 3].astype(np.float32) / 255., pixels[..., :3].astype(np.float32) / 255.
     if (alpha < .5).mean() > .02:
-        return alpha
-    colour = pixels[..., :3].astype(np.float32)
+        return alpha, colour
     rim = np.concatenate([colour[0], colour[-1], colour[:, 0], colour[:, -1]])
     ground = np.median(rim, axis=0)
-    away = np.abs(colour - ground).max(axis=2) / 255.
-    free, _ = ndimage.label(away < tolerance)
+    away = np.abs(colour - ground).max(axis=2)
+    free, count = ndimage.label(away < tolerance)
     edge = np.unique(np.concatenate([free[0], free[-1], free[:, 0], free[:, -1]]))
     outside = np.isin(free, edge[edge > 0])
-    solid = ~outside
-    parts, count = ndimage.label(solid)
-    if not count:
+    if outside.all():
         raise Refused('no subject was found on the background')
-    sizes = ndimage.sum(solid, parts, np.arange(1, count + 1))
+    far, area = ndimage.distance_transform_edt(~outside), (~outside).sum()
+    reach = .02 * np.ptp(np.flatnonzero((~outside).any(axis=1)))
+    if count:
+        index = np.arange(1, count + 1)
+        sizes, near = ndimage.sum(free > 0, free, index), ndimage.minimum(far, free, index)
+        like = ndimage.median(away, free, index)
+        # only small ones: a white shirt with a drawn outline is no gap
+        outside |= np.isin(free, index[(sizes < .003 * area) & (sizes > .0002 * area) & (near < max(3, reach)) & (like < .7 * tolerance)])
+    parts, count = ndimage.label(~outside)
+    sizes = ndimage.sum(~outside, parts, np.arange(1, count + 1))
     solid = np.isin(parts, 1 + np.flatnonzero(sizes >= .002 * sizes.max()))
-    # the last pixel of an anti-aliased edge still holds background
-    return np.where(ndimage.binary_erosion(solid) | (away > 3 * tolerance), solid, solid * .5).astype(np.float32)
+    # the pixels of an anti-aliased edge are part background: their share of the colour just inside
+    share = np.clip(away / np.maximum(ndimage.maximum_filter(np.where(solid, away, 0), 5), 1e-6), 0, 1)
+    mask = np.where(solid, np.where(ndimage.distance_transform_edt(solid) <= 1, share, 1), 0).astype(np.float32)
+    whole = mask[..., None]
+    return mask, np.where(whole > .1, (colour - ground * (1 - whole)) / np.maximum(whole, .1), colour).clip(0, 1).astype(np.float32)
 
 
-def framed(pixels, mask, side, ground, fill=FILL):
+def framed(mask, colours, side, ground, fill=FILL):
     """The subject in the middle of a square picture on an even ground (0-1): RGB floats."""
     from PIL import Image
     rows, columns = np.flatnonzero((mask > .5).any(axis=1)), np.flatnonzero((mask > .5).any(axis=0))
     if not len(rows) or not len(columns):
         raise Refused('no subject was found on the background')
     top, bottom, left, right = rows[0], rows[-1] + 1, columns[0], columns[-1] + 1
-    cut = pixels[top:bottom, left:right, :3].astype(np.float32) / 255.
+    cut = colours[top:bottom, left:right]
     share = mask[top:bottom, left:right, None]
     scale = side * fill / max(cut.shape[:2])
     size = max(1, round(cut.shape[1] * scale)), max(1, round(cut.shape[0] * scale))
@@ -240,7 +250,7 @@ def make_model(home, job, request, status):
     from triposg.pipelines.pipeline_triposg import TripoSGPipeline
     where, kind = device()
     picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
-    square = framed(picture, subject(picture, request['background_tolerance']), 1024, 1., 1 / 1.2)
+    square = framed(*subject(picture, request['background_tolerance']), 1024, 1., 1 / 1.2)
     Image.fromarray((square * 255 + .5).astype(np.uint8)).save(os.path.join(job, 'artifacts', 'seen.png'))
     status.put('running', 'loading')
     pipe = TripoSGPipeline.from_pretrained(os.path.join(home, 'models', 'triposg'), torch_dtype=kind)
@@ -340,7 +350,7 @@ def make_views(home, job, request, status):
         kind = torch.bfloat16               # as 32-bit numbers the models alone would take some 20 GB
     side, views, shown = request['size'], request['views'], None
     picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
-    square = framed(picture, subject(picture, request['background_tolerance']), side, .5)
+    square = framed(*subject(picture, request['background_tolerance']), side, .5)
     seen = Image.fromarray((square * 255 + .5).astype(np.uint8))
     seen.save(os.path.join(job, 'artifacts', 'seen.png'))
     if request['mesh']:
