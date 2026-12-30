@@ -71,6 +71,8 @@ SHORT = {
                        'attached parts, eyes that must close (also in combinations), spring-bone colliders.',
     'array_changes': 'Return only the rows of arrays that differ between two versions of a .glb or .obj, and confirm that everything else is the same.',
     'skeleton_check': 'Find joints of clothes and ornaments whose name, parent or rest place does not fit the body skeleton, and the meshes that suffer.',
+    'motion_contacts': 'Find parts of a moving character that go through each other: per pair the worst moment, depth and face numbers.',
+    'skin_update': 'Change only weights or places of joints of a skinned GLB; the file is refused when anything else would differ.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
@@ -186,10 +188,11 @@ def _object(schema, notes, depth):
 # --- tools/list -----------------------------------------------------------------------------------------------------
 
 def _short_field(schema):
-    """One top-level field for tools/list: its type, small menus and ranges, and the names inside a nested one."""
+    """One top-level field for tools/list: its type, small menus, ranges of whole numbers, and the names inside a nested one."""
     kind = schema.get('type')
     if kind in ('number', 'integer', 'boolean', 'string') or 'enum' in schema:
-        kept = dict((key, schema[key]) for key in ('type', 'enum', 'minimum', 'maximum') if key in schema)
+        # the range of a number is in tool_help and in the refusal; that of a count is worth its place here
+        kept = dict((key, schema[key]) for key in ('type', 'enum') + (() if kind == 'number' else ('minimum', 'maximum')) if key in schema)
         if len(str(schema.get('enum', ''))) > 400:
             kept.pop('enum')
         return kept

@@ -374,6 +374,10 @@ array_changes.py
 test_array_changes.py
 skeleton_check.py
 test_skeleton_check.py
+motion_contacts.py
+test_motion_contacts.py
+skin_update.py
+test_skin_update.py
 clothes_exact.py
 test_clothes_exact.py
 VARIATIONS.md
