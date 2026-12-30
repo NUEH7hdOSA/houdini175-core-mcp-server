@@ -193,6 +193,8 @@ PARAMETERS = {
     ('turnaround_body', 'height'): 'm from the feet to the top',
     ('turnaround_body', 'target_quads'): 'about how many faces; the result is usually within 10 %',
     ('turnaround_body', 'adaptivity'): '0 even faces; 1 much smaller faces where the shape bends (fingers, face), larger ones on flat places',
+    ('turnaround_body', 'start'): 'job_<job>_<name>.obj of picture_generate (its turnaround names it): this mesh becomes one closed quad skin and moves until it agrees with the views, instead of a body built from the views alone. '
+        'Best for hair, clothes and whatever hides behind itself. Size and place stay those of the mesh, height is not used; name the flanks left and right',
     ('turnaround_body', 'form'): 'head: the pictures show a head alone, large and without hair: its outlines give the form, nose and lips come from the side view, and '
                                  'drawn lashes and brows leave no slits; add frontleft and frontright, their eyes and lips are matched with those of the front view; height is then from crown to chin',
     ('turnaround_body', 'symmetry'): '1 makes the left and the right half of the shape alike (the edges are not mirrored)',

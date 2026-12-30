@@ -158,10 +158,10 @@ def validate_imports(result):
 
 
 def _made_pictures(graph):
-    """The pictures of picture_generate that turnaround_body and paint read."""
-    from job_outputs import PICTURE_RE
+    """The pictures and meshes of picture_generate that turnaround_body and paint read."""
+    from job_outputs import MESH_RE, PICTURE_RE
     from turnaround_spec import files
-    return sorted(set(name for name in files(graph) if PICTURE_RE.match(name)))
+    return sorted(set(name for name in files(graph) if PICTURE_RE.match(name) or MESH_RE.match(name)))
 
 
 def _folder_names(graph):

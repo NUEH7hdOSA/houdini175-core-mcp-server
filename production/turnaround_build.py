@@ -183,6 +183,34 @@ def fitted(points, quads, views, facing, p):
     return points, said, miss
 
 
+def body_from_start(mesh, cut, p):
+    """As body_from_views, from a finished mesh (points, triangles): quads over it, moved until they agree with the views, at its size and place."""
+    import rough_mesh
+    import turnaround_solve as solve
+    flips = {'auto': None, 'opengl': (1, 1, 1), 'directx': (1, -1, 1)}[p['normal_format']]
+    views = dict((name, solve.View(name, rgb, mask, view_rows(mask), flips, False)) for name, (rgb, mask) in cut.items())
+    said = dict((name, {'box': list(v.box), 'flips': list(v.flips), 'rim_match': round(v.rim_match, 3), 'normal_share': round(v.unit_share, 3)}) for name, v in views.items())
+    points, quads, facts = rough_mesh.started(mesh[0], mesh[1], p['target_quads'], p['adaptivity'])
+    out, laid, miss = fitted(points, quads, views, {}, p)
+    for name in said:
+        said[name].update(laid[name])
+    return out, quads, summary(out, quads, said, miss, facts, p, {'side_faces': 'left', 'side_sure': 1., 'front_back_overlap': 1., 'colour_lean': 0., 'straightened': False})
+
+
+def summary(out, quads, said, miss, facts, p, more):
+    import quad_mesh
+    shape = quad_mesh.quality(out, quads)
+    info = {'quads': len(quads), 'points': len(out), 'closed': shape['closed'], 'handles': shape['handles'],
+            'regular_points': round(shape['regular_points'], 3),
+            'corner_angles': [round(shape['corner_angle_p5'], 1), round(shape['corner_angle_p95'], 1)],
+            'edge_lengths': [round(shape[k], 6) for k in ('edge_min', 'edge_max')],
+            'size': [round(float(v), 6) for v in out.max(axis=0) - out.min(axis=0)], 'views': said,
+            'normal_miss': miss, 'dropped_parts': int(facts['parts_dropped'])}
+    info.update(more)
+    info['warnings'] = warnings(info, p)
+    return info
+
+
 def body_from_views(cut, p):
     """Points in metres (feet at y 0, middle at x 0, facing +z), outward quads and facts.  cut: {view: (rgb, mask)}."""
     import numpy as np
@@ -258,17 +286,9 @@ def body_from_views(cut, p):
     low, high = out.min(axis=0), out.max(axis=0)
     ratio = p['height'] / float(high[1] - low[1])
     out = (out - np.array([0. if p['symmetry'] else (low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2])) * ratio
-    shape = quad_mesh.quality(out, quads)
-    info = {'quads': len(quads), 'points': len(out), 'closed': shape['closed'], 'handles': shape['handles'],
-            'regular_points': round(shape['regular_points'], 3),
-            'corner_angles': [round(shape['corner_angle_p5'], 1), round(shape['corner_angle_p95'], 1)],
-            'edge_lengths': [round(shape[k], 6) for k in ('edge_min', 'edge_max')],
-            'size': [round(float(v), 6) for v in out.max(axis=0) - out.min(axis=0)], 'views': said,
-            'side_faces': 'right' if right else 'left', 'side_sure': round(float(min(sure, 1)), 3), 'front_back_overlap': round(float(match), 3),
-            'normal_miss': miss, 'dropped_parts': int(facts['parts_dropped'])}
-    info['colour_lean'], info['straightened'] = round(lean, 3), straightened
-    info['warnings'] = warnings(info, p)
-    return out, quads, info
+    return out, quads, summary(out, quads, said, miss, facts, p, {
+        'side_faces': 'right' if right else 'left', 'side_sure': round(float(min(sure, 1)), 3), 'front_back_overlap': round(float(match), 3),
+        'colour_lean': round(lean, 3), 'straightened': straightened})
 
 
 def obj_text(points, quads):
@@ -286,7 +306,11 @@ def build_turnarounds(hou, graph, folder):
         where, p, began = 'turnaround_body ' + item['id'], item['params'], time.time()
         try:
             cut = cut_views(p, lambda name: read_picture(hou, os.path.join(folder, name)))
-            points, quads, info = body_from_views(cut, p)
+            if p['start']:
+                from rough_mesh import read_obj
+                points, quads, info = body_from_start(read_obj(os.path.join(folder, p['start'])), cut, p)
+            else:
+                points, quads, info = body_from_views(cut, p)
         except ValueError as error:
             raise ValueError('%s: %s%s' % (where, error, _place()))
         _need(info['closed'] and len(points) <= p['target_quads'] * SPARE, where, 'the mesh came out with %d points (closed: %s); lower '

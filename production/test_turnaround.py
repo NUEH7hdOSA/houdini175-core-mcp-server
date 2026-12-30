@@ -95,6 +95,14 @@ class RequestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'name of a mesh'):
             validate_sop_request(clash)
 
+    def test_start_names_a_mesh_of_picture_generate(self):
+        name = 'job_%s_model.obj' % ('a' * 32)
+        graph, _ = validate_sop_request(request({'start': name, 'order': 'front_left_back'}))
+        self.assertEqual(graph['imports'], ['n.png', name, 'turnaround_body.obj'])
+        for wrong in ({'start': 'model.obj'}, {'start': name}, {'start': name, 'order': 'front_left', 'symmetry': 1}, {'start': name, 'order': 'front_left', 'form': 'head'}, {'start': '../' + name}):
+            with self.assertRaisesRegex(ValueError, 'start'):
+                validate_sop_request(request(wrong))
+
     def test_further_views(self):
         p = validate_sop_request(request({'order': 'front_side_back_top', 'extra': 'turn30=a 1.png,turn330up20=b.png'},
                                          paint={'sheet': 'c.png', 'order': 'left_front', 'extra': 'bottom=d.png'}))[0]
@@ -288,6 +296,47 @@ class PictureTests(unittest.TestCase):
         sheet[feet + 1:feet + 3, 5:-5] = .1
         found = solve.panels(solve.cut_out(sheet), 3)
         self.assertLess(max(abs(a - b) for one, other in zip(plain, found) for a, b in zip(one, other)), 3)
+
+    def test_a_finished_mesh_moves_to_the_views(self):
+        params = validate_sop_request(request({'target_quads': 3000, 'order': 'front_right_back', 'start': 'job_%s_model.obj' % ('a' * 32)}))[0]['nodes'][0]['params']
+        cut = build.cut_views(params, lambda name: (self.sheet, None))
+        triangles = np.concatenate([self.quads[:, :3], self.quads[:, [0, 2, 3]]])
+        rough = self.points * np.array([.94, 1, 1.12]) + [2, 0, 0]
+        open_one = triangles[5:]                        # a small hole is closed
+        points, quads, info = build.body_from_start((rough, open_one), cut, params)
+        self.assertTrue(info['closed'])
+        self.assertEqual(set(info), set(build.KEYS) - {'id', 'type', 'seconds'})
+        self.assertTrue(all(v['used'] for v in info['views'].values()), info)
+        self.assertLess(distance_to_shape(points), .7 * distance_to_shape(rough))
+        self.assertAlmostEqual(points[:, 0].mean(), 2, delta=.03)       # where the mesh was
+        self.assertAlmostEqual(np.ptp(points[:, 1]), np.ptp(rough[:, 1]), delta=.06)
+
+    def test_air_does_not_get_in_and_gaps_stay_open(self):
+        import rough_mesh
+        points, triangles = [], []
+        for middle in (0, 1.6):                         # two boxes with a gap of .6 between them, one with an open lid
+            base = len(points)
+            points += [[middle + x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)]
+            for a, b, c, d in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+                triangles += [[base + a, base + b, base + c], [base + a, base + c, base + d]]
+        field, low = rough_mesh.closed_field(np.array(points), np.array(triangles), .05)
+        at = lambda *p: field[tuple(np.round((np.array(p) - low) / .05).astype(int))]
+        self.assertGreater(at(0, 0, 0), 1)
+        self.assertGreater(at(1.6, 0, 0), 1)
+        self.assertLess(at(.8, 0, 0), 0)
+        self.assertAlmostEqual((field > 0).sum() * .05 ** 3, 2, delta=.7)
+        folder = tempfile.mkdtemp()
+        try:
+            path = os.path.join(folder, 'a.obj')
+            with open(path, 'w') as stream:
+                stream.write('v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1/1 2/2 3/3 4/4\nf -4//1 -3//1 -2//1\n')
+            self.assertEqual(rough_mesh.read_obj(path)[1].tolist(), [[0, 1, 2], [0, 2, 3], [0, 1, 2]])
+            with open(path, 'w') as stream:
+                stream.write('v 0 0 0\nf 1 2 3\n')
+            with self.assertRaises(ValueError):
+                rough_mesh.read_obj(path)
+        finally:
+            shutil.rmtree(folder)
 
     def test_without_a_back_view(self):
         cut = dict((k, (v, solve.cut_out(v))) for k, v in self.normal.items() if k != 'back')

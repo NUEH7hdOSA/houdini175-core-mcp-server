@@ -216,6 +216,9 @@ class RunTests(Ready):
         for block in (dict({'sheet': '', 'side': '', 'order': 'front_side_back'}, **reply['paint']), {'sheet': reply['turnaround']['sheet'], 'order': pg.TEN, 'extra': '', 'front': '', 'side': '', 'back': '', 'left': '', 'right': ''}):
             turnaround_spec.check_pictures(block)
             self.assertEqual(sorted(turnaround_spec.views_of(block)), sorted(pg.TEN.split('_')))
+        start = reply['turnaround']['start']
+        self.assertEqual(start, 'job_%s_model.obj' % made['job'])
+        self.assertEqual(made_picture(self.runs, start)[1], made['files'][1]['sha256'])
         self.refused('own', make='views', own={'left': left})
         self.refused('own', make='views', model=model, own={'turn45': left})
         self.refused('views', make='views', views=pg.TEN)
@@ -235,7 +238,7 @@ class RunTests(Ready):
         reply = self.run_it(make='views', model=model, views=['front', 'left', [0, 2 * math.sin(half(30.4)), 0, 2 * math.cos(half(30.4))], tilted, 'turn330down20'], size=512, normals=True)
         self.assertEqual(reply['order'], 'front_left_turn30_look1_turn330down20')
         for block in (reply['paint'], reply['turnaround']):
-            block = dict({'sheet': '', 'side': '', 'back': '', 'right': '', 'order': 'front_side_back'}, **block)
+            block = dict({'sheet': '', 'side': '', 'back': '', 'right': '', 'order': 'front_side_back', 'symmetry': 0, 'form': 'body'}, **block)
             turnaround_spec.check(block)
             self.assertEqual(sorted(turnaround_spec.views_of(block)), ['front', 'left', 'turn30', 'turn330down20'])
         made_picture(self.runs, 'job_%s_normalturn330down20.png' % reply['job'])

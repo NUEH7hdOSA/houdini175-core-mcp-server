@@ -489,6 +489,20 @@ def _single(job, names, kind=''):
     return dict(block, extra=','.join('%s=%s' % (n, name % n) for n in [n for n in names if n not in sides and not n.startswith('look')][:9]))
 
 
+def _start_of(model, runs):
+    """The name of the mesh of the views for turnaround_body.start, when make model wrote it: its .obj has the same form as its .glb."""
+    if 'job' not in model:
+        return None
+    try:
+        with open(os.path.join(runs, model['job'], RECORD), encoding='utf-8') as record:
+            made = json.load(record)
+    except (OSError, ValueError):
+        return None
+    if not any(f.get('sha256') == model['sha256'] for f in made.get('files') or []):
+        return None
+    return next(('job_%s_%s' % (model['job'], f['file']) for f in made['files'] if f['file'].endswith('.obj')), None)
+
+
 def _finish(folder, job, status):
     """The files of a finished worker, read back, recorded and described."""
     with open(os.path.join(folder, 'ASKED.json'), encoding='utf-8') as source:
@@ -552,6 +566,9 @@ def _finish(folder, job, status):
             reply['drawn'] = info.get('drawn', True)
         if maps and 'front' in names and {'left', 'right'} & set(names):
             reply['turnaround'] = _single(job, names, 'normal') if any(n.startswith('look') for n in names) else {'sheet': 'job_%s_sheetnormals.png' % job, 'order': '_'.join(names)}
+            start = _start_of(asked['arguments'].get('model') or {}, os.path.dirname(folder))
+            if start:
+                reply['turnaround']['start'] = start
         use = ('Look at the pictures: the same subject in all of them? Else another seed. paint is the ready paint block of sop_graph_job for this mesh (its front is your picture, whose face is better than a drawn one); without a mesh sheet and order go there; '
                '{job, sha256} is a picture of picture_compare and picture_fit. drawn false: your pictures showed all that these views need, nothing was invented. ' + ('normal<view>.png are the normal maps; turnaround, where the views allow it, goes to turnaround_body as it is.' if maps else 'These are colours: turnaround_body needs normals true.'))
     record = dict(files[0], files=files, request=asked['arguments'])

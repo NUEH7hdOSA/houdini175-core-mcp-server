@@ -308,6 +308,7 @@ test_shape_keys.py
 assembly_morph_source.py
 turnaround_spec.py
 turnaround_solve.py
+rough_mesh.py
 quad_mesh.py
 view_fit.py
 head_solve.py

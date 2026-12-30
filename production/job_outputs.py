@@ -19,6 +19,7 @@ SHA256 = r'^[0-9a-f]{64}\Z'
 JOB_RE = re.compile(JOB)
 SHA_RE = re.compile(SHA256)
 PICTURE_RE = re.compile(r'^job_([0-9a-f]{32})_([a-z][a-z0-9]{0,23})\.png\Z')     # a picture of picture_generate, as turnaround_body and paint name it
+MESH_RE = re.compile(r'^job_([0-9a-f]{32})_([a-z][a-z0-9_]{0,31})\.obj\Z')        # its mesh, as turnaround_body.start names it
 PART_RE = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
 SOURCE = 'geometry.bgeo.sc'
 MAX_BYTES = 256 * 1024 * 1024
@@ -54,16 +55,17 @@ def obj_record(runs, job, sha256):
 
 
 def made_picture(runs, name):
-    """(path, sha256) of a picture that an earlier picture_generate wrote, by its name job_<job>_<view>.png, unchanged since then."""
-    job, view = PICTURE_RE.match(name).groups()
+    """(path, sha256) of a picture or mesh that an earlier picture_generate wrote, by its name job_<job>_<view>.png or job_<job>_<name>.obj, unchanged since then."""
+    kind = name[-4:]
+    job, view = (MESH_RE if kind == '.obj' else PICTURE_RE).match(name).groups()
     run = os.path.join(runs, job)
     record = os.path.join(run, 'GENERATED.json')
     if os.path.islink(run) or not os.path.isfile(record) or os.path.islink(record):
         raise ValueError('%s: no finished picture_generate with that job in this server folder' % name)
-    listed = [f for f in _read_json(record, 'GENERATED.json').get('files') or [] if isinstance(f, dict) and f.get('file') == view + '.png']
+    listed = [f for f in _read_json(record, 'GENERATED.json').get('files') or [] if isinstance(f, dict) and f.get('file') == view + kind]
     if not listed:
-        raise ValueError('%s: that job made no %s.png' % (name, view))
-    path = os.path.join(run, 'artifacts', 'export', view + '.png')
+        raise ValueError('%s: that job made no %s' % (name, view + kind))
+    path = os.path.join(run, 'artifacts', 'export', view + kind)
     if not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > MAX_BYTES or file_sha256(path) != listed[0].get('sha256'):
         raise ValueError('%s changed since it was made' % name)
     return path, listed[0]['sha256']
