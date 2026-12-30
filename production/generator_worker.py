@@ -264,7 +264,9 @@ def without_ground(mask, colours, rim=0):
 
 
 def formed(read, mesh, mask):
-    """Normals with the large forms of a mesh and the small ones read off a picture of it."""
+    """Normals with the large forms of a mesh and the small ones read off a picture of it.
+
+    Where the mesh is torn into ridges and holes, as generated ones often are in a face, only its largest forms count."""
     from scipy import ndimage
     solid = (mask > .5).astype(np.float32)
 
@@ -272,7 +274,11 @@ def formed(read, mesh, mask):
         share = np.maximum(ndimage.gaussian_filter(solid, reach), 1e-4)[..., None]
         return np.stack([ndimage.gaussian_filter(values[..., k] * solid, reach) for k in range(3)], axis=2) / share
     side = max(mask.shape)
-    out = soft(mesh, .004 * side) + read - soft(read, .04 * side)
+    fine, wide = soft(mesh, .004 * side), soft(mesh, .025 * side)
+    even = fine / np.maximum(np.linalg.norm(fine, axis=2, keepdims=True), 1e-6)
+    torn = soft(np.repeat((np.abs(mesh - even).sum(axis=2) + np.abs(even - soft(even, .008 * side)).sum(axis=2))[..., None], 3, axis=2), .025 * side)[..., :1]
+    share = ((torn - .4) / .3).clip(0, 1)
+    out = fine * (1 - share) + wide * share + read - soft(read, .04 * side)
     return out / np.maximum(np.linalg.norm(out, axis=2, keepdims=True), 1e-6)
 
 

@@ -553,6 +553,17 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(asked, [(6, 6, side, side)])
         self.assertEqual(tuple(np.asarray(Image.open(os.path.join(export, 'back.png')))[side // 2, side // 2][:3]), (255, 0, 0))
 
+    def test_ridges_of_a_torn_mesh_do_not_reach_the_normals(self):
+        flat = np.zeros((200, 200, 3), np.float32) + [0, 0, 1]
+        mesh = flat.copy()
+        ridges = np.sign(np.arange(50) % 4 - 1.5)[None, :, None] * [.8, 0, 0]
+        mesh[75:125, 75:125] = ridges + [0, 0, .6]
+        mesh[:, :20] = [.6, 0, .8]                      # a whole side that leans is form, not damage
+        out = gw.formed(flat, mesh, np.ones((200, 200), np.float32))
+        self.assertLess(np.abs(out[80:120, 80:120, 0]).max(), .2)
+        self.assertGreater(np.abs(mesh[80:120, 80:120, 0]).min(), .7)
+        self.assertGreater(out[100, 5, 0], .5)
+
     def test_large_forms_come_from_the_mesh_and_small_ones_from_the_picture(self):
         y, x = np.mgrid[:200, :200]
         mask = np.ones((200, 200), np.float32)
