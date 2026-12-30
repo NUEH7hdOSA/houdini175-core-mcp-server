@@ -16,6 +16,7 @@ import struct
 import time as clock
 import uuid
 
+import clothes_exact as exact
 import compare_skinned as cs
 import motion_check as mc
 import motion_presets as presets
@@ -29,10 +30,11 @@ MAX_TIMES = 240
 MAX_WORK = 1500000  # (body + clothes vertices) x times
 LOWER_FPS = (10., 8., 6.)
 SEEN = .1  # a covered body vertex shows as soon as it is in front of the cloth, so far less than tolerance counts there
+MEASURE_SECONDS = 200.  # no further time is measured after this: clients wait 300 s at most
 FIX_SECONDS = 110.  # no new correction round is started after this
 LEVELS = (.25, .5, .75, 1.)
 ROUNDS = 4
-KEYS = {'skin', 'body', 'clothes', 'motions', 'joints', 'fps', 'tolerance', 'cover', 'reach', 'fix'}
+KEYS = {'skin', 'body', 'clothes', 'motions', 'joints', 'fps', 'tolerance', 'cover', 'reach', 'fix', 'measure', 'since'}
 FIX_KEYS = {'weights', 'hide', 'blend', 'margin', 'name'}
 HIDE = ('touched', 'covered', 'none')
 RECORD = 'CLOTHES.json'
@@ -40,15 +42,15 @@ RECORD = 'CLOTHES.json'
 
 # ---- request ---------------------------------------------------------------------------------------------------
 
-def _meshes(value, where, flags=()):
+def _meshes(value, where, flags=(), openings=False):
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_MESHES:
         raise CompareRefused(where, 'needs 1 to %d meshes: names or {"mesh": name, "materials": [names]}' % MAX_MESHES)
     out = []
     for k, item in enumerate(value):
         here = '%s[%d]' % (where, k)
         item = {'mesh': item} if isinstance(item, str) else item
-        if not isinstance(item, dict) or 'mesh' not in item or set(item) - {'mesh', 'materials'} - set(flags):
-            raise CompareRefused(here, 'needs a mesh name or {"mesh"} with optional %s' % ', '.join(('materials',) + tuple(flags)))
+        if not isinstance(item, dict) or 'mesh' not in item or set(item) - {'mesh', 'materials'} - set(flags) - ({'openings'} if openings else set()):
+            raise CompareRefused(here, 'needs a mesh name or {"mesh"} with optional %s' % ', '.join(('materials',) + tuple(flags) + (('openings',) if openings else ())))
         if not isinstance(item['mesh'], str) or not cs.MESH_NAME.match(item['mesh']):
             raise CompareRefused(here + '.mesh', 'needs the name of a mesh of the file')
         materials = item.get('materials')
@@ -59,6 +61,8 @@ def _meshes(value, where, flags=()):
             if type(item.get(flag, False)) is not bool:
                 raise CompareRefused('%s.%s' % (here, flag), 'needs true or false')
         out.append(dict({'mesh': item['mesh'], 'materials': materials}, **dict((f, item.get(f, False)) for f in flags)))
+        if 'openings' in item:
+            out[-1]['openings'] = exact.openings(item['openings'], here + '.openings')
     return out
 
 
@@ -66,13 +70,21 @@ def validate(args):
     if type(args) is not dict or set(args) - KEYS or not {'skin', 'body', 'clothes'} <= set(args):
         raise CompareRefused('', 'clothes_check takes skin, body, clothes and optional ' + ', '.join(sorted(KEYS - {'skin', 'body', 'clothes'})))
     spec = {'skin': cs._source(args['skin'], 'skin'), 'body': _meshes(args['body'], 'body'),
-            'clothes': _meshes(args['clothes'], 'clothes', ('rigid', 'change_own_bones')),
+            'clothes': _meshes(args['clothes'], 'clothes', ('rigid', 'change_own_bones'), openings=True),
             'fps': cs._number(args.get('fps'), 1., 60., 12., 'fps'),
             'tolerance': cs._number(args.get('tolerance'), 1e-5, .1, .002, 'tolerance'),
             'cover': cs._number(args.get('cover'), 1e-4, .5, .03, 'cover'),
             'reach': cs._number(args.get('reach'), 1e-3, 1., None, 'reach')}
     if 'reach' in args and args['reach'] is None:
         raise CompareRefused('reach', 'needs a number, or leave it out')
+    if 'measure' in args:
+        if args.get('fix') is not None:
+            raise CompareRefused('measure', 'goes with a check only: fix first, then measure the file it wrote')
+        spec['measure'] = exact.measure(args['measure'], spec['tolerance'])
+    if 'since' in args:
+        if args.get('fix') is not None:
+            raise CompareRefused('since', 'goes with a check only: a fix has to look at everything')
+        spec['since'] = cs._source(args['since'], 'since')
     motions = args.get('motions', list(presets.DEFAULT))
     if not isinstance(motions, list) or not 1 <= len(motions) <= MAX_MOTIONS:
         raise CompareRefused('motions', 'needs 1 to %d motions' % MAX_MOTIONS)
@@ -130,7 +142,7 @@ def tool_schema():
         'skin': source,
         'body': dict(meshes(), description='what must stay underneath: the body, and for an outer layer the clothes below it too'),
         'clothes': dict(meshes(rigid=flag('hard ornaments: every connected piece keeps one set of weights, so it is not bent'),
-                               change_own_bones=flag('also change vertices that follow bones the body does not use (swinging chains)')),
+                               change_own_bones=flag('also change vertices that follow bones the body does not use (swinging chains)'), openings=exact.openings_schema()),
                         description='clothes and ornaments to check; a mesh without skin counts when it hangs below a joint'),
         'motions': {'type': 'array', 'minItems': 1, 'maxItems': MAX_MOTIONS, 'default': list(presets.DEFAULT),
                     'items': {'oneOf': [{'type': 'string', 'enum': list(presets.MOTIONS)}, motion]},
@@ -141,6 +153,8 @@ def tool_schema():
         'tolerance': number(1e-5, .1, .002, 'metres; clothes deeper than this in the body count, body in front of clothes from a tenth of it on'),
         'cover': number(1e-4, .5, .03, 'metres; a body vertex at most this far under the clothes at rest is covered by them'),
         'reach': number(1e-3, 1, None, 'metres looked around each point; default 6 % of the body height'),
+        'measure': exact.measure_schema(),
+        'since': dict(source, description='an earlier version of skin, checked before with the same motions: only what differs from it is looked at again'),
         'fix': {'type': 'object', 'additionalProperties': False, 'description': 'write a corrected .glb; {} takes the defaults',
                 'properties': {
                     'weights': {'type': 'boolean', 'default': True, 'description': 'take over the weights of the body where clothes fail'},
@@ -213,9 +227,13 @@ class Part:
                         item['mesh'], missing[0], ', '.join(sorted(set(str(g[1]) for g in groups)))))
                 groups = [g for g in groups if g[1] in item['materials']]
             flat, local = mesh.get('triangles', []), {}
+            self.closing = exact.closing_faces(read, item, groups, here) if item.get('openings') else {}
+            closing = set().union(*self.closing.values())
             carrier = None if mesh['skinned'] else self._carrier(item['mesh'], here)
             for _, _, _, _, first, count in groups:
                 for f in range(first, first + count):
+                    if f in closing:
+                        continue
                     corners = []
                     for v in flat[3 * f:3 * f + 3]:
                         if v not in local:
@@ -300,7 +318,7 @@ def _name(joint):
 class Garment(Part):
     def __init__(self, read, item, k):
         Part.__init__(self, read, [item], 'clothes[%d]' % k)
-        self.item, self.index = item, k
+        self.item, self.index, self.again = item, k, None  # again: the vertices to look at, None for all
         self.weights = read['meshes'][item['mesh']]['skinned']
         # Vertices that files repeat for uv or normals move alike: only one of each is looked at.
         self.alike = {}
@@ -768,6 +786,10 @@ def run(args, runs, import_folder=None):
             spec['fps'] = ready['fps'] = fps
             times, came, parts = _times(read, skin, spec, load)
     _fits(body, clothes, times)
+    rechecked = None
+    if 'since' in spec:
+        old, before = load(spec['since'], 'since')
+        rechecked = exact.narrow(old, read, body, clothes, ready)
     missing = sorted(set().union(body.needs(), *[g.needs() for g in clothes]) - set(times[0][2]))
     for _, _, worlds in times:
         missing = missing or sorted(set().union(body.needs(), *[g.needs() for g in clothes]) - set(worlds))
@@ -790,9 +812,27 @@ def run(args, runs, import_folder=None):
                      'in the body mesh) are not judged; ok is false when that is more than half of a garment (mostly_not_judged). '
                      'pressed_between_body_parts: one limb pushed into another, which happens without clothes too. own_bones: '
                      'vertices on bones that carry no part of the body; a game moves those by physics, so check them with a recorded motion.'}
+    if rechecked is not None:
+        reply['rechecked'] = {'since': before, 'clothes': rechecked}
+        reply['note'] += (' rechecked: only vertices that differ from since, with their neighbours and those within reach of changed skin, were looked at; everything else keeps '
+                          'the result of the check of that file, if that had the same motions and settings.')
+        if not any(r['vertices'] for r in rechecked) and not any(g.covered for g in clothes):
+            reply.update(ok=False, findings=reply['findings'] + ['nothing_changed'], warnings=['nothing differs from since, so nothing was checked: keep the result of that file'])
+    if 'measure' in spec:
+        rows, left = exact.measured(read, body, clothes, times, ready, lambda: clock.monotonic() - began > MEASURE_SECONDS)
+        reply['measured'] = rows
+        reply['note'] += (' measured: faces of garment and body that go through each other, against those that do so at rest (faces: [mesh, triangle] of both), and the smallest distance '
+                          '(below 0: inside the body).')
+        if not all(r['ok'] for r in rows):
+            reply.update(ok=False, findings=reply['findings'] + ['faces_cross'])
+        if left:
+            reply.update(ok=False, times_not_measured=left)
+            reply.setdefault('warnings', []).append('%d times were not measured within %d s: fewer motions, a lower fps or one garment per call' % (left, MEASURE_SECONDS))
     if spec['fps'] != asked:
         reply['note'] += ' The meshes are heavy, so fps was lowered from %g to %g; give fps to choose it yourself.' % (asked, spec['fps'])
     if fixer:
+        if any(g.closing for g in clothes):
+            reply.setdefault('warnings', []).append('faces named as openings are left as they are: points that only they use keep their weights, so look at them after the fix')
         reply['fix'] = _fixed(fixer, found, rows, times, spec, ready, data, runs, began, args)
         reply['note'] += ' The top level describes the file as it was; fix.after describes the written file, read back.'
     return reply

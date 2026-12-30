@@ -37,6 +37,7 @@ def tool_schema():
     for one in clothes['items']['oneOf']:
         if 'properties' in one:
             one['properties'].pop('change_own_bones')
+            one['properties'].pop('openings')
             one['properties']['rigid']['description'] = 'hard ornaments: every connected piece is moved as a whole'
     clothes['description'] = 'clothes and ornaments to move out, inner layers first'
     motions = dict(checked['motions'], minItems=0, default=[], description='also fit these motions, as in clothes_check; default only the rest shape. Take gentle ones (walk): '
@@ -60,6 +61,8 @@ def validate(args):
     for k, item in enumerate(args['clothes'] if isinstance(args['clothes'], list) else []):
         if isinstance(item, dict) and 'change_own_bones' in item:
             raise CompareRefused('clothes[%d]' % k, 'change_own_bones belongs to clothes_check')
+        if isinstance(item, dict) and 'openings' in item:
+            raise CompareRefused('clothes[%d]' % k, 'openings belong to clothes_check: here every face of the garment moves along')
     spec = cc.validate(given)
     if motions == []:
         spec['motions'] = []

@@ -27,6 +27,30 @@
 
 形は、同じ表情を付けた基準と比べます。基準の表情は、表情のない基準と比べます。そのため、元からある交差は `continued`（継続）として出ますが、不合格にはしません。`base_crossings` に一覧があります。
 
+## 目が閉じるか、表情を重ねても崩れないか（eyes・combine）
+
+```json
+{"base": {"job": "r12"},
+ "expressions": {"blinkLeft": true, "blinkRight": true, "happy": true, "angry": true},
+ "combine": {"each": ["blinkLeft", "blinkRight"], "with": ["happy", "angry"]},
+ "eyes": [{"name": "left eye", "eye": {"meshes": ["eye_l"]}, "iris": {"meshes": ["iris_l"]}, "skin": {"meshes": ["face"]},
+           "closed_by": ["blinkLeft", "blink", "happy"]}]}
+```
+
+- `combine` は、`each` の表情と `with` の表情を1つずつ足した組を調べます。強さはそのまま足します。組の行は `blinkLeft + happy` のような名前になり、片方だけでも不合格なら `parts_that_fail_alone` にその名前が出ます。
+- `closed_by` には、その目を閉じるモーフを全部書きます。笑って目を閉じる表情も入れてください。強さの合計が1以上の行では、目が閉じていなければなりません。
+- 正面（`front`、初めは `[0, 0, 1]`）から見て、皮膚に隠れていない目の広さを測ります。まぶたが穴の縁でも、閉じた皮膚でも使えます。
+
+| 結果 | 意味 |
+|---|---|
+| `visible` | 見えている目の割合（基準で開いた目が1） |
+| `still_open` | 閉じるはずなのに、`open`（初めは1%）より多く見える。`height` はすき間の高さ、`at` は場所。目が皮膚の前へ突き出た場所も入ります |
+| `lid_too_far_forward`・`lid_too_far_back` | 閉じたまぶたの奥行きが、閉じるモーフだけのときより `depth`（初めは 1 mm）を超えてずれた |
+| `closed_more_than_once` | 2つのモーフが同じ目を閉じている。数字は強さの合計。ゲーム側で片方の強さを下げるか、目を動かさない表情を別に作ります |
+| `iris_deformed` | 見えている瞳の辺が `stretch`（初めは10%）を超えて伸びた、縮んだ。視線の移動や回転は数えません |
+
+面に描いた目では、`eye` に目の面だけを `box` か `faces` で指定します。閉じても面が細い帯として残るので、まばたきだけの `visible` を先に見て、`open` をそれより少し大きくしてください。目と皮膚の交差は `crossings` に `a`（目）と `b`（顔）を書いて、同じ呼び出しで調べます。
+
 ## 交差の読み方
 
 - `places` は、つながった交差をまとめた場所の数です。`new`（新規）・`continued`（継続）・`resolved`（解消）に分け、`list` に位置、前後の深さ、面の組の増減を返します。
