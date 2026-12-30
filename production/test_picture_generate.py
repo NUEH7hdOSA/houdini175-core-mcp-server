@@ -48,11 +48,20 @@ if request['make'] == 'model':
     if request['seed'] == 5: faces = faces[1:]
     with open(os.path.join(job, 'points.bin'), 'wb') as out: out.write(struct.pack('<12f', *[c for p in points for c in p]))
     with open(os.path.join(job, 'triangles.bin'), 'wb') as out: out.write(struct.pack('<%%dI' %% (3 * len(faces)), *[v for f in faces for v in f]))
+elif request['make'] == 'layers':
+    names = ['fronthair', 'face']
+    for name in ['sheet'] + names + (['normal' + n for n in names] if request['normals'] else []):
+        side = {'sheet': 8, 'face': 400}.get(name, 12)
+        with open(os.path.join(job, 'artifacts', 'export', name + '.png'), 'wb') as out: out.write(encode(side, [b'\xff' * 3 * (side // 4) + b'\x80\x40\xff' * (side // 2) + b'\xff' * 3 * (side // 4) if 1 < y < side - 2 else b'\xff' * 3 * side for y in range(side)]))
+    put(state='made', stage='done', seconds=2, info={'layers': [{'name': 'fronthair', 'box': [0, 0, 300, 600], 'size': [12, 12]}, {'name': 'face', 'box': [100, 60, 200, 160], 'size': [400, 400]}], 'missing': ['tail'], 'whole': [60, 60, 240, 540]})
+    sys.exit(0)
+elif request['make'] == 'normals':
+    with open(os.path.join(job, 'artifacts', 'export', 'normals.png'), 'wb') as out: out.write(encode(8, [b'\x80\x80\xff' * 8] * 8))
 else:
     side, names = request['size'], [v['name'] for v in request['views']]
     def tiles(count): return encode(side * count, [(b'\x80' * (3 * 100) + b'\x20\x60\xc0' * (side - 200) + b'\x80' * 300) * count if 50 < y < side - 50 else b'\x80' * (3 * side * count) for y in range(side)])
-    for name in names + ['sheet']:
-        with open(os.path.join(job, 'artifacts', 'export', name + '.png'), 'wb') as out: out.write(tiles(len(names) if name == 'sheet' and request['seed'] != 4 else 1))
+    for name in names + ['sheet'] + (['normal' + n for n in names] + ['sheetnormals'] if request['normals'] else []):
+        with open(os.path.join(job, 'artifacts', 'export', name + '.png'), 'wb') as out: out.write(tiles(len(names) if name.startswith('sheet') and request['seed'] != 4 else 1))
 put(state='made', stage='done', seconds=2, info={'device': 'cpu'})
 ''' % HERE
 
@@ -76,7 +85,7 @@ class Ready(unittest.TestCase):
             out.write(STAND_IN)
         for patch in (mock.patch.dict(os.environ, {pg.SETTING: self.generator}), mock.patch.object(pg, 'WORKER', worker),
                       mock.patch.object(generator_setup, 'python_of', lambda folder: sys.executable),
-                      mock.patch.object(generator_setup, 'state', lambda folder: {'views': True, 'model': True})):
+                      mock.patch.object(generator_setup, 'state', lambda folder: {'views': True, 'model': True, 'normals': True, 'layers': True})):
             patch.start()
             self.addCleanup(patch.stop)
         os.environ.pop('BOUNDED_MCP_EXPORT_DIR', None)
@@ -109,6 +118,47 @@ class RunTests(Ready):
         self.assertEqual(check_job_outputs({'nodes': [node]}, self.runs)[0]['points'], 4)
         again = pg.run({'job': reply['job']}, self.runs)
         self.assertEqual(again['files'], reply['files'])
+
+    def test_normal_maps_reach_turnaround_body_by_name(self):
+        reply = self.run_it(make='normals')
+        self.assertEqual(made_picture(self.runs, reply['picture'])[1], reply['files'][0]['sha256'])
+        reply = self.run_it(make='views', size=512, normals=True)
+        self.assertEqual(len(reply['files']), 14)
+        self.assertEqual(reply['turnaround'], {'sheet': 'job_%s_sheetnormals.png' % reply['job'], 'order': pg.AROUND})
+        for name in (reply['turnaround']['sheet'], 'job_%s_normalturn315.png' % reply['job']):
+            made_picture(self.runs, name)
+        self.refused('normals', make='model', normals=True)
+        self.refused('normals', make='views', normals=1)
+        self.refused('guidance', make='normals', guidance=3)
+        with mock.patch.object(generator_setup, 'state', lambda folder: {'views': True, 'model': True, 'normals': False, 'layers': False}):
+            self.assertIn('--parts normals', self.refused('make', make='views', normals=True))
+
+    def test_a_layer_goes_on_to_3d_in_its_place(self):
+        reply = self.run_it(make='layers', normals=True)
+        self.assertEqual((reply['layers'], reply['not_in_the_picture'], reply['whole']), (['fronthair', 'face'], ['tail'], [60, 60, 240, 540]))
+        self.assertEqual([f['file'] for f in reply['files']], ['sheet.png', 'fronthair.png', 'normalfronthair.png', 'face.png', 'normalface.png'])
+        face = reply['files'][3]
+        self.assertEqual((face['box'], face['size']), ([100, 60, 200, 160], [400, 400]))
+        made_picture(self.runs, 'job_%s_normalfronthair.png' % reply['job'])
+        piece = self.run_it(make='model', picture={'job': reply['job'], 'sha256': face['sha256']})
+        with open(os.path.join(self.runs, piece['job'], 'REQUEST.json')) as source:
+            self.assertEqual(json.load(source)['place'], {'box': [100, 60, 200, 160], 'whole': [60, 60, 240, 540]})
+        self.assertIn('size and place', piece['use'])
+        self.refused('region', make='layers', region=[0, 0, 1, .5])
+        self.refused('size', make='layers', size=512)
+
+    def test_a_part_or_a_layer_keeps_its_place(self):
+        reply = self.run_it(make='model', region=[.2, 0, .8, .4], name='head')
+        with open(os.path.join(self.runs, reply['job'], 'REQUEST.json')) as source:
+            self.assertEqual(json.load(source)['region'], [.2, 0, .8, .4])
+        self.assertIn('depth (z) is not known', reply['use'])
+        whole = self.put('whole.png', drawing())
+        reply = self.run_it(make='model', whole=whole, name='skirt')
+        self.assertTrue(os.path.isfile(os.path.join(self.runs, reply['job'], 'whole.png')))
+        self.assertIn('same canvas', self.refused('whole', make='model', whole=self.put('other.png', drawing(200, 600))))
+        self.refused('whole', make='views', whole=whole)
+        for wrong in ([0, 0, 1], [.5, 0, .5, 1], [0, 0, 1, 2], [0, 0, 1, True], 'head'):
+            self.refused('region', make='model', region=wrong)
 
     def test_views_reach_paint_by_name(self):
         reply = self.run_it(make='views', size=512)
@@ -220,7 +270,7 @@ class SetupTests(unittest.TestCase):
     def test_state_needs_every_folder(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)
-        self.assertEqual(generator_setup.state(folder), {'views': False, 'model': False})
+        self.assertEqual(generator_setup.state(folder), {'views': False, 'model': False, 'normals': False, 'layers': False})
         with open(os.path.join(folder, generator_setup.READY), 'w') as out:
             json.dump({'parts': ['views', 'model']}, out)
         python = generator_setup.python_of(folder)
@@ -229,7 +279,7 @@ class SetupTests(unittest.TestCase):
         os.makedirs(os.path.join(folder, 'source', 'TripoSG'))
         self.assertEqual(generator_setup.state(folder)['model'], False)
         os.makedirs(os.path.join(folder, 'models', 'triposg'))
-        self.assertEqual(generator_setup.state(folder), {'views': False, 'model': True})
+        self.assertEqual(generator_setup.state(folder), {'views': False, 'model': True, 'normals': False, 'layers': False})
 
 
 @unittest.skipUnless(np, 'needs numpy, scipy and scikit-image, as in the generator folder')
@@ -264,6 +314,60 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual((len(kept), len(faces), crumbs), (len(points), len(triangles), 1))
         stood = gw.stood_up(kept, 1.7)
         np.testing.assert_allclose((stood.min(axis=0)[1], stood.max(axis=0)[1]), (0, 1.7), atol=1e-9)
+
+    def test_normals_lie_on_the_picture_again(self):
+        mask, colours = np.zeros((300, 200), np.float32), np.zeros((300, 200, 3), np.float32)
+        mask[40:280, 60:130] = 1
+        colours[40:280, 60:130, 0] = np.linspace(0, 1, 70)
+        colours[40:280, 60:130, 1] = np.linspace(0, 1, 240)[:, None]
+        back = gw.laid_back(gw.framed(mask, colours, 512, 1.), mask)
+        self.assertEqual(back.shape, (300, 200, 3))
+        inner = np.s_[45:275, 65:125]
+        self.assertLess(np.abs(back[inner] - colours[inner])[..., :2].max(), .02)
+        out = gw.as_picture(np.array([[[0, 0, 2.], [1, 0, -1], [.6, .8, 0]]]), np.array([[1, 1, 0]], np.float32))
+        self.assertEqual(out[0, 0].tolist(), [128, 128, 255, 255])
+        self.assertEqual(out[0, 1, 0], 255)
+        self.assertEqual(out[0, 2].tolist(), [128, 128, 255, 0])
+
+    def test_a_cut_out_knows_its_place_in_the_picture(self):
+        self.assertEqual(gw.in_box((0, 10, 50, 100), (100, 100), [40, 20, 60, 60]), [40, 24, 50, 60])
+        self.assertEqual(gw.around((10, 10, 30, 50), None, .5, (60, 100)), [0, 0, 40, 60])
+        words = [tag for group in (gw.BODY, gw.HEAD) for tag, _ in group]
+        files = [name for group in (gw.BODY, gw.HEAD) for _, name in group]
+        self.assertEqual((len(set(words)), len(set(files))), (24, 24))
+        self.assertTrue(all(re.match(r'^[a-z][a-z0-9]{0,9}\Z', name) for name in files))        # normal<name> still fits a picture name
+
+    def test_a_layer_is_written_without_seams(self):
+        job = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, job, True)
+        os.makedirs(os.path.join(job, 'artifacts', 'export'))
+        layer = np.zeros((60, 40, 4), np.float32)
+        layer[10:50, 10:30] = 0, 0, 0, .5                   # a dark, half transparent edge
+        layer[12:48, 12:28] = .8, .4, .2, 1
+        layer[2, 2] = 1, 1, 1, 1                            # a crumb
+        info = gw.write_layers(None, job, {'normals': False}, gw.Status(job), {'hair': (layer, [0, 0, 20, 30]), 'tail': (layer * 0, [0, 0, 20, 30])})
+        self.assertEqual(info, {'layers': [{'name': 'hair', 'box': [0, 0, 20, 30], 'size': [40, 60]}], 'missing': ['tail']})
+        from PIL import Image
+        back = np.asarray(Image.open(os.path.join(job, 'artifacts', 'export', 'hair.png')))
+        self.assertEqual((back[10, 10].tolist(), back[2, 2, 3]), ([204, 102, 51, 128], 0))
+        drawn = gw.unsquared(np.ones((512, 512, 4), np.float32), (300, 200), (50, 40, 150, 280))
+        self.assertEqual(drawn.shape[:2], (576, 384))       # the 240 pixels are drawn 460.8 high
+
+    def test_a_piece_lands_where_the_picture_shows_it(self):
+        mask = np.zeros((200, 100), np.float32)
+        mask[20:180, 10:90] = 1                                 # 160 pixels are 1.6 m
+        head = gw.within(mask, [.3, 0, .7, .25])
+        self.assertEqual(gw.bounds(head), (30, 20, 70, 50))
+        points, _ = self.ball()
+        for part, low, high in ((gw.bounds(head), (-.2, None), (.2, None)), ((70, 100, 90, 160), (None, .2), (None, .8))):
+            put = gw.in_place(points * [1, 1.1, 1.2], part, gw.bounds(mask), 1.6)
+            for k in range(2):
+                if low[k] is not None:
+                    np.testing.assert_allclose((put[:, k].min(), put[:, k].max()), (low[k], high[k]), atol=1e-6)
+            middle = (put.min(axis=0) + put.max(axis=0)) / 2
+            np.testing.assert_allclose(middle, ((part[0] + part[2] - 100) / 200, 1.8 - (part[1] + part[3]) / 200, 0), atol=1e-6)
+        with self.assertRaises(gw.Refused):
+            gw.within(mask, [0, 0, .05, 1])
 
     def test_touching_walls_are_parted(self):
         def boxes(*corners):

@@ -8,6 +8,9 @@ server checks them afterwards (picture_generate.py).  Nothing is downloaded here
   make views   MV-Adapter (Apache 2.0) on Stable Diffusion XL: one picture -> the same subject from several directions;
                with a mesh, the pictures follow that mesh
   make model   TripoSG (MIT): one picture -> a closed triangle mesh, without colours
+  make normals Lotus (Apache 2.0): a colour picture -> its normal map
+  make layers  See-through (Apache 2.0; weights CreativeML Open RAIL++-M): a drawn character -> hair, face parts, clothes ...
+               each alone, with what was hidden filled in
 
 Python 3 with torch.  The numpy parts import without torch, so that they can be tested alone.
 """
@@ -24,6 +27,13 @@ PICTURE = 768             # side of the pictures MV-Adapter was trained for
 FRAME = 1.1               # width of a picture, where the longest side of the mesh is 1
 FILL = .9                 # share of the picture the subject takes
 NEGATIVE = 'watermark, ugly, deformed, noisy, blurry, low contrast'
+
+
+# The layers in the words of See-through, with the names of the files.  Each group is drawn in one go; the second from the head alone, enlarged.
+BODY = (('front hair', 'fronthair'), ('back hair', 'backhair'), ('head', 'head'), ('neck', 'neck'), ('neckwear', 'neckwear'), ('topwear', 'topwear'), ('handwear', 'arms'),
+        ('bottomwear', 'bottomwear'), ('legwear', 'legs'), ('footwear', 'footwear'), ('tail', 'tail'), ('wings', 'wings'), ('objects', 'objects'))
+HEAD = (('headwear', 'headwear'), ('face', 'face'), ('irides', 'irides'), ('eyebrow', 'eyebrows'), ('eyewhite', 'eyewhites'), ('eyelash', 'eyelashes'), ('eyewear', 'eyewear'),
+        ('ears', 'ears'), ('earwear', 'earwear'), ('nose', 'nose'), ('mouth', 'mouth'))
 
 
 class Refused(Exception):
@@ -83,13 +93,31 @@ def subject(pixels, tolerance):
     return mask, np.where(whole > .1, (colour - ground * (1 - whole)) / np.maximum(whole, .1), colour).clip(0, 1).astype(np.float32)
 
 
-def framed(mask, colours, side, ground, fill=FILL):
-    """The subject in the middle of a square picture on an even ground (0-1): RGB floats."""
-    from PIL import Image
+def bounds(mask):
+    """(left, top, right, bottom) of the subject in pixels."""
     rows, columns = np.flatnonzero((mask > .5).any(axis=1)), np.flatnonzero((mask > .5).any(axis=0))
     if not len(rows) or not len(columns):
         raise Refused('no subject was found on the background')
-    top, bottom, left, right = rows[0], rows[-1] + 1, columns[0], columns[-1] + 1
+    return int(columns[0]), int(rows[0]), int(columns[-1]) + 1, int(rows[-1]) + 1
+
+
+def within(mask, region):
+    """The mask with everything outside region ([left, top, right, bottom] as shares of the picture) left out."""
+    if not region:
+        return mask
+    height, width = mask.shape
+    left, top, right, bottom = (round(share * size) for share, size in zip(region, (width, height, width, height)))
+    out = np.zeros_like(mask)
+    out[top:bottom, left:right] = mask[top:bottom, left:right]
+    if not (out > .5).any():
+        raise Refused('region holds nothing of the subject')
+    return out
+
+
+def framed(mask, colours, side, ground, fill=FILL):
+    """The subject in the middle of a square picture on an even ground (0-1): RGB floats."""
+    from PIL import Image
+    left, top, right, bottom = bounds(mask)
     cut = colours[top:bottom, left:right]
     share = mask[top:bottom, left:right, None]
     scale = side * fill / max(cut.shape[:2])
@@ -300,6 +328,57 @@ def stood_up(points, height):
     return (points - np.array([(low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2])) * scale
 
 
+def in_box(part, shape, box):
+    """Bounds in the pixels of a cut-out as bounds in the picture it was cut from, where it fills box."""
+    wide, tall = (box[2] - box[0]) / shape[1], (box[3] - box[1]) / shape[0]
+    return [box[0] + part[0] * wide, box[1] + part[1] * tall, box[0] + part[2] * wide, box[1] + part[3] * tall]
+
+
+def cut_out(mask, colours, box):
+    left, top, right, bottom = box
+    return mask[top:bottom, left:right], colours[top:bottom, left:right]
+
+
+def around(found, box, share, shape):
+    """The pixel box around bounds found in a picture that shows box, with share of its size added on each side."""
+    wide, tall = (found[2] - found[0]) * share, (found[3] - found[1]) * share
+    return [max(0, math.floor(found[0] - wide)), max(0, math.floor(found[1] - tall)), min(shape[1], math.ceil(found[2] + wide)), min(shape[0], math.ceil(found[3] + tall))]
+
+
+def in_place(points, part, whole, height):
+    """A piece at its size and place in the whole figure, whose feet are at y = 0 and which is height metres tall.
+
+    part, whole: bounds of both in the picture.  The depth is not known from the front: z is centred on 0."""
+    low, high = points.min(axis=0), points.max(axis=0)
+    metre = height / (whole[3] - whole[1])                                      # per pixel
+    wide, tall = part[2] - part[0], part[3] - part[1]
+    scale = metre * (wide / max(high[0] - low[0], 1e-9) if wide > tall else tall / max(high[1] - low[1], 1e-9))
+    place = np.array([(part[0] + part[2] - whole[0] - whole[2]) / 2 * metre, (whole[3] - (part[1] + part[3]) / 2) * metre, 0])
+    return (points - (low + high) / 2) * scale + place
+
+
+def laid_back(square, mask):
+    """The square of framed(mask, ...) back at its place in the canvas of the mask again: height, width, channels."""
+    from PIL import Image
+    left, top, right, bottom = bounds(mask)
+    side, long = square.shape[0], max(right - left, bottom - top)
+    size = max(1, round(side * FILL * (right - left) / long)), max(1, round(side * FILL * (bottom - top) / long))
+    y, x = (side - size[1]) // 2, (side - size[0]) // 2
+    cut = square[y:y + size[1], x:x + size[0]]
+    out = np.zeros(mask.shape + square.shape[2:], np.float32)
+    out[top:bottom, left:right] = np.stack([np.asarray(Image.fromarray(cut[..., k], 'F').resize((right - left, bottom - top), Image.BICUBIC)) for k in range(square.shape[2])], axis=2)
+    return out
+
+
+def as_picture(normals, alpha):
+    """RGBA bytes: right is red, up is green (OpenGL), towards the viewer is blue; no normal looks away from the viewer."""
+    n = normals.astype(np.float32).copy()
+    n[..., 2] = np.maximum(n[..., 2], .02)
+    n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-6)
+    n[alpha <= 0] = 0, 0, 1
+    return (np.concatenate([(n + 1) / 2, alpha[..., None]], axis=2).clip(0, 1) * 255 + .5).astype(np.uint8)
+
+
 # ---- models -----------------------------------------------------------------------------------------------------------
 
 def device():
@@ -314,7 +393,12 @@ def make_model(home, job, request, status):
     from triposg.pipelines.pipeline_triposg import TripoSGPipeline
     where, kind = device()
     picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
-    square = framed(*subject(picture, request['background_tolerance']), 1024, 1., 1 / 1.2)
+    mask, colours = subject(picture, request['background_tolerance'])
+    whole, path, place = mask, os.path.join(job, 'whole.png'), request.get('place')
+    if os.path.isfile(path):
+        whole = subject(np.asarray(Image.open(path).convert('RGBA')), request['background_tolerance'])[0]
+    piece = within(mask, request['region'])
+    square = framed(piece, colours, 1024, 1., 1 / 1.2)
     Image.fromarray((square * 255 + .5).astype(np.uint8)).save(os.path.join(job, 'artifacts', 'seen.png'))
     status.put('running', 'loading')
     pipe = TripoSGPipeline.from_pretrained(os.path.join(home, 'models', 'triposg'), torch_dtype=kind)
@@ -354,11 +438,194 @@ def make_model(home, job, request, status):
         points, triangles = fast_simplification.simplify(points.astype(np.float32), triangles.astype(np.int32), target_count=request['faces'])
         points, triangles, more = without_crumbs(points.astype(np.float64), triangles)
         crumbs += more
-    points = stood_up(points, request['height'])
+    if place:                           # a layer of make layers: it knows where it lies in the first picture
+        points = in_place(points, in_box(bounds(piece), mask.shape, place['box']), place['whole'], request['height'])
+    elif request['region'] or whole is not mask:
+        points = in_place(points, bounds(piece), bounds(whole), request['height'])
+    else:
+        points = stood_up(points, request['height'])
     points, triangles = parted(points, outward(points, triangles))
     np.asarray(points, '<f4').tofile(os.path.join(job, 'points.bin'))
     np.asarray(triangles, '<u4').tofile(os.path.join(job, 'triangles.bin'))
     return {'faces_before': full, 'crumbs_removed': crumbs, 'device': where}
+
+
+def normals_of(home, squares, status):
+    """The normals (x right, y up, z to the viewer) of square colour pictures (0-1).  One step, without chance."""
+    import torch
+    from diffusers import AutoencoderKL, UNet2DConditionModel
+    from transformers import CLIPTextModel, CLIPTokenizer
+    where, _ = device()
+    kind = torch.bfloat16 if where == 'cpu' else torch.float32          # this model is small; as 16-bit floats it can overflow
+    folder = os.path.join(home, 'models', 'lotus')
+    status.put('running', 'loading')
+    unet, vae = (kind_of.from_pretrained(folder, subfolder=name, torch_dtype=kind).to(where) for kind_of, name in ((UNet2DConditionModel, 'unet'), (AutoencoderKL, 'vae')))
+    words, text = CLIPTokenizer.from_pretrained(folder, subfolder='tokenizer'), CLIPTextModel.from_pretrained(folder, subfolder='text_encoder', torch_dtype=kind)
+    out = []
+    with torch.no_grad():
+        nothing = text(words('', padding='max_length', max_length=words.model_max_length, return_tensors='pt').input_ids)[0].to(where, kind)
+        task = torch.tensor([[1., 0.]])                                 # which of its two tasks: the annotation, not the picture again
+        task = torch.cat([task.sin(), task.cos()], dim=-1).to(where, kind)
+        for k, square in enumerate(squares):
+            status.put('running', 'normals', step=k + 1, steps=len(squares))
+            picture = torch.from_numpy(square * 2 - 1).movedim(-1, 0)[None].to(where, kind)
+            seen = vae.encode(picture).latent_dist.mean * vae.config.scaling_factor
+            found = vae.decode(unet(seen, 999, encoder_hidden_states=nothing, class_labels=task).sample / vae.config.scaling_factor).sample[0]
+            found = found.float().movedim(0, -1).cpu().numpy() * np.array([-1, 1, 1], np.float32)       # its x runs to the left
+            if not np.isfinite(found).all():
+                raise Refused('the normal model returned no numbers for this picture: try another size')
+            out.append(found / np.maximum(np.linalg.norm(found, axis=2, keepdims=True), 1e-6))
+    return out
+
+
+def make_normals(home, job, request, status):
+    from PIL import Image
+    picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
+    mask, colours = subject(picture, request['background_tolerance'])
+    if request['region']:               # this part alone, as large as the model draws it
+        mask = within(mask, request['region'])
+        left, top, right, bottom = bounds(mask)
+        mask, colours = mask[top:bottom, left:right], colours[top:bottom, left:right]
+        more = max(1., request['size'] * FILL / max(mask.shape))
+        size = round(mask.shape[1] * more), round(mask.shape[0] * more)
+        grown = [np.asarray(Image.fromarray(layer.astype(np.float32), 'F').resize(size, Image.LANCZOS)).clip(0, 1) for layer in (mask, colours[..., 0], colours[..., 1], colours[..., 2])]
+        mask, colours = grown[0], np.stack(grown[1:], axis=2)
+    square = framed(mask, colours, request['size'], 1.)
+    Image.fromarray((square * 255 + .5).astype(np.uint8)).save(os.path.join(job, 'artifacts', 'seen.png'))
+    normals = laid_back(normals_of(home, [square], status)[0], mask)
+    Image.fromarray(as_picture(normals, mask)).save(os.path.join(job, 'artifacts', 'export', 'normals.png'))
+    return {'device': device()[0]}
+
+
+def make_layers(home, job, request, status):
+    import torch
+    from PIL import Image
+    from diffusers import AutoencoderKL, DPMSolverMultistepScheduler
+    from transformers import CLIPTextModel, CLIPTextModelWithProjection, CLIPTokenizer
+    sys.path.insert(0, os.path.join(home, 'source', 'See-through', 'common'))
+    from modules.layerdiffuse.layerdiff3d import UNetFrameConditionModel
+    from modules.layerdiffuse.vae import TransparentVAE
+    where, kind = device()
+    if where == 'cpu' or torch.cuda.is_bf16_supported(including_emulation=False):
+        kind = torch.bfloat16
+    exact = torch.bfloat16 if where == 'cpu' else torch.float32
+    folder, side, steps = os.path.join(home, 'models', 'see-through'), request['size'], request['steps']
+    picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
+    mask, colours = subject(picture, request['background_tolerance'])
+    whole = bounds(mask)
+    status.put('running', 'loading')
+
+    def words(tags):
+        found = []
+        for more, kind_of in (('', CLIPTextModel), ('_2', CLIPTextModelWithProjection)):
+            split = CLIPTokenizer.from_pretrained(folder, subfolder='tokenizer' + more)
+            text = kind_of.from_pretrained(folder, subfolder='text_encoder' + more, torch_dtype=exact)
+            found.append(text(split(tags, padding='max_length', max_length=77, truncation=True, return_tensors='pt').input_ids, output_hidden_states=True))
+        return torch.cat([f.hidden_states[-2] for f in found], dim=-1).to(where, kind), found[1].text_embeds.to(where, kind)
+    with torch.no_grad():
+        known = [words([tag for tag, _ in group]) for group in (BODY, HEAD)]
+    unet = UNetFrameConditionModel.from_pretrained(folder, subfolder='unet', torch_dtype=kind).eval()
+    if where == 'cuda' and torch.cuda.get_device_properties(0).total_memory < 15 * 2 ** 30:
+        unet.enable_group_offload(torch.device('cuda'), offload_type='block_level', num_blocks_per_group=1)
+    else:
+        unet.to(where)
+    vae = AutoencoderKL.from_pretrained(folder, subfolder='vae', torch_dtype=exact).to(where).eval()
+    clear = TransparentVAE.from_pretrained(folder, subfolder='trans_vae', torch_dtype=exact).to(where).eval()
+    clock = DPMSolverMultistepScheduler.from_pretrained(folder, subfolder='scheduler')
+
+    def drawn(box, group, name):
+        """The layers of one group for this part of the picture: RGBA 0-1, each as large as the model drew box."""
+        part, inside = cut_out(mask, colours, box)
+        seen = bounds(part)
+        square, alpha = framed(part, inside, side, 0.), framed(part, np.ones_like(inside), side, 0.)[..., :1]
+        Image.fromarray((square * 255 + .5).astype(np.uint8)).save(os.path.join(job, 'artifacts', name + '.png'))
+        (prompt, pooled), tags = known[group], (BODY, HEAD)[group]
+        chance, count = torch.Generator('cpu').manual_seed(request['seed']), len(tags)
+        with torch.no_grad():
+            latent = vae.encode(torch.from_numpy(square * 2 - 1).movedim(-1, 0)[None].to(where, exact)).latent_dist.mean * vae.config.scaling_factor
+            latent = latent.to(kind)[:, None].expand(-1, count, -1, -1, -1)
+            clock.set_timesteps(steps)
+            noisy = torch.randn((1, 1, 4, side // 8, side // 8), generator=chance).expand(-1, count, -1, -1, -1) * clock.init_noise_sigma
+            sizes = torch.tensor([[side, side, 0, 0, side, side]]).to(where, kind).expand(count, -1)
+            for k, moment in enumerate(clock.timesteps):
+                status.put('running', name, step=k + 1, steps=steps)
+                guess = unet(torch.cat([clock.scale_model_input(noisy, moment).to(where, kind), latent], dim=-3), moment.to(where), encoder_hidden_states=prompt,
+                             added_cond_kwargs={'text_embeds': pooled, 'time_ids': sizes}, return_dict=False, group_index=group)[0]
+                noisy = clock.step(guess.float().cpu(), moment, noisy, generator=chance, return_dict=False)[0]
+            out = []
+            for one in noisy[0] / vae.config.scaling_factor:
+                one = one[None].to(where, exact)
+                found = clear.decoder.model(vae.decode(one).sample * .5 + .5, one)[0].float().clamp(0, 1).movedim(0, -1).cpu().numpy()
+                out.append(np.concatenate([found[..., 1:], found[..., :1] * alpha], axis=2))
+        return [unsquared(layer, part.shape, seen) for layer in out]
+    everything = [0, 0, mask.shape[1], mask.shape[0]]
+    layers = dict((name, (layer, everything)) for (_, name), layer in zip(BODY, drawn(everything, 0, 'figure')))
+    head = layers['head'][0][..., 3]
+    if not empty(layers['head'][0]):
+        box = around(in_box(bounds(head), head.shape, everything), everything, .15, mask.shape)
+        layers.update((name, (layer, box)) for (_, name), layer in zip(HEAD, drawn(box, 1, 'face')))
+    del unet, vae, clear
+    return dict(write_layers(home, job, request, status, layers), device=where, whole=list(whole))
+
+
+def unsquared(layer, shape, seen, fill=FILL):
+    """A square drawing as a picture of shape again, where seen were the bounds of its subject: as fine as it was drawn, or as the picture is if that is finer."""
+    fine = max(1., layer.shape[0] * fill / max(seen[2] - seen[0], seen[3] - seen[1]))
+    canvas = np.zeros((round(shape[0] * fine), round(shape[1] * fine)), np.float32)
+    canvas[round(seen[1] * fine):round(seen[3] * fine), round(seen[0] * fine):round(seen[2] * fine)] = 1
+    return laid_back(layer, canvas).clip(0, 1)
+
+
+def empty(layer):
+    return (layer[..., 3] > .5).sum() < 30
+
+
+def clean_edges(layer, enlarged):
+    """The half transparent pixels in the colour of the nearest solid ones, so that no dark or light seam shows around a layer; crumbs go.
+
+    enlarged: drawn finer than the picture; else a drawn outline is one pixel wide, nearly solid, and stays."""
+    from scipy import ndimage
+    parts, count = ndimage.label(layer[..., 3] > .1)
+    if count > 1:
+        sizes = ndimage.sum(layer[..., 3], parts, np.arange(1, count + 1))
+        layer = np.where(np.isin(parts, 1 + np.flatnonzero(sizes >= .003 * sizes.max()))[..., None], layer, 0)
+    solid = layer[..., 3] > .97
+    if solid.sum() < 30:
+        return layer
+    near = ndimage.distance_transform_edt(~solid, return_distances=False, return_indices=True)
+    own = solid[..., None] if enlarged else ((layer[..., 3:] - .5) / .4).clip(0, 1)
+    return np.concatenate([layer[..., :3] * own + layer[..., :3][tuple(near)] * (1 - own), layer[..., 3:]], axis=2)
+
+
+def write_layers(home, job, request, status, layers):
+    """The files of the layers {name: (RGBA 0-1, box)}, their normal maps if wanted, and a sheet of all."""
+    from PIL import Image
+    kept, missing = {}, []
+    for name, (layer, box) in layers.items():
+        if empty(layer):
+            missing.append(name)
+        else:
+            kept[name] = clean_edges(layer, layer.shape[1] > 1.5 * (box[2] - box[0])), box
+    export, listed = os.path.join(job, 'artifacts', 'export'), []
+    for name, (layer, box) in kept.items():
+        Image.fromarray((layer * 255 + .5).astype(np.uint8)).save(os.path.join(export, name + '.png'))
+        listed.append({'name': name, 'box': box, 'size': [layer.shape[1], layer.shape[0]]})
+    if request['normals']:
+        cuts = [(layer[..., 3], layer[..., :3]) for layer, _ in kept.values()]
+        squares = [framed(alpha, colour, 768, 1.) for alpha, colour in cuts]
+        for name, found, (alpha, _) in zip(kept, normals_of(home, squares, status), cuts):
+            tight = np.where(alpha > .5, alpha, 0)          # framed() looks at these pixels alone
+            Image.fromarray(as_picture(laid_back(found, tight), alpha)).save(os.path.join(export, 'normal' + name + '.png'))
+    status.put('running', 'saving')
+    tile = 300
+    sheet = Image.new('RGB', (tile * min(6, len(kept)), tile * -(-len(kept) // 6)), (200, 205, 215))
+    for k, (layer, _) in enumerate(kept.values()):
+        left, top, right, bottom = bounds(layer[..., 3])
+        image = Image.fromarray((layer[top:bottom, left:right] * 255 + .5).astype(np.uint8))
+        image.thumbnail((tile - 20, tile - 20))
+        sheet.paste(image, (k % 6 * tile + (tile - image.width) // 2, k // 6 * tile + (tile - image.height) // 2), image)
+    sheet.save(os.path.join(export, 'sheet.png'))
+    return {'layers': listed, 'missing': missing}
 
 
 def halved(forward):
@@ -414,7 +681,8 @@ def make_views(home, job, request, status):
         kind = torch.bfloat16               # as 32-bit numbers the models alone would take some 20 GB
     side, views, shown = request['size'], request['views'], None
     picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
-    square = framed(*subject(picture, request['background_tolerance']), side, .5)
+    mask, colours = subject(picture, request['background_tolerance'])
+    square = framed(within(mask, request['region']), colours, side, .5)
     seen = Image.fromarray((square * 255 + .5).astype(np.uint8))
     seen.save(os.path.join(job, 'artifacts', 'seen.png'))
     if request['mesh']:
@@ -458,6 +726,30 @@ def make_views(home, job, request, status):
         image.save(os.path.join(folder, view['name'] + '.png'))
         sheet.paste(image, (side * k, 0))
     sheet.save(os.path.join(folder, 'sheet.png'))
+    if request.get('normals'):
+        import gc
+        pipe = vae = None
+        gc.collect()
+        if where == 'cuda':
+            torch.cuda.empty_cache()
+        cuts = []
+        for k, image in enumerate(images):
+            pixels = np.asarray(image.convert('RGBA'))
+            if shown is None:
+                cuts.append(subject(pixels, request['background_tolerance']))
+            else:
+                cuts.append((shown[k].astype(np.float32), pixels[..., :3] / np.float32(255)))
+        squares = [colour * mask[..., None] + 1 - mask[..., None] for mask, colour in cuts]
+        sheet = Image.new('RGBA', (side * len(views), side))
+        for k, (view, found, (mask, _)) in enumerate(zip(views, normals_of(home, squares, status), cuts)):
+            image = as_picture(found, mask)
+            if shown is not None and view['name'] in ('top', 'bottom'):
+                image[..., :2] = np.where(mask[..., None] > 0, 255 - image[..., :2], image[..., :2])        # half a turn: right and up change sides
+                image = image[::-1, ::-1]
+            image = Image.fromarray(np.ascontiguousarray(image))
+            image.save(os.path.join(folder, 'normal' + view['name'] + '.png'))
+            sheet.paste(image, (side * k, 0))
+        sheet.save(os.path.join(folder, 'sheetnormals.png'))
     return {'device': where}
 
 
@@ -477,7 +769,7 @@ def main(home, job):
         status.put('running', 'starting')
         with open(os.path.join(job, 'REQUEST.json'), encoding='utf-8') as source:
             request = json.load(source)
-        info = (make_model if request['make'] == 'model' else make_views)(home, job, request, status)
+        info = {'model': make_model, 'views': make_views, 'normals': make_normals, 'layers': make_layers}[request['make']](home, job, request, status)
         import torch
         if torch.cuda.is_available():
             info.update(gpu=torch.cuda.get_device_name(0), most_gpu_memory_gb=round(torch.cuda.max_memory_allocated() / 2 ** 30, 2))

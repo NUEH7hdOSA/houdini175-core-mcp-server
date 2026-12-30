@@ -1,4 +1,4 @@
-"""picture_generate: pictures from more directions, or a 3D model, from one picture.  No Houdini, no job budget.
+"""picture_generate: pictures from more directions, a normal map, layers (hair, face, clothes ...), or a 3D model, from one picture.  No Houdini, no job budget.
 
 The image and 3D models run in a process of their own (generator_worker.py) with the Python of the generator folder, which
 the user set up with generator_setup.py and named in BOUNDED_MCP_GENERATOR_DIR.  They take minutes, so a call returns after
@@ -25,14 +25,17 @@ from compare_skinned import CompareRefused
 
 SETTING = 'BOUNDED_MCP_GENERATOR_DIR'
 RECORD = 'GENERATED.json'
-KEYS = {'make', 'picture', 'model', 'views', 'about', 'seed', 'steps', 'guidance', 'size', 'faces', 'detail', 'height', 'background_tolerance', 'name', 'wait'}
-ONLY = {'views': {'model', 'views', 'about', 'size'}, 'model': {'faces', 'detail', 'height', 'name'}}
+KEYS = {'make', 'picture', 'model', 'views', 'about', 'seed', 'steps', 'guidance', 'size', 'faces', 'detail', 'height', 'background_tolerance', 'name', 'region', 'whole', 'normals', 'wait'}
+ONLY = {'model': ('views',), 'views': ('views',), 'about': ('views',), 'normals': ('views', 'layers'), 'size': ('views', 'normals', 'layers'), 'steps': ('views', 'model', 'layers'), 'seed': ('views', 'model', 'layers'), 'guidance': ('views', 'model'),
+        'faces': ('model',), 'detail': ('model',), 'height': ('model',), 'name': ('model',), 'whole': ('model',), 'region': ('views', 'normals', 'model')}
+STEPS = {'views': 40, 'model': 50, 'layers': 30, 'normals': 8}         # normals takes one step, whatever stands here
 AROUND = 'front_turn45_left_back_right_turn315'      # the directions the image model was trained with
 ON_MESH = 'front_left_back_right_top_bottom'
 SPIN = re.compile(r'^(?:front|left|back|right|turn(?:[1-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9]))\Z')
 NAME = re.compile(r'^[a-z][a-z0-9_]{0,31}\Z')
 FRONT = re.compile(r'^(?!job_)[A-Za-z0-9][A-Za-z0-9 _-]*\.png\Z', re.I)      # the names paint accepts
 SIZES = (512, 640, 768)
+LAYER_SIZES = (640, 768, 1024, 1280)
 MAX_WAIT, MAX_SECONDS = 240, 3 * 3600
 FRAME = 1.1                 # as in generator_worker.py
 WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generator_worker.py')
@@ -48,6 +51,15 @@ def _whole(args, key, low, high, default):
     return value
 
 
+def _region(value):
+    """[left, top, right, bottom] as shares of the picture, or None for all of it."""
+    if value is None:
+        return None
+    if not isinstance(value, list) or len(value) != 4 or any(type(v) not in (int, float) or not 0 <= v <= 1 for v in value) or value[2] - value[0] < .02 or value[3] - value[1] < .02:
+        raise CompareRefused('region', 'needs [left, top, right, bottom] as shares of the picture from 0 to 1, at least .02 wide and high, such as [.3, 0, .7, .25] for a head')
+    return [float(v) for v in value]
+
+
 def validate(args):
     if not isinstance(args, dict):
         raise CompareRefused('', 'takes an object')
@@ -58,18 +70,27 @@ def validate(args):
     if set(args) - KEYS or not {'make', 'picture'} <= set(args):
         raise CompareRefused('', 'picture_generate takes make and picture, or job; optional ' + ', '.join(sorted(KEYS - {'make', 'picture'})))
     make = args['make']
-    if make not in ('views', 'model'):
-        raise CompareRefused('make', 'needs views (pictures from more directions) or model (a 3D model)')
-    other = 'model' if make == 'views' else 'views'
-    for key in sorted(set(args) & ONLY[other]):
-        raise CompareRefused(key, 'goes with make %s' % other)
+    if make not in STEPS:
+        raise CompareRefused('make', 'needs views (pictures from more directions), normals (a normal map), layers (hair, face, clothes ... each alone) or model (a 3D model)')
+    for key in sorted(set(args) & set(ONLY)):
+        if make not in ONLY[key]:
+            raise CompareRefused(key, 'goes with make ' + ' or '.join(ONLY[key]))
     about = args.get('about', '')
     if not isinstance(about, str) or len(about) > 300 or any(ord(c) < 32 for c in about):
         raise CompareRefused('about', 'needs a short English description of the subject, up to 300 characters')
     spec = {'make': make, 'picture': pv.source(args['picture'], 'picture', pv.PNG, '.png'), 'about': about,
-            'seed': _whole(args, 'seed', 0, 2 ** 31 - 1, 0), 'steps': _whole(args, 'steps', 8, 100, 40 if make == 'views' else 50),
+            'seed': _whole(args, 'seed', 0, 2 ** 31 - 1, 0), 'steps': _whole(args, 'steps', 8, 100, STEPS[make]),
             'guidance': pv.number(args.get('guidance'), 1.01, 15, 3. if make == 'views' else 7., 'guidance'),
-            'background_tolerance': pv.number(args.get('background_tolerance'), .01, .4, .06, 'background_tolerance'), 'wait': _whole(args, 'wait', 0, MAX_WAIT, 60)}
+            'background_tolerance': pv.number(args.get('background_tolerance'), .01, .4, .06, 'background_tolerance'), 'wait': _whole(args, 'wait', 0, MAX_WAIT, 60), 'region': _region(args.get('region'))}
+    if make != 'model':
+        sizes = LAYER_SIZES if make == 'layers' else SIZES
+        spec['size'] = args.get('size', 1024 if make == 'layers' else 768)
+        if spec['size'] not in sizes or type(spec['size']) is not int:
+            raise CompareRefused('size', 'needs one of ' + ', '.join(map(str, sizes)))
+    if make in ('views', 'layers'):
+        spec['normals'] = args.get('normals', False)
+        if type(spec['normals']) is not bool:
+            raise CompareRefused('normals', 'needs true or false')
     if make == 'views':
         spec['model'] = pv.model_request(args['model']) if 'model' in args else None
         views = args.get('views', ON_MESH if spec['model'] else AROUND)
@@ -78,12 +99,10 @@ def validate(args):
             raise CompareRefused('views', 'are always %s with model: leave views out' % ON_MESH)
         if not spec['model'] and (not 2 <= len(names) <= 6 or len(set(names)) != len(names) or not all(SPIN.match(n) for n in names)):
             raise CompareRefused('views', 'needs 2 to 6 different directions around the subject joined by _, of front, left, back, right and turn<degrees>, such as ' + AROUND)
-        spec.update(views=names, size=args.get('size', 768))
-        if spec['size'] not in SIZES or type(spec['size']) is not int:
-            raise CompareRefused('size', 'needs one of ' + ', '.join(map(str, SIZES)))
-    else:
+        spec['views'] = names
+    elif make == 'model':
         spec.update(faces=_whole(args, 'faces', 500, 200000, 12000), detail=_whole(args, 'detail', 7, 9, 9),
-                    height=pv.number(args.get('height'), .001, 1000, 1.7, 'height'), name=args.get('name', 'model'))
+                    height=pv.number(args.get('height'), .001, 1000, 1.7, 'height'), name=args.get('name', 'model'), whole=pv.source(args['whole'], 'whole', pv.PNG, '.png') if 'whole' in args else None)
         if not isinstance(spec['name'], str) or not NAME.match(spec['name']):
             raise CompareRefused('name', 'needs small letters, digits and _, starting with a letter')
     return spec
@@ -93,20 +112,25 @@ def tool_schema():
     props = pv.request_schema()
     source = dict((k, props['model']['properties'][k]) for k in ('file', 'job', 'sha256'))
     return {'type': 'object', 'required': ['make', 'picture'], 'additionalProperties': False, 'properties': {
-        'make': {'type': 'string', 'enum': ['views', 'model'], 'description': 'views: the subject of the picture seen from more directions; model: a closed 3D mesh of it, without colours'},
+        'make': {'type': 'string', 'enum': ['views', 'normals', 'layers', 'model'], 'description': 'layers: a drawn character taken apart into hair, face, eyes, clothes, shoes, accessories, each a transparent picture with its hidden places filled in; views: the subject of the picture seen from more directions; normals: the normal map of the picture, of the same size; model: a closed 3D mesh of it, without colours'},
         'picture': {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'properties': source,
                     'description': 'one PNG with the whole subject once, from the front, on a plain or transparent background'},
         'model': dict(props['model'], description='views only: a finished mesh of the subject (upright, facing +z); the pictures then follow its form and fit it exactly, ready for paint'),
         'views': {'type': 'string', 'maxLength': 80, 'default': AROUND, 'description': 'views without model: 2 to 6 of front, left, back, right, turn<degrees> joined by _ ; the default works best'},
+        'normals': {'type': 'boolean', 'default': False, 'description': 'views, layers: a normal map of every picture too; of views also the sheet of them for turnaround_body'},
         'about': {'type': 'string', 'maxLength': 300, 'description': 'views: what it is, in English, such as "a girl in a blue coat, short hair"'},
         'seed': {'type': 'integer', 'minimum': 0, 'maximum': 2 ** 31 - 1, 'default': 0, 'description': 'another number gives another result'},
-        'steps': {'type': 'integer', 'minimum': 8, 'maximum': 100, 'description': 'default 40 for views, 50 for model; fewer is faster and rougher'},
+        'steps': {'type': 'integer', 'minimum': 8, 'maximum': 100, 'description': 'default 40 for views, 30 for layers, 50 for model; fewer is faster and rougher'},
         'guidance': {'type': 'number', 'minimum': 1.01, 'maximum': 15, 'description': 'how strictly it follows the picture and text; default 3 for views, 7 for model'},
-        'size': {'type': 'integer', 'enum': list(SIZES), 'default': 768, 'description': 'views: side of each picture; smaller needs less GPU memory'},
+        'size': {'type': 'integer', 'enum': sorted(set(SIZES + LAYER_SIZES)), 'description': 'views (512, 640, 768): side of each picture; layers (640 to 1280, default 1024): how large figure and head are drawn; normals: how large the model sees it; smaller needs less GPU memory'},
         'faces': {'type': 'integer', 'minimum': 500, 'maximum': 200000, 'default': 12000, 'description': 'model: about how many triangles; sop_graph_job takes up to 20000 points per node'},
         'detail': {'type': 'integer', 'minimum': 7, 'maximum': 9, 'default': 9, 'description': 'model: fineness of the surface search; 8 is faster'},
-        'height': {'type': 'number', 'minimum': .001, 'maximum': 1000, 'default': 1.7, 'description': 'model: metres from bottom to top'},
+        'height': {'type': 'number', 'minimum': .001, 'maximum': 1000, 'default': 1.7, 'description': 'model: metres from bottom to top, of the whole figure also with region or whole'},
         'name': {'type': 'string', 'pattern': NAME.pattern.replace(r'\Z', '$'), 'default': 'model', 'description': 'model: file name'},
+        'region': {'type': 'array', 'minItems': 4, 'maxItems': 4, 'items': {'type': 'number', 'minimum': 0, 'maximum': 1},
+                   'description': 'only this part of the picture, [left, top, right, bottom] as shares of it from the top left: a head, hand or shoe gets all the detail that the whole figure would share. A model lands at its place in the whole figure'},
+        'whole': {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'properties': source,
+                  'description': 'model: when picture is one layer of a drawing (clothes, hair, an accessory alone on transparent ground), the drawing of the whole figure on a canvas of the same size: the piece gets its size and place from it'},
         'background_tolerance': props['background_tolerance'],
         'job': {'type': 'string', 'pattern': cs.JOB.pattern, 'description': 'instead of all others: ask for one that was started (its id works too)'},
         'stop': {'type': 'boolean', 'description': 'with job: end it'},
@@ -180,17 +204,29 @@ def _begin(spec, args, runs, import_folder):
     found = generator()
     if found['state'] != 'ready':
         raise CompareRefused('make', 'the generator is %s. %s' % (found['state'].replace('_', ' '), found['action']))
-    if spec['make'] not in found['parts']:
-        raise CompareRefused('make', 'only %s is installed; the user runs generator_setup.py with --parts %s for it' % (' and '.join(found['parts']), spec['make']))
+    for part in [spec['make']] + ['normals'] * bool(spec.get('normals')):
+        if part not in found['parts']:
+            raise CompareRefused('make', 'only %s is installed; the user runs generator_setup.py with --parts %s for it' % (' and '.join(found['parts']), part))
     if _alive():
         raise CompareRefused('make', 'one is running already: ask for it with {"job": "%s"}, or end it with stop' % RUNNING['job'])
     data, label = _file_bytes(spec['picture'], 'picture', runs, import_folder)
     try:
         look = look_mesh.Picture(data)
-        warnings = _doubts(look, pv.figures(look, 1, tolerance=spec['background_tolerance'])[0])
+        warnings = _doubts(look, pv.figures(look, 1, tolerance=spec['background_tolerance'])[0], spec['region'], bool(spec.get('whole') or _layer_place(spec['picture'], runs)))
     except look_mesh.LookError as refused:
         raise CompareRefused('picture', '%s: %s' % (label, refused))
-    request = dict((k, v) for k, v in spec.items() if k not in ('picture', 'model', 'wait'))
+    whole = None
+    if spec.get('whole'):
+        whole, whole_label = _file_bytes(spec['whole'], 'whole', runs, import_folder)
+        try:
+            drawn = look_mesh.Picture(whole)
+        except look_mesh.LookError as refused:
+            raise CompareRefused('whole', '%s: %s' % (whole_label, refused))
+        if (drawn.width, drawn.height) != (look.width, look.height):
+            raise CompareRefused('whole', 'is %d x %d, picture is %d x %d: both need the same canvas' % (drawn.width, drawn.height, look.width, look.height))
+    request = dict((k, v) for k, v in spec.items() if k not in ('picture', 'model', 'whole', 'wait'))
+    if spec['make'] == 'model' and whole is None:
+        request['place'] = _layer_place(spec['picture'], runs)
     model = None
     if spec['make'] == 'views':
         request['views'] = [{'name': n, 'direction': list(pv.direction(n))} for n in spec['views']]
@@ -214,6 +250,9 @@ def _begin(spec, args, runs, import_folder):
         _dump(folder, 'faces.bin', 'i', faces)
     with open(os.path.join(folder, 'picture.png'), 'xb') as out:
         out.write(data)
+    if whole is not None:
+        with open(os.path.join(folder, 'whole.png'), 'xb') as out:
+            out.write(whole)
     kept = {'arguments': args, 'warnings': warnings, 'picture': label}
     if model is not None:
         kept['model'] = model_label
@@ -229,12 +268,31 @@ def _begin(spec, args, runs, import_folder):
     return job
 
 
-def _doubts(look, figure):
+def _layer_place(source, runs):
+    """{'box', 'whole'} in pixels of the first picture when source is a layer that make layers left, else None."""
+    if 'job' not in source:
+        return None
+    try:
+        with open(os.path.join(runs, source['job'], RECORD), encoding='utf-8') as record:
+            made = json.load(record)
+    except (OSError, ValueError):
+        return None
+    for entry in made.get('files') or []:
+        if entry.get('sha256') == source['sha256'] and 'box' in entry:
+            return {'box': entry['box'], 'whole': made['whole']}
+    return None
+
+
+def _doubts(look, figure, region=None, layer=False):
     """What is wrong with the picture as a reference: too small, cut off, several figures."""
     mask, step, left, top = figure
     height, width, out = len(mask) * step, max(len(row) for row in mask) * step, []
+    if region:
+        height = min(height, int((region[3] - region[1]) * look.height))
     if height < 400:
         out.append('the subject is only %d pixels high: from 700 on small forms are seen better' % height)
+    if region or layer:             # cut on purpose; a layer may be in several pieces
+        return out
     if left < step or top < step or left + width > look.width - step or top + height > look.height - step:
         out.append('the subject touches the edge of the picture: what is cut off there is guessed or missing')
     sizes = sorted((sum(b - a for _, a, b in region) for region in pv.regions(mask)), reverse=True)
@@ -345,9 +403,31 @@ def _finish(folder, job, status):
         request = json.load(source)
     warnings, info = list(asked['warnings']), status.get('info') or {}
     reply = {'job': job, 'state': 'done', 'seconds': status['seconds'], 'seed': request['seed']}
-    if request['make'] == 'model':
+    if request['make'] == 'normals':
+        with open(os.path.join(folder, 'artifacts', 'export', 'normals.png'), 'rb') as source:
+            data = source.read(cs.MAX_BYTES)
+        look_mesh.Picture(data)
+        files, shown = [{'file': 'normals.png', 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)}], _smaller(data, 900)
+        reply['picture'] = 'job_%s_normals.png' % job
+        use = ('Look at it: right is red, up is green (OpenGL), towards the viewer is blue. picture is its name in turnaround_body (one per direction: front, left ...); {job, sha256} is a picture of picture_trace. '
+               'It is read off the colours: drawn shadows and patterns can look like form.')
+    elif request['make'] == 'layers':
+        files, layers = [], dict((entry['name'], entry) for entry in info['layers'])
+        for name in ['sheet'] + [m + n for n in layers for m in ('', 'normal')[:2 if request['normals'] else 1]]:
+            with open(os.path.join(folder, 'artifacts', 'export', name + '.png'), 'rb') as source:
+                data = source.read(cs.MAX_BYTES)
+            files.append({'file': name + '.png', 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
+            if name in layers:
+                files[-1].update(box=layers[name]['box'], size=layers[name]['size'])
+            if name == 'sheet':
+                shown = _smaller(data, 1200)
+        reply.update(layers=list(layers), not_in_the_picture=info['missing'], whole=info['whole'])
+        use = ('Look at the sheet (order: layers). box: where the layer lies in your picture, in its pixels; size: of the file, larger than box where it was drawn finer (head and face). arms and legs hold sleeves and stockings, '
+               'the body under the clothes is not drawn. A 3D piece in its place: make model with picture {job, sha256 of a layer} and the same height for all. normal<layer>.png is the normal map of that layer.')
+    elif request['make'] == 'model':
         files, facts, model = _write_mesh(folder, request['name'])
         reply.update(facts)
+        part = request.get('region') or request.get('place') or 'whole' in asked['arguments']
         if facts['open_edges']:
             warnings.append('%d edges are open or shared by more than two faces: fuse, clean or remesh before booleans and simulations' % facts['open_edges'])
         if info.get('crumbs_removed'):
@@ -356,23 +436,30 @@ def _finish(folder, job, status):
         shown = picture(model.points, model.triangles)
         use = ('Look at it: front, left and from above. The .glb is a model for picture_compare, picture_fit, review_open and picture_generate make views; the .obj is node job_output {job, sha256, '
                'format "obj", max_points %d} of sop_graph_job (uv_auto, sculpt, paint). The back and what is hidden are guessed; triangles, no uv, no colours.' % facts['points'])
+        if part:
+            use += (' It has its size and place (x, y) from the picture; its depth (z) is not known from the front and is centred on 0: move it against the body with node transform.')
     else:
         files, names = [], [v['name'] for v in request['views']]
-        for name in ['sheet'] + names:
+        maps = ['sheetnormals'] + ['normal' + n for n in names] if request.get('normals') else []
+        for name in ['sheet'] + names + maps:
             with open(os.path.join(folder, 'artifacts', 'export', name + '.png'), 'rb') as source:
                 data = source.read(cs.MAX_BYTES)
             read = look_mesh.Picture(data)
-            if (read.width, read.height) != (request['size'] * (len(names) if name == 'sheet' else 1), request['size']):
+            if (read.width, read.height) != (request['size'] * (len(names) if name.startswith('sheet') else 1), request['size']):
                 raise ValueError('the generator left a picture of the wrong size')
             files.append({'file': name + '.png', 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)})
             if name == 'sheet':
                 shown = _smaller(data, 1200)
         reply.update(order='_'.join(names), sheet='job_%s_sheet.png' % job)
         if request['mesh']:
-            reply['paint'] = _paint(job, names, asked['arguments']['picture'])
+            reply['paint'] = _paint(job, names, {} if request.get('region') else asked['arguments']['picture'])
+        if maps:
+            reply['turnaround'] = {'sheet': 'job_%s_sheetnormals.png' % job, 'order': '_'.join(names)}
         use = ('Look at the pictures: the same subject in all of them? Else another seed. paint is the ready paint block of sop_graph_job for this mesh (its front is your picture, whose face is better than a drawn one); without a mesh sheet and order go there; '
-               '{job, sha256} is a picture of picture_compare and picture_fit. These are colours, not normals: not for turnaround_body.')
+               '{job, sha256} is a picture of picture_compare and picture_fit. ' + ('turnaround holds sheet and order of the normal maps for turnaround_body, normal<view>.png is each alone.' if maps else 'These are colours: turnaround_body needs normals true.'))
     record = dict(files[0], files=files, request=asked['arguments'])
+    if request['make'] == 'layers':
+        record['whole'] = info['whole']
     with open(os.path.join(folder, RECORD + '.new'), 'w', encoding='utf-8') as out:
         json.dump(dict(record, reply=dict(reply, files=files, warnings=warnings)), out, indent=2)
     os.replace(os.path.join(folder, RECORD + '.new'), os.path.join(folder, RECORD))

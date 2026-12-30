@@ -1,7 +1,7 @@
 """Installs the image and 3D models of picture_generate into one folder.  The person runs it once; the server never does.
 
-    py -3.12 generator_setup.py D:\\generator                 both parts, about 25 GB
-    py -3.12 generator_setup.py D:\\generator --parts model   only picture -> 3D, about 12 GB
+    py -3.12 generator_setup.py D:\\generator                 all parts, about 41 GB
+    py -3.12 generator_setup.py D:\\generator --parts model   only picture -> 3D, about 12 GB (others: views, normals, layers)
     py -3.12 generator_setup.py D:\\generator --check         says what is there
 
 Then start the server with BOUNDED_MCP_GENERATOR_DIR set to that folder.  Deleting the folder removes everything.
@@ -9,6 +9,8 @@ It needs Python 3.10 to 3.13 and a network connection; an NVIDIA GPU is meant (8
 
   views   MV-Adapter (Apache 2.0), Stable Diffusion XL base 1.0 (CreativeML Open RAIL++-M), its fp16 VAE (MIT)
   model   TripoSG (MIT); its demo's background remover is not free for commercial use and is not fetched
+  normals Lotus normal-d v1-1 (Apache 2.0)
+  layers  See-through (Apache 2.0), its weights (CreativeML Open RAIL++-M)
 """
 import argparse
 import io
@@ -22,19 +24,22 @@ import venv
 import zipfile
 
 READY = 'READY.json'
-PARTS = ('views', 'model')
+PARTS = ('views', 'model', 'normals', 'layers')
 # Fixed revisions, so that an update elsewhere changes nothing here.
 SOURCES = {'views': ('huanngzh/MV-Adapter', 'MV-Adapter', '4277e0018232bac82bb2c103caf0893cedb711be', 'mvadapter'),
-           'model': ('VAST-AI-Research/TripoSG', 'TripoSG', 'a2fce33522cebc080247ad35ab811aeeedc19581', 'triposg')}
+           'model': ('VAST-AI-Research/TripoSG', 'TripoSG', 'a2fce33522cebc080247ad35ab811aeeedc19581', 'triposg'),
+           'layers': ('shitagaki-lab/see-through', 'See-through', 'fc4440db7c076518e313f378e28b1504e9886a95', 'common')}
 SDXL = ['model_index.json', 'scheduler/*', 'tokenizer/*', 'tokenizer_2/*', 'text_encoder/config.json', 'text_encoder/model.fp16.safetensors',
         'text_encoder_2/config.json', 'text_encoder_2/model.fp16.safetensors', 'unet/config.json', 'unet/diffusion_pytorch_model.fp16.safetensors', 'vae/config.json']
 WEIGHTS = {'views': [('stabilityai/stable-diffusion-xl-base-1.0', 'sdxl', SDXL),
                      ('madebyollin/sdxl-vae-fp16-fix', 'sdxl-vae', ['config.json', 'diffusion_pytorch_model.safetensors']),
                      ('huanngzh/mv-adapter', 'mv-adapter', ['mvadapter_i2mv_sdxl.safetensors', 'mvadapter_ig2mv_sdxl.safetensors'])],
-           'model': [('VAST-AI/TripoSG', 'triposg', ['*.json', '*/*.json', '*/*.safetensors'])]}
+           'model': [('VAST-AI/TripoSG', 'triposg', ['*.json', '*/*.json', '*/*.safetensors'])],
+           'normals': [('jingheya/lotus-normal-d-v1-1', 'lotus', ['*.json', '*/*.json', 'tokenizer/*', '*/*.safetensors'])],
+           'layers': [('layerdifforg/seethroughv0.0.2_layerdiff3d', 'see-through', ['*.json', '*/*.json', 'tokenizer/*', 'tokenizer_2/*', '*/*.safetensors'])]}
 TORCH = {'cu126': 'https://download.pytorch.org/whl/cu126', 'cu128': 'https://download.pytorch.org/whl/cu128', 'cpu': 'https://download.pytorch.org/whl/cpu'}
 PACKAGES = ['diffusers==0.35.2', 'transformers>=4.49,<5', 'accelerate', 'einops', 'safetensors', 'pillow', 'numpy', 'scipy', 'scikit-image', 'trimesh',
-            'jaxtyping', 'typeguard', 'omegaconf', 'fast-simplification', 'peft', 'huggingface_hub', 'sentencepiece']
+            'jaxtyping', 'typeguard', 'omegaconf', 'fast-simplification', 'peft', 'huggingface_hub', 'sentencepiece', 'opencv-python-headless', 'pycocotools', 'requests']
 FETCH = '''
 import json, sys, time
 from huggingface_hub import snapshot_download
@@ -69,7 +74,7 @@ def fetch_source(folder, part):
     for item in archive.infolist():
         inner = item.filename.split('/', 1)[1]
         # the package alone: no demos, pictures or scripts; and the licence that goes with it
-        if item.is_dir() or not (inner.startswith(package + '/') or inner in ('LICENSE', 'NOTICE')) or '..' in inner or '\\' in inner:
+        if item.is_dir() or not (inner.startswith(package + '/') or inner in ('LICENSE', 'NOTICE')) or inner.startswith(package + '/assets/') or '..' in inner or '\\' in inner:
             continue
         path = os.path.join(target, *inner.split('/'))
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -85,7 +90,7 @@ def state(folder):
             listed = json.load(source)['parts']
     except (OSError, ValueError, KeyError, TypeError):
         listed = []
-    return dict((part, part in listed and os.path.isfile(python_of(folder)) and os.path.isdir(os.path.join(folder, 'source', SOURCES[part][1]))
+    return dict((part, part in listed and os.path.isfile(python_of(folder)) and (part not in SOURCES or os.path.isdir(os.path.join(folder, 'source', SOURCES[part][1])))
                  and all(os.path.isdir(os.path.join(folder, 'models', name)) for _, name, _ in WEIGHTS[part])) for part in PARTS)
 
 
@@ -103,7 +108,7 @@ def main(argv=None):
     if not (3, 10) <= sys.version_info[:2] <= (3, 13):
         raise SystemExit('Run this with Python 3.10 to 3.13')
     os.makedirs(folder, exist_ok=True)
-    free, needed = shutil.disk_usage(folder).free / 1e9, 6 + sum({'views': 14, 'model': 6}[p] for p in args.parts if not state(folder)[p])
+    free, needed = shutil.disk_usage(folder).free / 1e9, 6 + sum({'views': 14, 'model': 6, 'normals': 5, 'layers': 11}[p] for p in args.parts if not state(folder)[p])
     if free < needed:
         raise SystemExit('%s has %.0f GB free; about %d GB are needed' % (folder, free, needed))
     python = python_of(folder)
@@ -116,7 +121,8 @@ def main(argv=None):
     subprocess.run(pip + PACKAGES, check=True, env=env)
     wanted = []
     for part in args.parts:
-        fetch_source(folder, part)
+        if part in SOURCES:
+            fetch_source(folder, part)
         wanted += [(repo, os.path.join(folder, 'models', name), files) for repo, name, files in WEIGHTS[part]]
     subprocess.run([python, '-I', '-c', FETCH, json.dumps(wanted)], check=True, env=env)
     shutil.rmtree(os.path.join(folder, 'cache'), ignore_errors=True)

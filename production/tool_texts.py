@@ -60,7 +60,7 @@ SHORT = {
     'expression_morphs': 'Give a finished face blinking, mouth shapes and moods as morph targets, from a few places on its front.',
     'picture_compare': 'Lay reference pictures over a model and say where they differ.',
     'picture_trace': 'Turn lines seen in reference pictures into paths in space on the model.',
-    'picture_generate': 'From one picture: the subject from more directions (make views), or a 3D mesh of it (make model); takes minutes, ask again with {job, wait}.',
+    'picture_generate': 'From one picture: the subject from more directions (make views), its normal map (make normals), hair, face, clothes as layers (make layers), or a 3D mesh of it (make model), or of one part (region) or layer (whole); takes minutes, ask again with {job, wait}.',
     'picture_fit': 'Correct a model until its outlines and marked places agree with reference pictures; returns the best state.',
     'character_rig': 'Give a character bones and skin weights and join its parts into one skinned GLB.',
     'character_swap': 'Exchange meshes of a finished skinned GLB; bones, animations and other meshes stay.',
