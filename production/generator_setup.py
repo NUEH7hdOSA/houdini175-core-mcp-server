@@ -5,7 +5,7 @@
     py -3.12 generator_setup.py D:\\generator --check         says what is there
 
 Then start the server with BOUNDED_MCP_GENERATOR_DIR set to that folder.  Deleting the folder removes everything.
-It needs Python 3.10 to 3.13 and a network connection; an NVIDIA GPU with 8 GB or more is meant, others are very slow.
+It needs Python 3.10 to 3.13 and a network connection; an NVIDIA GPU is meant (8 GB or more for model; views ask for more), a processor alone is very slow.
 
   views   MV-Adapter (Apache 2.0), Stable Diffusion XL base 1.0 (CreativeML Open RAIL++-M), its fp16 VAE (MIT)
   model   TripoSG (MIT); its demo's background remover is not free for commercial use and is not fetched
