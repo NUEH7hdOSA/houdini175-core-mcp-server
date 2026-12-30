@@ -118,6 +118,8 @@ def fitted(points, quads, views, facing, p):
     import quad_mesh
     import view_fit
     said, miss = {}, {}
+    # a rough mesh is there to be corrected: it may lie further from the pictures than a body made from them
+    alike, near = (.65, 60.) if p.get('start') else (view_fit.POOR_OVERLAP, view_fit.POOR_NORMALS)
 
     def lay(names, points, most):
         samples = view_fit.cloud(points, quads)
@@ -131,7 +133,7 @@ def fitted(points, quads, views, facing, p):
             view_fit.settle(shot, view.cover, points, quads)
             shot.overlap = shot.match(samples)
             angle = round(view_fit.miss_of(shot, view.n, view_fit.DepthMap(shot, samples), points, normals), 2)
-            return shot, angle, shot.overlap >= view_fit.POOR_OVERLAP and angle <= most
+            return shot, angle, shot.overlap >= alike and angle <= most
         for name in names:
             hints[name] = ''
             where = facing.get(name) or direction(name)
@@ -166,14 +168,14 @@ def fitted(points, quads, views, facing, p):
 
     shots, hints = {}, {}
     base = [name for name in views if name in VIEWS]
-    lay(base, points, view_fit.POOR_NORMALS)
+    lay(base, points, near)
     if drawn() and p['form'] == 'body':
         points = view_fit.improve(points, quads, drawn())
     more = [name for name in views if name not in VIEWS]
     if more:
         look_again()
         # pictures painted by hand agree less well; the first views say how well these do
-        lay(more, points, min(view_fit.POOR_NORMALS, max(15., 2 * max(miss.values()))))
+        lay(more, points, min(near, max(15., 2 * max(miss.values()))))
         if any(shots[name][1] for name in more) and p['form'] == 'body':
             points = view_fit.improve(points, quads, drawn())
     look_again()
