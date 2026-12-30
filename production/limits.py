@@ -88,6 +88,8 @@ def limits():
     import variation_check
     import array_changes
     import skeleton_check
+    import motion_contacts
+    import skin_update
     import clothes_exact
     import vex_policy
     import review_mesh
@@ -157,6 +159,8 @@ def limits():
                             'triangles_per_file': variation_check.MAX_TRIANGLES, 'triangles_per_crossings_check': variation_check.MAX_REGION, 'seconds_until_last_row': variation_check.SECONDS},
         'array_changes': {'rows_of_values': array_changes.MAX_ROWS, 'numbers_in_the_file': array_changes.MAX_FILE_NUMBERS, 'expected': array_changes.MAX_EXPECTED},
         'skeleton_check': {'equipment': skeleton_check.MAX_EQUIPMENT, 'renames': skeleton_check.MAX_RENAMES},
+        'motion_contacts': {'parts': motion_contacts.MAX_PARTS, 'pairs': motion_contacts.MAX_PAIRS},
+        'skin_update': {'rows': skin_update.MAX_ROWS, 'joints': skin_update.MAX_JOINTS},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},

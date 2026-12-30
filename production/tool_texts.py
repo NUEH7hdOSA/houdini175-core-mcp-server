@@ -72,6 +72,8 @@ SHORT = {
                        'attached parts, eyes that must close (also in combinations), spring-bone colliders.',
     'array_changes': 'Return only the rows of arrays that differ between two versions of a .glb or .obj, and confirm that everything else is the same.',
     'skeleton_check': 'Find joints of clothes and ornaments whose name, parent or rest place does not fit the body skeleton, and the meshes that suffer.',
+    'motion_contacts': 'Find parts of a moving character that go through each other: per pair the worst moment, depth and face numbers.',
+    'skin_update': 'Change only weights or places of joints of a skinned GLB; the file is refused when anything else would differ.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
@@ -150,7 +152,7 @@ def brief(schema, notes=True, depth=99):
         size = str(high) + ' x ' if high is not None and low == high else (
             '%s-%s x ' % (low or 0, high) if high is not None else '')
         items = schema.get('items')
-        text = '[' + size + (brief(items, notes, depth - 1) if isinstance(items, dict) else 'any') + ']'
+        text = ('text or ' if 'string' in kinds else '') + '[' + size + (brief(items, notes, depth - 1) if isinstance(items, dict) else 'any') + ']'
     elif 'integer' in kinds or 'number' in kinds:
         low, high = schema.get('minimum'), schema.get('maximum')
         text = 'int' if 'number' not in kinds else 'number' if low is None and high is None else ''
@@ -187,12 +189,13 @@ def _object(schema, notes, depth):
 # --- tools/list -----------------------------------------------------------------------------------------------------
 
 def _short_field(schema):
-    """One top-level field for tools/list: its type, small menus and ranges of counts, and the names inside a nested one."""
+    """One top-level field for tools/list: its type, small menus, ranges of whole numbers, and the names inside a nested one."""
     kind = schema.get('type')
     if kind in ('number', 'integer', 'boolean', 'string') or 'enum' in schema:
-        kept = dict((key, schema[key]) for key in ('type', 'enum', 'minimum', 'maximum') if key in schema)
-        if kind == 'number':        # tool_help and every refusal give these; counts are what a client guesses wrong
-            kept = dict((key, kept[key]) for key in kept if key not in ('minimum', 'maximum'))
+        # the range of a number is in tool_help and in the refusal; that of a count is worth its place here
+        kept = dict((key, schema[key]) for key in ('type', 'enum') + (() if kind == 'number' else ('minimum', 'maximum')) if key in schema)
+        if kept.get('maximum', 0) >= 2 ** 31 - 1:         # any number: nothing to guess wrong
+            kept.pop('maximum')
         if len(str(schema.get('enum', ''))) > 400:
             kept.pop('enum')
         return kept
