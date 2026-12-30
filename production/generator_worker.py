@@ -325,6 +325,7 @@ def field_surface(values_at, depth, start=7, bound=1.005):
             known |= wanted
             wide = around_surface(fine)
         grid = fine
+    grid = firm(grid, max(1, 2 ** (depth - 7)))
     # closed also where the shape touches the edge of the space
     grid = np.pad(grid, 1, constant_values=-1.)
     rim = np.concatenate([grid.take(n, axis).ravel() for axis in range(3) for n in (1, -2)])
@@ -334,6 +335,34 @@ def field_surface(values_at, depth, start=7, bound=1.005):
         raise Refused('the model saw no solid shape in this picture: try another seed or a clearer picture')
     points, triangles, _, _ = measure.marching_cubes(grid, 0.)
     return ((points - 1) / count * 2 - 1) * bound, triangles[:, ::-1]
+
+
+def firm(grid, reach):
+    """A field whose thin walls hold: slits of a cell or two are closed, and walls grow by reach cells into the hollow behind them.
+
+    The model often makes a face as a shell no thicker than a cell, open at the neck.  Marching cubes leaves slits in it and
+    fewer faces tear it.  Hollow is what nothing but a look straight up from below can see; all that shows stays as it is."""
+    from scipy import ndimage
+
+    def spread(mask, cells):
+        out = mask.astype(np.uint8)
+        for axis in range(3):
+            out = ndimage.maximum_filter1d(out, 2 * cells + 1, axis=axis, mode='constant')
+        return out > 0
+    solid = grid > 0
+    if not solid.any():
+        return grid
+    wide = np.pad(solid, 2)
+    shut = solid | ~spread(~spread(wide, 1), 1)[2:-2, 2:-2, 2:-2]
+    seen = np.zeros(grid.shape, bool)
+    for axis, way in ((0, 1), (0, -1), (1, -1), (2, 1), (2, -1)):           # all but from below (y is up)
+        cut = [slice(None)] * 3
+        cut[axis] = slice(None, None, way)
+        cut = tuple(cut)
+        seen[cut] |= ~np.logical_or.accumulate(shut[cut], axis=axis)
+    fill = (shut | spread(shut, reach) & ~seen) & ~solid
+    rim = np.abs(grid[solid & spread(~solid, 1)])
+    return np.where(fill, np.float32(np.median(rim)) if len(rim) else 1, grid)
 
 
 def outward(points, triangles):
@@ -534,7 +563,7 @@ def make_model(home, job, request, status):
     full = len(triangles)
     if full > request['faces']:
         import fast_simplification
-        points, triangles = fast_simplification.simplify(points.astype(np.float32), triangles.astype(np.int32), target_count=request['faces'])
+        points, triangles = fast_simplification.simplify(points.astype(np.float32), triangles.astype(np.int32), target_count=request['faces'], agg=5)       # gentler than its default of 7, which tears thin walls
         points, triangles, more = without_crumbs(points.astype(np.float64), triangles)
         crumbs += more
     if place:                           # a layer of make layers: it knows where it lies in the first picture

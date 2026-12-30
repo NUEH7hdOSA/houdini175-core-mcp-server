@@ -388,6 +388,33 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(len(points), len(every))
         self.assertLess(few, .2 * 129 ** 3)
 
+    def test_a_shell_as_thin_as_a_cell_becomes_a_wall_without_slits(self):
+        """A hollow head, open below: the outside stays, the wall grows inwards, a socket in front stays open."""
+        def shell(p):
+            r = np.linalg.norm(p, axis=1)
+            field = np.maximum(.016 - np.abs(r - .7), .3 - np.linalg.norm(p - [0, 0, .75], axis=1))
+            return np.where((p[:, 1] < -.55) | (np.linalg.norm(p - [0, 0, 1.0], axis=1) < .2), -.01, field).astype(np.float32)
+        with mock.patch.object(gw, 'firm', lambda grid, reach: grid):
+            torn = gw.field_surface(shell, 6, 6)
+        points, triangles = gw.field_surface(shell, 6, 6)
+        euler = lambda p, t: len(np.unique(t)) - .5 * len(t)
+        self.assertEqual(euler(points, triangles), 2)           # one closed wall; without firm it has slits
+        self.assertLess(euler(*torn), -100)
+        radius = np.linalg.norm(points, axis=1)
+        far = (points[:, 1] > -.4) & (points[:, 2] < .3)
+        self.assertLess(radius[far].max(), .7 + 2 / 32.)
+        self.assertGreater((radius[far] < .67).sum(), 100)
+        self.assertGreater(np.linalg.norm(points - [0, 0, 1.0], axis=1).min(), .2 - 2 / 32.)
+        flat = np.full((20, 20, 20), -1., np.float32)
+        flat[3:17, 10, 3:17] = 1
+        self.assertTrue((gw.firm(flat, 2) == flat).all())       # a sheet is no hollow
+        skirt = flat.copy()
+        skirt[3:17, :11, 3:17] = 1
+        skirt[4:16, :10, 4:16] = -1
+        made = gw.firm(skirt, 2) > 0
+        self.assertEqual(made[10, :, 10].nonzero()[0].tolist(), [8, 9, 10])
+        self.assertEqual(made[:, 4, 10].nonzero()[0].tolist(), [3, 4, 5, 14, 15, 16])       # still hollow
+
     def test_crumbs_go_and_the_rest_stands_on_the_ground(self):
         points, triangles = self.ball()
         more = np.concatenate([points, [[5, 5, 5], [5, 6, 5], [6, 5, 5]]])
