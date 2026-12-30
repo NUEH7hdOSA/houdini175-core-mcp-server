@@ -36,6 +36,9 @@ HEAD = (('headwear', 'headwear'), ('face', 'face'), ('irides', 'irides'), ('eyeb
         ('ears', 'ears'), ('earwear', 'earwear'), ('nose', 'nose'), ('mouth', 'mouth'))
 
 
+EXTRAS = {'neckwear', 'tail', 'wings', 'objects', 'headwear', 'eyewear', 'earwear'}      # many figures have none, and the model may draw a ghost of one
+
+
 class Refused(Exception):
     """A reason the person can act on; it reaches the reply as it is."""
 
@@ -191,6 +194,81 @@ def surface_maps(points, triangles, faces, views, side):
         out[k][:, hit] = layers.T
         shown[k] = hit
     return out, shown
+
+
+def sampled(picture, column, row):
+    """Values of a picture (height, width, channels) between its pixels; pixel k spans k to k + 1."""
+    height, width = picture.shape[:2]
+    x, y = (column - .5).clip(0, width - 1.001), (row - .5).clip(0, height - 1.001)
+    i, j = x.astype(int), y.astype(int)
+    u, v = (x - i)[:, None], (y - j)[:, None]
+    return (picture[j, i] * (1 - u) + picture[j, i + 1] * u) * (1 - v) + (picture[j + 1, i] * (1 - u) + picture[j + 1, i + 1] * u) * v
+
+
+def carried(maps, shown, frames, colours, target, box, weights=None):
+    """(the mesh seen from view target in the colours that other views show, 0-1; which pixels one of them saw).
+
+    maps, shown: of surface_maps for all views; colours: {view index: picture}, fitted to the mesh; box: low and high corner of the mesh.
+    Each place takes the views that look at it most squarely; what none sees takes the nearest colour."""
+    from scipy import ndimage
+    low, high = box
+    middle, size = (low + high) / 2, (high - low).max()
+    back = lambda flat, scale: np.stack([flat[0], flat[2], -flat[1]], axis=1) * scale          # from the axes of MV-Adapter to ours
+    hit = shown[target]
+    places = back(maps[target][:3][:, hit] - .5, size) + middle
+    normals = back(maps[target][3:][:, hit] * 2 - 1, 1.)
+    total, share = np.zeros((len(places), 3)), np.zeros(len(places))
+    for k, picture in colours.items():
+        frame, side = frames[k], picture.shape[0]
+        right, up = np.array(frame['right']), np.array(frame['up'])
+        square = (normals @ np.cross(right, up)).clip(0, 1)
+        column, row = (places @ right - frame['left']) / frame['step'], (frame['top'] - places @ up) / frame['step']
+        inside = (column >= 1) & (column < side - 1) & (row >= 1) & (row < side - 1) & (square > .1)
+        i, j = column.clip(0, side - 1).astype(int), row.clip(0, side - 1).astype(int)
+        # seen there, and not something in front of it
+        solid = ndimage.binary_erosion(shown[k], iterations=2)
+        seen = inside & solid[j, i]
+        there = back(maps[k][:3][:, j, i] - .5, size) + middle
+        seen &= np.abs(((there - places) * np.cross(right, up)).sum(axis=1)) < .02 * size
+        weight = np.where(seen, square ** 6 * (weights or {}).get(k, 1.), 0)
+        total += sampled(picture, column, row) * weight[:, None]
+        share += weight
+    out, known = np.ones(shown[target].shape + (3,), np.float32), np.zeros(shown[target].shape, bool)
+    known[hit] = share > 1e-4
+    out[hit] = total / np.maximum(share, 1e-9)[:, None]
+    if known.any():
+        near = ndimage.distance_transform_edt(~known, return_distances=False, return_indices=True)
+        out[hit] = out[tuple(near)][hit]
+    return out.clip(0, 1), known
+
+
+def stretched(picture, source, target, shape):
+    """The part source (bounds) of a picture, resized to fill target in a canvas of shape; its edge colours go on around it."""
+    from PIL import Image
+    left, top, right, bottom = target
+    cut = picture[source[1]:source[3], source[0]:source[2]].astype(np.float32)
+    small = np.stack([np.asarray(Image.fromarray(np.ascontiguousarray(cut[..., k]), 'F').resize((right - left, bottom - top), Image.BICUBIC)) for k in range(cut.shape[2])], axis=2)
+    return np.pad(small, ((top, shape[0] - bottom), (left, shape[1] - right), (0, 0)), mode='edge')
+
+
+def without_ground(mask, colours):
+    """The colours, with those of the nearest solid pixels where there is no subject."""
+    from scipy import ndimage
+    near = ndimage.distance_transform_edt(mask <= .9, return_distances=False, return_indices=True)
+    return colours[tuple(near)]
+
+
+def formed(read, mesh, mask):
+    """Normals with the large forms of a mesh and the small ones read off a picture of it."""
+    from scipy import ndimage
+    solid = (mask > .5).astype(np.float32)
+
+    def soft(values, reach):
+        share = np.maximum(ndimage.gaussian_filter(solid, reach), 1e-4)[..., None]
+        return np.stack([ndimage.gaussian_filter(values[..., k] * solid, reach) for k in range(3)], axis=2) / share
+    side = max(mask.shape)
+    out = soft(mesh, .004 * side) + read - soft(read, .04 * side)
+    return out / np.maximum(np.linalg.norm(out, axis=2, keepdims=True), 1e-6)
 
 
 # ---- the surface of a field -------------------------------------------------------------------------------------------
@@ -473,7 +551,9 @@ def normals_of(home, squares, status):
             found = vae.decode(unet(seen, 999, encoder_hidden_states=nothing, class_labels=task).sample / vae.config.scaling_factor).sample[0]
             found = found.float().movedim(0, -1).cpu().numpy() * np.array([-1, 1, 1], np.float32)       # its x runs to the left
             if not np.isfinite(found).all():
-                raise Refused('the normal model returned no numbers for this picture: try another size')
+                if len(squares) == 1:
+                    raise Refused('the normal model returned no numbers for this picture: try another size')
+                found = np.zeros_like(found) + np.array([0, 0, 1], np.float32)          # flat, rather than losing the work of all others
             out.append(found / np.maximum(np.linalg.norm(found, axis=2, keepdims=True), 1e-6))
     return out
 
@@ -530,7 +610,7 @@ def make_layers(home, job, request, status):
     else:
         unet.to(where)
     vae = AutoencoderKL.from_pretrained(folder, subfolder='vae', torch_dtype=exact).to(where).eval()
-    clear = TransparentVAE.from_pretrained(folder, subfolder='trans_vae', torch_dtype=exact).to(where).eval()
+    clear = TransparentVAE.from_pretrained(folder, subfolder='trans_vae', torch_dtype=torch.float32).to(where).eval()
     clock = DPMSolverMultistepScheduler.from_pretrained(folder, subfolder='scheduler')
 
     def drawn(box, group, name):
@@ -555,7 +635,7 @@ def make_layers(home, job, request, status):
             out = []
             for one in noisy[0] / vae.config.scaling_factor:
                 one = one[None].to(where, exact)
-                found = clear.decoder.model(vae.decode(one).sample * .5 + .5, one)[0].float().clamp(0, 1).movedim(0, -1).cpu().numpy()
+                found = clear.decoder.model((vae.decode(one).sample * .5 + .5).float(), one.float())[0].nan_to_num(0.).clamp(0, 1).movedim(0, -1).cpu().numpy()
                 out.append(np.concatenate([found[..., 1:], found[..., :1] * alpha], axis=2))
         return [unsquared(layer, part.shape, seen) for layer in out]
     everything = [0, 0, mask.shape[1], mask.shape[0]]
@@ -565,6 +645,9 @@ def make_layers(home, job, request, status):
         box = around(in_box(bounds(head), head.shape, everything), everything, .15, mask.shape)
         layers.update((name, (layer, box)) for (_, name), layer in zip(HEAD, drawn(box, 1, 'face')))
     del unet, vae, clear
+    for name, (layer, box) in layers.items():
+        if name in EXTRAS and not shown_in(layer, *cut_out(mask, colours, box)):
+            layers[name] = np.zeros_like(layer), box
     return dict(write_layers(home, job, request, status, layers), device=where, whole=list(whole))
 
 
@@ -574,6 +657,16 @@ def unsquared(layer, shape, seen, fill=FILL):
     canvas = np.zeros((round(shape[0] * fine), round(shape[1] * fine)), np.float32)
     canvas[round(seen[1] * fine):round(seen[3] * fine), round(seen[0] * fine):round(seen[2] * fine)] = 1
     return laid_back(layer, canvas).clip(0, 1)
+
+
+def shown_in(layer, mask, colours, share=.35):
+    """Whether the picture shows this layer: share of its pixels have its colour there.  What a figure does not wear comes out as a grey cloud."""
+    from PIL import Image
+    size = mask.shape[1], mask.shape[0]
+    small = [np.asarray(Image.fromarray(np.ascontiguousarray(layer[..., k]).astype(np.float32), 'F').resize(size, Image.BILINEAR)) for k in range(4)]
+    solid = small[3] > .5
+    alike = (np.abs(np.stack(small[:3], axis=2) - colours).max(axis=2) < .15) & (mask > .5)
+    return solid.any() and alike[solid].mean() >= share
 
 
 def empty(layer):
@@ -679,7 +772,8 @@ def make_views(home, job, request, status):
     where, kind = device()
     if where == 'cpu':
         kind = torch.bfloat16               # as 32-bit numbers the models alone would take some 20 GB
-    side, views, shown = request['size'], request['views'], None
+    side, every, shown = request['size'], request['views'], None
+    views = every[:request.get('drawn', len(every))]            # the image model draws these; the mesh carries their colours to the others
     picture = np.asarray(Image.open(os.path.join(job, 'picture.png')).convert('RGBA'))
     mask, colours = subject(picture, request['background_tolerance'])
     square = framed(within(mask, request['region']), colours, side, .5)
@@ -688,8 +782,9 @@ def make_views(home, job, request, status):
     if request['mesh']:
         points = np.fromfile(os.path.join(job, 'points.bin'), '<f4').reshape(-1, 3).astype(np.float64)
         triangles = np.fromfile(os.path.join(job, 'triangles.bin'), '<u4').reshape(-1, 3).astype(np.int64)
-        faces = np.fromfile(os.path.join(job, 'faces.bin'), '<i4').reshape(len(views), -1)
-        control, shown = surface_maps(points, triangles, faces, request['frames'], side)
+        faces = np.fromfile(os.path.join(job, 'faces.bin'), '<i4').reshape(len(every), -1)
+        maps, shown = surface_maps(points, triangles, faces, request['frames'], side)
+        control = maps[:len(views)]
     else:
         control = direction_maps([v['direction'] for v in views], side)
     status.put('running', 'loading')
@@ -716,11 +811,34 @@ def make_views(home, job, request, status):
                       generator=torch.Generator('cpu').manual_seed(request['seed']), callback_on_step_end=tell).images
     status.put('running', 'saving')
     folder = os.path.join(job, 'artifacts', 'export')
+    images = [image.convert('RGB') for image in images]
+    alphas = None if shown is None else [np.asarray(s, np.float32) for s in shown]
+    own = {}
+    if request.get('own') or len(every) > len(views):
+        fitted = dict((k, np.asarray(image, np.float32) / 255) for k, image in enumerate(images))
+        for k, view in enumerate(every):
+            path = os.path.join(job, 'own_%s.png' % view['name'])
+            if os.path.isfile(path):                            # a picture of the user wins over a drawn one
+                mask, colours = subject(np.asarray(Image.open(path).convert('RGBA')), request['background_tolerance'])
+                colours = without_ground(mask, colours)
+                own[k] = framed(mask, colours, side, 0., 1 / FRAME), framed(mask, np.ones_like(colours), side, 0., 1 / FRAME)[..., 0]
+                fitted[k] = stretched(colours, bounds(mask), bounds(shown[k].astype(np.float32)), (side, side))
+        status.put('running', 'carrying')
+        box = points.min(axis=0), points.max(axis=0)
+        images += [None] * (len(every) - len(views))
+        for k in range(len(every)):
+            if k in own:
+                share = np.maximum(own[k][1], 1e-3)[..., None]
+                images[k], alphas[k] = Image.fromarray(((own[k][0] / share).clip(0, 1) * 255 + .5).astype(np.uint8)), own[k][1]
+            elif k >= len(views):
+                images[k] = Image.fromarray((carried(maps, shown, request['frames'], fitted, k, box, dict((n, 4.) for n in own))[0] * 255 + .5).astype(np.uint8))
+    views = every
+    upright = list(images)
     sheet = Image.new('RGBA' if shown is not None else 'RGB', (side * len(views), side))
     for k, (view, image) in enumerate(zip(views, images)):
-        image = image.convert('RGB')
         if shown is not None:
-            image.putalpha(Image.fromarray(shown[k].astype(np.uint8) * 255))
+            image = image.copy()
+            image.putalpha(Image.fromarray((alphas[k] * 255 + .5).astype(np.uint8)))
             if view['name'] in ('top', 'bottom'):       # drawn with the front the other way round
                 image = image.rotate(180)
         image.save(os.path.join(folder, view['name'] + '.png'))
@@ -733,15 +851,23 @@ def make_views(home, job, request, status):
         if where == 'cuda':
             torch.cuda.empty_cache()
         cuts = []
-        for k, image in enumerate(images):
+        for k, image in enumerate(upright):
             pixels = np.asarray(image.convert('RGBA'))
             if shown is None:
                 cuts.append(subject(pixels, request['background_tolerance']))
             else:
-                cuts.append((shown[k].astype(np.float32), pixels[..., :3] / np.float32(255)))
+                cuts.append((alphas[k], pixels[..., :3] / np.float32(255)))
         squares = [colour * mask[..., None] + 1 - mask[..., None] for mask, colour in cuts]
         sheet = Image.new('RGBA', (side * len(views), side))
         for k, (view, found, (mask, _)) in enumerate(zip(views, normals_of(home, squares, status), cuts)):
+            if shown is not None:
+                frame = request['frames'][k]
+                turned = np.array([frame['right'], frame['up'], np.cross(frame['right'], frame['up'])])
+                flat = maps[k][3:] * 2 - 1
+                mesh = np.einsum('ij,jyx->yxi', turned, np.stack([flat[0], flat[2], -flat[1]]))
+                if k in own:
+                    mesh = stretched(without_ground(shown[k].astype(np.float32), mesh), bounds(shown[k].astype(np.float32)), bounds(mask), mask.shape)
+                found = formed(found, mesh, mask)
             image = as_picture(found, mask)
             if shown is not None and view['name'] in ('top', 'bottom'):
                 image[..., :2] = np.where(mask[..., None] > 0, 255 - image[..., :2], image[..., :2])        # half a turn: right and up change sides

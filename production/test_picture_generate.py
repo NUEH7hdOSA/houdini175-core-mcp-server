@@ -146,6 +146,7 @@ class RunTests(Ready):
         self.assertIn('size and place', piece['use'])
         self.refused('region', make='layers', region=[0, 0, 1, .5])
         self.refused('size', make='layers', size=512)
+        self.refused('steps', make='layers', steps=10)
 
     def test_a_part_or_a_layer_keeps_its_place(self):
         reply = self.run_it(make='model', region=[.2, 0, .8, .4], name='head')
@@ -200,6 +201,23 @@ class RunTests(Ready):
         self.assertEqual(len(faces), 6 * 512 * 512)
         self.assertEqual(set(faces[5 * 512 * 512:]), {-1, 0})       # from below only the floor
         self.assertEqual(set(faces[4 * 512 * 512:5 * 512 * 512]), {-1, 1, 2, 3})
+
+    def test_ten_views_keep_the_pictures_of_the_user(self):
+        made = self.run_it(make='model')
+        model, left = {'job': made['job'], 'sha256': made['files'][0]['sha256']}, self.put('left.png', drawing())
+        reply = self.run_it(make='views', model=model, views=pg.TEN, own={'left': left}, size=512, normals=True)
+        folder = os.path.join(self.runs, reply['job'])
+        with open(os.path.join(folder, 'REQUEST.json')) as source:
+            request = json.load(source)
+        self.assertEqual((request['drawn'], request['own'], len(request['frames'])), (6, ['front', 'left'], 10))
+        self.assertTrue(all(os.path.isfile(os.path.join(folder, 'own_%s.png' % n)) for n in request['own']))
+        self.assertEqual(len(pg._floats(folder, 'faces.bin', 'i')), 10 * 512 * 512)
+        for block in (dict({'sheet': '', 'side': '', 'order': 'front_side_back'}, **reply['paint']), {'sheet': reply['turnaround']['sheet'], 'order': pg.TEN, 'extra': '', 'front': '', 'side': '', 'back': '', 'left': '', 'right': ''}):
+            turnaround_spec.check_pictures(block)
+            self.assertEqual(sorted(turnaround_spec.views_of(block)), sorted(pg.TEN.split('_')))
+        self.refused('own', make='views', own={'left': left})
+        self.refused('own', make='views', model=model, own={'turn45': left})
+        self.refused('views', make='views', views=pg.TEN)
 
     def test_it_goes_on_between_calls_and_can_be_ended(self):
         reply = self.run_it(make='model', seed=1, wait=1)
@@ -337,6 +355,15 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual((len(set(words)), len(set(files))), (24, 24))
         self.assertTrue(all(re.match(r'^[a-z][a-z0-9]{0,9}\Z', name) for name in files))        # normal<name> still fits a picture name
 
+    def test_a_layer_the_picture_does_not_show_is_left_out(self):
+        mask, colours = np.ones((40, 40), np.float32), np.zeros((40, 40, 3), np.float32) + [.8, .2, .2]
+        layer = np.zeros((80, 80, 4), np.float32)
+        layer[20:60, 20:60] = .8, .25, .2, 1
+        self.assertTrue(gw.shown_in(layer, mask, colours))
+        layer[..., :3] = .5
+        self.assertFalse(gw.shown_in(layer, mask, colours))
+        self.assertLessEqual(gw.EXTRAS, set(name for group in (gw.BODY, gw.HEAD) for _, name in group))
+
     def test_a_layer_is_written_without_seams(self):
         job = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, job, True)
@@ -411,6 +438,34 @@ class WorkerTests(unittest.TestCase):
         # in the picture from above, the front of the subject (-y there) is at the upper edge, as the model learned it
         row = np.flatnonzero(shown[4].any(axis=1))[0]
         self.assertLess(control[4][1, row, side // 2], .2)
+
+    def test_a_mesh_carries_colours_to_the_views_between(self):
+        points, triangles = self.ball(5, 4)
+        triangles = gw.outward(points, triangles)
+        points = points * [1, 1.2, .8] + [3, 1, -2]
+        model = look_mesh.Model([tuple(p) for p in points.tolist()], [tuple(t) for t in triangles.tolist()])
+        names, side = pg.TEN.split('_'), 96
+        looks = pg._frames(model, names, side)
+        frames = [{'left': x, 'top': y, 'step': s, 'right': list(v.right), 'up': list(v.up)} for v, x, y, s in looks]
+        maps, shown = gw.surface_maps(points, triangles, np.array([look_mesh.Drawing(model, v, x, y, s, side, side).face for v, x, y, s in looks]), frames, side)
+        places = [m[:3].transpose(1, 2, 0) for m in maps]                   # each place in its own colour, so that a wrong place shows
+        for k in range(6, 10):
+            out, known = gw.carried(maps, shown, frames, dict(enumerate(places[:6])), k, (points.min(axis=0), points.max(axis=0)))
+            self.assertGreater(known[shown[k]].mean(), .97)
+            self.assertLess(np.abs(out - places[k])[known].mean(), .01)
+            self.assertTrue((out[~shown[k]] == 1).all())
+
+    def test_large_forms_come_from_the_mesh_and_small_ones_from_the_picture(self):
+        y, x = np.mgrid[:200, :200]
+        mask = np.ones((200, 200), np.float32)
+        flat = np.zeros((200, 200, 3), np.float32) + [0, 0, 1]
+        tilted = np.zeros((200, 200, 3), np.float32) + [.6, 0, .8]
+        fine = flat + np.stack([.3 * np.sin(x / 2.), 0 * x, 0 * x], axis=2)
+        out = gw.formed(fine, tilted, mask)
+        self.assertAlmostEqual(out[60:140, 60:140, 0].mean(), .6, delta=.05)
+        self.assertGreater(out[60:140, 60:140, 0].std(), .1)
+        wide = gw.stretched(np.arange(12.).reshape(3, 4, 1), (1, 0, 3, 3), (10, 20, 30, 50), (60, 40))
+        self.assertEqual((wide.shape, wide[0, 0, 0], wide[59, 39, 0]), ((60, 40, 1), wide[20, 10, 0], wide[49, 29, 0]))
 
     def test_direction_maps_point_to_the_viewer(self):
         maps = gw.direction_maps([(0, 0), (90, 0), (0, 90)], 4)

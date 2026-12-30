@@ -25,17 +25,18 @@ from compare_skinned import CompareRefused
 
 SETTING = 'BOUNDED_MCP_GENERATOR_DIR'
 RECORD = 'GENERATED.json'
-KEYS = {'make', 'picture', 'model', 'views', 'about', 'seed', 'steps', 'guidance', 'size', 'faces', 'detail', 'height', 'background_tolerance', 'name', 'region', 'whole', 'normals', 'wait'}
-ONLY = {'model': ('views',), 'views': ('views',), 'about': ('views',), 'normals': ('views', 'layers'), 'size': ('views', 'normals', 'layers'), 'steps': ('views', 'model', 'layers'), 'seed': ('views', 'model', 'layers'), 'guidance': ('views', 'model'),
+KEYS = {'make', 'picture', 'model', 'views', 'about', 'seed', 'steps', 'guidance', 'size', 'faces', 'detail', 'height', 'background_tolerance', 'name', 'region', 'whole', 'normals', 'own', 'wait'}
+ONLY = {'model': ('views',), 'own': ('views',), 'views': ('views',), 'about': ('views',), 'normals': ('views', 'layers'), 'size': ('views', 'normals', 'layers'), 'steps': ('views', 'model', 'layers'), 'seed': ('views', 'model', 'layers'), 'guidance': ('views', 'model'),
         'faces': ('model',), 'detail': ('model',), 'height': ('model',), 'name': ('model',), 'whole': ('model',), 'region': ('views', 'normals', 'model')}
 STEPS = {'views': 40, 'model': 50, 'layers': 30, 'normals': 8}         # normals takes one step, whatever stands here
 AROUND = 'front_turn45_left_back_right_turn315'      # the directions the image model was trained with
 ON_MESH = 'front_left_back_right_top_bottom'
+TEN = ON_MESH + '_turn45_turn135_turn225_turn315'     # the image model draws the first six, the mesh carries their colours to the diagonals
 SPIN = re.compile(r'^(?:front|left|back|right|turn(?:[1-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9]))\Z')
 NAME = re.compile(r'^[a-z][a-z0-9_]{0,31}\Z')
 FRONT = re.compile(r'^(?!job_)[A-Za-z0-9][A-Za-z0-9 _-]*\.png\Z', re.I)      # the names paint accepts
 SIZES = (512, 640, 768)
-LAYER_SIZES = (640, 768, 1024, 1280)
+LAYER_SIZES = (768, 1024, 1280)
 MAX_WAIT, MAX_SECONDS = 240, 3 * 3600
 FRAME = 1.1                 # as in generator_worker.py
 WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generator_worker.py')
@@ -79,7 +80,7 @@ def validate(args):
     if not isinstance(about, str) or len(about) > 300 or any(ord(c) < 32 for c in about):
         raise CompareRefused('about', 'needs a short English description of the subject, up to 300 characters')
     spec = {'make': make, 'picture': pv.source(args['picture'], 'picture', pv.PNG, '.png'), 'about': about,
-            'seed': _whole(args, 'seed', 0, 2 ** 31 - 1, 0), 'steps': _whole(args, 'steps', 8, 100, STEPS[make]),
+            'seed': _whole(args, 'seed', 0, 2 ** 31 - 1, 0), 'steps': _whole(args, 'steps', 15 if make == 'layers' else 8, 100, STEPS[make]),
             'guidance': pv.number(args.get('guidance'), 1.01, 15, 3. if make == 'views' else 7., 'guidance'),
             'background_tolerance': pv.number(args.get('background_tolerance'), .01, .4, .06, 'background_tolerance'), 'wait': _whole(args, 'wait', 0, MAX_WAIT, 60), 'region': _region(args.get('region'))}
     if make != 'model':
@@ -95,8 +96,12 @@ def validate(args):
         spec['model'] = pv.model_request(args['model']) if 'model' in args else None
         views = args.get('views', ON_MESH if spec['model'] else AROUND)
         names = views.split('_') if isinstance(views, str) else []
-        if spec['model'] and views != ON_MESH:
-            raise CompareRefused('views', 'are always %s with model: leave views out' % ON_MESH)
+        if spec['model'] and views not in (ON_MESH, TEN):
+            raise CompareRefused('views', 'with model are %s or %s' % (ON_MESH, TEN))
+        spec['own'] = args.get('own', {})
+        if not isinstance(spec['own'], dict) or set(spec['own']) - set(names) or spec['own'] and not spec['model']:
+            raise CompareRefused('own', 'needs {view: picture} for some of the views, and model')
+        spec['own'] = dict((n, pv.source(v, 'own.' + n, pv.PNG, '.png')) for n, v in sorted(spec['own'].items()))
         if not spec['model'] and (not 2 <= len(names) <= 6 or len(set(names)) != len(names) or not all(SPIN.match(n) for n in names)):
             raise CompareRefused('views', 'needs 2 to 6 different directions around the subject joined by _, of front, left, back, right and turn<degrees>, such as ' + AROUND)
         spec['views'] = names
@@ -116,13 +121,15 @@ def tool_schema():
         'picture': {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'properties': source,
                     'description': 'one PNG with the whole subject once, from the front, on a plain or transparent background'},
         'model': dict(props['model'], description='views only: a finished mesh of the subject (upright, facing +z); the pictures then follow its form and fit it exactly, ready for paint'),
-        'views': {'type': 'string', 'maxLength': 80, 'default': AROUND, 'description': 'views without model: 2 to 6 of front, left, back, right, turn<degrees> joined by _ ; the default works best'},
+        'views': {'type': 'string', 'maxLength': 80, 'default': AROUND, 'description': 'with model: %s for ten (diagonals too), else six; without model: 2 to 6 of front, left, back, right, turn<degrees> joined by _ ; the default works best' % TEN},
+        'own': {'type': 'object', 'additionalProperties': False, 'properties': dict((n, {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'properties': source}) for n in TEN.split('_')),
+                'description': 'views with model: your own pictures of the same subject from other sides, {view: picture}; they are kept as they are and win over drawn ones (front: picture)'},
         'normals': {'type': 'boolean', 'default': False, 'description': 'views, layers: a normal map of every picture too; of views also the sheet of them for turnaround_body'},
         'about': {'type': 'string', 'maxLength': 300, 'description': 'views: what it is, in English, such as "a girl in a blue coat, short hair"'},
         'seed': {'type': 'integer', 'minimum': 0, 'maximum': 2 ** 31 - 1, 'default': 0, 'description': 'another number gives another result'},
-        'steps': {'type': 'integer', 'minimum': 8, 'maximum': 100, 'description': 'default 40 for views, 30 for layers, 50 for model; fewer is faster and rougher'},
+        'steps': {'type': 'integer', 'minimum': 8, 'maximum': 100, 'description': 'default 40 for views, 30 for layers, 50 for model; fewer (layers: at least 15) is faster and rougher'},
         'guidance': {'type': 'number', 'minimum': 1.01, 'maximum': 15, 'description': 'how strictly it follows the picture and text; default 3 for views, 7 for model'},
-        'size': {'type': 'integer', 'enum': sorted(set(SIZES + LAYER_SIZES)), 'description': 'views (512, 640, 768): side of each picture; layers (640 to 1280, default 1024): how large figure and head are drawn; normals: how large the model sees it; smaller needs less GPU memory'},
+        'size': {'type': 'integer', 'enum': sorted(set(SIZES + LAYER_SIZES)), 'description': 'views (512, 640, 768): side of each picture; layers (768 to 1280, default 1024): how large figure and head are drawn; normals: how large the model sees it; smaller needs less GPU memory'},
         'faces': {'type': 'integer', 'minimum': 500, 'maximum': 200000, 'default': 12000, 'description': 'model: about how many triangles; sop_graph_job takes up to 20000 points per node'},
         'detail': {'type': 'integer', 'minimum': 7, 'maximum': 9, 'default': 9, 'description': 'model: fineness of the surface search; 8 is faster'},
         'height': {'type': 'number', 'minimum': .001, 'maximum': 1000, 'default': 1.7, 'description': 'model: metres from bottom to top, of the whole figure also with region or whole'},
@@ -224,7 +231,7 @@ def _begin(spec, args, runs, import_folder):
             raise CompareRefused('whole', '%s: %s' % (whole_label, refused))
         if (drawn.width, drawn.height) != (look.width, look.height):
             raise CompareRefused('whole', 'is %d x %d, picture is %d x %d: both need the same canvas' % (drawn.width, drawn.height, look.width, look.height))
-    request = dict((k, v) for k, v in spec.items() if k not in ('picture', 'model', 'whole', 'wait'))
+    request = dict((k, v) for k, v in spec.items() if k not in ('picture', 'model', 'whole', 'own', 'wait'))
     if spec['make'] == 'model' and whole is None:
         request['place'] = _layer_place(spec['picture'], runs)
     model = None
@@ -234,6 +241,16 @@ def _begin(spec, args, runs, import_folder):
         if spec['model']:
             model, model_label = pv.load_model(spec['model'], runs, import_folder)
             frames = _frames(model, spec['views'], spec['size'])
+            request['drawn'] = 6
+            own = dict(((n, _file_bytes(v, 'own.' + n, runs, import_folder)) for n, v in spec['own'].items()))
+            if spec['own'] or len(spec['views']) > 6:
+                own.setdefault('front', (data, label))
+            for name, (picture, named) in own.items():
+                try:
+                    look_mesh.Picture(picture)
+                except look_mesh.LookError as refused:
+                    raise CompareRefused('own.' + name, '%s: %s' % (named, refused))
+            request['own'] = sorted(own)
             request['frames'] = [{'left': x, 'top': y, 'step': s, 'right': list(v.right), 'up': list(v.up)} for v, x, y, s in frames]
         elif '_'.join(spec['views']) != AROUND:
             warnings.append('the image model learned the directions %s: others are less certain' % AROUND)
@@ -248,6 +265,9 @@ def _begin(spec, args, runs, import_folder):
         for view, x, y, s in frames:
             faces.extend(look_mesh.Drawing(model, view, x, y, s, spec['size'], spec['size']).face)
         _dump(folder, 'faces.bin', 'i', faces)
+        for name, (picture, _) in own.items():
+            with open(os.path.join(folder, 'own_%s.png' % name), 'xb') as out:
+                out.write(picture)
     with open(os.path.join(folder, 'picture.png'), 'xb') as out:
         out.write(data)
     if whole is not None:
@@ -389,10 +409,11 @@ def _smaller(data, width):
 def _paint(job, names, picture):
     """The paint block for the mesh of these views; the front from the user's own picture where paint can read it."""
     own = picture['file'] if 'file' in picture and FRONT.match(picture['file']) else None
-    block = dict((n, 'job_%s_%s.png' % (job, n)) for n in names if n not in ('top', 'bottom'))
+    sides = ('front', 'left', 'back', 'right')
+    block = dict((n, 'job_%s_%s.png' % (job, n)) for n in names if n in sides)
     if own:
         block['front'] = own
-    return dict(block, extra=','.join('%s=job_%s_%s.png' % (n, job, n) for n in names if n in ('top', 'bottom')))
+    return dict(block, extra=','.join('%s=job_%s_%s.png' % (n, job, n) for n in names if n not in sides))
 
 
 def _finish(folder, job, status):
@@ -452,7 +473,7 @@ def _finish(folder, job, status):
                 shown = _smaller(data, 1200)
         reply.update(order='_'.join(names), sheet='job_%s_sheet.png' % job)
         if request['mesh']:
-            reply['paint'] = _paint(job, names, {} if request.get('region') else asked['arguments']['picture'])
+            reply['paint'] = _paint(job, names, {} if request.get('region') or request.get('own') else asked['arguments']['picture'])
         if maps:
             reply['turnaround'] = {'sheet': 'job_%s_sheetnormals.png' % job, 'order': '_'.join(names)}
         use = ('Look at the pictures: the same subject in all of them? Else another seed. paint is the ready paint block of sop_graph_job for this mesh (its front is your picture, whose face is better than a drawn one); without a mesh sheet and order go there; '
