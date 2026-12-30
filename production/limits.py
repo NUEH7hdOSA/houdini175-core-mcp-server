@@ -84,6 +84,7 @@ def limits():
     import surface_fit
     import turnaround_spec
     import uv_view
+    import variation_check
     import vex_policy
     import review_mesh
     import review_store
@@ -147,6 +148,8 @@ def limits():
         'mesh_deform': {'points': look_mesh.MAX_VERTICES, 'triangles': look_mesh.MAX_TRIANGLES, 'bytes_per_file': compare_skinned.MAX_BYTES, 'edits': mesh_deform.MAX_EDITS,
                         'points_of_a_part_for_houdini': mesh_deform.HOUDINI_POINTS},
         'mesh_untangle': {'triangles': mesh_untangle.MAX_TRIANGLES, 'rounds': mesh_untangle.MAX_ROUNDS},
+        'variation_check': {'states': variation_check.MAX_STATES, 'expressions': variation_check.MAX_EXPRESSIONS, 'states_x_expressions': variation_check.MAX_ROWS,
+                            'triangles_per_file': variation_check.MAX_TRIANGLES, 'triangles_per_crossings_check': variation_check.MAX_REGION, 'seconds_until_last_row': variation_check.SECONDS},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,
                                'pixels_all_images': measurement_report.MAX_TOTAL_PIXELS},
