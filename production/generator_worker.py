@@ -229,6 +229,70 @@ def without_crumbs(points, triangles, share=.002):
     return points[used], fresh.reshape(-1, 3), int(((sizes > 0) & ~keep).sum())
 
 
+def neighbours(points, triangles):
+    """(pairs of sides that bound the same solid where two faces meet, the same where more meet).  Side 3 * f + k runs from corner k of face f."""
+    start, end = triangles.reshape(-1), triangles[:, [1, 2, 0]].reshape(-1)
+    low, high = np.minimum(start, end), np.maximum(start, end)
+    order = np.lexsort((high, low))
+    first = np.flatnonzero(np.r_[True, (np.diff(low[order]) != 0) | (np.diff(high[order]) != 0)])
+    size, crowded = np.diff(np.r_[first, len(order)]), []
+    plain = first[size == 2]
+    for begin, many in zip(first[size > 2], size[size > 2]):
+        sides = order[begin:begin + many]
+        a, b = points[low[sides[0]]], points[high[sides[0]]]
+        axis = (b - a) / max(np.linalg.norm(b - a), 1e-30)
+        across = np.cross(axis, np.eye(3)[np.abs(axis).argmin()])
+        across /= max(np.linalg.norm(across), 1e-30)
+        apex = points[triangles[sides // 3, (sides + 2) % 3]] - a
+        around = sides[np.argsort(np.arctan2(apex @ np.cross(axis, across), apex @ across))]
+        behind = [n for n in range(many) if start[around[n]] == low[around[n]]]      # their solid lies behind them in this turn, that of the others ahead
+        for n in sorted(set(range(many)) - set(behind)):
+            if behind:
+                other = min(behind, key=lambda m: (m - n) % many)
+                behind.remove(other)
+                crowded.append((around[n], around[other]))
+    return np.stack([order[plain], order[plain + 1]], axis=1), np.array(crowded, np.int64).reshape(-1, 2)
+
+
+def parted(points, triangles):
+    """(points, triangles) with every edge between two faces: where walls touch along an edge or in a point, each gets
+    points of its own.  Fewer faces make thin parts, such as the folds of a skirt, touch; the shape stays as it is."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    after = lambda side: side // 3 * 3 + (side + 1) % 3
+    for _ in range(20):
+        plain, crowded = neighbours(points, triangles)
+        pairs, start = np.concatenate([plain, crowded]), triangles.reshape(-1)
+        one, two = pairs[:, 0], pairs[:, 1]
+        same = start[one] == start[two]                 # only where the faces are not turned alike
+        left = np.concatenate([one, after(one)])
+        right = np.concatenate([np.where(same, two, after(two)), np.where(same, after(two), two)])
+        _, group = connected_components(coo_matrix((np.ones(len(left), np.int8), (left, right)), shape=(len(start),) * 2), directed=False)
+        _, corner, fresh = np.unique(group, return_index=True, return_inverse=True)
+        points, triangles = points[start[corner]], fresh.reshape(-1, 3)
+        # walls that also hang together around both ends of such an edge: a point of its own in the middle of each
+        _, crowded = neighbours(points, triangles)
+        if not len(crowded):
+            break
+        busy, middle, more = set(), [], []
+        triangles = triangles.copy()
+        for pair in crowded:
+            faces = pair // 3
+            if faces[0] == faces[1] or busy & set(faces.tolist()):
+                continue
+            busy |= set(faces.tolist())
+            a, b = triangles[faces[0], pair[0] % 3], triangles[faces[0], (pair[0] + 1) % 3]
+            fresh_point = len(points) + len(middle)
+            middle.append((points[a] + points[b]) / 2)
+            for face, k in zip(faces, pair % 3):
+                half = triangles[face].copy()
+                half[k] = fresh_point
+                more.append(half)
+                triangles[face, (k + 1) % 3] = fresh_point
+        points, triangles = np.concatenate([points, middle]), np.concatenate([triangles, more])
+    return points, triangles
+
+
 def stood_up(points, height):
     """Feet at y = 0, in the middle of x and z, height metres tall."""
     low, high = points.min(axis=0), points.max(axis=0)
@@ -291,7 +355,7 @@ def make_model(home, job, request, status):
         points, triangles, more = without_crumbs(points.astype(np.float64), triangles)
         crumbs += more
     points = stood_up(points, request['height'])
-    triangles = outward(points, triangles)
+    points, triangles = parted(points, outward(points, triangles))
     np.asarray(points, '<f4').tofile(os.path.join(job, 'points.bin'))
     np.asarray(triangles, '<u4').tofile(os.path.join(job, 'triangles.bin'))
     return {'faces_before': full, 'crumbs_removed': crumbs, 'device': where}

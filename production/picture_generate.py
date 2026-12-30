@@ -31,6 +31,7 @@ AROUND = 'front_turn45_left_back_right_turn315'      # the directions the image 
 ON_MESH = 'front_left_back_right_top_bottom'
 SPIN = re.compile(r'^(?:front|left|back|right|turn(?:[1-9]|[1-9][0-9]|[12][0-9]{2}|3[0-5][0-9]))\Z')
 NAME = re.compile(r'^[a-z][a-z0-9_]{0,31}\Z')
+FRONT = re.compile(r'^(?!job_)[A-Za-z0-9][A-Za-z0-9 _-]*\.png\Z', re.I)      # the names paint accepts
 SIZES = (512, 640, 768)
 MAX_WAIT, MAX_SECONDS = 240, 3 * 3600
 FRAME = 1.1                 # as in generator_worker.py
@@ -327,6 +328,15 @@ def _smaller(data, width):
     return encode(len(r[0]), rows)
 
 
+def _paint(job, names, picture):
+    """The paint block for the mesh of these views; the front from the user's own picture where paint can read it."""
+    own = picture['file'] if 'file' in picture and FRONT.match(picture['file']) else None
+    block = dict((n, 'job_%s_%s.png' % (job, n)) for n in names if n not in ('top', 'bottom'))
+    if own:
+        block['front'] = own
+    return dict(block, extra=','.join('%s=job_%s_%s.png' % (n, job, n) for n in names if n in ('top', 'bottom')))
+
+
 def _finish(folder, job, status):
     """The files of a finished worker, read back, recorded and described."""
     with open(os.path.join(folder, 'ASKED.json'), encoding='utf-8') as source:
@@ -358,7 +368,9 @@ def _finish(folder, job, status):
             if name == 'sheet':
                 shown = _smaller(data, 1200)
         reply.update(order='_'.join(names), sheet='job_%s_sheet.png' % job)
-        use = ('Look at the pictures: the same subject in all of them? Else another seed. sheet and order go as they are into the paint block of sop_graph_job (single views there: job_<job>_<view>.png); '
+        if request['mesh']:
+            reply['paint'] = _paint(job, names, asked['arguments']['picture'])
+        use = ('Look at the pictures: the same subject in all of them? Else another seed. paint is the ready paint block of sop_graph_job for this mesh (its front is your picture, whose face is better than a drawn one); without a mesh sheet and order go there; '
                '{job, sha256} is a picture of picture_compare and picture_fit. These are colours, not normals: not for turnaround_body.')
     record = dict(files[0], files=files, request=asked['arguments'])
     with open(os.path.join(folder, RECORD + '.new'), 'w', encoding='utf-8') as out:

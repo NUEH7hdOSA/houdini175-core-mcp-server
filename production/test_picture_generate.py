@@ -140,6 +140,11 @@ class RunTests(Ready):
         made = self.run_it(make='model')
         reply = self.run_it(make='views', model={'job': made['job'], 'sha256': made['files'][0]['sha256']}, size=512)
         self.assertEqual(reply['order'], pg.ON_MESH)
+        block = dict({'sheet': '', 'side': '', 'order': 'front_side_back'}, **reply['paint'])
+        turnaround_spec.check_pictures(block)
+        self.assertRegex(block['extra'], turnaround_spec.EXTRA)
+        self.assertEqual((block['front'], sorted(turnaround_spec.views_of(block))), ('figure.png', ['back', 'bottom', 'front', 'left', 'right', 'top']))
+        self.assertEqual(pg._paint('a' * 32, ['front', 'top'], {'job': 'b' * 32})['front'], 'job_%s_front.png' % ('a' * 32))
         folder = os.path.join(self.runs, reply['job'])
         faces = pg._floats(folder, 'faces.bin', 'i')
         self.assertEqual(len(faces), 6 * 512 * 512)
@@ -259,6 +264,28 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual((len(kept), len(faces), crumbs), (len(points), len(triangles), 1))
         stood = gw.stood_up(kept, 1.7)
         np.testing.assert_allclose((stood.min(axis=0)[1], stood.max(axis=0)[1]), (0, 1.7), atol=1e-9)
+
+    def test_touching_walls_are_parted(self):
+        def boxes(*corners):
+            points, faces = [], []
+            for x, y, z in corners:
+                n = len(points)
+                points += [(x + a, y + b, z + c) for a in (0, 1) for b in (0, 1) for c in (0, 1)]
+                for q in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+                    faces += [[n + q[0], n + q[1], n + q[2]], [n + q[0], n + q[2], n + q[3]]]
+            points, same = np.unique(np.array(points, float), axis=0, return_inverse=True)
+            return points, same.reshape(-1)[np.array(faces)]
+        # two boxes share an edge, a third touches in one corner only
+        points, triangles = boxes((0, 0, 0), (1, 1, 0), (2, 2, 1))
+        triangles = gw.outward(points, triangles)
+        fresh, faces = gw.parted(points, triangles)
+        self.assertEqual((len(points), len(fresh)), (21, 24))
+        np.testing.assert_array_equal(fresh[faces], points[triangles])
+        self.assertEqual(gw.without_crumbs(fresh, faces, 1)[2], 3)          # three pieces now
+        edges = np.sort(np.concatenate([faces[:, [0, 1]], faces[:, [1, 2]], faces[:, [2, 0]]]), axis=1)
+        self.assertEqual(set(np.unique(edges, axis=0, return_counts=True)[1]), {2})
+        whole = self.ball()
+        self.assertEqual(len(gw.parted(*whole)[0]), len(whole[0]))
 
     def test_each_pixel_of_a_mesh_looks_at_the_viewer(self):
         """The server draws the frames, the worker reads them: both must mean the same directions."""
