@@ -19,6 +19,8 @@ def failure_text(failure):
     return text + failure_note(getattr(failure, 'failed_stage', None))
 
 def _failure_text(failure):
+    if getattr(failure, 'before_worker', False):
+        return 'Nothing was started: ' + str(failure)[:600].rstrip(' .') + '. Correct the request and send it again; it did not count as a job.'
     if getattr(failure, 'vex_error', None):
         return f'{JOB_FAILURE} Job ID: {failure.job_id}. {failure.vex_error}. Nothing was delivered; fix the VEX and send a new job.'
     if getattr(failure, 'hda_error', None):
@@ -627,6 +629,7 @@ class ProductionServer(Server):
    if counted:self.jobs-=1
    result={'content':[{'type':'text','text':failure_text(busy)}],'isError':True}
   except Exception as failure:
+   if counted and getattr(failure,'before_worker',False):self.jobs-=1
    if name in LIST_TOOLS:
     from server_status import LibraryUnavailable as Missing, ACTIONS
     result={'content':[{'type':'text','text':refusal_text(Missing(LIST_TOOLS[name],'scan_failed',ACTIONS['scan_failed']),name)}],'isError':True}
