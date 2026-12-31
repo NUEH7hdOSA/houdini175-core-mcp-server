@@ -1,7 +1,10 @@
 import base64
 import json
 import os
+import re
+import shutil
 import struct
+import subprocess
 import unittest
 import urllib.request
 from unittest import mock
@@ -112,7 +115,7 @@ class PageTests(ToolCase):
 
     def test_page_and_mesh(self):
         page = self.fetch().decode()
-        for mark in ('@NONCE@', '@SCRIPT@', '@VIEW3D@'):
+        for mark in ('@NONCE@', '@SCRIPT@', '@VIEW3D@', '@OFFLINE@', '@DATA@', '@POLICY@'):
             self.assertNotIn(mark, page)
         data = self.fetch('mesh')
         size, = struct.unpack('<I', data[:4])
@@ -142,6 +145,63 @@ class ServerTests(unittest.TestCase):
         server.handle({'jsonrpc': '2.0', 'method': 'notifications/initialized'})
         reply = server.handle({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call', 'params': {'name': 'review_read', 'arguments': {'review': 'x'}}})
         self.assertEqual((reply['error']['code'], reply['error']['data']['path'], calls), (-32602, 'review', []))
+
+
+class OfflinePageTests(ToolCase):
+    """The page as one file: it holds the review, and its answers are those of the store."""
+
+    def page(self, review):
+        reply = self.call('review_export', review=review, page=True)
+        self.assertIsNone(reply['data'])
+        with open(os.path.join(self.root, review, 'review.html'), encoding='utf-8') as page:
+            text = page.read()
+        return text, dict(re.findall(r'<script type="application/json" id="([^"]+)">(.*?)</script>', text, re.S))
+
+    def test_the_file(self):
+        review = self.open()['review']
+        rs.edit(review, [{'op': 'note_add', 'text': '</script><b>', 'at': [0, .5, 0], 'picture': JPEG}], rs.PERSON, root=self.root)
+        text, blocks = self.page(review)
+        self.assertIn("default-src 'none'", text)
+        self.assertNotRegex(text, r'@(NONCE|SCRIPT|VIEW3D|OFFLINE|DATA|POLICY)@')
+        state = json.loads(blocks['review-state'])
+        self.assertEqual((state['review'], state['notes'][0]['text']), (review, '</script><b>'))
+        self.assertTrue(state['notes'][0]['picture'].startswith('data:image/jpeg;base64,'))
+        self.assertEqual(base64.b64decode(blocks['review-mesh']), mr.Page(review, self.root).get('mesh')[1])
+
+    @unittest.skipUnless(shutil.which('node'), 'needs node')
+    def test_written_on_another_computer_and_read_back(self):
+        review = self.open()['review']
+        rs.edit(review, [{'op': 'note_add', 'text': 'first', 'at': [0, .5, 0]}], rs.PERSON, root=self.root)
+        _, blocks = self.page(review)
+        ops = [{'op': 'part_add', 'name': 'Left box'}, {'op': 'part_add', 'name': '右'}, {'op': 'assign', 'part': 'Left_box', 'where': {'piece_at': [0, .5, 0]}},
+               {'op': 'assign', 'part': 'part_1', 'where': {'smooth_at': [3, .5, 0], 'angle': 30}},
+               {'op': 'spread', 'seeds': [{'part': 'part_1', 'at': [3, .5, 0]}], 'overwrite': False},
+               {'op': 'note_edit', 'note': 1, 'reply': 'yes', 'status': 'closed'},
+               {'op': 'note_add', 'text': 'second', 'at': [3, .6, .1], 'picture': JPEG, 'view': {'eye': [0, 0, 9], 'target': [0, 0, 0]}},
+               {'op': 'note_add', 'text': 'patch', 'where': {'faces': [[2, 2]]}}]
+        script = 'const B = %s; globalThis.document = {getElementById: function (i) { return B[i] ? {textContent: B[i]} : null; }};\n%s\n' % (
+            json.dumps(blocks), mr.read_asset('review_offline.js'))
+        script += ('localReview.ask("ops", {ops: %s}).then(function () { return localReview.ask("file"); }).then(function (v) { process.stdout.write(v.text); }, '
+                   'function (e) { console.error(e.message); process.exit(1); });' % json.dumps(ops))
+        saved = json.loads(subprocess.run(['node', '-'], input=script.encode('utf-8'), stdout=subprocess.PIPE, check=True, timeout=30).stdout.decode('utf-8'))
+        # the same operations by the store, on a copy
+        state = rs.load(review, self.root)
+        work = rs.Work(state, rs.mesh_of(state, rs.folder_of(review, self.root)), 'x')
+        rs.run_ops(work, ops)
+        work.finish()
+        here = rs.document(state)
+        self.assertEqual(saved['parts'], here['parts'])
+        for a, b in zip(saved['notes'], here['notes']):
+            self.assertEqual([a.get(k) for k in ('kind', 'status', 'text', 'at', 'normal', 'faces')], [b.get(k) for k in ('kind', 'status', 'text', 'at', 'normal', 'faces')])
+        # somebody adds a note here before the file comes back
+        rs.edit(review, [{'op': 'note_add', 'text': 'meanwhile', 'at': [0, -.5, 0]}], rs.PERSON, root=self.root)
+        done = self.call('review_import', data=saved)
+        self.assertEqual((done['review'], done['imported']['added'], done['imported']['conflicts']), (review, 4, []))
+        state = rs.load(review, self.root)
+        self.assertEqual([n['text'] for n in state['notes']], ['first', 'meanwhile', 'second', 'patch'])
+        self.assertEqual((state['notes'][0]['status'], state['notes'][0]['replies'][0]['by'], state['notes'][2]['by']), ('closed', 'person (file)', 'person (file)'))
+        self.assertIsNotNone(rs.load(review, self.root)['notes'][2]['picture'])
+        self.assertEqual(self.call('review_import', data=saved)['imported']['added'], 0)
 
 
 if __name__ == '__main__':

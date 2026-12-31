@@ -376,6 +376,12 @@ skeleton_check.py
 test_skeleton_check.py
 motion_contacts.py
 test_motion_contacts.py
+motion_view.py
+motion_view.html
+motion_view.css
+motion_view.js
+test_motion_view.py
+review_offline.js
 skin_update.py
 test_skin_update.py
 clothes_exact.py

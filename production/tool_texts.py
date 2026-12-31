@@ -54,7 +54,7 @@ SHORT = {
     'motion_check': 'Pose a skinned GLB through a motion; measure ground contact, turned faces and joint limits.',
     'measurement_report': 'Tie outside measurements to files by SHA-256 and count pixel differences of PNG pairs.',
     'clothes_check': 'Find where clothes break through the moving body of a skinned GLB, and fix it; openings, crossing faces, distances, re-check of changed parts.',
-    'clothes_fit': 'Move clothes that cut into the body outwards, at rest and through motions, by reshaping them at rest.',
+    'clothes_fit': 'Move clothes that cut into the body outwards, at rest and through motions, by reshaping them at rest. body, motions as clothes_check.',
     'weights_check': 'Find skin weights that tear or drag a skinned GLB when it moves, and repair the certain ones.',
     'section_loft': 'Closed surface with uv through a series of cross-sections (torso, sleeve, horn, petal).',
     'parts_check': 'Check many .obj/.stl files at once (closed, facing, size) and split them into jobs that fit.',
@@ -71,16 +71,17 @@ SHORT = {
                        'attached parts, eyes that must close (also in combinations), spring-bone colliders.',
     'array_changes': 'Return only the rows of arrays that differ between two versions of a .glb or .obj, and confirm that everything else is the same.',
     'skeleton_check': 'Find joints of clothes and ornaments whose name, parent or rest place does not fit the body skeleton, and the meshes that suffer.',
-    'motion_contacts': 'Find parts of a moving character that go through each other: per pair the worst moment, depth and face numbers.',
+    'motion_contacts': 'Find parts of a moving character that go through each other: per pair the worst moment, depth and face numbers. motions, joints as clothes_check.',
     'skin_update': 'Change only weights or places of joints of a skinned GLB; the file is refused when anything else would differ.',
+    'motion_view': 'Page for the user: plays motions, colours where clothes go through the body, takes notes. Fields as clothes_check.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
     'review_read': 'Read the notes and named parts of a review.',
     'review_edit': 'Change notes and parts of a review; ops run all or none.',
     'review_carry': 'Put a review on a new version of its model.',
-    'review_export': 'Write a review as one JSON file.',
-    'review_import': 'Read an edited review JSON back.',
+    'review_export': 'Write a review as JSON; page: also as HTML for other computers.',
+    'review_import': 'Read back an edited review JSON or notes of motion_view.',
     'cop2_soil_job': 'Fixed 128 px COP2 soil texture sample.',
     'textured_soil_job': 'Fixed UV box or ground with the soil texture sample.',
 }
@@ -187,6 +188,9 @@ def _object(schema, notes, depth):
 
 # --- tools/list -----------------------------------------------------------------------------------------------------
 
+SAME_FIELDS = dict(dict.fromkeys(('motion_view', 'motion_contacts', 'clothes_fit'), 'clothes_check'), assembly_estimate='assembly_job')     # their short texts say so
+
+
 def _short_field(schema):
     """One top-level field for tools/list: its type, small menus, ranges of whole numbers, and the names inside a nested one."""
     kind = schema.get('type')
@@ -218,12 +222,21 @@ def short_schema(schema):
     return out
 
 
+def _without_repeats(schema, other):
+    """The same fields of another tool of the list are explained there: here only their types."""
+    return dict(schema, properties=dict((name, dict((k, v) for k, v in field.items() if k != 'description') if field == other['properties'].get(name) else field)
+                                        for name, field in schema['properties'].items()))
+
+
 def short_catalog(catalog):
     """The tools/list entries with short texts; names stay, and annotations that say more than the default of the protocol."""
-    out = []
+    out, known = [], {}
     for tool in catalog:
         text = SHORT.get(tool['name']) or first_sentence(tool['description'])
         entry = dict(tool, description=text, inputSchema=short_schema(tool['inputSchema']))
+        known[tool['name']] = entry['inputSchema']
+        if SAME_FIELDS.get(tool['name']) in known:
+            entry['inputSchema'] = _without_repeats(entry['inputSchema'], known[SAME_FIELDS[tool['name']]])
         if 'annotations' in tool:
             entry['annotations'] = dict((k, v) for k, v in tool['annotations'].items() if UNSAID.get(k) is not v)
         out.append(entry)

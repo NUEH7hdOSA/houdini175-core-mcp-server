@@ -88,6 +88,7 @@ def limits():
     import array_changes
     import skeleton_check
     import motion_contacts
+    import motion_view
     import skin_update
     import clothes_exact
     import vex_policy
@@ -165,6 +166,7 @@ def limits():
         'review_open': {'faces': review_mesh.MAX_FACES, 'points': review_mesh.MAX_POINTS, 'model_bytes': review_store.MAX_MODEL,
                          'parts': review_store.MAX_PARTS, 'notes': review_store.MAX_NOTES, 'note_characters': review_store.MAX_TEXT,
                          'operations_per_call': review_store.MAX_OPS, 'reviews': review_store.MAX_REVIEWS},
+        'motion_view': {'places_on_the_page': motion_view.MAX_PLACES},
         'uv_view': {'triangles': uv_view.MAX_FACES, 'meshes': uv_view.MAX_PARTS},
         'hip_edit_job': {'edits': hip_edit.MAX_EDITS, 'seconds': LONG_SECONDS},
         'hip_rig_job': {'chains': assembly_chains.MAX_CHAINS, 'bones': assembly_chains.MAX_ADDED_BONES,
