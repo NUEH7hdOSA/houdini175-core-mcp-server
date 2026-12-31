@@ -12,6 +12,7 @@ main.motion { grid-template-columns: minmax(0, 1fr) 340px; }
 #ring { position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); pointer-events: none; }
 #ring[hidden] { display: none; }
 .ramp-box { position: absolute; right: 12px; bottom: 8px; display: flex; gap: 6px; align-items: center; color: var(--soft); font-size: 12px; pointer-events: none; }
+#hint, .ramp-box { padding: 3px 8px; border-radius: 4px; background: rgba(20, 22, 26, .82); color: var(--text); }      /* stays readable over a bright model */
 .ramp-box[hidden] { display: none; }
 .depth { width: 90px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, #ffd650, #ff8c28, #e6281e); }
 .side { display: flex; flex-direction: column; min-height: 0; background: var(--back); padding: 12px 0 0; }
