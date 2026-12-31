@@ -11,7 +11,7 @@ HFS = pathlib.Path(os.environ.get('ProgramFiles') or r'C:\Program Files') / 'Sid
 
 # Tools that start Houdini when they run; every other tool works on any computer.
 HOUDINI_TOOLS = ('sop_graph_job', 'cop2_soil_job', 'textured_soil_job', 'inspect_assembly', 'hip_inspect_job',
-                 'hip_edit_job', 'hip_rig_job', 'cloth_motion_job', 'assembly_job', 'assembly_controls_job',
+                 'hip_edit_job', 'hip_rig_job', 'cloth_motion_job', 'water_job', 'assembly_job', 'assembly_controls_job',
                  'hda_library_job')
 
 ACTIONS = {

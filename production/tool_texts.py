@@ -50,6 +50,7 @@ SHORT = {
     'hip_edit_job': 'Change parms in a copy of one .hip and check them.',
     'hip_rig_job': 'Add bone chains and weights to the rig in a copy of one .hip.',
     'cloth_motion_job': 'Simulate a skirt or cape over the moving body; gives a GLB with cloth bones. Fields as clothes_check.',
+    'water_job': 'Water: net of light (PNG loop), drops, sticky threads (GLB).',
     'compare_skinned': 'Compare two skinned GLBs: shape, joints, weights.',
     'compare_rebind': 'Check that a skin was only bound again to moved bones.',
     'motion_check': 'Pose a skinned GLB through a motion: ground contact, turned faces, joint limits.',

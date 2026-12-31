@@ -22,8 +22,8 @@ START = (
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
         'inspect_assembly; proportions: assembly_controls_job\n'
         '- check: compare_skinned, compare_rebind, motion_check, measurement_report; weights: '
-        'weights_check; diff: array_changes; edit skin: skin_update; joints: skeleton_check; contact: motion_contacts, projection_check; self-cut: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts: cloth_motion_job; cords: cord_motion; sound: motion_sound\n'
-        '- pictures: model_look, picture_compare, picture_fit, picture_trace; hair_locks; section_loft; parts_check; bones: character_rig; swap mesh: '
+        'weights_check; diff: array_changes; edit skin: skin_update; joints: skeleton_check; contact: motion_contacts, projection_check; self-cut: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts: cloth_motion_job; cords: cord_motion; sound: motion_sound; water_job\n'
+        '- pictures: model_look, picture_compare, picture_fit, picture_trace; hair_locks; section_loft; parts_check; bones: character_rig; '
         'character_swap; blink, moods: expression_morphs; character: topic character\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
         '- files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
@@ -338,6 +338,13 @@ TOPICS = {
         'motions are tests, no animations to deliver. '
         'When a person should judge, or to show them the result: motion_view with the same skin, body, clothes and motions opens a page that plays the motion, colours the places and goes to the worst moment. '
         'They mark places as repair or fine and write notes, then paste the text of the page, or save a JSON file: review_import {file} without review reads it, moment says which motion and time a note is about.'),
+    'water': ('light on the floor of water, drops, strings and sticky threads of a liquid',
+        'water_job with one of light, drip, thread; it opens a page, so let the user judge there. light {tile, depth, strength}: looping net of light as PNG frames and a sheet; in the game '
+        'light = white_is * value * value from the raw (not sRGB) picture, multiplied with the direct sunlight on floor, walls and bodies under water. Net too soft or dissolved: strength x depth / tile near .06. '
+        'Calmer: strength .06 with a smaller tile. For large floors show the tile twice, turned and at another scale, and keep the smaller of both, so that the repeat is not seen. '
+        'drip {liquid, outlet, every}: outlet is the radius of the edge (a leaf tip .001, a tap .005); loops true: play the .glb as a loop. A thick liquid runs as a string and has no loop. '
+        'thread {liquid, upper, lower, end, pull}: a sticky thread between two surfaces, played once. More stringy: liquid {"like": "slime", "stretch": .8, "relaxation": .2}. '
+        'The .glb has one shape per frame: do not resample or compress its animation on import. Splashes, puddles, wind and drops that run over a surface are not computed.'),
     'sound': ('sound of bells, tags and charms that fits a motion, as WAV',
         'motion_sound: skin = the finished .glb, motions as in clothes_check, clothes = the meshes the ornaments lie on, items = what hangs where: {name, joint, at [x, y, z] of the fastening on the surface of the clothes at rest, '
         'kind bell or pieces, cord, sound {preset}}. Ornaments need not be in the file. Take at from inspect_assembly or model_look (low, high). Read the hits of each item: none means nothing struck, see warnings; hardest should fall where the '
