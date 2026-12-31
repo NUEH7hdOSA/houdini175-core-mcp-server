@@ -15,9 +15,10 @@ import picture_views as pv
 from compare_skinned import CompareRefused
 from glb_io import WIDTH, _accessor
 
-KEYS = {'base', 'target', 'expected', 'tolerance', 'give', 'rows', 'write'}
+KEYS = {'pairs', 'base', 'target', 'expected', 'tolerance', 'give', 'rows', 'write'}
 GIVE = ('target', 'difference', 'none')
 MAX_EXPECTED = 64
+MAX_PAIRS = 32
 MAX_ROWS = 20000          # rows of values in one reply
 MAX_FILE_NUMBERS = 6000000
 MAX_RANGES = 200
@@ -30,8 +31,11 @@ def tool_schema():
     source = lambda text: {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'description': text, 'properties': {
         'file': {'type': 'string', 'maxLength': 96}, 'job': {'type': 'string', 'pattern': cs.JOB.pattern}, 'sha256': {'type': 'string', 'pattern': cs.HEX.pattern}}}
     pattern = {'type': 'string', 'minLength': 1, 'maxLength': 256}
-    return {'type': 'object', 'required': ['base', 'target'], 'additionalProperties': False, 'properties': {
-        'base': source('the .glb or .obj before (import folder or an earlier job)'), 'target': source('the same kind of file after the change'),
+    base, target = source('the .glb or .obj before (import folder or an earlier job)'), source('the same kind of file after the change')
+    return {'type': 'object', 'additionalProperties': False, 'properties': {
+        'base': base, 'target': target,
+        'pairs': {'type': 'array', 'minItems': 1, 'maxItems': MAX_PAIRS, 'description': 'instead of base and target: many files at once; the reply names only the parts that changed', 'items': {
+            'type': 'object', 'required': ['base', 'target'], 'additionalProperties': False, 'properties': {'base': base, 'target': target}}},
         'expected': {'type': 'array', 'maxItems': MAX_EXPECTED, 'description': 'what was meant to change; [] = nothing. Without it the changes are only listed', 'items': {'oneOf': [
             dict(pattern, description='name of an array as the reply gives it, * for any text: "face.POSITION", "face.morph.blink*"'),
             {'type': 'object', 'required': ['array', 'rows'], 'additionalProperties': False, 'properties': {
@@ -45,7 +49,7 @@ def tool_schema():
 
 def validate(args):
     if not isinstance(args, dict) or set(args) - KEYS or not {'base', 'target'} <= set(args):
-        raise CompareRefused('', 'array_changes takes base, target and optional ' + ', '.join(sorted(KEYS - {'base', 'target'})))
+        raise CompareRefused('', 'array_changes takes base and target, or pairs of them, and optional ' + ', '.join(sorted(KEYS - {'pairs', 'base', 'target'})))
     spec = dict((k, pv.source(args[k], k, pv.FILE, '.glb or .obj')) for k in ('base', 'target'))
     spec['tolerance'] = cs._number(args.get('tolerance'), 0, 1, 0., 'tolerance')
     spec['give'], spec['write'], spec['rows'] = args.get('give', 'target'), args.get('write', False), args.get('rows', 200)
@@ -237,6 +241,8 @@ def _same(one, two, tolerance):
 
 
 def compact(reply):
+    if 'files' in reply:
+        return dict((k, v) for k, v in dict(reply, **_short(reply['files'])).items() if k in ('ok', 'changed_files', 'same_files', 'warnings'))
     line = lambda e: dict((k, v) for k, v in e.items() if k in ('array', 'changed_rows', 'of', 'new_rows', 'removed_rows', 'largest', 'unexpected_rows'))
     changed = sorted(reply['changed'], key=lambda e: 'unexpected_rows' not in e)
     out = dict((k, v) for k, v in reply.items() if k not in ('changed', 'same', 'other_changes'))
@@ -248,8 +254,68 @@ def compact(reply):
     return out
 
 
+def _many(args, runs, import_folder):
+    """The short list for many files: what each is (name and hash) and which parts of it changed."""
+    if {'base', 'target', 'give', 'rows', 'write'} & set(args):
+        raise CompareRefused('pairs', 'goes with expected and tolerance only; for the values ask again with base and target of one file')
+    pairs = args['pairs']
+    if not isinstance(pairs, list) or not 1 <= len(pairs) <= MAX_PAIRS or not all(isinstance(p, dict) and set(p) == {'base', 'target'} for p in pairs):
+        raise CompareRefused('pairs', 'needs 1 to %d entries {"base", "target"}' % MAX_PAIRS)
+    rest, files, met = dict((k, args[k]) for k in ('expected', 'tolerance') if k in args), [], set()
+    for n, pair in enumerate(pairs):
+        validate(dict(rest, **pair))
+    for n, pair in enumerate(pairs):
+        try:
+            one = _pair(dict(rest, give='none', **pair), runs, import_folder, met)
+        except CompareRefused as refused:
+            path = str(refused.path)
+            raise CompareRefused('pairs[%d].%s' % (n, path) if path.startswith(('base', 'target')) else path or 'pairs[%d]' % n, str(refused))
+        parts, wrong = {}, []
+        for entry in one['changed'] + one['other_changes']:
+            name = entry.get('array') or entry['what']
+            part, _, what = name.rpartition('.morph.') if '.morph.' in name else name.partition('.') if name.startswith(('node.', 'skin.', 'animation.')) else name.rpartition('.')
+            parts.setdefault(part or 'file', []).append('morph.' + what if '.morph.' in name else what)
+            if 'unexpected_rows' in entry or 'unexpected' in entry:
+                wrong.append(name)
+        row = {'file': one['target'], 'base_sha256': pair['base']['sha256'], 'target_sha256': pair['target']['sha256'], 'ok': one['ok'], 'identical': one['identical'], 'changed': parts}
+        if one['base'] != one['target']:
+            row['base'] = one['base']
+        if wrong:
+            row['unexpected'] = wrong
+        files.append(row)
+    idle = [t for k, t in enumerate(e if isinstance(e, str) else e['array'] for e in args.get('expected', ())) if k not in met]
+    return {'ok': all(f['ok'] for f in files), 'identical': all(f['identical'] for f in files), 'files': files, 'warnings': ['no file has an array called ' + ', '.join(idle[:12])] if idle else [],
+            'started_houdini': False}
+
+
+def _short(files):
+    """The short list: one line per file that changed, names and hashes of the others."""
+    ident = lambda f: '%s %s' % (f['file'], f['target_sha256'][:8])
+    changed = []
+    for f in files:
+        if f['identical']:
+            continue
+        kinds = dict((part, sorted(set('morph' if w.startswith('morph.') else w for w in what))) for part, what in f['changed'].items())
+        entry = {'file': ident(f), 'was': f['base_sha256'][:8], 'changed': dict((p, w if len(w) <= 8 else '%d kinds' % len(w)) for p, w in list(kinds.items())[:12])}
+        if len(kinds) > 12:
+            entry['more_parts'] = len(kinds) - 12
+        if 'unexpected' in f:
+            entry['unexpected'] = f['unexpected'][:6]
+        changed.append(entry)
+    return {'changed_files': changed, 'same_files': [ident(f) for f in files if f['identical']]}
+
+
 def run(args, runs, import_folder=None):
     """The array_changes reply (CompareRefused for a request or file refusal)."""
+    if isinstance(args, dict) and 'pairs' in args:
+        if set(args) - KEYS:
+            raise CompareRefused('', 'array_changes takes pairs, and optional expected, tolerance')
+        return _many(args, runs, import_folder)
+    return _pair(args, runs, import_folder)
+
+
+def _pair(args, runs, import_folder, met=None):
+    """One file against its base; met: numbers of the expected names that some file has (then a name may be absent here)."""
     from measurement_report import _file_bytes
     spec, files, labels = validate(args), [], []
     for side in ('base', 'target'):
@@ -268,7 +334,10 @@ def run(args, runs, import_folder=None):
     others = list(base.others) + [n for n in target.others if n not in base.others]
     expected = spec['expected']
     for n, (text, pattern, _) in enumerate(expected or ()):
-        if not any(pattern.match(k) for k in names + others):
+        if any(pattern.match(k) for k in names + others):
+            if met is not None:
+                met.add(n)
+        elif met is None:
             raise CompareRefused('expected[%d]' % n, 'no array is called %s; there are %s' % (text, ', '.join(names[:40])))
     changed, same, whole_file, room, numbers = [], [], [], spec['rows'], 0
     for name in names:

@@ -378,6 +378,8 @@ motion_contacts.py
 test_motion_contacts.py
 skin_update.py
 test_skin_update.py
+projection_check.py
+test_projection_check.py
 clothes_exact.py
 test_clothes_exact.py
 VARIATIONS.md

@@ -65,7 +65,13 @@ class ServerTests(unittest.TestCase):
         server = ProductionServer(lambda *a, **k: {})
         with mock.patch.dict(os.environ, {}, clear=True):
             reply = server.handle({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26'}})
-        self.assertIn('import directory_unset', reply['result']['instructions'])
+        self.assertIn('directory_unset: import, hip, hda, export', reply['result']['instructions'])
+
+    def test_an_export_folder_that_is_not_set_stops_no_job(self):
+        action = library_status('export', {})['action']
+        self.assertIn('work without this folder', action)
+        self.assertIn('BOUNDED_MCP_EXPORT_DIR', action)
+        self.assertNotIn('work without', library_status('import', {})['action'])
 
     def test_list_failure_gives_a_code_and_action_without_using_the_budget(self):
         self.fail_with = LibraryUnavailable('import', 'access_denied', server_status.ACTIONS['access_denied'])
