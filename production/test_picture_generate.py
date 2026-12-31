@@ -230,6 +230,34 @@ class RunTests(Ready):
         self.refused('own', make='views', model=model, own={'turn45': left})
         self.refused('views', make='views', views=pg.TEN)
 
+    def test_pieces_stand_in_place_of_one_model(self):
+        layers = self.run_it(make='layers')
+        whole = self.run_it(make='model')
+        pieces = []
+        layer = next(f for f in layers['files'] if f['file'] == 'face.png')
+        for name in ('skin', 'mask'):
+            made = self.run_it(make='model', picture={'job': layers['job'], 'sha256': layer['sha256']}, name=name)
+            pieces.append({'job': made['job'], 'sha256': made['files'][0]['sha256']})
+        reply = self.run_it(make='views', parts=pieces, views='ten', size=512)
+        self.assertEqual((reply['state'], reply['order']), ('done', pg.TEN))
+        folder = os.path.join(self.runs, reply['job'])
+        with open(os.path.join(folder, 'REQUEST.json')) as source:
+            request = json.load(source)
+        self.assertEqual([(p['triangles'], p['box']) for p in request['pieces']], [(4, [100, 60, 200, 160])] * 2)
+        self.assertTrue(request['front_is_picture'])
+        self.assertNotIn('parts', request)
+        self.assertEqual(len(pg._floats(folder, 'piece_faces.bin', 'i')), 2 * 10 * 512 * 512)
+        self.assertEqual(len(pg._floats(folder, 'triangles.bin', 'I')), 2 * 12)
+        self.assertTrue(os.path.isfile(os.path.join(folder, 'piece_1.png')))
+        one = {'job': whole['job'], 'sha256': whole['files'][0]['sha256']}
+        self.assertIn('layer', self.refused('parts[1]', make='views', parts=[pieces[0], one]))
+        self.refused('parts', make='views', parts=pieces[:1])
+        self.refused('parts', make='views', parts=[pieces[0], pieces[0]])
+        self.refused('parts', make='views', parts=pieces, model=one)
+        self.refused('parts', make='model', parts=pieces)
+        low = self.run_it(make='model', picture={'job': layers['job'], 'sha256': layer['sha256']}, height=.5)
+        self.assertIn('height', self.refused('parts[1]', make='views', parts=[pieces[0], {'job': low['job'], 'sha256': low['files'][0]['sha256']}]))
+
     def test_a_part_gets_only_the_views_it_needs(self):
         made = self.run_it(make='model')
         model, half = {'job': made['job'], 'sha256': made['files'][0]['sha256']}, lambda a: math.radians(a) / 2
@@ -590,6 +618,35 @@ class WorkerTests(unittest.TestCase):
         self.assertLess(np.abs(out[sides] - hair).max(), .1)
         alone, _ = gw.carried(maps, shown, frames, {1: left}, 3, box, {1: 4.})      # nothing speaks against it
         self.assertGreater((np.abs(alone[shown[3]] - eye).max(axis=1) < .05).sum(), 20)
+
+    def test_a_piece_keeps_the_colours_of_its_own_layer(self):
+        from PIL import Image
+        ball, triangles = self.ball(5, 4)
+        triangles = gw.outward(ball, triangles)
+        inner = (ball - ball.mean(axis=0)) * .6 + [0, -1, 2.]            # a face that looks out of the hair
+        points, corners = np.concatenate([ball - ball.mean(axis=0), inner]), np.concatenate([triangles, triangles + len(ball)])
+        whole = look_mesh.Model([tuple(p) for p in points.tolist()], [tuple(t) for t in corners.tolist()])
+        looks, side = pg._frames(whole, [(n, None) for n in ('front', 'left', 'turn45')], 96), 96
+        frames = [{'left': x, 'top': y, 'step': s, 'right': list(v.right), 'up': list(v.up)} for v, x, y, s in looks]
+        drawn = lambda model: np.array([look_mesh.Drawing(model, v, x, y, s, side, side).face for v, x, y, s in looks], np.int32)
+        faces, job = drawn(whole), tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, job, True)
+        pieces = [look_mesh.Model([tuple(p) for p in q.tolist()], [tuple(t) for t in triangles.tolist()]) for q in (points[:len(ball)], inner)]
+        np.concatenate([drawn(piece) for piece in pieces]).astype('<i4').tofile(os.path.join(job, 'piece_faces.bin'))
+        hair, skin = np.uint8([180, 100, 75, 255]), np.uint8([250, 220, 200, 255])
+        for n, colour in enumerate((hair, skin)):
+            Image.fromarray(np.zeros((40, 40, 4), np.uint8) + colour).save(os.path.join(job, 'piece_%d.png' % n))
+        _, shown = gw.surface_maps(points, corners, faces, frames, side)
+        left = np.zeros((side, side, 3), np.float32) + hair[:3] / np.float32(255)
+        left[30:70, 20:60] = skin[:3] / np.float32(255)                  # skin where the mesh has hair
+        request = {'size': side, 'frames': frames, 'views': [{'name': n} for n in ('front', 'left', 'turn45')],
+                   'pieces': [{'triangles': len(triangles), 'box': [0, 0, 40, 40], 'whole': [5, 5, 35, 35]}, {'triangles': len(triangles), 'box': [10, 10, 30, 30], 'whole': [5, 5, 35, 35]}]}
+        out = gw.carried_by_part(job, request, points, corners, faces, shown, {0: left, 1: left}, {0: 12., 1: 4.}, [2])[2]
+        seen = faces[2].reshape(side, side)
+        for mine, colour in (((seen >= 0) & (seen < len(triangles)), hair), (seen >= len(triangles), skin)):
+            self.assertGreater(mine.sum(), 100)
+            self.assertLess(np.abs(out[mine] - colour[:3] / 255.).max(), .02)
+        self.assertTrue((out[seen < 0] == 1).all())
 
     def test_nothing_is_drawn_where_the_pictures_show_enough(self):
         from PIL import Image

@@ -25,8 +25,8 @@ from compare_skinned import CompareRefused
 
 SETTING = 'BOUNDED_MCP_GENERATOR_DIR'
 RECORD = 'GENERATED.json'
-KEYS = {'make', 'picture', 'model', 'views', 'about', 'seed', 'steps', 'guidance', 'size', 'faces', 'detail', 'height', 'background_tolerance', 'name', 'region', 'whole', 'normals', 'own', 'wait'}
-ONLY = {'model': ('views', 'model'), 'own': ('views',), 'views': ('views',), 'about': ('views',), 'normals': ('views', 'layers'), 'size': ('views', 'normals', 'layers'), 'steps': ('views', 'model', 'layers'), 'seed': ('views', 'model', 'layers'), 'guidance': ('views', 'model'),
+KEYS = {'make', 'picture', 'model', 'views', 'about', 'seed', 'steps', 'guidance', 'size', 'faces', 'detail', 'height', 'background_tolerance', 'name', 'region', 'whole', 'normals', 'own', 'parts', 'wait'}
+ONLY = {'model': ('views', 'model'), 'own': ('views',), 'parts': ('views',), 'views': ('views',), 'about': ('views',), 'normals': ('views', 'layers'), 'size': ('views', 'normals', 'layers'), 'steps': ('views', 'model', 'layers'), 'seed': ('views', 'model', 'layers'), 'guidance': ('views', 'model'),
         'faces': ('model',), 'detail': ('model',), 'height': ('model',), 'name': ('model',), 'whole': ('model',), 'region': ('views', 'normals', 'model')}
 STEPS = {'views': 40, 'model': 50, 'layers': 30, 'normals': 8}         # normals takes one step, whatever stands here
 AROUND = 'front_turn45_left_back_right_turn315'      # the directions the image model was trained with
@@ -41,6 +41,7 @@ FRONT = re.compile(r'^(?!job_)[A-Za-z0-9][A-Za-z0-9 _-]*\.png\Z', re.I)      # t
 SIZES = (512, 640, 768)
 LAYER_SIZES = (768, 1024, 1280)
 MAX_VIEWS = 12
+MAX_PARTS = 8
 MAX_WAIT, MAX_SECONDS = 240, 3 * 3600
 FRAME = 1.1                 # as in generator_worker.py
 WORKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generator_worker.py')
@@ -123,6 +124,18 @@ def directions(value):
     return out
 
 
+def _parts(value, spec):
+    """The sources of the pieces that are looked at together in place of one model."""
+    if spec['model'] or spec['region']:
+        raise CompareRefused('parts', 'stands in place of model and goes without region')
+    if not isinstance(value, list) or not 2 <= len(value) <= MAX_PARTS or any(not isinstance(v, dict) or set(v) != {'job', 'sha256'} for v in value):
+        raise CompareRefused('parts', 'needs 2 to %d of {job, sha256}: the .glb or .obj files that make model wrote for layers of the picture' % MAX_PARTS)
+    out = [pv.model_request(v) for v in value]
+    if len(set(v['source']['job'] for v in out)) != len(out):
+        raise CompareRefused('parts', 'names a piece twice')
+    return out
+
+
 def validate(args):
     if not isinstance(args, dict):
         raise CompareRefused('', 'takes an object')
@@ -156,13 +169,15 @@ def validate(args):
             raise CompareRefused('normals', 'needs true or false')
     if make == 'views':
         spec['model'] = pv.model_request(args['model']) if 'model' in args else None
-        spec['views'] = directions(args.get('views', 'six' if spec['model'] else 'around'))
+        spec['parts'] = _parts(args['parts'], spec) if 'parts' in args else None
+        meshed = spec['model'] or spec['parts']
+        spec['views'] = directions(args.get('views', 'six' if meshed else 'around'))
         names = [name for name, _ in spec['views']]
-        if not spec['model'] and (not 2 <= len(names) <= 6 or not all(SPIN.match(n) for n in names) or any(q for _, q in spec['views'])):
+        if not meshed and (not 2 <= len(names) <= 6 or not all(SPIN.match(n) for n in names) or any(q for _, q in spec['views'])):
             raise CompareRefused('views', 'without model are 2 to 6 directions at eye level (front, left, back, right, turn<degrees>), such as the preset around; more of them, from above or below, or in between need a mesh: make model first')
         spec['own'] = args.get('own', {})
-        if not isinstance(spec['own'], dict) or set(spec['own']) - set(names) - set(ON_MESH.split('_')) or spec['own'] and not spec['model']:
-            raise CompareRefused('own', 'needs {view: picture} for some of the views or of front, left, back, right, top, bottom, and model')
+        if not isinstance(spec['own'], dict) or set(spec['own']) - set(names) - set(ON_MESH.split('_')) or spec['own'] and not meshed:
+            raise CompareRefused('own', 'needs {view: picture} for some of the views or of front, left, back, right, top, bottom, and model or parts')
         spec['own'] = dict((n, pv.source(v, 'own.' + n, pv.PNG, '.png')) for n, v in sorted(spec['own'].items()))
     elif make == 'model':
         spec['model'] = pv.model_request(args['model']) if 'model' in args else None
@@ -186,6 +201,9 @@ def tool_schema():
                   'Ask only for what the part needs. Default six with model, around without; without model only 2 to 6 at eye level, best around' % ('; '.join('%s: %s' % (k, v.replace('_', ' ')) for k, v in PRESETS.items()), MAX_VIEWS)},
         'own': {'type': 'object', 'additionalProperties': False, 'properties': {}, 'patternProperties': {'^[a-z0-9]{3,16}$': {'type': 'object', 'required': ['sha256'], 'additionalProperties': False, 'properties': source}},
                 'description': 'views with model: your own pictures of the same subject from other sides, {view: picture}; they are kept as they are and win over drawn ones (front: picture)'},
+        'parts': {'type': 'array', 'minItems': 2, 'maxItems': MAX_PARTS, 'items': {'type': 'object', 'required': ['job', 'sha256'], 'additionalProperties': False, 'properties': dict((k, source[k]) for k in ('job', 'sha256'))},
+                  'description': 'views, instead of model: the pieces that make model wrote for layers of this picture (hair, face, clothes; same height, each with model for its depth). Each piece keeps to the colours of its own layer, so no skin lands on hair; '
+                  'nothing is drawn by the image model: give the back and sides as own'},
         'normals': {'type': 'boolean', 'default': False, 'description': 'views, layers: a normal map of every picture too; of views also the sheet of them for turnaround_body'},
         'about': {'type': 'string', 'maxLength': 300, 'description': 'views: what it is, in English, such as "a girl in a blue coat, short hair"'},
         'seed': {'type': 'integer', 'minimum': 0, 'maximum': 2 ** 31 - 1, 'default': 0, 'description': 'another number gives another result'},
@@ -293,10 +311,10 @@ def _begin(spec, args, runs, import_folder):
             raise CompareRefused('whole', '%s: %s' % (whole_label, refused))
         if (drawn.width, drawn.height) != (look.width, look.height):
             raise CompareRefused('whole', 'is %d x %d, picture is %d x %d: both need the same canvas' % (drawn.width, drawn.height, look.width, look.height))
-    request = dict((k, v) for k, v in spec.items() if k not in ('picture', 'model', 'whole', 'own', 'wait'))
+    request = dict((k, v) for k, v in spec.items() if k not in ('picture', 'model', 'parts', 'whole', 'own', 'wait'))
     if spec['make'] == 'model' and whole is None:
         request['place'] = _layer_place(spec['picture'], runs)
-    model = None
+    model, alone, layers = None, [], []
     if spec['make'] == 'model' and spec['model']:
         if not (request.get('place') or request['region'] or whole is not None):
             raise CompareRefused('model', 'gives a piece its depth: picture must be a layer of make layers, or come with region or whole')
@@ -304,15 +322,19 @@ def _begin(spec, args, runs, import_folder):
         request['beside'] = True
     if spec['make'] == 'views':
         names = [n for n, _ in spec['views']]
-        request['mesh'] = spec['model'] is not None
-        if spec['model']:
-            model, model_label = pv.load_model(spec['model'], runs, import_folder)
+        request['mesh'] = bool(spec['model'] or spec['parts'])
+        if request['mesh']:
+            if spec['parts']:
+                model, alone, request['pieces'], layers = _joined(spec['parts'], runs, import_folder)
+                model_label = '%d parts' % len(alone)
+            else:
+                model, model_label = pv.load_model(spec['model'], runs, import_folder)
             # Only the six directions the image model learned are drawn, all of them or none; the mesh carries their colours to every other one.
             looks = spec['views'] + [(n, None) for n in ON_MESH.split('_') if n not in names]
             frames = _frames(model, looks, spec['size'])
             request.update(wanted=len(names), draw=[[n for n, _ in looks].index(n) for n in ON_MESH.split('_')])
             own = dict(((n, _file_bytes(v, 'own.' + n, runs, import_folder)) for n, v in spec['own'].items()))
-            if spec['own'] or '_'.join(names) != ON_MESH:
+            if spec['own'] or spec['parts'] or '_'.join(names) != ON_MESH:
                 request['front_is_picture'] = 'front' not in own
                 own.setdefault('front', (data, label))
             for name, (picture, named) in own.items():
@@ -325,7 +347,7 @@ def _begin(spec, args, runs, import_folder):
             request['views'] = [{'name': n} for n, _ in looks]
         else:
             request['views'] = [{'name': n, 'direction': list(pv.direction(n))} for n in names]
-        if not spec['model'] and '_'.join(names) != AROUND:
+        if not request['mesh'] and '_'.join(names) != AROUND:
             warnings.append('the image model learned the directions %s: others are less certain' % AROUND)
     job = uuid.uuid4().hex
     folder = os.path.join(runs, job)
@@ -339,6 +361,15 @@ def _begin(spec, args, runs, import_folder):
             for view, x, y, s in frames:
                 faces.extend(look_mesh.Drawing(model, view, x, y, s, spec['size'], spec['size']).face)
             _dump(folder, 'faces.bin', 'i', faces)
+        if alone:
+            faces = array.array('i')
+            for piece in alone:             # also what the others hide
+                for view, x, y, s in frames:
+                    faces.extend(look_mesh.Drawing(piece, view, x, y, s, spec['size'], spec['size']).face)
+            _dump(folder, 'piece_faces.bin', 'i', faces)
+        for n, layer in enumerate(layers):
+            with open(os.path.join(folder, 'piece_%d.png' % n), 'xb') as out:
+                out.write(layer)
         for name, (picture, _) in (own.items() if spec['make'] == 'views' else ()):
             with open(os.path.join(folder, 'own_%s.png' % name), 'xb') as out:
                 out.write(picture)
@@ -360,6 +391,40 @@ def _begin(spec, args, runs, import_folder):
     except OSError:
         raise CompareRefused('make', 'the Python of the generator cannot be started: the user runs generator_setup.py again')
     return job
+
+
+def _joined(parts, runs, import_folder):
+    """(one look_mesh.Model of the pieces, each piece alone, [{'triangles', 'box', 'whole'}], their layer pictures)."""
+    models, pieces, layers, first = [], [], [], None
+    for n, part in enumerate(parts):
+        key, folder = 'parts[%d]' % n, os.path.join(runs, part['source']['job'])
+        model, _ = pv.load_model(part, runs, import_folder)
+        try:
+            with open(os.path.join(folder, 'REQUEST.json'), encoding='utf-8') as source:
+                made = json.load(source)
+            with open(os.path.join(folder, 'picture.png'), 'rb') as source:
+                layer = source.read(cs.MAX_BYTES)
+            place, height = made['place'], made['height']
+            look_mesh.Picture(layer)
+        except (OSError, ValueError, KeyError, TypeError, look_mesh.LookError):
+            place = None
+        if not place:
+            raise CompareRefused(key, 'was not made by make model from a layer of make layers')
+        if (place['whole'], height) != (first or (place['whole'], height)):
+            raise CompareRefused(key, 'has another height, or is a layer of another picture, than parts[0]')
+        first = place['whole'], height
+        used = dict((v, k) for k, v in enumerate(model.used))
+        models.append(look_mesh.Model([model.points[v] for v in model.used], [tuple(used[v] for v in t) for t in model.triangles]))
+        pieces.append({'triangles': len(model.triangles), 'box': place['box'], 'whole': place['whole']})
+        layers.append(layer)
+    points, triangles = [], []
+    for model in models:
+        triangles += [tuple(v + len(points) for v in t) for t in model.triangles]
+        points += model.points
+    try:
+        return look_mesh.Model(points, triangles), models, pieces, layers
+    except look_mesh.LookError as refused:
+        raise CompareRefused('parts', str(refused))
 
 
 def _layer_place(source, runs):

@@ -223,12 +223,13 @@ def solid_places(maps, shown, frame):
     return shown & (ndimage.maximum_filter(depth, reach) - ndimage.minimum_filter(depth, reach) < .02 + 3 * reach / side)       # steeper than 3:1 is a step
 
 
-def agreed(maps, shown, frames, colours, weights):
+def agreed(maps, shown, frames, colours, weights, good_colours=None):
     """({view index: which of its pixels to believe}, a tree of the places they show, their colours).
 
     Pictures drawn apart do not lie on a mesh alike: the profile of one puts its eye on a lock of hair.  The picture with the
     most weight is believed; each following one only where it shows no other colour than the surface that is known around there,
-    and one without a weight, drawn by the image model, only where the others know nothing."""
+    and one without a weight, drawn by the image model, only where the others know nothing.
+    good_colours: {view index: pixels that may count at all}."""
     from scipy import ndimage
     from scipy.spatial import cKDTree
     believed, tree, places, known = {}, None, np.zeros((0, 6)), np.zeros((0, 3), np.float32)
@@ -238,6 +239,8 @@ def agreed(maps, shown, frames, colours, weights):
         normals = from_ours(maps[k][3:][:, good] * 2 - 1, 1.)
         here = np.concatenate([from_ours(maps[k][:3][:, good] - .5, 1.), normals * TURN_AS_FAR], axis=1)
         fits = normals @ np.cross(frame['right'], frame['up']) > .25
+        if good_colours and k in good_colours:
+            fits &= good_colours[k][good]
         if tree is not None:
             soft = np.stack([ndimage.median_filter(picture[..., c], max(3, picture.shape[0] // 100)) for c in range(3)], axis=2)[good]
             far, near = tree.query(here, k=min(9, len(places)))
@@ -289,11 +292,54 @@ def carried(maps, shown, frames, colours, target, box, weights=None, trust=None)
     lost = share <= 1e-4
     if lost.any() and tree is not None:
         here = np.concatenate([(places - middle) / size, normals * TURN_AS_FAR], axis=1)[lost]
-        near = tree.query(here, k=min(9, len(known_colours)))[1].reshape(len(here), -1)
+        some = known_colours[tree.query(here, k=min(25, len(known_colours)))[1].reshape(len(here), -1)]
+        nearest = np.abs(some - np.median(some, axis=1, keepdims=True)).sum(axis=2).argmin(axis=1)      # a colour that is there, not a grey mixed of several
         filled = out[hit]
-        filled[lost] = np.median(known_colours[near], axis=1)
+        filled[lost] = some[np.arange(len(some)), nearest]
         out[hit] = filled
     return out.clip(0, 1), known
+
+
+def in_colours_of(layer, picture):
+    """Which pixels of a picture have a colour that the drawing of a part (RGBA, 0-1) has too, away from others."""
+    from scipy import ndimage
+    from scipy.spatial import cKDTree
+    solid = layer[..., :3][layer[..., 3] > .95]
+    if not len(solid):
+        return np.zeros(picture.shape[:2], bool)
+    steps, counts = np.unique((solid * 24).round(), axis=0, return_counts=True)
+    far = cKDTree(steps[counts > .002 * counts.sum()] / 24).query(picture.reshape(-1, 3))[0].reshape(picture.shape[:2])
+    return ~ndimage.binary_dilation(ndimage.binary_opening(far >= .07), iterations=max(2, picture.shape[0] // 170))
+
+
+def carried_by_part(job, request, points, triangles, faces, shown, fitted, weights, targets):
+    """{view index: the mesh in colours, 0-1}: each piece takes them from its own layer in front, and from the other pictures only where they show its colours."""
+    from PIL import Image
+    side, frames = request['size'], request['frames']
+    apart = np.fromfile(os.path.join(job, 'piece_faces.bin'), '<i4').reshape(len(request['pieces']), len(frames), -1)
+    front, start = next(k for k, view in enumerate(request['views']) if view['name'] == 'front'), 0
+    out = dict((k, np.ones((side, side, 3), np.float32)) for k in targets)
+    for n, piece in enumerate(request['pieces']):
+        stop = start + piece['triangles']
+        used, index = np.unique(triangles[start:stop], return_inverse=True)
+        own, corners = points[used], index.reshape(-1, 3)
+        maps, there = surface_maps(own, corners, apart[n], frames, side)
+        layer = np.asarray(Image.open(os.path.join(job, 'piece_%d.png' % n)).convert('RGBA'), np.float32) / 255
+        box, whole = piece['box'], piece['whole']
+        across, down = layer.shape[1] / (box[2] - box[0]), layer.shape[0] / (box[3] - box[1])
+        left, top, right, bottom = (round((whole[i] - box[i % 2]) * (down if i % 2 else across)) for i in range(4))
+        padding = [(max(0, -top), max(0, bottom - layer.shape[0])), (max(0, -left), max(0, right - layer.shape[1])), (0, 0)]
+        source = left + padding[1][0], top + padding[0][0], right + padding[1][0], bottom + padding[0][0]
+        colours = np.pad(without_ground(layer[..., 3], layer[..., :3], 3), padding, mode='edge')
+        pictures = dict((k, stretched(colours, source, bounds(shown[front].astype(np.float32)), (side, side)).clip(0, 1) if k == front else picture) for k, picture in fitted.items())
+        good = dict((k, in_colours_of(layer, picture)) for k, picture in pictures.items() if k != front)
+        trust = agreed(maps, there, frames, pictures, weights, good)
+        for k in targets:
+            mine = (faces[k].reshape(side, side) >= start) & (faces[k].reshape(side, side) < stop)
+            if mine.any():
+                out[k][mine] = carried(maps, there, frames, pictures, k, (own.min(axis=0), own.max(axis=0)), weights, trust)[0][mine]
+        start = stop
+    return out
 
 
 def stretched(picture, source, target, shape):
@@ -978,12 +1024,15 @@ def make_views(home, job, request, status):
         def carry(some):
             trust = agreed(maps, shown, request['frames'], fitted, weights)
             return dict((k, carried(maps, shown, request['frames'], fitted, k, box, weights, trust)) for k in some)
-        if own:
+        if request.get('pieces'):
+            status.put('running', 'carrying')
+            found, drawn = carried_by_part(job, request, points, triangles, faces, shown, fitted, weights, [k for k in range(len(views)) if k not in own]), False
+        elif own:
             status.put('running', 'carrying')
             found = carry([k for k in range(len(views)) if k not in own])
             found = dict((k, image) for k, (image, known) in found.items() if known[shown[k]].mean() >= ENOUGH)
             drawn = len(found) + sum(k in own for k in range(len(views))) < len(views)
-        if drawn:
+        if drawn and not request.get('pieces'):
             for k, image in zip(request['draw'], draw_views(home, request, maps[request['draw']], seen, status)):
                 images[k] = image
                 fitted.setdefault(k, np.asarray(image, np.float32) / 255)
