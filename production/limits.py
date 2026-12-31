@@ -94,6 +94,7 @@ def limits():
     import motion_sound
     import skin_update
     import projection_check
+    import soft_motion
     import clothes_exact
     import vex_policy
     import review_mesh
@@ -172,6 +173,7 @@ def limits():
                          'parts': review_store.MAX_PARTS, 'notes': review_store.MAX_NOTES, 'note_characters': review_store.MAX_TEXT,
                          'operations_per_call': review_store.MAX_OPS, 'reviews': review_store.MAX_REVIEWS},
         'model_look': {'views': model_look.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'triangles_on_the_page': model_look.MAX_PAGE_FACES, 'pixels_per_texture': look_mesh.MAX_PIXELS},
+        'soft_motion': {'places': soft_motion.MAX_PLACES, 'follow': soft_motion.MAX_FOLLOW, 'motions': soft_motion.MAX_MOTIONS, 'vertices': soft_motion.MAX_VERTICES, 'animation_seconds': int(soft_motion.MAX_SECONDS)},
         'motion_sound': {'items': motion_sound.MAX_ITEMS, 'pieces': motion_sound.MAX_PIECES, 'motions': motion_sound.MAX_MOTIONS, 'seconds': motion_sound.MAX_SECONDS, 'things_x_seconds': motion_sound.MAX_WORK, 'hits_per_item': motion_sound.MAX_HITS},
         'motion_view': {'places_on_the_page': motion_view.MAX_PLACES},
         'cord_motion': {'entries': cord_motion.MAX_ITEMS, 'cords': cord_motion.MAX_CORDS, 'bones_per_cord': cord_motion.MAX_LINKS, 'bones': cord_motion.MAX_BONES,

@@ -421,3 +421,12 @@ test_tool_calls.py
 batch.py
 request_check.py
 test_batch.py
+soft_motion.py
+soft_shapes.py
+soft_ready.py
+soft_motion.html
+soft_motion.css
+soft_motion.js
+soft_motion.gd
+test_soft_motion.py
+SOFT_MOTION.md

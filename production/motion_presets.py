@@ -167,8 +167,9 @@ def _angles(keys, t):
     return dict((n, pair(keys[-1][1], n)) for n in names)
 
 
-def sample(read, name, parts, fps):
-    """(times, [{joint: world}]) of one ready motion; parts from roles()."""
+def sample(read, name, parts, fps, angles=None, seconds=None):
+    """(times, [{joint: world}]) of one ready motion; parts from roles().  With angles, a function of the time that gives what
+    _angles gives, and seconds the caller brings a motion of its own."""
     joints = read['joints']
     head = lambda role: joints[parts[role]]['world'][12:15]
     left = [p - q for p, q in zip(head('thigh_l'), head('thigh_r'))]
@@ -176,12 +177,12 @@ def sample(read, name, parts, fps):
     if left is None:
         raise CompareRefused('joints', 'thigh_l and thigh_r lie above each other, so left and front are not known (Y must be up)')
     up = (0., 1., 0.)
-    keys = MOTIONS[name]
+    keys = MOTIONS[name] if angles is None else [(seconds, {})]
     count = int(round(keys[-1][0] * fps)) + 1
     times, frames = [], []
     for k in range(count):
         t = min(k / fps, keys[-1][0])
-        angle = _angles(keys, t)
+        angle = _angles(keys, t) if angles is None else angles(t)
         turns = {}
         if 'spine' in parts:
             turns[parts['spine']] = multiply(_turn(left, angle['lean'][0]), _turn(up, angle['twist'][0]))

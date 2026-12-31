@@ -77,6 +77,7 @@ SHORT = {
     'motion_sound': 'WAV of bells, tags and charms that hang on a moving character (or of given hits), by material and size; page with sliders for the user. motions, joints as clothes_check.',
     'model_look': 'Draw a model in plain colours and as clay: is the form wrong or the texture? page: for the user.',
     'motion_view': 'Page for the user: plays motions, colours clothes that go through the body, takes notes. Fields as clothes_check.',
+    'soft_motion': 'Soft places of a body (belly, thighs, cheeks) lag behind the motion and settle: morphs with springs, and a page.',
     'cord_motion': 'Swing cords, ribbons, braids or bone chains over the moving body; gives an animated GLB. Fields as clothes_check.',
     'projection_check': 'What laying faces onto a surface did to their tilt, gap and area.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
@@ -216,8 +217,10 @@ def _short_field(schema):
         out['items'] = {'type': items['type']} if isinstance(items.get('type'), str) else {'type': 'object'} if node_types(items) else {}
         if out['items'].get('type') == 'array':  # some clients refuse an array without items
             out['items']['items'] = {}
-    if text not in ('{}', 'any') and len(text) <= 4 * INLINE:
+    if text not in ('{}', 'any') and not re.match(r'\[\d+-\d+ x text\]$', text) and len(text) <= 4 * INLINE:
         out['description'] = text
+        if '{' in text and out.get('items') == {'type': 'object'}:      # the text shows it
+            out['items'] = {}
     return out
 
 
