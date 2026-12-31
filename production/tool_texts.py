@@ -74,6 +74,7 @@ SHORT = {
     'skeleton_check': 'Joints of clothes and ornaments whose name, parent or rest place does not fit the body skeleton, and the meshes hit.',
     'motion_contacts': 'Parts of a moving character that go through each other: worst moment, depth and faces per pair. motions, joints as clothes_check.',
     'skin_update': 'Change only weights or joint places of a skinned GLB; refused when anything else would differ.',
+    'motion_sound': 'WAV of bells, tags and charms that hang on a moving character (or of given hits), by material and size; page with sliders for the user. motions, joints as clothes_check.',
     'model_look': 'Draw a model in plain colours and as grey clay, same views: is the form wrong or the texture? page: for the user.',
     'motion_view': 'Page for the user: plays motions, colours clothes that go through the body, takes notes. Fields as clothes_check.',
     'projection_check': 'Tilt, gap and area of faces before and after they were laid onto a surface: what did the projection cause?',
@@ -164,7 +165,7 @@ def brief(schema, notes=True, depth=99):
     elif 'boolean' in kinds:
         text = 'true|false'
     elif 'string' in kinds:
-        text = 'text' + (' <=%d' % schema['maxLength'] if 'maxLength' in schema else '')
+        text = 'text' + (' <=%d' % schema['maxLength'] if notes and 'maxLength' in schema else '')       # in the list a name is a name
         if schema.get('pattern', '').startswith('^[0-9a-f]{'):
             text = re.findall(r'\{(\d+)', schema['pattern'])[0] + ' hex'
     else:
@@ -191,7 +192,7 @@ def _object(schema, notes, depth):
 
 # --- tools/list -----------------------------------------------------------------------------------------------------
 
-SAME_FIELDS = dict(dict.fromkeys(('motion_view', 'motion_contacts', 'clothes_fit'), 'clothes_check'), assembly_estimate='assembly_job', sop_graph_estimate='sop_graph_job')     # their short texts say so
+SAME_FIELDS = dict(dict.fromkeys(('motion_view', 'motion_contacts', 'motion_sound', 'clothes_fit'), 'clothes_check'), assembly_estimate='assembly_job', sop_graph_estimate='sop_graph_job')     # their short texts say so
 
 
 def _short_field(schema):

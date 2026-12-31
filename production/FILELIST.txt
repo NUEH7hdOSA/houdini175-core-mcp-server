@@ -386,6 +386,13 @@ model_look.html
 model_look.css
 model_look.js
 test_model_look.py
+sound_tone.py
+motion_sound.py
+motion_sound.html
+motion_sound.css
+motion_sound.js
+test_motion_sound.py
+MOTION_SOUND.md
 review_offline.js
 skin_update.py
 test_skin_update.py
