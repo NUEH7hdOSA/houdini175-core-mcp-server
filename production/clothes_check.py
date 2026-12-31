@@ -493,9 +493,9 @@ def _cuts(places, gap):
 
 # ---- one look through all motions --------------------------------------------------------------------------------
 
-def _scan(read, body, clothes, times, spec, targets=None):
+def _scan(read, body, clothes, times, spec, targets=None, watch=None):
     """What fails at each time.  targets {garment index: {vertex: its weights when it follows the body}} also asks how much
-    of them each failing vertex needs."""
+    of them each failing vertex needs.  watch is told every single finding (motion_view.Record)."""
     tolerance, reach = spec['tolerance'], spec['reach']
     cell = max(1.5 * body.surface.edge, reach / 6.)
     rows, hints = [], [{} for _ in clothes]
@@ -546,6 +546,11 @@ def _scan(read, body, clothes, times, spec, targets=None):
                         continue
                 inside += len(members)
                 worst = max(distance, through)
+                if watch:
+                    if distance >= through:
+                        watch.inside(len(rows), k, members, face, got[2], worst)
+                    else:
+                        watch.through(len(rows), k, members, posed, worst)
                 deep = max(deep, worst)
                 found['touch'].add(face)
                 if through:
@@ -578,6 +583,8 @@ def _scan(read, body, clothes, times, spec, targets=None):
                     continue  # the cloth slid along the body
                 showing += 1
                 big = max(big, got[0])
+                if watch:
+                    watch.showing(len(rows), k, v, got[1], got[0])
                 found['poke'].add(v)
                 if got[0] > found['showing'].get(v, (0.,))[0]:
                     found['showing'][v] = (got[0], label, t)
@@ -757,44 +764,52 @@ def _fits(body, clothes, times):
                                  'garment per call' % (work, MAX_WORK))
 
 
+class Prepared(object):
+    """A request made ready to be looked at: the file, its surfaces at rest and the poses of all times."""
+
+    def __init__(self, args, spec, runs, import_folder):
+        def load(source, where, triangles=True):
+            data, label = cs.source_bytes(source, where, runs, import_folder)
+            try:
+                value = _load(data) if triangles else cs.read_skinned(data)
+            except CompareRefused:
+                raise
+            except (ValueError, KeyError, IndexError, TypeError, struct.error) as error:
+                raise CompareRefused(where, '%s cannot be read as a GLB: %s' % (label, error))
+            load.data = data
+            return value, {'source': label, 'sha256': hashlib.sha256(data).hexdigest()}
+        load.runs, load.folder = runs, import_folder
+        read, self.skin = load(spec['skin'], 'skin')
+        self.read, self.data, self.load = read, load.data, load
+        if not read['joints']:
+            raise CompareRefused('skin', 'the .glb has no skin')
+        body, clothes, ready = self.body, self.clothes, self.ready = _model(read, spec)
+        times, self.came, self.parts = _times(read, self.skin, spec, load)
+        self.asked = spec['fps']
+        if args.get('fps') is None:
+            for fps in LOWER_FPS:      # nobody asked for the usual fps: look a little less often instead of refusing
+                if _work(body, clothes, times) <= MAX_WORK:
+                    break
+                spec['fps'] = ready['fps'] = fps
+                times, self.came, self.parts = _times(read, self.skin, spec, load)
+        _fits(body, clothes, times)
+        self.times = times
+        needed = set().union(body.needs(), *[g.needs() for g in clothes])
+        missing = next((m for m in (sorted(needed - set(worlds)) for _, _, worlds in times) if m), None)
+        if missing:
+            raise CompareRefused('motions', 'a motion lacks joints these meshes follow: ' + ', '.join(missing[:16]))
+
+
 def run(args, runs, import_folder=None):
     """The clothes_check reply (CompareRefused for a request or source refusal)."""
     spec, began = validate(args), clock.monotonic()
-
-    def load(source, where, triangles=True):
-        data, label = cs.source_bytes(source, where, runs, import_folder)
-        try:
-            value = _load(data) if triangles else cs.read_skinned(data)
-        except CompareRefused:
-            raise
-        except (ValueError, KeyError, IndexError, TypeError, struct.error) as error:
-            raise CompareRefused(where, '%s cannot be read as a GLB: %s' % (label, error))
-        load.data = data
-        return value, {'source': label, 'sha256': hashlib.sha256(data).hexdigest()}
-    load.runs, load.folder = runs, import_folder
-    read, skin = load(spec['skin'], 'skin')
-    data = load.data
-    if not read['joints']:
-        raise CompareRefused('skin', 'the .glb has no skin')
-    body, clothes, ready = _model(read, spec)
-    times, came, parts = _times(read, skin, spec, load)
-    asked = spec['fps']
-    if args.get('fps') is None:
-        for fps in LOWER_FPS:      # nobody asked for the usual fps: look a little less often instead of refusing
-            if _work(body, clothes, times) <= MAX_WORK:
-                break
-            spec['fps'] = ready['fps'] = fps
-            times, came, parts = _times(read, skin, spec, load)
-    _fits(body, clothes, times)
+    got = Prepared(args, spec, runs, import_folder)
+    read, skin, data, body, clothes, ready = got.read, got.skin, got.data, got.body, got.clothes, got.ready
+    times, came, parts, asked = got.times, got.came, got.parts, got.asked
     rechecked = None
     if 'since' in spec:
-        old, before = load(spec['since'], 'since')
+        old, before = got.load(spec['since'], 'since')
         rechecked = exact.narrow(old, read, body, clothes, ready)
-    missing = sorted(set().union(body.needs(), *[g.needs() for g in clothes]) - set(times[0][2]))
-    for _, _, worlds in times:
-        missing = missing or sorted(set().union(body.needs(), *[g.needs() for g in clothes]) - set(worlds))
-    if missing:
-        raise CompareRefused('motions', 'a motion lacks joints these meshes follow: ' + ', '.join(missing[:16]))
     fixer = None
     if 'fix' in spec:
         from clothes_fix import Fixer
