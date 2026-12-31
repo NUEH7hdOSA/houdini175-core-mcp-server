@@ -675,6 +675,7 @@ def make_model(home, job, request, status):
     Image.fromarray((square * 255 + .5).astype(np.uint8)).save(os.path.join(job, 'artifacts', 'seen.png'))
     status.put('running', 'loading')
     pipe = TripoSGPipeline.from_pretrained(os.path.join(home, 'models', 'triposg'), torch_dtype=kind)
+    pipe.vae.to(kind)               # a table it makes itself stays at 32 bits otherwise, and the surface search on a GPU fails
     pipe.set_progress_bar_config(disable=True)
     if where == 'cuda':
         pipe.model_cpu_offload_seq = 'image_encoder_dinov2->transformer->vae'
