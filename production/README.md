@@ -1346,7 +1346,7 @@ Houdini のパラメータやノードの右クリックメニューでよく使
 
 `surface` ブロックは、28種の素材から選んだ層を1〜6枚積み、`base_color`・`normal`・`roughness`・`metallic`・`ao`・`height`・`orm` の PNG を `artifacts/cop/` に書きます。2枚目からの層には、斑点・角・くぼみ・高い所・低い所・模様・画像のマスクを付けます。`bake` の曲率・AO・ノーマルを、同じジョブからも、検証済みの前のジョブからも（ジョブ番号と sha256 で）使えます。中身は `textures` と同じ COP2 ネットワークに展開されるので、保存・再読み込み・画素の照合も同じように行います。`apply: 1` で材質を作って出力に割り当てます。
 
-`textures` には、継ぎ目のない模様（`cop_tile_noise`・`cop_cells`・`cop_bricks`・`cop_weave`・`cop_scratches`・`cop_scatter`）、マスクと合成（`cop_gradient_map`・`cop_scan`・`cop_warp`・`cop_mask_mix`・`cop_height_mix`・`cop_normal_mix`・`cop_height_ao`・`cop_height_curvature`・`cop_wear_mask`・`cop_make_tile`）、画像の読み込み（`cop_image`）があります。計算式は固定で、値だけを受け取ります。使い方は [SURFACES.md](SURFACES.md) にあります。
+`textures` には、継ぎ目のない模様（`cop_tile_noise`・`cop_cells`・`cop_bricks`・`cop_weave`・`cop_scratches`・`cop_scatter`・`cop_scales`・`cop_strands`・`cop_leaves`）、マスクと合成（`cop_gradient_map`・`cop_scan`・`cop_warp`・`cop_mask_mix`・`cop_height_mix`・`cop_normal_mix`・`cop_height_ao`・`cop_height_curvature`・`cop_wear_mask`・`cop_make_tile`）、画像の読み込み（`cop_image`）があります。計算式は固定で、値だけを受け取ります。使い方は [SURFACES.md](SURFACES.md) にあります。
 
 ### 布・ソフトボディ・粒・Solver SOP・剛体（sim_cloth・sim_softbody・sim_grains・sim_solver・sim_rigid）
 

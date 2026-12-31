@@ -124,6 +124,7 @@ cop_vex.py
 cop_patterns.py
 cop_image.py
 surface_presets.py
+surface_looks.py
 surface_spec.py
 test_surface.py
 test_cop_vex.py

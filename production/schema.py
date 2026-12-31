@@ -383,7 +383,7 @@ def validate_sop_request(arguments):
         if result['surface']['apply']:
             if materials is not None or output_material != '':
                 raise InputError('surface.apply', '1 makes the output material itself: leave out materials and output_material')
-            materials, output_material = [surface_material()], MATERIAL
+            materials, output_material = [surface_material(result['surface']['cutout'])], MATERIAL
     if result.get('textures'):
         from cop_image import check_images
         more = check_images(result)

@@ -110,7 +110,7 @@ def _filter(inputs, params, body, description, data=False, min_inputs=None, uses
 
 ENTRIES = {
     'cop_tile_noise': _gen(
-        {'style': ENUM(('smooth', 'ridged', 'billow', 'bands', 'veins'), 'smooth'), 'cells': CELLS([6, 6]), 'octaves': INT(1, 8, 5),
+        {'style': ENUM(('smooth', 'ridged', 'billow', 'bands', 'veins', 'ripples'), 'smooth'), 'cells': CELLS([6, 6]), 'octaves': INT(1, 8, 5),
          'roughness': FLOAT(0, 1, .5), 'warp': FLOAT(0, 1, 0.), 'bands': FLOAT(1, 40, 6.), 'contrast': FLOAT(.1, 8, 1.3), 'seed': SEED},
         ('fbm',), '''int nx = p_cells_x;
 int ny = p_cells_y;
@@ -120,16 +120,25 @@ if (p_warp > 0.0) {
     u += 0.25 * p_warp * du;
     v += 0.25 * p_warp * dv;
 }
-float n = tx_fbm(u, v, nx, ny, p_octaves, p_roughness, p_seed, p_style == 3 ? 0 : (p_style == 4 ? 1 : p_style));
+float n = tx_fbm(u, v, nx, ny, p_octaves, p_roughness, p_seed, p_style == 3 || p_style == 5 ? 0 : (p_style == 4 ? 1 : p_style));
 if (p_style == 3) n = sin(6.2831853 * p_bands * n);
+if (p_style == 5) n = 0.9 * sin(6.2831853 * floor(p_bands + 0.5) * v + 1.5 * n) + 0.1 * n;
 float tone = clamp(0.5 + 0.5 * p_contrast * n, 0.0, 1.0);
 if (p_style == 4) tone = pow(clamp(0.5 + 0.5 * n, 0.0, 1.0), 9.0 / p_contrast);''',
         'Tileable fractal noise, 0-1 around 0.5. cells [across, up] are whole counts of the largest features (very different '
         'counts give streaks: wood grain, brushed metal). ridged makes veins and cracks, billow lumps, bands wood rings or marble '
-        '(bands lines), veins thin bright lines on black. warp bends it.'),
+        '(bands lines), veins thin bright lines on black, ripples bands (a whole number) waves across the image that part and join '
+        '(sand, furrows, stripes of an animal; octaves 1 keeps them clean). warp bends it.'),
     'cop_cells': _gen(
-        {'output': ENUM(('distance', 'border', 'random', 'stones'), 'distance'), 'cells': CELLS([8, 8]), 'jitter': FLOAT(0, 1, 1.), 'seed': SEED},
-        ('wrap', 'hash'), '''float gx = u * float(p_cells_x);
+        {'output': ENUM(('distance', 'border', 'random', 'stones', 'plates', 'rings', 'curls'), 'distance'), 'cells': CELLS([8, 8]), 'jitter': FLOAT(0, 1, 1.),
+         'warp': FLOAT(0, 1, 0.), 'gap': FLOAT(0, 1, .12), 'bevel': FLOAT(.01, 1, .15), 'variation': FLOAT(0, 1, .3), 'seed': SEED},
+        ('wrap', 'hash', 'step', 'fbm'), '''if (p_warp > 0.0) {
+    float du = tx_fbm(u, v, p_cells_x, p_cells_y, 4, 0.6, p_seed + 501, 0);
+    float dv = tx_fbm(u, v, p_cells_x, p_cells_y, 4, 0.6, p_seed + 907, 0);
+    u += 0.8 * p_warp * du / float(p_cells_x);
+    v += 0.8 * p_warp * dv / float(p_cells_y);
+}
+float gx = u * float(p_cells_x);
 float gy = v * float(p_cells_y);
 int cx = int(floor(gx));
 int cy = int(floor(gy));
@@ -156,7 +165,13 @@ for (int j = -1; j <= 1; j++) {
 }
 float tone = clamp(sqrt(best), 0.0, 1.0);
 if (p_output == 2) tone = tx_hash(tx_wrap(bx, p_cells_x), tx_wrap(by, p_cells_y), p_seed + 191);
-if (p_output == 1 || p_output == 3) {
+if (p_output == 6) {
+    float lie = tx_hash(tx_wrap(bx, p_cells_x), tx_wrap(by, p_cells_y), p_seed + 191);
+    float wind = atan2(neary, nearx) * (lie > 0.5 ? 1.0 : -1.0) + 6.2831853 * (2.6 * sqrt(best) + lie);
+    float lock = 0.5 + 0.5 * sin(wind);
+    tone = clamp((0.25 + 0.75 * sqrt(lock)) * (1.0 - 0.75 * best) * (1.0 - p_variation * lie), 0.0, 1.0);
+}
+if (p_output == 1 || (p_output > 2 && p_output < 6)) {
     float edge = 100.0;
     for (int j = -2; j <= 2; j++) {
         for (int i = -2; i <= 2; i++) {
@@ -177,9 +192,17 @@ if (p_output == 1 || p_output == 3) {
         float rise = 1.0 - min(1.8 * max(tone - 0.08, 0.0), 1.0);
         tone = sqrt(max(1.0 - rise * rise, 0.0)) * (1.0 - 0.3 * tx_hash(tx_wrap(bx, p_cells_x), tx_wrap(by, p_cells_y), p_seed + 191));
     }
+    if (p_output == 4) tone = tx_step(p_gap, p_gap + p_bevel, tone) * (1.0 - p_variation * tx_hash(tx_wrap(bx, p_cells_x), tx_wrap(by, p_cells_y), p_seed + 191));
+    if (p_output == 5) {
+        float part = tx_fbm(u, v, p_cells_x * 2, p_cells_y * 2, 2, 0.5, p_seed + 333, 0);
+        tone = tx_step(p_gap, p_gap + p_bevel, tone) * (1.0 - tx_step(p_gap + 2.0 * p_bevel, p_gap + 3.0 * p_bevel, tone));
+        tone *= 1.0 - tx_step(0.1, 0.35, p_variation * 2.0 * part);
+    }
 }''',
         'Tileable cells (Voronoi), 0-1. distance: 0 at each cell point, brighter outwards. border: 0 on the lines between cells, '
-        'brighter inwards (cracked mud, stone, scales, leather; cop_scan turns it into sharp lines). random: one grey per cell. stones: rounded stones of varied height over black gaps.'),
+        'brighter inwards (cracked mud, stone, scales, leather; cop_scan turns it into sharp lines). random: one grey per cell. stones: rounded stones of varied height over black gaps. '
+        'plates: flat pieces of varied height (variation) over gaps (gap, bevel): dried mud, bark, hide, spots of a giraffe. rings: broken rings (rosettes of a leopard). curls: a spiral lock in every cell (fleece). '
+        'Unequal cells stretch the pieces, warp makes their borders ragged.'),
     'cop_bricks': _gen(
         {'output': ENUM(('height', 'mask', 'random'), 'height'), 'cells': CELLS([4, 8]), 'shift': FLOAT(0, 1, .5), 'gap': FLOAT(0, .5, .08),
          'bevel': FLOAT(0, .5, .06), 'round': FLOAT(0, .5, .04), 'variation': FLOAT(0, 1, .25), 'seed': SEED},
@@ -306,6 +329,186 @@ for (int k = 0; k < p_layers; k++) {
 }''',
         'Tileable scattered shapes, white on black (rivets, pebbles, pores, spots, leaves): one per cell and layer. size is the radius '
         'in cells; offset 0 puts them on a regular grid, 1 anywhere in their cell; size, rotate and value variation make them irregular; stretch below 1 makes them narrow.'),
+    'cop_scales': _gen(
+        {'output': ENUM(('height', 'mask', 'random', 'along'), 'height'), 'shape': ENUM(('round', 'pointed', 'square'), 'round'), 'cells': CELLS([10, 14]),
+         'shift': FLOAT(0, 1, .5), 'overlap': FLOAT(0, 1.5, .6), 'tip': FLOAT(.05, 1.5, .7), 'width': FLOAT(.3, 1.4, 1.), 'tilt': FLOAT(0, 1, .6),
+         'bevel': FLOAT(.01, 1, .15), 'dome': FLOAT(0, 1, .3), 'keel': FLOAT(0, 1, 0.), 'barbs': FLOAT(0, 1, 0.), 'jitter': FLOAT(0, 1, .1),
+         'variation': FLOAT(0, 1, .2), 'seed': SEED},
+        ('wrap', 'hash', 'step'), '''float gx = u * float(p_cells_x);
+float gy = v * float(p_cells_y);
+int cy = int(floor(gy));
+float full = 1.0 + p_overlap;
+float straight = max(full - p_tip, 0.0);
+float tone = 0.0;
+int found = 0;
+for (int j = 3; j >= 0; j--) {
+    int row = cy + j;
+    float sx = gx + (tx_wrap(row, 2) == 1 ? p_shift : 0.0);
+    int cx = int(floor(sx));
+    float most = 0.0;
+    float got = 0.0;
+    for (int i = -1; i <= 1; i++) {
+        int qx = tx_wrap(cx + i, p_cells_x);
+        int qy = tx_wrap(row, p_cells_y);
+        float x = sx - float(cx + i) - 0.5 - 0.4 * p_jitter * (tx_hash(qx, qy, p_seed) - 0.5);
+        float t = float(row + 1) - gy - 0.6 * p_jitter * tx_hash(qx, qy, p_seed + 1);
+        float side = abs(x) * 2.0 / p_width;
+        float past = max(t - straight, 0.0) / min(p_tip, full);
+        float edge = sqrt(side * side + past * past);
+        if (p_shape == 1) edge = side + past;
+        if (p_shape == 2) edge = max(side, past);
+        float inside = 1.0 - edge;
+        if (t >= 0.0 && inside > most) {
+            float along = clamp(t / full, 0.0, 1.0);
+            float shade = tx_hash(qx, qy, p_seed + 191);
+            most = inside;
+            got = tx_step(0.0, p_bevel, inside);
+            if (p_output == 0) {
+                got = (0.3 + 0.7 * got) * lerp(1.0 - 0.8 * p_tilt, 1.0, along) * (1.0 - 0.5 * p_dome * side * side) * (1.0 - p_variation * shade);
+                got *= 1.0 - 0.35 * p_keel * (1.0 - tx_step(0.3, 0.0, side));
+                if (p_barbs > 0.0) {
+                    float ray = 0.5 + 0.5 * sin(6.2831853 * (9.0 * t - 5.0 * side) + 4.0 * shade);
+                    got *= 1.0 - 0.45 * p_barbs * ray * tx_step(0.05, 0.12, side);
+                    got = max(got, 0.95 * (1.0 - tx_step(0.02, 0.08, side)) * p_barbs * (1.0 - p_variation * shade) * (0.4 + 0.6 * along));
+                }
+            }
+            if (p_output == 2) got = shade;
+            if (p_output == 3) got = along;
+        }
+    }
+    if (!found && most > 0.0) {
+        found = 1;
+        tone = got;
+    }
+}
+tone = clamp(tone, 0.0, 1.0);''',
+        'Tileable rows of overlapping scales, 0-1, tips towards the bottom of the image, each row lying on the one below: fish and snake scales, '
+        'feathers (barbs), roof tiles and shingles (square), petals. cells [across, up]; shift as in cop_bricks (needs an even number of rows). overlap is how far '
+        'a scale reaches over the next row, tip the length of its shaped end (both in rows), width in cells. tilt lifts the tips, dome rounds it across, keel '
+        'raises its middle line. height; mask: 0 on the rims; random: one grey per scale; along: 0 at the root to 1 at the tip.'),
+    'cop_strands': _gen(
+        {'output': ENUM(('height', 'random'), 'height'), 'cells': CELLS([48, 6]), 'layers': INT(1, 8, 5), 'length': FLOAT(.2, 1.5, 1.), 'width': FLOAT(.1, 2, .8),
+         'spread': FLOAT(0, 3, 1.), 'clump': INT(1, 8, 1), 'clump_amount': FLOAT(0, 1, .7), 'curl': FLOAT(0, 2, 0.), 'flow': FLOAT(0, 1, .3),
+         'variation': FLOAT(0, 1, .4), 'seed': SEED},
+        ('wrap', 'hash', 'fbm'), '''if (p_flow > 0.0) {
+    float du = tx_fbm(u, v, 3, 3, 2, 0.5, p_seed + 501, 0);
+    float dv = tx_fbm(u, v, 3, 3, 2, 0.5, p_seed + 907, 0);
+    u += 0.2 * p_flow * du;
+    v += 0.1 * p_flow * dv;
+}
+float tone = 0.0;
+float top = 0.0;
+int reach = 1 + int(ceil(0.5 * p_spread + p_curl * 0.5 + 0.5 * p_width + (p_clump > 1 ? 0.5 * float(p_clump) * p_clump_amount : 0.0)));
+for (int k = 0; k < p_layers; k++) {
+    int s = p_seed + 211 * k;
+    float gx = u * float(p_cells_x);
+    float gy = v * float(p_cells_y) + (k > 0 ? tx_hash(k, 12, p_seed) : 0.0);
+    int cx = int(floor(gx));
+    int cy = int(floor(gy));
+    for (int j = 0; j <= 2; j++) {
+        for (int i = -reach; i <= reach; i++) {
+            int qx = tx_wrap(cx + i, p_cells_x);
+            int qy = tx_wrap(cy + j, p_cells_y);
+            float size = p_length * (0.6 + 0.4 * tx_hash(qx, qy, s + 4));
+            float t = (float(cy + j) + tx_hash(qx, qy, s + 2) - gy) / size;
+            if (t > 0.0 && t < 1.0) {
+                float root = float(cx + i) + tx_hash(qx, qy, s + 1);
+                float mid = root + p_spread * (tx_hash(qx, qy, s + 3) - 0.5) * t * t;
+                if (p_clump > 1) {
+                    int bunch = int(floor(float(cx + i) / float(p_clump)));
+                    int gq = tx_wrap(bunch, p_cells_x / p_clump);
+                    float goal = (float(bunch) + 0.3 + 0.4 * tx_hash(gq, qy, s + 8)) * float(p_clump);
+                    mid = lerp(mid, goal, p_clump_amount * t * sqrt(t));
+                }
+                if (p_curl > 0.0) mid += 0.5 * p_curl * sin(6.2831853 * (1.5 * t + tx_hash(qx, qy, s + 5))) * t;
+                float thick = 0.5 * p_width * sqrt(1.0 - t) * min(8.0 * t, 1.0);
+                float d = abs(gx - mid) / max(thick, 0.0001);
+                if (d < 1.0) {
+                    float shade = tx_hash(qx, qy, s + 6);
+                    float rise = (0.25 + 0.75 * sqrt(t)) * (0.4 + 0.6 * sqrt(1.0 - d * d)) * (1.0 - 0.5 * p_variation * shade);
+                    if (rise > top) {
+                        top = rise;
+                        tone = p_output == 0 ? rise : 0.05 + 0.95 * shade;
+                    }
+                }
+            }
+        }
+    }
+}
+tone = clamp(tone, 0.0, 1.0);''',
+        'Tileable overlapping hairs lying towards the bottom of the image, dark at the root and bright at the tip, 0-1: fur, mane, wool (curl), grass from the side, '
+        'thatch, plant fibres. cells [hairs across, rows]; length in rows, width and spread in hairs. clump pulls that many neighbours together at the tips '
+        '(shaggy or wet fur; cells[0] must be a multiple of it). flow bends the lie of the hair. random: one grey per hair.'),
+    'cop_leaves': _gen(
+        {'output': ENUM(('height', 'mask', 'veins', 'random', 'along'), 'height'), 'cells': CELLS([4, 4]), 'layers': INT(1, 6, 1), 'density': FLOAT(0, 1, 1.),
+         'size': FLOAT(.05, 1, .45), 'size_variation': FLOAT(0, 1, .2), 'offset': FLOAT(0, 1, 1.), 'rotate': FLOAT(-360, 360, 90.), 'rotate_variation': FLOAT(0, 1, 1.),
+         'width': FLOAT(.02, 1.5, .5), 'widest': FLOAT(.05, .95, .4), 'fullness': FLOAT(.3, 4, 1.4), 'lobes': INT(0, 12, 0), 'lobe_depth': FLOAT(0, 1, .4),
+         'teeth': FLOAT(0, 1, 0.), 'vein_count': INT(0, 24, 7), 'vein_slant': FLOAT(-1, 2, .6), 'vein_width': FLOAT(.01, .5, .1), 'stem': FLOAT(0, .5, .15),
+         'stand': TOGGLE(0), 'variation': FLOAT(0, 1, .2), 'seed': SEED},
+        ('wrap', 'hash', 'step'), '''float tone = 0.0;
+float top = -1.0;
+float rise = max(p_fullness * p_widest, 0.05);
+float fall = max(p_fullness * (1.0 - p_widest), 0.05);
+float peak = pow(rise / (rise + fall), rise) * pow(fall / (rise + fall), fall);
+for (int k = 0; k < p_layers; k++) {
+    int s = p_seed + 211 * k;
+    float gx = u * float(p_cells_x) + (k > 0 ? tx_hash(k, 11, p_seed) : 0.0);
+    float gy = v * float(p_cells_y) + (k > 0 && !p_stand ? tx_hash(k, 12, p_seed) : 0.0);
+    int cx = int(floor(gx));
+    int cy = int(floor(gy));
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            int qx = tx_wrap(cx + i, p_cells_x);
+            int qy = tx_wrap(cy + j, p_cells_y);
+            float order = float(k) + tx_hash(qx, qy, s + 9);
+            if (order > top && tx_hash(qx, qy, s) < p_density) {
+                float ox = gx - float(cx + i) - 0.5 - p_offset * (tx_hash(qx, qy, s + 1) - 0.5);
+                float oy = gy - float(cy + j) - 0.5 - p_offset * (tx_hash(qx, qy, s + 2) - 0.5);
+                float turn = radians(p_rotate) + 6.2831853 * p_rotate_variation * (tx_hash(qx, qy, s + 3) - 0.5);
+                float size = p_size * (1.0 - p_size_variation * tx_hash(qx, qy, s + 4));
+                if (p_stand) oy = gy - float(cy + j) - size * (1.0 + 2.0 * p_stem);
+                float along = 0.5 + 0.5 * (ox * cos(turn) + oy * sin(turn)) / size;
+                float across = 0.5 * (oy * cos(turn) - ox * sin(turn)) / size;
+                across += 0.12 * (tx_hash(qx, qy, s + 7) - 0.5) * sin(3.1415927 * along);
+                float side = abs(across);
+                float shade = tx_hash(qx, qy, s + 5);
+                float extent = 0.0;
+                if (along > 0.0 && along < 1.0) {
+                    extent = 0.5 * p_width * pow(along, rise) * pow(1.0 - along, fall) / peak;
+                    if (p_lobes > 0) extent *= 1.0 - p_lobe_depth * (0.5 + 0.5 * cos(6.2831853 * (float(p_lobes) * (along - 0.35 * side) + 0.5)));
+                    if (p_teeth > 0.0) {
+                        float saw = 24.0 * along;
+                        extent *= 1.0 - 0.18 * p_teeth * (saw - floor(saw));
+                    }
+                }
+                float rib = 0.5 * p_vein_width * 0.12 * (1.3 - along);
+                int blade = side < extent;
+                int stalk = along <= 0.03 && along > -p_stem && side < 0.012;
+                if (blade || stalk) {
+                    float inner = blade ? 1.0 - side / extent : 0.5;
+                    float vein = max(1.0 - tx_step(0.4 * rib, 1.6 * rib + 0.002, side), stalk ? 1.0 : 0.0);
+                    if (p_vein_count > 0 && blade) {
+                        float q = (along - p_vein_slant * side) * float(p_vein_count) + (across > 0.0 ? 0.5 : 0.0);
+                        float line = abs(q - floor(q) - 0.5) * 2.0;
+                        vein = max(vein, 0.75 * (1.0 - tx_step(0.2 * p_vein_width, p_vein_width + 0.05, line)) * tx_step(0.0, 0.25, inner));
+                    }
+                    float lift = p_layers > 1 ? 0.45 + 0.55 * order / float(p_layers) : 1.0;
+                    top = order;
+                    tone = 1.0;
+                    if (p_output == 0) tone = lift * (1.0 - 0.35 * vein) * (0.7 + 0.3 * tx_step(0.0, 0.3, inner)) * (1.0 - p_variation * shade);
+                    if (p_output == 2) tone = vein;
+                    if (p_output == 3) tone = 0.05 + 0.95 * shade;
+                    if (p_output == 4) tone = clamp(along, 0.0, 1.0);
+                }
+            }
+        }
+    }
+}
+tone = clamp(tone, 0.0, 1.0);''',
+        'Tileable leaves with veins on black, one per cell and layer, the later layers on top: leaf litter, ivy, clover, petals, needles, grass blades, and with cells [1, 1], offset 0 and '
+        'rotate_variation 0 a single leaf pointing up (rotate 90). size is half the length in cells. The outline: width (part of the length), widest (0 at the stem, 1 at the '
+        'tip), fullness (above 1.4 slimmer ends, below blunter), lobes with lobe_depth (oak, fern), teeth (serrated). vein_count per side, vein_slant towards the tip. '
+        'stand 1 puts every stem on the bottom line of its cell (tufts of grass, a hedge row; with cells [n, 1] and size below 0.5 a card). height; mask: the outline; veins; random: one grey per leaf; along: 0 at the stem to 1 at the tip. The same seed gives the same leaves in every output.'),
 
     'cop_gradient_map': _filter(1, {'source': ENUM(CHANNELS, 'lum'), 'stops': STOPS}, None,
         'Colours a grey image: stops is 2-%d entries [position, r, g, b] (linear colours, positions 0-1 rising).' % MAX_STOPS, color=True),
@@ -448,6 +651,10 @@ def check_node(node, connected):
         raise ValueError('%s %s: connect inputs %s' % (kind, node['id'], ' or '.join(str(list(o)) for o in OPTIONAL[kind])))
     if kind == 'cop_bricks' and p['shift'] not in (0., 1.) and p['cells'][1] % 2:
         raise ValueError('cop_bricks %s: shift needs an even number of rows (cells[1]) to tile' % node['id'])
+    if kind == 'cop_scales' and p['shift'] not in (0., 1.) and p['cells'][1] % 2:
+        raise ValueError('cop_scales %s: shift needs an even number of rows (cells[1]) to tile' % node['id'])
+    if kind == 'cop_strands' and p['cells'][0] % p['clump']:
+        raise ValueError('cop_strands %s: cells[0] must be a multiple of clump to tile' % node['id'])
     if kind == 'cop_weave' and any(c % (2 if p['pattern'] == 'plain' else 4) for c in p['cells']):
         raise ValueError('cop_weave %s: cells must be multiples of 2 for plain, of 4 for twill and basket' % node['id'])
 

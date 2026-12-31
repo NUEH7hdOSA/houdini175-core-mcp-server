@@ -15,9 +15,11 @@ from file_io import _copy
 from material_spec import material_controls
 from native_readback import verified_native_delivery  # noqa: F401  (imports with the surface rules)
 from schema import validate_sop_request
+from surface_looks import LOOKS
 from surface_presets import MATERIALS
 from surface_spec import OUTPUTS, compile_surface, surface_schema, validate_surface
 
+SOLID = [m for m in OUTPUTS if m != 'opacity']
 JOB, SHA = 'a' * 32, 'b' * 64
 
 
@@ -76,6 +78,7 @@ class NodeTests(unittest.TestCase):
     def test_tiling_rules(self):
         validate_textures(one('cop_bricks', cells=[3, 7], shift=0))
         for bad in (one('cop_bricks', cells=[3, 7]), one('cop_weave', cells=[3, 4]), one('cop_weave', cells=[6, 8], pattern='twill'),
+                    one('cop_scales', cells=[4, 5]), one('cop_strands', cells=[10, 4], clump=3),
                     one('cop_tile_noise', cells=[2.5, 3]), one('cop_tile_noise', cells=[0, 3])):
             with self.assertRaises(ValueError):
                 validate_textures(bad)
@@ -208,8 +211,8 @@ class SurfaceTests(unittest.TestCase):
         masks = [{}, {'where': 'noise', 'invert': 1}, {'where': 'edges'}, {'where': 'hollows'}, {'where': 'high'}, {'where': 'low'},
                  {'pattern': {'type': 'bricks', 'output': 'mask'}}, {'pattern': {'type': 'scratches'}, 'amount': .3}, {'image': {'file': 'm.png'}}]
         for mask in masks:
-            layered({'material': 'steel'}, {'material': 'rust', 'mask': mask}, outputs=list(OUTPUTS))
-        layered(*[{'material': 'soil', 'mask': {'where': 'hollows'} if i else {}} for i in range(6)], outputs=list(OUTPUTS))
+            layered({'material': 'steel'}, {'material': 'rust', 'mask': mask}, outputs=SOLID)
+        layered(*[{'material': 'soil', 'mask': {'where': 'hollows'} if i else {}} for i in range(6)], outputs=SOLID)
 
     def test_values_and_defaults(self):
         layer = validate_surface({'layers': [{'material': 'paint', 'color': [.4, .1, .1], 'seed': 9}]})['layers'][0]
@@ -248,6 +251,66 @@ class SurfaceTests(unittest.TestCase):
         self.assertNotIn('imports', graph)
         graph = validate_sop_request(request(surface={'bake': {'job': JOB, 'curvature': SHA}, 'layers': layers}))[0]
         self.assertEqual(graph['imports'], ['job_%s_bake_curvature.png' % JOB])
+
+    def test_every_look_compiles(self):
+        for name, look in LOOKS.items():
+            with self.subTest(look=name):
+                self.assertEqual(len(set(l['name'] for l in look['layers'])), len(look['layers']))
+                for scale in (.3, 1, 4):
+                    layered_look = validate_surface({'look': name, 'scale': scale, 'resolution': 1024, 'outputs': list(OUTPUTS) if look.get('cutout') else SOLID})
+                    validate_textures(compile_surface(layered_look), True)
+
+    def test_a_shared_pattern_is_cooked_once(self):
+        nodes = validate_textures(compile_surface(validate_surface({'look': 'leopard'})), True)['nodes']
+        self.assertEqual(sum(n['type'] == 'cop_strands' for n in nodes), 1)
+
+    def test_a_look_is_changed_by_layer_name(self):
+        plain = validate_surface({'look': 'zebra'})
+        self.assertEqual(plain['height_scale'], LOOKS['zebra']['height_scale'])
+        changed = validate_surface({'look': 'zebra', 'height_scale': .01, 'changes': {'stripes': {'color': [.1, 0, 0], 'mask': {'amount': .3}}}, 'layers': [{'material': 'dust', 'mask': {'where': 'hollows'}}]})
+        self.assertEqual((len(changed['layers']), changed['height_scale'], changed['layers'][1]['color']), (3, .01, [.1, 0., 0.]))
+        self.assertEqual(changed['layers'][1]['mask']['amount'], .3)
+        self.assertEqual(changed['layers'][1]['mask']['pattern'], plain['layers'][1]['mask']['pattern'])   # the rest of the mask stays
+        self.assertEqual(len(validate_surface({'look': 'old_tree', 'changes': {'moss': 0}})['layers']), 2)
+        self.assertEqual(LOOKS['zebra']['layers'][1]['color'], [.004, .003, .003])   # the data itself is untouched
+
+    def test_the_seed_moves_layers_that_share_a_pattern_together(self):
+        for seed in (1, 40, 9999):
+            for name in ('zebra', 'old_brick_wall', 'forest_floor'):
+                layers = validate_surface({'look': name, 'seed': seed})['layers']
+                pairs = {'zebra': (0, 1), 'old_brick_wall': (0, 1), 'forest_floor': (2, 3)}[name]
+                self.assertEqual(*[layers[i]['pattern'] for i in pairs])
+        self.assertNotEqual(*[validate_surface({'look': 'zebra', 'seed': s})['layers'][0]['pattern']['params']['seed'] for s in (1, 2)])
+
+    def test_bad_looks_name_the_field(self):
+        for surface, path in (({}, 'surface.layers'), ({'look': 'unicorn'}, 'surface.look'), ({'look': ['zebra']}, 'surface.look'),
+                              ({'look': 'zebra', 'changes': {'moss': 0}}, 'surface.changes'), ({'layers': [{}], 'changes': {}}, 'surface.changes'),
+                              ({'look': 'zebra', 'changes': {'coat': 0}}, 'surface.changes.coat'), ({'look': 'zebra', 'changes': {'coat': {'colour': 1}}}, 'surface.changes.coat'),
+                              ({'look': 'zebra', 'changes': []}, 'surface.changes'), ({'look': 'zebra', 'layers': {}}, 'surface.layers'),
+                              ({'look': 'zebra', 'layers': [{}] * 5}, 'surface.layers'), ({'look': 'zebra', 'outputs': ['opacity']}, 'surface.outputs')):
+            with self.subTest(surface=surface), self.assertRaises(ValueError) as caught:
+                validate_surface(surface)
+            self.assertEqual(getattr(caught.exception, 'path', None), path)
+
+    def test_own_mask_is_the_outline_of_the_same_leaves(self):
+        surface = validate_surface({'layers': [{'material': 'soil'}, {'material': 'leaves'}]})
+        mask = surface['layers'][1]['mask']
+        self.assertEqual(mask['where'], 'own')
+        self.assertEqual(mask['pattern']['params'], dict(surface['layers'][1]['pattern']['params'], output='mask'))
+        nodes = dict((n['id'], n) for n in layered({'material': 'soil'}, {'material': 'gravel', 'mask': {'where': 'own'}})['nodes'])
+        self.assertEqual(nodes['l1_mask']['type'], 'cop_scan')
+
+    def test_cutout_puts_the_outline_into_alpha_and_the_material(self):
+        graph = validate_sop_request(request(surface={'look': 'leaf', 'apply': 1, 'outputs': ['base_color']}))[0]
+        self.assertIn('opacity', graph['textures']['outputs'])
+        self.assertEqual(output_format(graph['textures'], 'base_color'), ('srgb', False))
+        self.assertIn(L('cut_shape', 'base_color', 1), graph['textures']['connections'])
+        controls = material_controls(graph['materials'][0])
+        self.assertIn(('opaccolor_texture', 'text', '$HIP/cop/opacity.png'), controls)
+        self.assertIn(('opaccolor_textureColorSpace', 'text', 'linear'), controls)
+        solid = validate_sop_request(request(surface={'look': 'zebra', 'apply': 1}))[0]
+        self.assertEqual(output_format(solid['textures'], 'base_color'), ('srgb', True))
+        self.assertFalse([c for c in material_controls(solid['materials'][0]) if c[0].startswith('opaccolor')])
 
     def test_schema_lists_the_materials(self):
         layer = surface_schema()['properties']['layers']['items']['properties']

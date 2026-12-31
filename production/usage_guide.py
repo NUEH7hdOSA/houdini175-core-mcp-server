@@ -41,7 +41,7 @@ STEPS = (
         'new features).\n2. For a pipeline you have not built before, read a worked request from '
         'sop_graph_examples (cloth_drape, cloth_pinned, cloth_attach, cloth_stitch, cloth_layer, body_hang, rigid_drop, lod, '
         'turnaround, paint_mesh, head_on_body, head_split, clothes_from_body, sculpt_form, shape_keys, bake_detail, uv_layouts, quad_light, '
-        'layered_surface, worn_prop, group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
+        'layered_surface, natural_surface, worn_prop, group_transfer, surface_fit, pbr_textures) and adapt it.\n3. Before every job, send the same '
         'arguments to its estimate tool (sop_graph_estimate, assembly_estimate): it starts no Houdini, uses '
         'no budget and gives the located refusal (error.data.path, with what is allowed there) or the '
         'projected point counts, a simulations summary and hints (requests that pass but probably do not do '
@@ -239,18 +239,24 @@ TOPICS = {
         'material with output_material. The shader multiplies base_color, roughness and metallic by the texture: set them to 1 '
         'when the image holds the final values (metallic defaults to 0). The example pbr_textures makes a tileable albedo, normal and ORM set.'),
     'surface': ('layered materials with wear, dirt, rust, paint (Substance-like)',
-        'Layered material as a PBR set: the surface block of sop_graph_job. layers, the lowest first: each takes a material '
-        '(steel, rust, paint, wood, brick, fabric, dust, ... all listed in the schema) and may change color, roughness, relief, '
+        'Layered material as a PBR set: the surface block of sop_graph_job. Quickest: look names a ready stack for an animal (zebra, leopard, cow, '
+        'wolf, sheep, fish, snake, elephant, bird ...), a plant (old_tree, birch, foliage, leaf, fern, grass_card ...), a building (old_brick_wall, '
+        'castle_wall, clay_roof, thatched_roof, peeling_boards ...) or ground (forest_floor, meadow, dry_lake, puddles, gravel_path, field ...); '
+        'tool_help lists all with their layer names. changes alters its layers by name ({"stripes": {"color": [...]}}, 0 leaves one out), layers adds more on top, '
+        'scale makes everything finer, seed other places. Hair, scales, feathers and tiles point to the bottom of the uv image: turn the uv so that this is towards the tail or the eaves. '
+        'leaf, autumn_leaf, fern and grass_card have cutout 1: base_color.png carries the outline as alpha. '
+        'Or give layers yourself, the lowest first: each takes a material '
+        '(steel, rust, paint, wood, brick, fur, scales, bark, leaves, cracked_mud, dust, ... all listed in the schema) and may change color, roughness, relief, '
         'scale or pattern; every layer after the first has a mask: where noise (patches), edges (worn corners), hollows (dirt, '
-        'rust), high, low (moss, snow, water between stones), pattern (e.g. scratches) or image. outputs are base_color, normal, '
+        'rust), high, low (moss, snow, water between stones), own (the outline of its own pattern: leaves on soil), pattern (e.g. scratches) or image. outputs are base_color, normal, '
         'orm, roughness, metallic, ao, height as cop/<map>.png, all tiling unless a bake or an image is used. apply 1 also puts the '
         'material on the output, which needs a uv (uv_auto). For wear that follows the shape of a model: first a job with bake '
         '(maps normal, ao, curvature), then try layers in cheap jobs with surface.bake {"job", "curvature": sha256, "ao": sha256, '
         '"normal": sha256} from bake.files of that reply; or bake and surface.bake 1 in one job. Patterns run in uv space, so they '
         'break at uv seams. Tune: amount and softness of a mask first, then relief and height_scale (0.005 fine, 0.05 deep). For '
         'anything the layers cannot do, build the textures graph yourself: cop_tile_noise, cop_cells, cop_bricks, cop_weave, '
-        'cop_scratches, cop_scatter -> cop_warp, cop_scan, cop_height_mix -> cop_gradient_map, cop_mask_mix -> outputs. The examples '
-        'layered_surface and worn_prop are ready to adapt.'),
+        'cop_scratches, cop_scatter, cop_scales, cop_strands, cop_leaves -> cop_warp, cop_scan, cop_height_mix -> cop_gradient_map, cop_mask_mix -> outputs. The examples '
+        'natural_surface, layered_surface and worn_prop are ready to adapt.'),
     'render': ('pictures, placement, animation, variations, new HDAs',
         'See, place and vary the result: render draws one Mantra PNG (camera, light, up to 640x480; aovs for '
         'depth and normals, turntable for a contact sheet); scene places up to 16 objects with parents; '

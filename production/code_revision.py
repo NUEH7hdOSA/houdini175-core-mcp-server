@@ -99,6 +99,7 @@ def features():
     from final_scale import KEYS as FINAL
     from cop_catalog import CATALOG as COPS
     from cop_patterns import INTERNAL
+    from surface_looks import LOOKS
     from surface_presets import MATERIALS
     from surface_spec import OUTPUTS, WHERE
     return {
@@ -121,6 +122,7 @@ def features():
         'sop_graph_job.paint': sorted(PAINT),
         'sop_graph_job.textures': sorted(set(COPS) - set(INTERNAL)),
         'sop_graph_job.surface.materials': sorted(MATERIALS),
+        'sop_graph_job.surface.looks': sorted(LOOKS),
         'sop_graph_job.surface.masks': sorted(WHERE),
         'sop_graph_job.surface.outputs': sorted(OUTPUTS),
         'sop_graph_job.simulations': dict((kind, sorted(params)) for kind, params in sorted(PARAMS.items())),
