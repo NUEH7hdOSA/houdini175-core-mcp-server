@@ -1,0 +1,32 @@
+/* added to uv_view.css, which holds the colours and controls the pages share */
+.state, .soft { margin: 2px 0 0; color: var(--soft); font-size: 12px; }
+#sides { display: flex; flex-wrap: wrap; gap: 4px; }
+#sides button { padding: 6px 10px; }
+input[type=range], input[type=checkbox] { accent-color: var(--mark); }
+#light { width: 130px; vertical-align: middle; }
+main.look { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 280px; }
+.look .pane { overflow: hidden; }
+.look .pane canvas { cursor: grab; }
+.look .pane select { position: absolute; left: 12px; top: 12px; font-weight: 600; }
+.ring { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border: 2px solid var(--mark); border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7); pointer-events: none; }
+.ring[hidden] { display: none; }
+.pins { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.pins i { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; border: 2px solid var(--back); background: var(--mark); color: #201a08; font: 700 12px/20px system-ui, sans-serif; text-align: center; }
+.pins i.behind { opacity: .35; }
+.side { overflow-y: auto; min-height: 0; background: var(--back); padding: 12px 14px; }
+.side h2 { font-size: 14px; margin: 14px 0 4px; }
+.side summary { cursor: pointer; font-weight: 600; min-height: 28px; }
+#meshes { max-height: 30vh; overflow-y: auto; }
+#meshes label { display: flex; gap: 8px; align-items: center; min-height: 30px; overflow-wrap: anywhere; cursor: pointer; }
+#marks { list-style: none; margin: 0; padding: 0; }
+#marks li { padding: 10px 0; border-bottom: 1px solid var(--line); }
+#marks .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#marks b { overflow-wrap: anywhere; }
+#marks button { padding: 2px 10px; min-height: 30px; font-size: 12px; }
+#marks .kind { display: flex; gap: 6px; margin: 6px 0; }
+#marks button[aria-pressed=true] { background: var(--text); border-color: var(--text); color: var(--back); font-weight: 600; }
+#marks input { width: 100%; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+.give { padding: 12px 0; }
+.give button { width: 100%; }
+button:disabled { opacity: .45; cursor: default; }
+@media (max-width: 900px) { body { height: auto; } main.look { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .look .pane { height: 62vh; } .side { grid-column: 1 / -1; } }

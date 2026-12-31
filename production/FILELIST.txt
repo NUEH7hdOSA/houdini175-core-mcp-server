@@ -381,6 +381,11 @@ motion_view.html
 motion_view.css
 motion_view.js
 test_motion_view.py
+model_look.py
+model_look.html
+model_look.css
+model_look.js
+test_model_look.py
 review_offline.js
 skin_update.py
 test_skin_update.py
