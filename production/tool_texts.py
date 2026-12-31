@@ -26,7 +26,7 @@ TOOL = 'tool_help'
 SHORT = {
     TOOL: 'Exact parameters, only for what you ask: {"tool"} its fields and node types, {"tool","nodes":[types]} those node '
           'types, {"tool","block":"render"} one field, {"tool","find":"cloth"} node types by word.',
-    'run_batch': 'Several calls in one, short replies only: steps [{tool,arguments}], where "$1" is the id of step 1 ({"base":"$1"}); or '
+    'run_batch': 'Several calls in one: steps [{tool,arguments}], where "$1" is the id of step 1 ({"base":"$1"}); or '
                  'tool, base and patches (or grid) to try several changes; with best {path,want}, and then steps to measure, only the best '
                  'one comes back.',
     'server_status': 'Folders ready or not, limits, Houdini jobs left, last job.',
@@ -49,7 +49,7 @@ SHORT = {
     'hip_inspect_job': 'Node tree and changed parms of a copy of one .hip.',
     'hip_edit_job': 'Change parms in a copy of one .hip and check them.',
     'hip_rig_job': 'Add bone chains and weights to the rig in a copy of one .hip.',
-    'cloth_motion_job': 'Simulate a skirt, coat tail or cape over the moving body; gives a skinned GLB with cloth bones.',
+    'cloth_motion_job': 'Simulate a skirt, coat tail or cape over the moving body; gives a skinned GLB with cloth bones. Fields as clothes_check.',
     'compare_skinned': 'Compare two skinned GLBs: shape, joints, weights.',
     'compare_rebind': 'Check that a skin was only bound again to moved bones.',
     'motion_check': 'Pose a skinned GLB through a motion; measure ground contact, turned faces and joint limits.',
@@ -69,13 +69,14 @@ SHORT = {
     'mesh_deform': 'Move only a part of a large model; point order, weights, uv and morphs stay.',
     'mesh_untangle': 'Find where a mesh goes through itself, and push the sides apart.',
     'variation_check': 'Compare shapes and expressions of one model with its base: new, continued, resolved crossings with face numbers, fixed faces, '
-                       'attached parts, eyes that must close (also in combinations), spring-bone colliders.',
-    'array_changes': 'Return only the rows of arrays that differ between two versions of a .glb or .obj (or a short list for many files), and confirm that everything else is the same.',
-    'skeleton_check': 'Find joints of clothes and ornaments whose name, parent or rest place does not fit the body skeleton, and the meshes that suffer.',
+                       'attached parts, eyes that must close, spring-bone colliders.',
+    'array_changes': 'Rows of arrays that differ between two versions of a .glb or .obj, or a short list for many files; confirms that the rest is the same.',
+    'skeleton_check': 'Find joints of clothes whose name, parent or rest place does not fit the body skeleton, and the meshes that suffer.',
     'motion_contacts': 'Find parts of a moving character that go through each other: per pair the worst moment, depth and face numbers. motions, joints as clothes_check.',
     'skin_update': 'Change only weights or places of joints of a skinned GLB; the file is refused when anything else would differ.',
     'motion_view': 'Page for the user: plays motions, colours where clothes go through the body, takes notes. Fields as clothes_check.',
-    'projection_check': 'Compare tilt, gap and area of the same faces before and after they were laid onto a surface, and tell what the projection caused.',
+    'cord_motion': 'Swing cords, ribbons, braids or bone chains over the moving body; gives an animated GLB. Fields as clothes_check.',
+    'projection_check': 'Tilt, gap and area of faces before and after they were laid onto a surface, and what the projection caused.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
@@ -190,7 +191,7 @@ def _object(schema, notes, depth):
 
 # --- tools/list -----------------------------------------------------------------------------------------------------
 
-SAME_FIELDS = dict(dict.fromkeys(('motion_view', 'motion_contacts', 'clothes_fit'), 'clothes_check'), assembly_estimate='assembly_job', sop_graph_estimate='sop_graph_job')     # their short texts say so
+SAME_FIELDS = dict(dict.fromkeys(('motion_view', 'motion_contacts', 'clothes_fit', 'cloth_motion_job', 'cord_motion'), 'clothes_check'), assembly_estimate='assembly_job', sop_graph_estimate='sop_graph_job')     # their short texts say so
 
 
 def _short_field(schema):
@@ -232,11 +233,11 @@ def _without_repeats(schema, other):
 
 def short_catalog(catalog):
     """The tools/list entries with short texts; names stay, and annotations that say more than the default of the protocol."""
-    out, known, said = [], {}, {}
+    out, said = [], {}
+    known = dict((tool['name'], short_schema(tool['inputSchema'])) for tool in catalog if tool['name'] in SAME_FIELDS.values())
     for tool in catalog:
         text = SHORT.get(tool['name']) or first_sentence(tool['description'])
         entry = dict(tool, description=text, inputSchema=short_schema(tool['inputSchema']))
-        known[tool['name']] = copy.deepcopy(entry['inputSchema'])      # before texts are pointed elsewhere below
         if SAME_FIELDS.get(tool['name']) in known:
             entry['inputSchema'] = _without_repeats(entry['inputSchema'], known[SAME_FIELDS[tool['name']]])
         if 'annotations' in tool:
