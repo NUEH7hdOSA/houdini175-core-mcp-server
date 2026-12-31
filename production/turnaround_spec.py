@@ -7,6 +7,7 @@ Python 2.7 and 3, no Houdini and no numpy imports: the parent process has neithe
 import re
 
 from input_errors import InputError, at, shown
+from job_outputs import MESH_RE, PICTURE_RE
 
 try:
     STRINGS = (basestring,)  # noqa: F821  Python 2.7 worker
@@ -38,7 +39,8 @@ PARAMS = {KIND: {
     'side_faces': ('enum', FACES, None, 'auto'), 'normal_format': ('enum', ('auto', 'opengl', 'directx'), None, 'auto'),
     'height': ('float', .01, 100, 1.7), 'target_quads': ('int', 700, MAX_QUADS, 8000), 'adaptivity': ('float', 0, 1, .5),
     'form': ('enum', ('body', 'head'), None, 'body'),
-    'symmetry': ('int', 0, 1, 0), 'background_tolerance': ('float', .01, .4, .06)}}
+    'symmetry': ('int', 0, 1, 0), 'background_tolerance': ('float', .01, .4, .06),
+    'start': ('text', 80, r'^$|^job_[0-9a-f]{32}_[a-z][a-z0-9_]{0,31}[.]obj$', '')}}
 ORDER_NOTE = ('what the sheet shows from left to right (then the next row), joined by _: front, side (or left and right), back, and further '
               'views top, bottom, frontleft, frontright, backleft, backright (left and right of the body; the angle is found), turn<degrees>, turn<degrees>up<degrees> or down<degrees>. Degrees count from the front towards the left hand '
               'of the body: turn30 shows front and left flank, turn330 front and right flank, turn150 back and left flank. auto1 to auto4: a view whose direction is searched')
@@ -88,8 +90,8 @@ def direction(view):
 def check_pictures(p):
     given = [k for k in ('sheet',) + VIEWS if p[k]]
     for key, name in [(key, p[key]) for key in given] + [('extra', name) for _, name in extras(p)]:
-        if '..' in name or name.lower().startswith('job_') or not name.lower().endswith(PICTURES):
-            raise InputError('.' + key, 'needs the name of a picture of the import folder ending in ' + ', '.join(PICTURES))
+        if '..' in name or (name.lower().startswith('job_') and not PICTURE_RE.match(name)) or not name.lower().endswith(PICTURES):
+            raise InputError('.' + key, 'needs the name of a picture of the import folder ending in ' + ', '.join(PICTURES) + ', or job_<job>_<view>.png of a picture_generate')
     if not given:
         raise InputError('.sheet', 'needs one picture with all views next to each other, or front, side (or left and right) and back as single pictures')
     if p['sheet'] and len(given) > 1:
@@ -112,6 +114,14 @@ def check_pictures(p):
 
 def check(p):
     check_pictures(p)
+    if p.get('start'):
+        if not MESH_RE.match(p['start']):
+            raise InputError('.start', 'needs job_<job>_<name>.obj of a picture_generate')
+        if 'side' in views_of(p):
+            raise InputError('.start', 'needs left or right instead of side: the mesh has both flanks')
+        if p['symmetry'] or p['form'] != 'body':
+            raise InputError('.start', 'keeps the form of its mesh: leave out symmetry and form')
+        return
     if not set(SIDES) & set(views_of(p)):
         raise InputError('.side' if not p['sheet'] else '.order', 'is required: only the side view shows how deep the body is')
 
@@ -143,7 +153,7 @@ def made_files(graph):
 
 def files(graph):
     """Everything this module puts into artifacts/imports: pictures, then the meshes made from them."""
-    names = [name for n in nodes_of(graph) for name in picture_names(n['params'])]
+    names = [name for n in nodes_of(graph) for name in picture_names(n['params']) + [n['params']['start']] * bool(n['params'].get('start'))]
     names += picture_names(graph['paint']) if graph.get('paint') else []
     return names + made_files(graph)
 

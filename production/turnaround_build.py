@@ -18,6 +18,9 @@ PAINT_KEYS = ('mesh', 'group', 'group_side', 'own_colors', 'foreign_colors', 'li
 VIEW_KEYS = ('box', 'flips', 'rim_match', 'normal_share', 'turn', 'up', 'roll', 'overlap', 'used', 'looks_like')
 
 
+TRUSTED = 10.            # degrees between the normals of a picture and of a finished mesh at which the picture counts half
+
+
 def _need(ok, where, message):
     if not ok:
         raise ValueError('%s: %s' % (where, message))
@@ -113,11 +116,13 @@ def other_side(name):
     return name.replace('left', 'RIGHT').replace('right', 'left').replace('RIGHT', 'right')
 
 
-def fitted(points, quads, views, facing, p):
+def fitted(points, quads, views, facing, p, room=None):
     """The mesh moved (a head stays as it is) to agree with all views, {view: how it lies} and {view: degrees between drawn and real normals}."""
     import quad_mesh
     import view_fit
     said, miss = {}, {}
+    # a rough mesh is there to be corrected: it may lie further from the pictures than a body made from them
+    alike, near = (.65, 60.) if p.get('start') else (view_fit.POOR_OVERLAP, view_fit.POOR_NORMALS)
 
     def lay(names, points, most):
         samples = view_fit.cloud(points, quads)
@@ -131,7 +136,7 @@ def fitted(points, quads, views, facing, p):
             view_fit.settle(shot, view.cover, points, quads)
             shot.overlap = shot.match(samples)
             angle = round(view_fit.miss_of(shot, view.n, view_fit.DepthMap(shot, samples), points, normals), 2)
-            return shot, angle, shot.overlap >= view_fit.POOR_OVERLAP and angle <= most
+            return shot, angle, shot.overlap >= alike and angle <= most
         for name in names:
             hints[name] = ''
             where = facing.get(name) or direction(name)
@@ -152,10 +157,12 @@ def fitted(points, quads, views, facing, p):
             shot, used = shots[name]
             if used:
                 view = views[name]
-                out.append((shot, view.n, view.cover, 1.))
+                # a finished mesh has a form of its own: a picture that shows another one bends it less
+                weight = 1. / (1 + (miss[name] / TRUSTED) ** 2) if p.get('start') else 1.
+                out.append((shot, view.n, view.cover, weight))
                 if p['symmetry']:
                     other, normals = shot.mirrored(view.n)
-                    out.append((other, normals, view.cover[:, ::-1], 1.))
+                    out.append((other, normals, view.cover[:, ::-1], weight))
         return out
     def look_again():
         samples = view_fit.cloud(points, quads)
@@ -166,21 +173,50 @@ def fitted(points, quads, views, facing, p):
 
     shots, hints = {}, {}
     base = [name for name in views if name in VIEWS]
-    lay(base, points, view_fit.POOR_NORMALS)
+    lay(base, points, near)
     if drawn() and p['form'] == 'body':
-        points = view_fit.improve(points, quads, drawn())
+        points = view_fit.improve(points, quads, drawn(), room=room)
     more = [name for name in views if name not in VIEWS]
     if more:
         look_again()
         # pictures painted by hand agree less well; the first views say how well these do
-        lay(more, points, min(view_fit.POOR_NORMALS, max(15., 2 * max(miss.values()))))
+        lay(more, points, near if p.get('start') else min(near, max(15., 2 * max(miss.values()))))
         if any(shots[name][1] for name in more) and p['form'] == 'body':
-            points = view_fit.improve(points, quads, drawn())
+            points = view_fit.improve(points, quads, drawn(), room=room)
     look_again()
     for name, (shot, used) in shots.items():
         said[name] = {'turn': round(float(shot.turn) % 360, 1), 'up': round(float(shot.up), 1), 'roll': shot.roll, 'overlap': round(float(shot.overlap), 3),
                       'used': bool(used), 'looks_like': hints[name]}
     return points, said, miss
+
+
+def body_from_start(mesh, cut, p):
+    """As body_from_views, from a finished mesh (points, triangles): quads over it, moved until they agree with the views, at its size and place."""
+    import rough_mesh
+    import turnaround_solve as solve
+    flips = {'auto': None, 'opengl': (1, 1, 1), 'directx': (1, -1, 1)}[p['normal_format']]
+    views = dict((name, solve.View(name, rgb, mask, view_rows(mask), flips, False)) for name, (rgb, mask) in cut.items())
+    said = dict((name, {'box': list(v.box), 'flips': list(v.flips), 'rim_match': round(v.rim_match, 3), 'normal_share': round(v.unit_share, 3)}) for name, v in views.items())
+    points, quads, facts = rough_mesh.started(mesh[0], mesh[1], p['target_quads'], p['adaptivity'],
+                                               [direction(name) + (view,) for name, view in sorted(views.items()) if direction(name)])
+    out, laid, miss = fitted(points, quads, views, {}, p, facts['room'])
+    for name in said:
+        said[name].update(laid[name])
+    return out, quads, summary(out, quads, said, miss, facts, p, {'side_faces': 'left', 'side_sure': 1., 'front_back_overlap': 1., 'colour_lean': 0., 'straightened': False})
+
+
+def summary(out, quads, said, miss, facts, p, more):
+    import quad_mesh
+    shape = quad_mesh.quality(out, quads)
+    info = {'quads': len(quads), 'points': len(out), 'closed': shape['closed'], 'handles': shape['handles'],
+            'regular_points': round(shape['regular_points'], 3),
+            'corner_angles': [round(shape['corner_angle_p5'], 1), round(shape['corner_angle_p95'], 1)],
+            'edge_lengths': [round(shape[k], 6) for k in ('edge_min', 'edge_max')],
+            'size': [round(float(v), 6) for v in out.max(axis=0) - out.min(axis=0)], 'views': said,
+            'normal_miss': miss, 'dropped_parts': int(facts['parts_dropped'])}
+    info.update(more)
+    info['warnings'] = warnings(info, p)
+    return info
 
 
 def body_from_views(cut, p):
@@ -258,17 +294,9 @@ def body_from_views(cut, p):
     low, high = out.min(axis=0), out.max(axis=0)
     ratio = p['height'] / float(high[1] - low[1])
     out = (out - np.array([0. if p['symmetry'] else (low[0] + high[0]) / 2, low[1], (low[2] + high[2]) / 2])) * ratio
-    shape = quad_mesh.quality(out, quads)
-    info = {'quads': len(quads), 'points': len(out), 'closed': shape['closed'], 'handles': shape['handles'],
-            'regular_points': round(shape['regular_points'], 3),
-            'corner_angles': [round(shape['corner_angle_p5'], 1), round(shape['corner_angle_p95'], 1)],
-            'edge_lengths': [round(shape[k], 6) for k in ('edge_min', 'edge_max')],
-            'size': [round(float(v), 6) for v in out.max(axis=0) - out.min(axis=0)], 'views': said,
-            'side_faces': 'right' if right else 'left', 'side_sure': round(float(min(sure, 1)), 3), 'front_back_overlap': round(float(match), 3),
-            'normal_miss': miss, 'dropped_parts': int(facts['parts_dropped'])}
-    info['colour_lean'], info['straightened'] = round(lean, 3), straightened
-    info['warnings'] = warnings(info, p)
-    return out, quads, info
+    return out, quads, summary(out, quads, said, miss, facts, p, {
+        'side_faces': 'right' if right else 'left', 'side_sure': round(float(min(sure, 1)), 3), 'front_back_overlap': round(float(match), 3),
+        'colour_lean': round(lean, 3), 'straightened': straightened})
 
 
 def obj_text(points, quads):
@@ -286,7 +314,11 @@ def build_turnarounds(hou, graph, folder):
         where, p, began = 'turnaround_body ' + item['id'], item['params'], time.time()
         try:
             cut = cut_views(p, lambda name: read_picture(hou, os.path.join(folder, name)))
-            points, quads, info = body_from_views(cut, p)
+            if p['start']:
+                from rough_mesh import read_obj
+                points, quads, info = body_from_start(read_obj(os.path.join(folder, p['start'])), cut, p)
+            else:
+                points, quads, info = body_from_views(cut, p)
         except ValueError as error:
             raise ValueError('%s: %s%s' % (where, error, _place()))
         _need(info['closed'] and len(points) <= p['target_quads'] * SPARE, where, 'the mesh came out with %d points (closed: %s); lower '

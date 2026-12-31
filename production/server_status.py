@@ -187,6 +187,7 @@ class StatusBook:
             'note': 'The server answers one call at a time, so this reply also means no job is running now.',
             'last_job': self.last_job,
             'results_kept': len(self.results),
+            'generator': _generator(),
             'libraries': _with_sessions(libraries(), getattr(server, 'session_libraries', None)),
             'code': self.code(),
             'tools': sorted(server.tool_names()) if hasattr(server, 'tool_names') else None,
@@ -214,6 +215,12 @@ def _with_sessions(states, sessions):
         for name, state in states.items():
             state.update(sessions.describe(name))
     return states
+
+
+def _generator():
+    """Whether picture_generate can run, without the folder's path."""
+    from picture_generate import generator
+    return dict((k, v) for k, v in generator().items() if k != 'folder')
 
 
 def _features():

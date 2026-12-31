@@ -10,9 +10,9 @@ CLIENT_TEXT_LIMIT = 2048  # characters a client may keep of the instructions or 
 START = (
         'Start here. This server runs fixed, checked Houdini Core 17.5 jobs; you send JSON, never file paths.\n'
         '1. server_status: folders, limits, jobs left.\n'
-        '2. usage_guide topic: call order for a goal; sop_graph_examples: requests.\n'
-        '3. tool_help: exact parameters, only of what you will use.\n'
-        '4. Estimate first, fix what it names, then run it by the id of the estimate: sop_graph_job {"base":"r12"}.\n'
+        '2. usage_guide topic: call order; sop_graph_examples: requests.\n'
+        '3. tool_help: exact parameters of what you use.\n'
+        '4. Estimate first, fix what it names, then run it by that id: sop_graph_job {"base":"r12"}.\n'
         '5. To change a request send only: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
         '{"job":"r12"}. Several calls: run_batch.\n'
         '6. Rest of a short reply: job_result {"id","path"}. Lost reply: job_result {}.\n'
@@ -23,7 +23,7 @@ START = (
         'inspect_assembly; proportions: assembly_controls_job\n'
         '- check: compare_skinned, compare_rebind, motion_check, measurement_report; weights: '
         'weights_check; diff: array_changes; edit skin: skin_update; joints: skeleton_check; contact: motion_contacts, projection_check; self-cut: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts: cloth_motion_job; cords: cord_motion; sound: motion_sound\n'
-        '- pictures: model_look, picture_compare, picture_fit, picture_trace; hair_locks; section_loft; parts_check; bones: character_rig; swap mesh: '
+        '- pictures: model_look, picture_compare, picture_fit, picture_trace; 1 picture to 3D: picture_generate; hair_locks; section_loft; parts_check; bones: character_rig; swap mesh: '
         'character_swap; blink, moods: expression_morphs; character: topic character\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
         '- files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
@@ -85,6 +85,15 @@ TOPICS = {
         'expression_morphs with eyes, mouth, brows and cut_mouth true when the lips are not apart -> look at the picture: eye colour that stays visible means that inner, outer or bottom lie too far '
         'in; give both eyes when the face is not exactly symmetric -> change single expressions by their sliders and send the call again for the same model. Do this last: character_swap '
         'of the head takes the morphs away. The game plays them by name, 0 to 1.'),
+    'one_picture': ('one picture to a 3D model, to pictures from more directions, and to a coloured model',
+        'One picture: server_status generator must be ready, else tell the user what its action says. The picture: PNG, the whole subject once, from the front, plain or transparent background, '
+        'no shadow; a character with the arms away from the body. (1) picture_generate {make: "model", picture, height}; it takes minutes: ask again with {job, wait: 240}. Look at the picture of the reply; '
+        'try two or three seeds and keep the best, picture_compare against the drawing tells which. (2) sop_graph_job: job_output {job, sha256 of the .obj, format obj, max_points} -> optional sculpt, or voxel_remesh -> quad_reduce '
+        'for quads -> uv_auto -> normal, delivery hip_bgeo_glb. (3) picture_generate {make: "views", picture, model: the .glb of step 2, about: a short description}: six pictures that fit the mesh. '
+        '(4) sop_graph_job: job_output of step 2 -> paint = the paint of the reply as it is (its front is the picture of the user, whose face is better than a drawn one), material with base_color_texture paint_color. (5) picture_compare, then review_open for the user; character_rig for bones. '
+        'A head, hand or shoe in full detail: make model again with region around it; clothes, hair or accessories as pieces of their own: make layers takes a drawn character apart (normals true: with normal maps), then one make model per layer {job, sha256}; with layers of the artist (transparent PNG, same canvas) give whole = the full drawing instead. Same height in all calls: the pieces then fit in x and y, their depth is yours to set. Only pictures wanted: make views without model; read them as a proposal for the back and sides. A character whose face and fingers have to be right: topic character, since a body from normal maps '
+        'is cleaner than a generated one; the generated pictures and model then serve as references. turnaround_body needs pictures of normals: make views with normals true returns them and its turnaround (sheet, order) goes there as it is, for a clean quad body; make normals gives the normal map of one picture. Best form for few tokens: rough make model -> make views with views ten, or the preset of the part (eye, face, hair, clothes; quaternions for any other angle), own = the pictures the user has of other sides, normals true -> turnaround_body with its turnaround, which makes the rough mesh (start) one closed quad skin and moves it to all ten -> sculpt only what is left. '
+        'The back and all hidden places are invented: show them to the user before you build on them.'),
     'sections': ('make a part from a series of cross-sections: torso, sleeve, horn, handle, petal, cape',
         'Parts through sections: list the cuts you can see or measure along the part, 4 to 8 are usually enough (more where the shape changes quickly, crease true at a sharp step) -> '
         'section_loft with picture true, several parts in one call -> read warnings (a surface that folds back: give direction [0, 1, 0] to keep the cuts of a torso or skirt level) and closed -> '

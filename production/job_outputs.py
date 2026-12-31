@@ -18,6 +18,8 @@ JOB = r'^[0-9a-f]{32}\Z'
 SHA256 = r'^[0-9a-f]{64}\Z'
 JOB_RE = re.compile(JOB)
 SHA_RE = re.compile(SHA256)
+PICTURE_RE = re.compile(r'^job_([0-9a-f]{32})_([a-z][a-z0-9]{0,23})\.png\Z')     # a picture of picture_generate, as turnaround_body and paint name it
+MESH_RE = re.compile(r'^job_([0-9a-f]{32})_([a-z][a-z0-9_]{0,31})\.obj\Z')        # its mesh, as turnaround_body.start names it
 PART_RE = re.compile(r'^[a-z][a-z0-9_]{0,23}\Z')
 SOURCE = 'geometry.bgeo.sc'
 MAX_BYTES = 256 * 1024 * 1024
@@ -28,19 +30,19 @@ def copy_name(job, part='', form='bgeo'):
 
 
 def obj_file(run, sha256):
-    """The .obj a tool of this server wrote without Houdini (section_loft, mesh_deform), as its record in runs/<job> lists it: (path, entry)."""
-    record = next((path for path in (os.path.join(run, name) for name in ('LOFT.json', 'EDITED.json')) if os.path.isfile(path) and not os.path.islink(path)), None)
+    """The .obj a tool of this server wrote without Houdini (section_loft, mesh_deform, picture_generate), as its record in runs/<job> lists it: (path, entry)."""
+    record = next((path for path in (os.path.join(run, name) for name in ('LOFT.json', 'EDITED.json', 'GENERATED.json')) if os.path.isfile(path) and not os.path.islink(path)), None)
     if record is None:
-        raise ValueError('job_output: format obj reads the .obj of section_loft or mesh_deform; this job wrote none (other jobs: format bgeo)')
+        raise ValueError('job_output: format obj reads the .obj of section_loft, mesh_deform or picture_generate; this job wrote none (other jobs: format bgeo)')
     value = _read_json(record, os.path.basename(record))
     listed = [f for f in value.get('files') or [value] if isinstance(f, dict) and re.match(r'^[A-Za-z0-9_-]{1,64}\.obj\Z', f.get('file') or '')]
     if not listed or listed[0].get('sha256') != sha256:
-        raise ValueError('job_output: the job lists a different SHA-256 for its .obj (files[1].sha256 of the section_loft reply, sha256 of the mesh_deform reply)')
+        raise ValueError('job_output: the job lists a different SHA-256 for its .obj (files[1].sha256 of the section_loft or picture_generate reply, sha256 of the mesh_deform reply)')
     return os.path.join(run, 'artifacts', 'export', str(listed[0]['file'])), listed[0]
 
 
 def obj_record(runs, job, sha256):
-    """Parent: the unchanged .obj of an earlier section_loft or mesh_deform."""
+    """Parent: the unchanged .obj of an earlier section_loft, mesh_deform or picture_generate."""
     run = os.path.join(runs, job)
     if not JOB_RE.match(job) or not SHA_RE.match(sha256):
         raise ValueError('job_output needs a 32-hex job ID and a 64-hex SHA-256')
@@ -50,6 +52,23 @@ def obj_record(runs, job, sha256):
     if not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > MAX_BYTES or file_sha256(path) != sha256:
         raise ValueError('job_output: the .obj of job %s changed since it was written' % job)
     return {'job': job, 'sha256': sha256, 'path': path, 'bytes': os.path.getsize(path), 'points': entry.get('points')}
+
+
+def made_picture(runs, name):
+    """(path, sha256) of a picture or mesh that an earlier picture_generate wrote, by its name job_<job>_<view>.png or job_<job>_<name>.obj, unchanged since then."""
+    kind = name[-4:]
+    job, view = (MESH_RE if kind == '.obj' else PICTURE_RE).match(name).groups()
+    run = os.path.join(runs, job)
+    record = os.path.join(run, 'GENERATED.json')
+    if os.path.islink(run) or not os.path.isfile(record) or os.path.islink(record):
+        raise ValueError('%s: no finished picture_generate with that job in this server folder' % name)
+    listed = [f for f in _read_json(record, 'GENERATED.json').get('files') or [] if isinstance(f, dict) and f.get('file') == view + kind]
+    if not listed:
+        raise ValueError('%s: that job made no %s' % (name, view + kind))
+    path = os.path.join(run, 'artifacts', 'export', view + kind)
+    if not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) > MAX_BYTES or file_sha256(path) != listed[0].get('sha256'):
+        raise ValueError('%s changed since it was made' % name)
+    return path, listed[0]['sha256']
 
 
 def file_sha256(path):
@@ -136,7 +155,7 @@ def check_job_outputs(graph, runs):
             continue
         p = node['params']
         if p.get('format') == 'obj' and p.get('part'):
-            raise ValueError('job_output %s: part belongs to an assembly_job, format obj to section_loft or mesh_deform; use one of them' % node['id'])
+            raise ValueError('job_output %s: part belongs to an assembly_job, format obj to section_loft, mesh_deform or picture_generate; use one of them' % node['id'])
         record = obj_record(runs, p['job'], p['sha256']) if p.get('format') == 'obj' else part_record(runs, p['job'], p['sha256'], p['part']) if p.get('part') else source_record(runs, p['job'], p['sha256'])
         if record['points'] is not None and record['points'] > p['max_points']:
             raise ValueError('job_output %s: job %s has %d points, more than its max_points %d%s'

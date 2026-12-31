@@ -62,6 +62,7 @@ SHORT = {
     'expression_morphs': 'Give a finished face blinking, mouth shapes and moods as morph targets.',
     'picture_compare': 'Where a model differs from reference pictures.',
     'picture_trace': 'Turn lines seen in reference pictures into paths in space on the model.',
+    'picture_generate': 'From one picture: more views, normals, layers (hair, face, clothes) or a 3D model. Slow: ask again with {job}.',
     'picture_fit': 'Correct a model until its outlines and marked places agree with reference pictures.',
     'character_rig': 'Give a character bones and weights; joins its parts into one skinned GLB.',
     'character_swap': 'Exchange meshes of a finished skinned GLB; bones, animations and other meshes stay.',
@@ -157,7 +158,7 @@ def brief(schema, notes=True, depth=99):
         size = str(high) + ' x ' if high is not None and low == high else (
             '%s-%s x ' % (low or 0, high) if high is not None else '')
         items = schema.get('items')
-        text = '[' + size + (brief(items, notes, depth - 1) if isinstance(items, dict) else 'any') + ']'
+        text = ('text or ' if 'string' in kinds else '') + '[' + size + (brief(items, notes, depth - 1) if isinstance(items, dict) else 'any') + ']'
     elif 'integer' in kinds or 'number' in kinds:
         low, high = schema.get('minimum'), schema.get('maximum')
         text = 'int' if 'number' not in kinds else 'number' if low is None and high is None else ''
@@ -202,6 +203,8 @@ def _short_field(schema):
     if kind in ('number', 'integer', 'boolean', 'string') or 'enum' in schema:
         # the range of a number is in tool_help and in the refusal; that of a count is worth its place here
         kept = dict((key, schema[key]) for key in ('type', 'enum') + (() if kind == 'number' else ('minimum', 'maximum')) if key in schema)
+        if kept.get('maximum', 0) >= 2 ** 31 - 1:         # any number: nothing to guess wrong
+            kept.pop('maximum')
         if kept.get('minimum') in (0, 1):      # goes without saying for a count
             kept.pop('minimum')
         if len(str(schema.get('enum', ''))) > 400:

@@ -17,7 +17,20 @@ class Tests(unittest.TestCase):
   return self.s.handle({'jsonrpc':'2.0','id':self.next_id,'method':'tools/call','params':{'name':name,'arguments':args}})
  def test_list(self):
   value=self.s.handle({'jsonrpc':'2.0','id':2,'method':'tools/list'})
-  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files','list_hip_files','inspect_assembly','hip_inspect_job','hip_edit_job','hip_rig_job','cloth_motion_job','character_swap','server_status','job_result','sop_graph_estimate','assembly_job','assembly_estimate','sop_graph_examples','usage_guide','tool_help','run_batch','session_library','compare_skinned', 'compare_rebind', 'motion_check', 'measurement_report','clothes_check','clothes_fit','weights_check','picture_compare','picture_trace','character_rig','section_loft','parts_check','expression_morphs','hair_locks','uv_view','assembly_controls_job', 'review_open', 'review_read', 'review_edit', 'review_carry', 'review_export', 'review_import', 'mesh_untangle', 'picture_fit', 'variation_check', 'mesh_deform', 'array_changes', 'skeleton_check', 'motion_contacts', 'motion_view', 'skin_update', 'projection_check', 'model_look', 'cord_motion', 'motion_sound'})
+  self.assertEqual({t['name'] for t in value['result']['tools']},{'sop_graph_job','cop2_soil_job','textured_soil_job','hda_library_job','list_import_files','list_hip_files','inspect_assembly','hip_inspect_job','hip_edit_job','hip_rig_job','cloth_motion_job','character_swap','server_status','job_result','sop_graph_estimate','assembly_job','assembly_estimate','sop_graph_examples','usage_guide','tool_help','run_batch','session_library','compare_skinned', 'compare_rebind', 'motion_check', 'measurement_report','clothes_check','clothes_fit','weights_check','picture_compare','picture_trace','character_rig','section_loft','parts_check','expression_morphs','hair_locks','uv_view','assembly_controls_job', 'review_open', 'review_read', 'review_edit', 'review_carry', 'review_export', 'review_import', 'mesh_untangle', 'picture_fit', 'variation_check', 'mesh_deform', 'array_changes', 'skeleton_check', 'motion_contacts', 'motion_view', 'skin_update', 'projection_check', 'model_look', 'cord_motion', 'motion_sound', 'picture_generate'})
+ def test_a_job_refused_before_houdini_says_why_and_does_not_count(self):
+  import job_runner
+  server=ProductionServer(job_runner.run_job)
+  server.handle({'jsonrpc':'2.0','id':1,'method':'initialize','params':{'protocolVersion':'2025-03-26'}})
+  server.handle({'jsonrpc':'2.0','method':'notifications/initialized'})
+  graph=dict(sample(),nodes=[{'id':'m','type':'job_output','params':{'job':'0'*32,'sha256':'1'*64,'part':'','max_points':10}}],connections=[],output='m')
+  value=server.handle({'jsonrpc':'2.0','id':2,'method':'tools/call','params':{'name':'sop_graph_job','arguments':graph}})
+  self.assertIn('result',value,value)
+  text=value['result']['content'][0]['text']
+  self.assertTrue(value['result']['isError'])
+  self.assertIn('no job '+'0'*32+' in this server folder',text)
+  self.assertNotIn(str(job_runner.BASE),text)
+  self.assertEqual(server.jobs,0)
  def test_valid_graph_dispatch(self):
   v=self.call('sop_graph_job',sample());self.assertFalse(v['result']['isError']);self.assertEqual(len(self.calls),1)
  def test_readme_soil_example_matches_advertised_tool_contract(self):

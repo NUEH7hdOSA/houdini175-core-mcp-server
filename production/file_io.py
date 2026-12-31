@@ -157,6 +157,13 @@ def validate_imports(result):
     return names + part_files(result['nodes'])
 
 
+def _made_pictures(graph):
+    """The pictures and meshes of picture_generate that turnaround_body and paint read."""
+    from job_outputs import MESH_RE, PICTURE_RE
+    from turnaround_spec import files
+    return sorted(set(name for name in files(graph) if PICTURE_RE.match(name) or MESH_RE.match(name)))
+
+
 def _folder_names(graph):
     from cop_image import copy_name, images
     from turnaround_spec import made_files
@@ -165,6 +172,7 @@ def _folder_names(graph):
     jobs.update(copy_name(p) for p in images(graph) if p['job'])
     from part_labels import files as part_files
     jobs.update(part_files(graph.get('nodes', ())))
+    jobs.update(_made_pictures(graph))
     return [name for name in graph.get('imports') or [] if name not in jobs]
 
 
@@ -176,6 +184,9 @@ def check_imports_exist(graph, runs=None):
     if runs is not None:
         from cop_image import check_job_images
         check_job_images(graph, runs)
+        from job_outputs import made_picture
+        for name in _made_pictures(graph):
+            made_picture(runs, name)
         from part_labels import check_sources
         check_sources(graph, os.path.dirname(runs))
     names = _folder_names(graph)
@@ -239,6 +250,12 @@ def copy_imports(hou, graph, out):
             copied.append(record)
     from cop_image import copy_job_images
     copied += copy_job_images(graph, out, folder, _copy)
+    from job_outputs import made_picture
+    for name in _made_pictures(graph):
+        path, sha256 = made_picture(os.path.dirname(os.path.dirname(os.path.abspath(out))), name)
+        copied.append(_copy(path, os.path.join(folder, name)))
+        if copied[-1]['sha256'] != sha256:
+            raise ValueError('%s changed while it was copied' % name)
     from turnaround_build import build_turnarounds
     copied += build_turnarounds(hou, graph, folder)
     copied.sort(key=lambda record: names.index(record['file']))

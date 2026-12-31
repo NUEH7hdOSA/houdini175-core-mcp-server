@@ -95,6 +95,14 @@ class RequestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'name of a mesh'):
             validate_sop_request(clash)
 
+    def test_start_names_a_mesh_of_picture_generate(self):
+        name = 'job_%s_model.obj' % ('a' * 32)
+        graph, _ = validate_sop_request(request({'start': name, 'order': 'front_left_back'}))
+        self.assertEqual(graph['imports'], ['n.png', name, 'turnaround_body.obj'])
+        for wrong in ({'start': 'model.obj'}, {'start': name}, {'start': name, 'order': 'front_left', 'symmetry': 1}, {'start': name, 'order': 'front_left', 'form': 'head'}, {'start': '../' + name}):
+            with self.assertRaisesRegex(ValueError, 'start'):
+                validate_sop_request(request(wrong))
+
     def test_further_views(self):
         p = validate_sop_request(request({'order': 'front_side_back_top', 'extra': 'turn30=a 1.png,turn330up20=b.png'},
                                          paint={'sheet': 'c.png', 'order': 'left_front', 'extra': 'bottom=d.png'}))[0]
@@ -289,6 +297,89 @@ class PictureTests(unittest.TestCase):
         found = solve.panels(solve.cut_out(sheet), 3)
         self.assertLess(max(abs(a - b) for one, other in zip(plain, found) for a, b in zip(one, other)), 3)
 
+    def test_a_finished_mesh_moves_to_the_views(self):
+        params = validate_sop_request(request({'target_quads': 3000, 'order': 'front_right_back', 'start': 'job_%s_model.obj' % ('a' * 32)}))[0]['nodes'][0]['params']
+        cut = build.cut_views(params, lambda name: (self.sheet, None))
+        triangles = np.concatenate([self.quads[:, :3], self.quads[:, [0, 2, 3]]])
+        rough = self.points * np.array([.94, 1, 1.12]) + [2, 0, 0]
+        open_one = triangles[5:]                        # a small hole is closed
+        points, quads, info = build.body_from_start((rough, open_one), cut, params)
+        self.assertTrue(info['closed'])
+        self.assertEqual(set(info), set(build.KEYS) - {'id', 'type', 'seconds'})
+        self.assertTrue(all(v['used'] for v in info['views'].values()), info)
+        self.assertLess(distance_to_shape(points - [2, 0, 0]), .7 * distance_to_shape(rough - [2, 0, 0]))
+        self.assertAlmostEqual(points[:, 0].mean(), 2, delta=.03)       # where the mesh was
+        self.assertAlmostEqual(np.ptp(points[:, 1]), np.ptp(rough[:, 1]), delta=.06)
+
+    def test_samples_cover_large_faces_as_well_as_small_ones(self):
+        import view_fit
+        points = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [1.01, 0, 0], [1.01, 1, 0]], float)
+        found = view_fit.cloud(points, np.array([[0, 1, 2, 3], [1, 4, 5, 2]]), 10000)
+        large = (found[:, 0] < 1).sum()
+        self.assertGreater(large, 9000)
+        self.assertLess(len(found) - large, 600)
+
+    def test_a_deep_crease_is_told_from_open_surface(self):
+        import rough_mesh
+        y, x = np.mgrid[-1:1:41j, -1:1:41j]
+        z = np.minimum(np.abs(x) * 4, .8)                                 # a plate with a sharp valley along x = 0
+        top = np.stack([x, y, z], 2).reshape(-1, 3)
+        points = np.concatenate([top, top * [1, 1, 0] - [0, 0, .8]])
+        k = np.arange(41 * 41).reshape(41, 41)
+        a, b, c, d = (v.ravel() for v in (k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]))
+        triangles = np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)])
+        rim = np.concatenate([k[0], k[:, -1], k[-1, ::-1], k[::-1, 0]])
+        wall = np.concatenate([np.stack([rim[:-1], rim[1:], rim[1:] + 1681], 1), np.stack([rim[:-1], rim[1:] + 1681, rim[:-1] + 1681], 1)])
+        out, _, facts = rough_mesh.started(points, np.concatenate([triangles, triangles[:, ::-1] + 1681, wall]), 3000, .5)
+        room, inner = facts['room'], np.abs(out[:, 1]) < .8
+        self.assertLess(np.median(room[inner & (np.abs(out[:, 0]) < .03) & (out[:, 2] > -.2)]), .3)
+        self.assertGreater(np.median(room[inner & (np.abs(np.abs(out[:, 0]) - .6) < .1) & (out[:, 2] > .5)]), .9)
+
+    def test_more_faces_lie_where_a_picture_shows_fine_forms(self):
+        import rough_mesh
+        import turnaround_solve as solve
+        y, x = np.mgrid[0:200, 0:200]
+        a, b = (x - 99.5) / 90., (99.5 - y) / 90.
+        ball = np.stack([a, b, np.sqrt(np.maximum(1 - a ** 2 - b ** 2, .02))], 2)
+        eye = np.exp(-((a - .4) ** 2 + (b - .3) ** 2) / .01)[:, :, None]
+        drawn = solve.unit(ball + eye * np.stack([np.sin(a * 40), np.sin(b * 40), 0 * a], 2) * .6)
+        view = solve.View('front', drawn / 2 + .5, a ** 2 + b ** 2 < 1, 200, (1, 1, 1), False)
+        fine = rough_mesh.fine_places(view)
+        self.assertGreater(fine.max(), .9)
+        self.assertLess(np.median(fine[view.inside]), .3)
+        points = solve.unit(np.random.RandomState(1).normal(size=(4000, 3)))
+        factor = rough_mesh.finer_at([(0, 0, view)], points)(points, points)
+        at = points.dot(solve.unit(np.array([.4, .3, .866])))
+        self.assertLess(factor[at > .995].mean(), .75)
+        self.assertGreater(factor[points[:, 2] < 0].min(), .999)         # the picture does not see the back
+
+    def test_air_does_not_get_in_and_gaps_stay_open(self):
+        import rough_mesh
+        points, triangles = [], []
+        for middle in (0, 1.6):                         # two boxes with a gap of .6 between them, one with an open lid
+            base = len(points)
+            points += [[middle + x, y, z] for x in (-.5, .5) for y in (-.5, .5) for z in (-.5, .5)]
+            for a, b, c, d in ((0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)):
+                triangles += [[base + a, base + b, base + c], [base + a, base + c, base + d]]
+        field, low = rough_mesh.closed_field(np.array(points), np.array(triangles), .05)
+        at = lambda *p: field[tuple(np.round((np.array(p) - low) / .05).astype(int))]
+        self.assertGreater(at(0, 0, 0), 1)
+        self.assertGreater(at(1.6, 0, 0), 1)
+        self.assertLess(at(.8, 0, 0), 0)
+        self.assertAlmostEqual((field > 0).sum() * .05 ** 3, 2, delta=.7)
+        folder = tempfile.mkdtemp()
+        try:
+            path = os.path.join(folder, 'a.obj')
+            with open(path, 'w') as stream:
+                stream.write('v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1/1 2/2 3/3 4/4\nf -4//1 -3//1 -2//1\n')
+            self.assertEqual(rough_mesh.read_obj(path)[1].tolist(), [[0, 1, 2], [0, 2, 3], [0, 1, 2]])
+            with open(path, 'w') as stream:
+                stream.write('v 0 0 0\nf 1 2 3\n')
+            with self.assertRaises(ValueError):
+                rough_mesh.read_obj(path)
+        finally:
+            shutil.rmtree(folder)
+
     def test_without_a_back_view(self):
         cut = dict((k, (v, solve.cut_out(v))) for k, v in self.normal.items() if k != 'back')
         _, _, info = build.body_from_views(cut, dict(self.p, target_quads=1000, adaptivity=0.))
@@ -453,6 +544,18 @@ class PictureTests(unittest.TestCase):
         same = paint_solve.Picture('front', rgb, mask)
         same.laid_over(places, low, high, 0, 1)
         self.assertEqual((same.height, same.width), (340, 120))
+
+    def test_a_picture_that_fits_is_not_stretched(self):
+        # legs and arms are thin beside the cells of the comparison: half a cell more on one side alone would look like a better place
+        y, x = np.mgrid[:1400, :900]
+        mask = (abs(x - 450) < 130) & (y < 700) | (abs(abs(x - 450) - 90) < 35) & (y >= 700) | (abs(abs(x - 450) - y * .5 - 60) < 30) & (y > 150) & (y < 750)
+        picture = paint_solve.Picture('front', np.where(mask[:, :, None], .3, 1.), mask)
+        rows, columns = np.nonzero(mask)
+        places = np.stack([(columns + .5) / 1400., 1 - (rows + .5) / 1400., 0. * rows], 1)
+        low, high = places.min(axis=0), places.max(axis=0)
+        held = picture.top, picture.left, picture.height, picture.width
+        self.assertGreater(picture.laid_over(places, low, high, 0, 1), .97)
+        self.assertEqual((picture.top, picture.left, picture.height, picture.width), held)
 
     def test_a_back_in_the_shade_becomes_as_bright_as_the_front(self):
         def back_and_front(remove):

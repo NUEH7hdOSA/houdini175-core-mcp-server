@@ -168,7 +168,7 @@ SUMMARY = {
                        'Feet at y 0, facing +z. The reply (turnarounds) says how well the views fit together.',
     'job_output': 'Reads the verified geometry.bgeo.sc of an earlier job of this server ({job, sha256} from its reply). '
                   'With part it reads one part of an earlier assembly_job, bone weights included: so a skinned .glb or .fbx gets here. '
-                  'With format obj it reads the .obj of section_loft (quads, uv and a primitive group per part) or a part mesh_deform took.',
+                  'With format obj it reads the .obj of section_loft (quads, uv and a primitive group per part) or picture_generate (triangles), or a part mesh_deform took.',
     'test_rubbertoy': 'Built-in rubber toy test model (about 13000 points).',
 }
 
@@ -193,6 +193,8 @@ PARAMETERS = {
     ('turnaround_body', 'height'): 'm from the feet to the top',
     ('turnaround_body', 'target_quads'): 'about how many faces; the result is usually within 10 %',
     ('turnaround_body', 'adaptivity'): '0 even faces; 1 much smaller faces where the shape bends (fingers, face), larger ones on flat places',
+    ('turnaround_body', 'start'): 'job_<job>_<name>.obj of picture_generate (its turnaround names it): this mesh becomes one closed quad skin and moves until it agrees with the views, instead of a body built from the views alone. '
+        'Best for hair, clothes and whatever hides behind itself. Size and place stay those of the mesh, height is not used; name the flanks left and right',
     ('turnaround_body', 'form'): 'head: the pictures show a head alone, large and without hair: its outlines give the form, nose and lips come from the side view, and '
                                  'drawn lashes and brows leave no slits; add frontleft and frontright, their eyes and lips are matched with those of the front view; height is then from crown to chin',
     ('turnaround_body', 'symmetry'): '1 makes the left and the right half of the shape alike (the edges are not mirrored)',
@@ -253,7 +255,7 @@ PARAMETERS = {
                                     'moves each section as a whole with the skin under it',
     ('fuse', 'distance'): 'm',
     ('remesh', 'target_edge'): 'edge length m',
-    ('job_output', 'format'): 'obj: the .obj of an earlier section_loft or mesh_deform (sha256 of that file in its reply)',
+    ('job_output', 'format'): 'obj: the .obj of an earlier section_loft, mesh_deform or picture_generate (sha256 of that file in its reply)',
     ('job_output', 'part'): 'id of a part of an earlier assembly_job, in its own place before translate, rotate and scale; all of its file is read, also when the part was given names: keep_names after it picks them. sha256 is then '
                             'parts[].copy.converted.sha256 of that reply (parts[].copy.sha256 for a .bgeo). Empty: the output of a sop_graph_job',
     ('remesh', 'max_points'): 'declared upper bound of the points remesh makes (about 1.2 x surface area / '
