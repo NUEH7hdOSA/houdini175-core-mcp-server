@@ -52,7 +52,7 @@ def with_base(catalog):
             schema = dict(schema, properties=dict(schema['properties']))
             needed = schema.pop('required')
             if 'base' not in schema['properties']:      # the two compare tools have a base of their own
-                schema['properties']['base'] = {'type': 'string', 'description': 'id in place of ' + ', '.join(needed)}
+                schema['properties']['base'] = {'type': 'string', 'description': 'id instead of ' + ', '.join(needed)}
             schema['properties']['patch'] = {'type': 'object'}
             tool = dict(tool, inputSchema=schema)
         out.append(tool)

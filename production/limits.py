@@ -89,7 +89,9 @@ def limits():
     import skeleton_check
     import motion_contacts
     import motion_view
+    import cord_motion
     import model_look
+    import motion_sound
     import skin_update
     import projection_check
     import soft_motion
@@ -172,7 +174,10 @@ def limits():
                          'operations_per_call': review_store.MAX_OPS, 'reviews': review_store.MAX_REVIEWS},
         'model_look': {'views': model_look.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'triangles_on_the_page': model_look.MAX_PAGE_FACES, 'pixels_per_texture': look_mesh.MAX_PIXELS},
         'soft_motion': {'places': soft_motion.MAX_PLACES, 'follow': soft_motion.MAX_FOLLOW, 'motions': soft_motion.MAX_MOTIONS, 'vertices': soft_motion.MAX_VERTICES, 'animation_seconds': int(soft_motion.MAX_SECONDS)},
+        'motion_sound': {'items': motion_sound.MAX_ITEMS, 'pieces': motion_sound.MAX_PIECES, 'motions': motion_sound.MAX_MOTIONS, 'seconds': motion_sound.MAX_SECONDS, 'things_x_seconds': motion_sound.MAX_WORK, 'hits_per_item': motion_sound.MAX_HITS},
         'motion_view': {'places_on_the_page': motion_view.MAX_PLACES},
+        'cord_motion': {'entries': cord_motion.MAX_ITEMS, 'cords': cord_motion.MAX_CORDS, 'bones_per_cord': cord_motion.MAX_LINKS, 'bones': cord_motion.MAX_BONES,
+                        'motions': cord_motion.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES, 'seconds_until_last_motion': cord_motion.SECONDS},
         'uv_view': {'triangles': uv_view.MAX_FACES, 'meshes': uv_view.MAX_PARTS},
         'hip_edit_job': {'edits': hip_edit.MAX_EDITS, 'seconds': LONG_SECONDS},
         'hip_rig_job': {'chains': assembly_chains.MAX_CHAINS, 'bones': assembly_chains.MAX_ADDED_BONES,

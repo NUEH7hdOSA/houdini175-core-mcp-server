@@ -387,12 +387,25 @@ class Soft(object):
         x = drive(M, times, self.anchor, self.amount * self.push, self.omega, self.settle, self.down)[-count:]
         return shares(x, self.size, self.limit)
 
+    def part_of_muscle(self):
+        """Per shape how much of its stiffness goes with the muscle.  The strain energy alone says too much, because a muscle that tightens
+        hands the bending over to the fat: so the first shape is made to fit the place solved anew with the muscle at its other end."""
+        import numpy as np
+        from soft_ready import MUSCLE, tense
+        part = self.tissue.lean_share
+        if not self.muscle or part.max() <= 0:
+            return part
+        end = 1. if self.tension < .5 else 0.
+        far = self.tissue.other(depth=self.place['depth'], firm=self.place['firm'], layer=self.place['layer'], muscle=tense(end)).hertz / self.tissue.hertz
+        k = (MUSCLE[1] / MUSCLE[0]) ** (end - self.tension)
+        return np.clip(part * (far ** 2 - 1) / (k - 1) / max(part[int(np.argmin(abs(self.tissue.omega - self.tissue.lead)))], 1e-6), .001, .999)
+
     def record(self):
         """What a game needs."""
         from soft_ready import MUSCLE
         flat = lambda a: [round(float(v), 7) for v in a]
         return {'name': self.name, 'joint': self.joint, 'morphs': self.morphs, 'anchor': flat(self.anchor), 'push': [flat(p) for p in self.push.T], 'down': flat(self.down),
-                'omega': flat(self.omega), 'decay': round(min(3. / self.settle, .999 * float(self.omega.min())), 6), 'size': flat(self.size), 'limit': round(self.limit, 6), 'amount': self.amount, 'tension': self.tension, 'muscle': flat(self.tissue.lean_share), 'tighten': MUSCLE[1] / MUSCLE[0]}
+                'omega': flat(self.omega), 'decay': round(min(3. / self.settle, .999 * float(self.omega.min())), 6), 'size': flat(self.size), 'limit': round(self.limit, 6), 'amount': self.amount, 'tension': self.tension, 'muscle': flat(self.part_of_muscle()), 'tighten': MUSCLE[1] / MUSCLE[0]}
 
 
 def _placed(read, spec, body):
@@ -662,7 +675,7 @@ def run(args, runs, import_folder=None):
             entry['largest_move'][motion.label] = round(float(top.max()), 5)
             entry['gain'][motion.label] = soft.gain(motion)
         if soft.muscle:
-            entry['muscle_share'] = round(float(soft.tissue.lean_share[soft.main]), 2)
+            entry['muscle'] = soft.muscle
         if max(entry['largest_move'].values()) > .95 * soft.limit:
             warnings.append('%s reaches its limit of %g m: less fat, higher hertz, lower amount, or raise limit when the skin may move that far' % (soft.name, round(soft.limit, 4)))
         for skin in skins[1:]:

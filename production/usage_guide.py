@@ -14,7 +14,7 @@ START = (
         '3. tool_help: exact parameters, only of what you will use.\n'
         '4. Estimate first, fix what it names, then run it by the id of the estimate: sop_graph_job {"base":"r12"}.\n'
         '5. To change a request send only: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
-        '{"job":"r12"}. Several calls: run_batch (topic requests).\n'
+        '{"job":"r12"}. Several calls: run_batch.\n'
         '6. Rest of a short reply: job_result {"id","path"}. Lost reply: job_result {}.\n'
         'Which tool:\n'
         '- shapes, body from pictures, sculpt, shape keys, uv, bake, cloth, rigid bodies, fitting, LOD, textures, '
@@ -22,7 +22,7 @@ START = (
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
         'inspect_assembly; proportions: assembly_controls_job\n'
         '- check: compare_skinned, compare_rebind, motion_check, measurement_report; weights: '
-        'weights_check; diff: array_changes; edit skin: skin_update; foreign bones: skeleton_check; contact: motion_contacts, projection_check; self-crossing: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; soft_motion; variants: variation_check; clothes_check, clothes_fit; skirts: cloth_motion_job\n'
+        'weights_check; diff: array_changes; edit skin: skin_update; skeleton_check; contact: motion_contacts, projection_check; self-cut: mesh_untangle; big mesh: mesh_deform; uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts: cloth_motion_job; cords: cord_motion; soft_motion; sound: motion_sound\n'
         '- pictures: model_look, picture_compare, picture_fit, picture_trace; hair_locks; section_loft; parts_check; bones: character_rig; swap mesh: '
         'character_swap; blink, moods: expression_morphs; character: topic character\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
@@ -338,10 +338,17 @@ TOPICS = {
         'source file for other outfits, or use hide none. Faces that only close a neck, sleeve or hem: name them in openings. For the last check add measure {} (crossing faces between the vertices, smallest distance); after a small change give since = the version checked before. fix.after not ok: with a tight garment try blend 0.08 or cover 0.05; '
         'where a limb folds sharply some touching stays. Skirts, coat tails and capes that hang loose: '
         'cloth_motion_job {skin, body, garment, motions}, with character_rig bind follow before it, a belt on top goes into over (cloth still breaks through: slow 3); it simulates the cloth over the moving body and gives the garment bones and animations. '
+        'Cords, ribbons, tassels, braids and pony tails: cord_motion {skin, body, cords, motions} (chains instead of cords when they have bones already); a braid of several strands needs together true; name in body the clothes they lie on; '
+        'keeps its modelled shape too little: raise stiffness; run it after cloth_motion_job and with its animations as motions, so that both move together. '
         'For swinging by the game alone: assembly_job rig.add_chains with colliders, and check a motion recorded in the game. The ready '
         'motions are tests, no animations to deliver. '
         'When a person should judge, or to show them the result: motion_view with the same skin, body, clothes and motions opens a page that plays the motion, colours the places and goes to the worst moment. '
         'They mark places as repair or fine and write notes, then paste the text of the page, or save a JSON file: review_import {file} without review reads it, moment says which motion and time a note is about.'),
+    'sound': ('sound of bells, tags and charms that fits a motion, as WAV',
+        'motion_sound: skin = the finished .glb, motions as in clothes_check, clothes = the meshes the ornaments lie on, items = what hangs where: {name, joint, at [x, y, z] of the fastening on the surface of the clothes at rest, '
+        'kind bell or pieces, cord, sound {preset}}. Ornaments need not be in the file. Take at from inspect_assembly or model_look (low, high). Read the hits of each item: none means nothing struck, see warnings; hardest should fall where the '
+        'motion is hardest. You cannot hear it: the page is for the user, who changes material, size, ringing and beating by sliders and gives back a text with items; put its sound, volume and pan into the items by name and run again. '
+        'Hits known from elsewhere (rigid bodies, foot contacts of a game): items [{name, hits [[second, speed in m/s]], sound}] and seconds, without skin.'),
     'character': ('a whole character from drawn pictures: body, hair, clothes, textures, bones',
         'A character from pictures. The pictures come from the user or an image AI; everything in 3D is done here. Tell the user which pictures are missing and wait for them. '
         '(1) Pictures, PNG, one plain background, no shadow, text or perspective, always the same pose (arms held away from the body) and size: the finished character from '

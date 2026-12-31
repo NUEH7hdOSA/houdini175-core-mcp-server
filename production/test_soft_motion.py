@@ -199,9 +199,11 @@ class SoftMotionTests(unittest.TestCase):
             self.assertTrue((soft.tissue.lean >= 0).all() and soft.tissue.lean.max() == 1)
         self.assertEqual(self.soft().tissue.lean_share.max(), 0)
         # what the script does with another tension is near to solving it anew
-        share = slack.tissue.lean_share[slack.main]
+        share = slack.part_of_muscle()[int(np.argmin(abs(slack.tissue.omega - slack.tissue.lead)))]
         live = slack.hertz * math.sqrt(1 - share + 6 * share)
-        self.assertAlmostEqual(live / tensed.hertz, 1, delta=.35)
+        self.assertAlmostEqual(live / tensed.hertz, 1, delta=.02)
+        half = self.soft(muscle=.6, tension=.5).hertz
+        self.assertAlmostEqual(slack.hertz * math.sqrt(1 - share + 6 ** .5 * share) / half, 1, delta=.15)
 
     def test_six_shapes_are_swings_of_their_own(self):
         three, six = self.soft(3), self.soft(6)
