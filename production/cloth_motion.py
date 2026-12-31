@@ -402,7 +402,7 @@ def finish(run, args, runs, import_folder=None):
         data, followers = carry(data, spec['garment'], spec['over'])
     again = cc._load(data)
     before = _look(model['read'], spec, model['times'])
-    after = _look(again, spec, _animated_times(again, names))
+    after = _look(again, spec, _animated_times(again, names))        # also halfway between the keys, where a game shows it too
     better = cc._score(after[0]) < cc._score(before[0])
     reply = {'written': better, 'job': run.name, 'garment': spec['garment'], 'parent': model['parent'], 'bones': spec['columns'] * spec['links'],
              'skin': model['skin'], 'motions': [dict((k, v) for k, v in m.items() if k != 'moves') for m in report['motions']],
@@ -436,18 +436,24 @@ def finish(run, args, runs, import_folder=None):
 def _look(read, spec, times):
     import clothes_check as cc
     body, clothes, ready = cc._model(read, spec['base'])
-    some = times[::max(1, int(math.ceil(cc._work(body, clothes, times) / float(cc.MAX_WORK))))]
+    step = max(1, int(math.ceil(cc._work(body, clothes, times) / float(cc.MAX_WORK))))
+    some = times[::step + 1 - step % 2]        # odd, so that times on the keys and between them both stay in
     found, _ = cc._scan(read, body, clothes, some, ready)
     listed, _ = cc._report(body, clothes, found, spec['base']['tolerance'])
     return found, cc._passed(clothes, found, spec['base']['tolerance']), listed[0]
 
 
 def _animated_times(read, names):
+    """The keys and halfway between them: two looks, so that a long motion stays within what one look may hold."""
     import motion_check as mc
     out = []
     for name in names:
         times, frames, _ = mc._animated(read, {'motion': {'animation': name}, 'fps': FPS}, read)
-        out += [(name, t, worlds) for t, worlds in zip(times, frames)]
+        rows = list(zip(times, frames))
+        if len(times) > 1:
+            between, frames, _ = mc._animated(read, {'motion': {'animation': name}, 'fps': FPS, 'range': [times[0] + .5 / FPS, times[-1]]}, read)
+            rows = sorted(rows + list(zip(between, frames)), key=lambda row: row[0])
+        out += [(name, t, worlds) for t, worlds in rows]
     return out
 
 

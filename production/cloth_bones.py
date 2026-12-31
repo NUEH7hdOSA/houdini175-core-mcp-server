@@ -6,6 +6,7 @@ All places are in the rest frame of the joint the garment hangs from.  Python 2.
 import numpy as np
 
 ROUNDS, PUSHES = 24, 12     # rounds of fitting; in the last PUSHES of them points inside the body pull outwards
+STEADY = .3                 # how much a bone would rather keep its turn of the frame before: a narrow piece of cloth fits two turns equally well
 NEAR = .08                  # m: a point deeper than this behind the nearest body place lies on another side of it
 
 
@@ -43,13 +44,15 @@ def layout(points, held, columns, links):
     return heads, weights
 
 
-def best_rigid(w, rest, goal):
-    """Rotation and shift with w * (R rest + s) nearest to goal."""
+def best_rigid(w, rest, goal, before=None, steady=0.):
+    """Rotation and shift with w * (R rest + s) nearest to goal; steady (a share of the spread of the points) pulls R towards before."""
     square = w * w
     total = square.sum()
     a = (square[:, None] * rest).sum(axis=0) / total
     b = (w[:, None] * goal).sum(axis=0) / total
     spread = (w[:, None] * goal - square[:, None] * b).T.dot(rest - a)
+    if before is not None:
+        spread = spread + steady * (square * ((rest - a) ** 2).sum(axis=1)).sum() * before
     u, _, v = np.linalg.svd(spread)
     turn = u.dot(np.diag([1., 1., np.linalg.det(u.dot(v))])).dot(v)
     return turn, b - turn.dot(a)
@@ -88,6 +91,7 @@ def fit(rest, weights, shapes, bodies, faces, gap, rounds=ROUNDS, pushes=PUSHES,
         normals = point_normals(body, faces)
         if f:                                          # start from the frame before, so that the bones move evenly
             moves[f] = moves[f - 1]
+        before = moves[f, :, :3, :3].copy()            # without it a bone may turn right over between two frames, and an animation plays the way between
         placed = np.einsum('bij,nj->bni', moves[f, :, :3, :3], rest) + moves[f][:, None, :3, 3]
         now = weights[:, -1:] * rest + np.einsum('nb,bni->ni', weights[:, :-1], placed)
         for turn in range(rounds):
@@ -97,7 +101,7 @@ def fit(rest, weights, shapes, bodies, faces, gap, rounds=ROUNDS, pushes=PUSHES,
                     continue
                 w = weights[who, b]
                 others = now[who] - w[:, None] * placed[b, who]
-                r, s = best_rigid(w, rest[who], goal[who] - others)
+                r, s = best_rigid(w, rest[who], goal[who] - others, before[b], STEADY)
                 fresh = rest.dot(r.T) + s
                 now += weights[:, b:b + 1] * (fresh - placed[b])
                 placed[b] = fresh

@@ -95,6 +95,36 @@ class RequestTests(Base):
 
 
 @unittest.skipIf(np is None, 'needs numpy, which hython has')
+class SteadyBonesTests(unittest.TestCase):
+    def turns(self):
+        """Largest turn in degrees between two frames of a bone on a narrow strip that swings by 3 degrees a frame and trembles."""
+        import cloth_bones
+        rest = np.array([(x, 1. - .05 * k, .2) for k in range(9) for x in (-.001, .001)])
+        weights = np.zeros((18, 2))
+        weights[:2, 1] = weights[2:, 0] = 1
+        shapes, tremble = [], np.random.RandomState(1)
+        for f in range(12):
+            a = math.radians(3 * f)
+            y = rest[:, 1] - 1
+            shapes.append(np.stack([rest[:, 0], 1 + math.cos(a) * y, .2 - math.sin(a) * y], axis=1) + tremble.uniform(-.003, .003, rest.shape))
+        body = np.array([(5., 0, 0), (6., 0, 0), (5., 1, 0)])
+        moves, facts = cloth_bones.fit(rest, weights, shapes, [body] * 12, np.array([[0, 1, 2]]), .004)
+        self.assertLess(facts['mean_error'], .01)
+        turn = moves[:, 0, :3, :3]
+        cosine = (np.einsum('fij,fij->f', turn[:-1], turn[1:]) - 1) / 2
+        return float(np.degrees(np.arccos(np.clip(cosine, -1, 1))).max())
+
+    def test_a_bone_does_not_turn_over_between_two_frames(self):
+        import cloth_bones
+        self.assertLess(self.turns(), 15)
+        steady, cloth_bones.STEADY = cloth_bones.STEADY, 0.
+        try:
+            self.assertGreater(self.turns(), 40)
+        finally:
+            cloth_bones.STEADY = steady
+
+
+@unittest.skipIf(np is None, 'needs numpy, which hython has')
 class ReportTests(Base):
     def job(self, push=True, **more):
         """What the worker does, with cloth that is as wide everywhere as the body needs."""
@@ -152,6 +182,14 @@ class ReportTests(Base):
         for worlds, (_, _, wanted) in zip(frames, model['times']):
             for joint, m in wanted.items():
                 self.assertLess(max(abs(a - b) for a, b in zip(m, worlds[joint])), 1e-4, joint)
+
+    def test_the_file_is_checked_between_the_keys_too(self):
+        run, args, reply = self.job()
+        data, _ = source_bytes({'job': reply['job'], 'sha256': reply['sha256']}, 'skin', self.runs)
+        import clothes_check as cc
+        times = [t for _, t, _ in cloth_motion._animated_times(cc._load(data), reply['animations'])]
+        self.assertEqual(times, sorted(times))
+        self.assertAlmostEqual(max(b - a for a, b in zip(times, times[1:])), .5 / cloth_motion.FPS, places=5)
 
     def test_a_belt_over_the_garment_follows_it(self):
         value = legs_with_skirt()
