@@ -1,0 +1,17 @@
+<header>
+  <div><h1 id="title"></h1><p id="state" class="state" role="status"></p></div>
+  <div class="tools"><button type="button" id="play" class="main"></button><button type="button" id="wav" data-text="wav"></button><button type="button" id="give" data-text="give"></button></div>
+</header>
+<div class="strip"><div id="tracks" class="row"></div><canvas id="chart"></canvas></div>
+<main class="sound">
+  <section><h2 data-text="which"></h2><div id="items" class="row"></div>
+    <h2 data-text="start"></h2><div id="presets" class="row"></div>
+    <label for="volume"><span data-text="volume"></span><input type="range" id="volume" min="0" max="4" step="0.05"><output id="o_volume"></output></label>
+    <label for="even"><span data-text="even"></span><input type="range" id="even" min="0" max="1" step="0.01"><output id="o_even"></output></label></section>
+  <section><h2 data-text="body"></h2>
+    <label for="material"><span data-text="material"></span><select id="material"></select></label>
+    <label for="shape"><span data-text="shape"></span><select id="shape"></select></label><div id="sliders"></div><p id="hz" class="soft"></p></section>
+  <section class="try"><h2 data-text="tap"></h2><div id="pads"></div><p class="soft" data-text="tapHow"></p></section>
+</main>
+<dialog id="tell" aria-labelledby="tellTitle"><h2 id="tellTitle" data-text="give"></h2><p data-text="tellText"></p><textarea id="ask" readonly></textarea>
+  <div><button type="button" id="close" data-text="close"></button><button type="button" id="copy" class="main" data-text="copy"></button></div></dialog>

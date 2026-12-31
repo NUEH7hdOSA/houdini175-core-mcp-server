@@ -14,16 +14,16 @@ START = (
         '3. tool_help: exact parameters, only of what you will use.\n'
         '4. Estimate first, fix what it names, then run it by the id of the estimate: sop_graph_job {"base":"r12"}.\n'
         '5. To change a request send only: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
-        '{"job":"r12"}. Several calls: run_batch (topic requests).\n'
+        '{"job":"r12"}. Several calls: run_batch.\n'
         '6. Rest of a short reply: job_result {"id","path"}. Lost reply: job_result {}.\n'
         'Which tool:\n'
         '- shapes, body from pictures, sculpt, shape keys, uv, bake, cloth, rigid bodies, fitting, LOD, textures, '
         'materials, render, HDA: sop_graph_estimate -> sop_graph_job\n'
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
         'inspect_assembly; proportions: assembly_controls_job\n'
-        '- check: compare_skinned, compare_rebind, motion_check, measurement_report; torn weights: '
-        'weights_check; diff: array_changes; edit skin: skin_update; foreign bones: skeleton_check; contact: motion_contacts, projection_check; self-crossing: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts: cloth_motion_job; water, slime: water_job\n'
-        '- pictures: picture_compare, picture_fit, picture_trace; hair_locks; section_loft; parts_check; bones: character_rig; '
+        '- check: compare_skinned, compare_rebind, motion_check, measurement_report; weights: '
+        'weights_check; diff: array_changes; edit skin: skin_update; joints: skeleton_check; contact: motion_contacts, projection_check; self-cut: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts: cloth_motion_job; cords: cord_motion; sound: motion_sound; water_job\n'
+        '- pictures: model_look, picture_compare, picture_fit, picture_trace; hair_locks; section_loft; parts_check; bones: character_rig; '
         'character_swap; blink, moods: expression_morphs; character: topic character\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
         '- files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
@@ -332,6 +332,8 @@ TOPICS = {
         'source file for other outfits, or use hide none. Faces that only close a neck, sleeve or hem: name them in openings. For the last check add measure {} (crossing faces between the vertices, smallest distance); after a small change give since = the version checked before. fix.after not ok: with a tight garment try blend 0.08 or cover 0.05; '
         'where a limb folds sharply some touching stays. Skirts, coat tails and capes that hang loose: '
         'cloth_motion_job {skin, body, garment, motions}, with character_rig bind follow before it, a belt on top goes into over (cloth still breaks through: slow 3); it simulates the cloth over the moving body and gives the garment bones and animations. '
+        'Cords, ribbons, tassels, braids and pony tails: cord_motion {skin, body, cords, motions} (chains instead of cords when they have bones already); a braid of several strands needs together true; name in body the clothes they lie on; '
+        'keeps its modelled shape too little: raise stiffness; run it after cloth_motion_job and with its animations as motions, so that both move together. '
         'For swinging by the game alone: assembly_job rig.add_chains with colliders, and check a motion recorded in the game. The ready '
         'motions are tests, no animations to deliver. '
         'When a person should judge, or to show them the result: motion_view with the same skin, body, clothes and motions opens a page that plays the motion, colours the places and goes to the worst moment. '
@@ -343,6 +345,11 @@ TOPICS = {
         'drip {liquid, outlet, every}: outlet is the radius of the edge (a leaf tip .001, a tap .005); loops true: play the .glb as a loop. A thick liquid runs as a string and has no loop. '
         'thread {liquid, upper, lower, end, pull}: a sticky thread between two surfaces, played once. More stringy: liquid {"like": "slime", "stretch": .8, "relaxation": .2}. '
         'The .glb has one shape per frame: do not resample or compress its animation on import. Splashes, puddles, wind and drops that run over a surface are not computed.'),
+    'sound': ('sound of bells, tags and charms that fits a motion, as WAV',
+        'motion_sound: skin = the finished .glb, motions as in clothes_check, clothes = the meshes the ornaments lie on, items = what hangs where: {name, joint, at [x, y, z] of the fastening on the surface of the clothes at rest, '
+        'kind bell or pieces, cord, sound {preset}}. Ornaments need not be in the file. Take at from inspect_assembly or model_look (low, high). Read the hits of each item: none means nothing struck, see warnings; hardest should fall where the '
+        'motion is hardest. You cannot hear it: the page is for the user, who changes material, size, ringing and beating by sliders and gives back a text with items; put its sound, volume and pan into the items by name and run again. '
+        'Hits known from elsewhere (rigid bodies, foot contacts of a game): items [{name, hits [[second, speed in m/s]], sound}] and seconds, without skin.'),
     'character': ('a whole character from drawn pictures: body, hair, clothes, textures, bones',
         'A character from pictures. The pictures come from the user or an image AI; everything in 3D is done here. Tell the user which pictures are missing and wait for them. '
         '(1) Pictures, PNG, one plain background, no shadow, text or perspective, always the same pose (arms held away from the body) and size: the finished character from '
@@ -358,7 +365,7 @@ TOPICS = {
         'textures of their own: merge the parts that share one image, then one uv_auto (uv_overlaps, uv_missing: a part brought its own uv or none); arms that hang elsewhere in the picture put their colours on the skirt: '
         'move a copy of the mesh to the pose of the picture for paint, the image fits the original; example head_split with paint.group, never paint a head alone; hair with uv packed; hair and clothes with paint.own_colors 1, so that no eye or hand lands on them; a head of its own with paint.lines = its sheet of normals: eyes, brows and mouth then land on the drawn ones; resolution 2048 keeps thin lines whole; line_match of .5 to .6 is a good fit and much_is_not_shown is normal there (hair hides the scalp), but look at the painted head from close up for steps at the outer ends of the brows and scraps of lashes (cure: ask for the same head in colour with the fringe combed back, paint the face from it with the fringe and side locks left out of the mesh, the hair from the first picture); a light head: turnaround_body again with target_quads 3000 to 4000, as quad_reduce stops early on a face; put it on the body as in the example head_on_body. The .glb of that job shows no texture: character_rig puts paint/color.png on with material.base_color_texture. (7) Faces: quad_reduce, body and clothes first, 10000 to 20000 for the whole figure is common in games. (8) character_rig '
         'with all parts: body, follow for clothes, rigid for eyes and buckles, chains for long hair and capes. Changing one part of the finished .glb later (new face, other hair, new colours): character_swap; bones, animations and simulated cloth stay. (9) weights_check, fix {} where edges tear; then clothes_check per garment with walk, jump and squat, fix '
-        '{} where it breaks; a loose skirt or cape: cloth_motion_job. (10) picture_compare of the finished .glb in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
+        '{} where it breaks; a loose skirt or cape: cloth_motion_job. (10) model_look of the finished .glb: wrong in clay is the form, wrong only in colour the texture; picture_compare in all views and close_up of the face, then review_open so that the user can mark what to change. A figure takes '
         'more Houdini jobs than 6: before step 2 ask the user to start the server with BOUNDED_MCP_JOB_BUDGET, such as 60. Report the numbers of picture_compare and the '
         'open warnings; do not call it finished because a tool ran.'),
     'pictures': ('make a model match reference pictures, trace lines from them, give a new character bones and weights',

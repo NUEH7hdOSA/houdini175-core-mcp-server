@@ -1,0 +1,21 @@
+<header>
+  <div><h1 id="title"></h1><p class="state" data-text="how"></p></div>
+  <div class="tools">
+    <div id="sides" role="group"></div>
+    <label><span data-text="light"></span> <input type="range" id="light" min="-180" max="180" step="5"></label>
+  </div>
+</header>
+<main class="look">
+  <div class="pane"><canvas id="one"></canvas><select id="lookOne"></select><i class="ring" hidden></i><div class="pins"></div></div>
+  <div class="pane"><canvas id="two"></canvas><select id="lookTwo"></select><i class="ring" hidden></i><div class="pins"></div></div>
+  <section class="side">
+    <details id="meshBox" open><summary data-text="meshes"></summary><div id="meshes"></div></details>
+    <h2 data-text="marks"></h2>
+    <p id="noMarks" class="soft" data-text="noMarks"></p>
+    <ol id="marks"></ol>
+    <div class="give"><button type="button" id="give" class="main" data-text="give" disabled></button></div>
+  </section>
+</main>
+<div class="chosen" id="under" role="status"></div>
+<dialog id="tell" aria-labelledby="tellTitle"><h2 id="tellTitle" data-text="tellTitle"></h2><p data-text="tellText"></p><textarea id="tellAsk" readonly></textarea>
+  <div><button type="button" id="close" data-text="close"></button><button type="button" id="copy" class="main"></button></div></dialog>

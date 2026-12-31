@@ -31,7 +31,7 @@ class ShortListTests(unittest.TestCase):
     def test_the_list_stays_small(self):
         listed = server().handle({'jsonrpc': '2.0', 'id': 7, 'method': 'tools/list'})['result']['tools']
         self.assertEqual([t['name'] for t in listed], [t['name'] for t in FULL])
-        self.assertLess(len(json.dumps(listed)), 40000)
+        self.assertLess(len(json.dumps(listed)), 42000)
         for tool in listed:
             self.assertLessEqual(len(tool['description']), 300, tool['name'])
             self.assertLess(len(json.dumps(tool)), 3500, tool['name'])
@@ -43,6 +43,12 @@ class ShortListTests(unittest.TestCase):
         for text in pointed:
             name, tool = text[3:].split(' of ')
             self.assertGreater(len(fields[(tool, name)]), tool_texts.REPEATED)
+
+    def test_lists_of_the_same_entries_keep_their_own_size(self):
+        fields = dict(((t['name'], n), f.get('description', '')) for t in LISTED for n, f in t['inputSchema']['properties'].items())
+        self.assertIn('{animation,', fields['cloth_motion_job', 'motions'])
+        self.assertEqual(fields['clothes_check', 'motions'], '[1-8 x as motions of cloth_motion_job] =[walk,jump,squat]')
+        self.assertFalse([d for d in fields.values() if 'text <=' in d])
 
     def test_every_field_keeps_its_name_and_type(self):
         for full, short in zip(FULL, LISTED):
