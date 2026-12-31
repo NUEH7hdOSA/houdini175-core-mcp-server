@@ -36,6 +36,7 @@ class Model(object):
         self.material_of = material_of or [0] * len(triangles)
         self.names, self.materials = list(names) or ['model'], list(materials) or [None]
         self.warnings = []
+        self.normals = None     # one per point where the file holds them; read on request
         self._used = None
 
     @property
@@ -59,8 +60,13 @@ class Model(object):
         keep = self.chosen(names, low, high)
         out = Model(self.points, [self.triangles[t] for t in keep], self.uv, self.vertex_colours, [self.mesh_of[t] for t in keep],
                     [self.material_of[t] for t in keep], self.names, self.materials)
-        out.warnings = self.warnings
+        out.warnings, out.normals = self.warnings, self.normals
         return out
+
+    def cut_outs(self):
+        """Numbers of the triangles whose texture has holes, such as cards of hair or lashes."""
+        holed = set(k for k, m in enumerate(self.materials) if m and m.get('cut'))
+        return [t for t, m in enumerate(self.material_of) if m in holed] if holed and self.uv else []
 
     def chosen(self, names=None, low=None, high=None):
         """Numbers of the triangles only() keeps."""
@@ -88,10 +94,11 @@ class Model(object):
 
 # ---- reading --------------------------------------------------------------------------------------------------------
 
-def load(data, name, textures_of=None):
-    """Model of the bytes of a .glb or .obj.  textures_of: only the pictures of these meshes are read (large ones take seconds)."""
+def load(data, name, textures_of=None, normals=False):
+    """Model of the bytes of a .glb or .obj.  textures_of: only the pictures of these meshes are read (large ones take seconds);
+    normals: also those the points of a GLB carry."""
     try:
-        return _glb(data, textures_of) if name.lower().endswith('.glb') or data[:4] == b'glTF' else _obj(data)
+        return _glb(data, textures_of, normals) if name.lower().endswith('.glb') or data[:4] == b'glTF' else _obj(data)
     except LookError:
         raise
     except (ValueError, KeyError, IndexError, TypeError, AttributeError) as error:
@@ -109,7 +116,7 @@ def _obj(data):
     return Model(points, triangles, mesh_of=owner, names=names)
 
 
-def _glb(data, textures_of=None):
+def _glb(data, textures_of=None, normals=False):
     from compare_skinned import _skinned, read_skinned
     from glb_io import _accessor
     scene = read_skinned(data, triangles=True, most=MAX_VERTICES)
@@ -148,6 +155,33 @@ def _glb(data, textures_of=None):
             at += count
     out = Model(points, triangles, uv, colours, owner, material_of, names, materials)
     out.warnings = warnings
+    if normals:
+        out.normals = [n for mesh in scene['meshes'].values() for n in _normals(mesh, scene['joints'])]
+    return out
+
+
+def _normals(mesh, joints):
+    """The unit normals of a mesh in the rest pose; (0, 0, 0) where the file has none."""
+    from glb_io import multiply
+
+    def turned(m):      # what takes normals along with the matrix m, whatever its scale: the cofactors of its 3 x 3 part
+        a, b, c = m[0:3], m[4:7], m[8:11]
+        cross = lambda u, v: (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+        return cross(b, c) + cross(c, a) + cross(a, b)
+    N, out, known = mesh['N'], [], {}
+    fixed = None if mesh['skinned'] else turned(mesh['world'])
+    for v in range(len(N) // 3):
+        x, y, z = N[3 * v:3 * v + 3]
+        m = fixed
+        if m is None:
+            m = [0.] * 9
+            for joint, weight in mesh['influences'][v].items():
+                if joint not in known:
+                    known[joint] = turned(multiply(joints[joint]['world'], joints[joint]['inverse_bind']))
+                m = [a + weight * b for a, b in zip(m, known[joint])]
+        n = m[0] * x + m[3] * y + m[6] * z, m[1] * x + m[4] * y + m[7] * z, m[2] * x + m[5] * y + m[8] * z
+        size = math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])
+        out.append((n[0] / size, n[1] / size, n[2] / size) if 0 < size < 1e30 else (0., 0., 0.))
     return out
 
 
@@ -170,19 +204,26 @@ def _display(linear):
 
 def _material(document, blob, material, warnings, shown=True):
     pbr = material.get('pbrMetallicRoughness') or {}
-    image, texture = None, pbr.get('baseColorTexture')
+    image, stored, cut, texture = None, None, None, pbr.get('baseColorTexture')
     if shown and texture is not None and not texture.get('texCoord'):
         source = document['images'][document['textures'][texture['index']]['source']]
         if 'bufferView' in source:
             view = document['bufferViews'][source['bufferView']]
             first = view.get('byteOffset', 0)
+            stored = blob[first:first + view['byteLength']]
             try:
-                image = Picture(blob[first:first + view['byteLength']])
+                image = Picture(stored)
             except LookError as refused:
                 warnings.append('texture of material %s is not shown: %s' % (material.get('name', '?'), refused))
         else:
             warnings.append('texture of material %s is not inside the GLB and is not shown' % material.get('name', '?'))
-    return {'colour': tuple(_display(v) for v in pbr.get('baseColorFactor', (1., 1., 1.))[:3]), 'image': image}
+        if 'KHR_texture_transform' in (texture.get('extensions') or {}):
+            warnings.append('texture of material %s is moved or scaled by the file (KHR_texture_transform); it is shown without that' % material.get('name', '?'))
+    if material.get('alphaMode', 'OPAQUE') != 'OPAQUE':      # half see-through counts as a hole; the texture alone says where
+        cut = max(1, min(255, int(math.ceil((material.get('alphaCutoff', .5) if material['alphaMode'] == 'MASK' else .5) * 255))))
+        if image and min(min(row) for row in image.planes[3]) >= cut:
+            cut = None
+    return {'colour': tuple(_display(v) for v in pbr.get('baseColorFactor', (1., 1., 1.))[:3]), 'image': image, 'stored': stored, 'cut': cut if stored else None}
 
 
 class Picture(object):
@@ -235,7 +276,41 @@ class Drawing(object):
     def __init__(self, model, view, left, top, step, width, height, flat=None, chosen=None):
         self.model, self.view, self.left, self.top, self.step, self.width, self.height = model, view, left, top, step, width, height
         self.flat = flat or view.flat_all(model.points)
+        holed = model.cut_outs()
+        if holed:
+            chosen, holed = _apart(range(len(model.triangles)) if chosen is None else chosen, set(holed))
         self.face, self.near = _fill(self.flat, model.triangles, left, top, step, width, height, chosen)
+        if holed:
+            self._fill_cut_outs(holed)
+
+    def _fill_cut_outs(self, triangles):
+        """Draws faces whose texture has holes: what lies behind a hole stays in sight."""
+        model, face, near = self.model, self.face, self.near
+        for t in triangles:
+            a, b, c = model.triangles[t]
+            material = model.materials[model.material_of[t]]
+            image, cut = material['image'], material['cut']
+            spots = [self.pixel(*self.flat[v][:2]) for v in (a, b, c)]
+            (ax, ay), (bx, by), (cx, cy) = spots
+            area = (bx - ax) * (cy - ay) - (cx - ax) * (by - ay)
+            if not area:
+                continue
+            columns = range(max(0, int(math.floor(min(ax, bx, cx)))), min(self.width, int(math.ceil(max(ax, bx, cx))) + 1))
+            for y in range(max(0, int(math.floor(min(ay, by, cy)))), min(self.height, int(math.ceil(max(ay, by, cy))) + 1)):
+                for x in columns:
+                    v = ((x + .5 - ax) * (cy - ay) - (cx - ax) * (y + .5 - ay)) / area
+                    w = ((bx - ax) * (y + .5 - ay) - (x + .5 - ax) * (by - ay)) / area
+                    u, i = 1. - v - w, y * self.width + x
+                    if u < 0 or v < 0 or w < 0:
+                        continue
+                    z = u * self.flat[a][2] + v * self.flat[b][2] + w * self.flat[c][2]
+                    if z > near[i]:
+                        if image:
+                            p, q, r = model.uv[a], model.uv[b], model.uv[c]
+                            row = image.planes[3][min(image.height - 1, int((u * p[1] + v * q[1] + w * r[1]) % 1. * image.height))]
+                            if row[min(image.width - 1, int((u * p[0] + v * q[0] + w * r[0]) % 1. * image.width))] < cut:
+                                continue
+                        near[i], face[i] = z, t
 
     def again(self, left, top, step, width, height):
         """The same view in another frame, looked up in this drawing, which must be finer."""
@@ -304,6 +379,14 @@ class Fine(object):
         if step >= self.drawing.step * .999:
             return self.drawing.again(left, top, step, width, height)
         return Drawing(self.model, self.view, left, top, step, width, height, self.flat)
+
+
+def _apart(numbers, chosen):
+    """(those not in chosen, those in chosen)"""
+    apart = [], []
+    for n in numbers:
+        apart[n in chosen].append(n)
+    return apart
 
 
 def _fill(flat, triangles, left, top, step, width, height, chosen=None):

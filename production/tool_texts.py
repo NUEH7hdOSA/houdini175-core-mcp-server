@@ -70,12 +70,13 @@ SHORT = {
     'mesh_untangle': 'Find where a mesh goes through itself, and push the sides apart.',
     'variation_check': 'Compare shapes and expressions of one model with its base: new, continued, resolved crossings with face numbers, fixed faces, '
                        'attached parts, eyes that must close (also in combinations), spring-bone colliders.',
-    'array_changes': 'Return only the rows of arrays that differ between two versions of a .glb or .obj (or a short list for many files), and confirm that everything else is the same.',
-    'skeleton_check': 'Find joints of clothes and ornaments whose name, parent or rest place does not fit the body skeleton, and the meshes that suffer.',
-    'motion_contacts': 'Find parts of a moving character that go through each other: per pair the worst moment, depth and face numbers. motions, joints as clothes_check.',
-    'skin_update': 'Change only weights or places of joints of a skinned GLB; the file is refused when anything else would differ.',
-    'motion_view': 'Page for the user: plays motions, colours where clothes go through the body, takes notes. Fields as clothes_check.',
-    'projection_check': 'Compare tilt, gap and area of the same faces before and after they were laid onto a surface, and tell what the projection caused.',
+    'array_changes': 'Rows of arrays that differ between two versions of a .glb or .obj (a short list for many files); is all else the same?',
+    'skeleton_check': 'Joints of clothes and ornaments whose name, parent or rest place does not fit the body skeleton, and the meshes hit.',
+    'motion_contacts': 'Parts of a moving character that go through each other: worst moment, depth and faces per pair. motions, joints as clothes_check.',
+    'skin_update': 'Change only weights or joint places of a skinned GLB; refused when anything else would differ.',
+    'model_look': 'Draw a model in plain colours and as grey clay, same views: is the form wrong or the texture? page: for the user.',
+    'motion_view': 'Page for the user: plays motions, colours clothes that go through the body, takes notes. Fields as clothes_check.',
+    'projection_check': 'Tilt, gap and area of faces before and after they were laid onto a surface: what did the projection cause?',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
@@ -199,6 +200,8 @@ def _short_field(schema):
     if kind in ('number', 'integer', 'boolean', 'string') or 'enum' in schema:
         # the range of a number is in tool_help and in the refusal; that of a count is worth its place here
         kept = dict((key, schema[key]) for key in ('type', 'enum') + (() if kind == 'number' else ('minimum', 'maximum')) if key in schema)
+        if kept.get('minimum') in (0, 1):      # goes without saying for a count
+            kept.pop('minimum')
         if len(str(schema.get('enum', ''))) > 400:
             kept.pop('enum')
         return kept

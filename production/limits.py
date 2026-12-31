@@ -89,6 +89,7 @@ def limits():
     import skeleton_check
     import motion_contacts
     import motion_view
+    import model_look
     import skin_update
     import projection_check
     import clothes_exact
@@ -168,6 +169,7 @@ def limits():
         'review_open': {'faces': review_mesh.MAX_FACES, 'points': review_mesh.MAX_POINTS, 'model_bytes': review_store.MAX_MODEL,
                          'parts': review_store.MAX_PARTS, 'notes': review_store.MAX_NOTES, 'note_characters': review_store.MAX_TEXT,
                          'operations_per_call': review_store.MAX_OPS, 'reviews': review_store.MAX_REVIEWS},
+        'model_look': {'views': model_look.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'triangles_on_the_page': model_look.MAX_PAGE_FACES, 'pixels_per_texture': look_mesh.MAX_PIXELS},
         'motion_view': {'places_on_the_page': motion_view.MAX_PLACES},
         'uv_view': {'triangles': uv_view.MAX_FACES, 'meshes': uv_view.MAX_PARTS},
         'hip_edit_job': {'edits': hip_edit.MAX_EDITS, 'seconds': LONG_SECONDS},
