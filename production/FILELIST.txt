@@ -397,6 +397,11 @@ skin_update.py
 test_skin_update.py
 projection_check.py
 test_projection_check.py
+skin_light.gd
+skin_light.gdshader
+skin_light.py
+skin_tables.py
+test_skin_light.py
 clothes_exact.py
 test_clothes_exact.py
 VARIATIONS.md

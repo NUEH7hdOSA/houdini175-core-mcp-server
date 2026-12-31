@@ -191,7 +191,7 @@ Vellum（`sim_cloth`・`sim_softbody`・`sim_grains`）は OpenCL で解きま�
 
 ### 目的別の手順を読む（usage_guide）
 
-`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`large_mesh`・`cloth`・`softbody`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`weights`・`parts`・`sections`・`expressions`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
+`usage_guide` は Houdini を起動せず、ジョブ枠も使いません。引数なしで、進め方（`steps`）、目的の一覧（`topics`）、間違えやすい決まり（`rules`）、承認が要る操作（`approval`）を返します。`{"topic": ...}` で 1 つの目的の手順を返します。目的は `geometry`・`large_mesh`・`cloth`・`softbody`・`rigid`・`fit`・`lod`・`groups`・`textures`・`render`・`assembly`・`proportions`・`check_files`・`weights`・`parts`・`sections`・`expressions`・`skin`・`hip`・`hda`・`folders` です。`{"topic": "sop_graph_job"}` と `{"topic": "assembly_job"}` は、そのツールの説明の全文を返します。`assembly` と `assembly_job` には、`assembly_job` の要求のひな形（`request_template`）が付きます。ファイル名・ハッシュ・ジョブID・骨の名前を自分のものに変えてから `assembly_estimate` に渡してください。
 
 ### 作例（sop_graph_examples）
 
@@ -348,6 +348,22 @@ Houdini のジョブに入らない大きさの GLB・OBJ（150万点・150万�
 - `lean` は面とその下の表面の角度、`gap` は表面からの距離（内側は負）、`turned` は投影で回った角度、`area` は面積の比です。
 - `found` は原因で分けます。`tilted_already`・`too_near_already`・`too_far_already` は投影元から、`tilted_by_projection`・`too_near_by_projection`・`too_far_by_projection`・`lost_its_area` は投影で生じたものです。それぞれ一番ひどい面を3つまで返します。
 - 立体的な飾りの側面は、投影元でも傾いています。そのため `tilted_already` だけでは不合格にしません。
+
+### 肌を透ける光をゲームで見せる（skin_light）
+
+耳や指を光が透け、影の境目が柔らかく暖かい色になる肌を、完成した GLB から作ります。Houdini は起動せず、ジョブ枠も使いません。
+
+1. `{"skin": GLB}` だけで呼ぶと、メッシュと材質の一覧が返ります。
+2. `{"skin": GLB, "meshes": ["face", "body"]}` のように、肌の部分を `meshes` か `materials` で指定します。
+3. 返ってくる3つのファイルを Godot のプロジェクトに置きます。`skin_light.gd` を付けたノードを足し、`sun`（DirectionalLight3D）・`model`・`material`（`skin_light.tres`）を選びます。
+
+- GLB には、点ごとの体の厚みと曲がり具合を2つ目の UV として書き込みます。骨・ウェイト・モーフ・材質・ほかの配列が同じことは、読み直して確かめます。2つ目の UV がすでにあるファイルは、`replace_uv2: true` のときだけ上書きします。
+- `look`：`natural` は滑らかな陰影で、寸法も実物どおりです。`anime` は2色の塗り分けに暖かい境目の帯が付き、効果を強めにします。
+- `tone`（`light`・`medium`・`dark`・`blushing`）で、肌の中の光の進み方を選びます。肌の色そのものはモデルの色のままです。
+- 実物の寸法では、効果の幅は数ミリです。`softness` を上げると広がり、`thickness_scale` を下げると厚い耳でも透けます。一番薄い所でも光が通らないときは、応答の `warnings` に目安の値が出ます。
+- 寸法はメートルとして読みます。形を変えるツールは厚みを測り直さないので、最後に使ってください。点は15万個までです。
+- 太陽は1つを想定しています。Compatibility 描画では影の計算位置を変えられないため、透ける光は手前の物で遮られません。また `anime` では、周囲の光を足さずに塗ります。
+- Godot 4.5.1 の Forward+・Mobile・Compatibility で描いて確かめました。計算は symplect3d（MIT）の方法に従っています（`LICENSE-NOTICE.md`）。
 
 ### ウェイトと骨の位置だけを変える（skin_update）
 
@@ -814,6 +830,8 @@ Core 17.5.460 で8件を確認しました。RBD破壊が一番重く、ブタ�
 | `transparency` | 透過（ガラスなど） | 0〜1（0） |
 | `opacity` | 不透明度 | 0〜1（1） |
 | `emission_color`・`emission_intensity` | 発光色と強さ | 各0〜1（黒）、0〜10（1） |
+| `subsurface` | 表面の下に入って広がる光の割合（肌、ろう、葉）。Mantra だけで見えます | 0〜1（書かなければ設定しない） |
+| `subsurface_color`・`subsurface_distance` | その光の色と広がる距離（シーンの長さの単位） | 各0〜1、0〜10（`subsurface` と一緒のときだけ） |
 
 割り当て方は2つです。`output_material` にマテリアルのIDを入れると `job_geometry` オブジェクトに、`scene` の各オブジェクトの `material` に入れるとそのオブジェクトに付きます。保存したHIPを開き直し、全マテリアルの値と割り当てが要求どおりかを確かめます。`render` を付けるとマテリアルの付いた姿をレンダーできます。BGEO・OBJ・GLB にはマテリアルを書き出しません（HIPにだけ入ります）。
 

@@ -24,10 +24,10 @@ START = (
         '- check: compare_skinned, compare_rebind, motion_check, measurement_report; weights: '
         'weights_check; diff: array_changes; edit skin: skin_update; joints: skeleton_check; contact: motion_contacts, projection_check; self-cut: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts: cloth_motion_job; cords: cord_motion\n'
         '- pictures: model_look, picture_compare, picture_fit, picture_trace; hair_locks; section_loft; parts_check; bones: character_rig; swap mesh: '
-        'character_swap; blink, moods: expression_morphs; character: topic character\n'
+        'character_swap; blink, moods: expression_morphs; skin_light; character: topic character\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
         '- files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
-        '- notes: review_open -> review_read, review_edit, review_carry; JSON: review_export, '
+        '- notes: review_open -> review_read, review_edit, review_carry, review_export, '
         'review_import\n'
         "Units: metres, Y up, degrees, 24 fps. VEX, HScript, HDA or .hip files with code need the user's approval: say "
         'so.\n')
@@ -290,6 +290,11 @@ TOPICS = {
         'an animation of a .glb, or matrices recorded there in a .json of the import folder ({joints, times, matrices}). contacts: the worst moment of each pair with face numbers of both meshes; crossing_at_rest was built that way. '
         'Then correct: clothes_check fix for a garment on a body, skin_update for weights of named points, mesh_deform with the face region for the shape; and motion_contacts again with the same parts and before = the old file: only the pairs that changed come back. A short motion needs a higher fps. '
         'Only weights or places of joints may change: skin_update (rows, or from = the file edited elsewhere) writes a file in which all else is proved to be the same; array_changes proves it for a file made elsewhere, with expected ["*.JOINTS_0", "*.WEIGHTS_0"].'),
+    'skin': ('light under and through skin: ears, fingers, a soft warm edge of the shadow',
+        'For a game: skin_light with the finished .glb alone -> its meshes and materials; again with those that are skin (and look anime for painted characters) -> a .glb with thickness and curvature as second uv, '
+        'skin_light.tres and skin_light.gd. In Godot 4: copy the three files into the project, add a node with skin_light.gd, set sun, model and material. Do it last: tools that change the shape do not measure the thickness again. '
+        'At life size the effect is a few millimetres wide; softness above 1 widens it, thickness_scale below 1 lets thick ears of a stylised head glow (the reply names a value). Compatibility renderer: the glow is not dimmed by other things in front of the sun. '
+        'For a Mantra picture: sop_graph_job materials with subsurface.'),
     'projection': ('did laying a shape onto a surface tilt it, sink it or lift it',
         'projection_check with before and after (the same mesh in the same order), regions [{name, part, on}] and the gap that is right -> found names the cause: *_already means the source was so (correct the source), *_by_projection means the '
         'projection did it (another direction, less smoothing, or a rigid move of that piece: surface_fit keeps cross sections, shape_follow rigid_group keeps hard pieces). worst gives face numbers for mesh_deform. Then variation_check crossings.'),

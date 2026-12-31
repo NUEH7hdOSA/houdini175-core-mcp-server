@@ -78,6 +78,7 @@ SHORT = {
     'motion_view': 'Page for the user: plays motions, colours clothes that go through the body, takes notes. Fields as clothes_check.',
     'cord_motion': 'Swing cords, ribbons, braids or bone chains over the moving body; gives an animated GLB. Fields as clothes_check.',
     'projection_check': 'What laying faces onto a surface did to their tilt, gap and area.',
+    'skin_light': 'Light under and through skin (ears, fingers, warm shadow edge): a GLB with thickness, and a Godot material.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
