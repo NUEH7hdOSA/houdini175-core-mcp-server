@@ -545,6 +545,18 @@ class PictureTests(unittest.TestCase):
         same.laid_over(places, low, high, 0, 1)
         self.assertEqual((same.height, same.width), (340, 120))
 
+    def test_a_picture_that_fits_is_not_stretched(self):
+        # legs and arms are thin beside the cells of the comparison: half a cell more on one side alone would look like a better place
+        y, x = np.mgrid[:1400, :900]
+        mask = (abs(x - 450) < 130) & (y < 700) | (abs(abs(x - 450) - 90) < 35) & (y >= 700) | (abs(abs(x - 450) - y * .5 - 60) < 30) & (y > 150) & (y < 750)
+        picture = paint_solve.Picture('front', np.where(mask[:, :, None], .3, 1.), mask)
+        rows, columns = np.nonzero(mask)
+        places = np.stack([(columns + .5) / 1400., 1 - (rows + .5) / 1400., 0. * rows], 1)
+        low, high = places.min(axis=0), places.max(axis=0)
+        held = picture.top, picture.left, picture.height, picture.width
+        self.assertGreater(picture.laid_over(places, low, high, 0, 1), .97)
+        self.assertEqual((picture.top, picture.left, picture.height, picture.width), held)
+
     def test_a_back_in_the_shade_becomes_as_bright_as_the_front(self):
         def back_and_front(remove):
             colors, middle, _ = self.paint(remove, self.one_lamp)

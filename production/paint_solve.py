@@ -26,7 +26,7 @@ CLEAR_RIM = .014      # trusted, since drawing and mesh never agree to the pixel
 SURE_VOLUME = .01     # an open part encloses at least this much for its area ** 1.5, or which side is outside cannot be told
 EDGES = [(1, 0, -1, 0), (0, 0, 1, 0), (0, 1, 0, -1), (0, 0, 0, 1), (1, 0, 0, 0), (0, 1, 0, 0)]
 EDGES += [tuple(-v for v in way) for way in EDGES]      # how the top, the left edge, the height and the width of a figure are tried
-MOST_SHIFT, LEAST_GAIN = .08, .01   # an outline changes its size by less than this share, and only for this much more overlap
+MOST_SHIFT, LEAST_GAIN = .08, .02   # an outline changes its size by less than this share, and only for this much more overlap
 STEP_IN_DEPTH = .025  # share of the height between two parts that are apart
 
 
@@ -285,14 +285,21 @@ class Look(object):
 
 
 def outline_match(picture, places, low, high, axis, right):
-    """Overlap of the outlines of the picture and of the mesh."""
+    """Overlap of the outlines of the picture and of the mesh, 0-1, on equal terms: laid_over() would stretch the picture otherwise.
+    A cell belongs to either as soon as any of it does, or one looks half a cell larger all around; and what the picture shows
+    beyond the ends of the mesh counts as well, or feet could be cut off at no cost."""
     across = (places[:, axis] - low[axis]) / max(high[axis] - low[axis], 1e-9)
     up = (places[:, 1] - low[1]) / (high[1] - low[1])
-    rows, wide = 120, max(4, int(round(120 * (high[axis] - low[axis]) / (high[1] - low[1]))))
-    mesh = np.zeros((rows, wide), bool)
-    mesh[np.clip((up * rows).astype(int), 0, rows - 1), np.clip(((across if right > 0 else 1 - across) * wide).astype(int), 0, wide - 1)] = True
-    x, y = picture.pixels((np.arange(wide)[None] + .5) / wide * np.ones((rows, 1)), (np.arange(rows)[:, None] + .5) / rows * np.ones((1, wide)))
-    seen = picture.mask[np.clip(np.round(y).astype(int), 0, picture.mask.shape[0] - 1), np.clip(np.round(x).astype(int), 0, picture.mask.shape[1] - 1)]
+    rows, wide, rim, part = 120, max(4, int(round(120 * (high[axis] - low[axis]) / (high[1] - low[1])))), 15, 5
+    mesh = np.zeros((rows + 2 * rim, wide + 2 * rim), bool)
+    mesh[rim + np.clip((up * rows).astype(int), 0, rows - 1), rim + np.clip(((across if right > 0 else 1 - across) * wide).astype(int), 0, wide - 1)] = True
+    span = lambda count: ((np.arange((count + 2 * rim) * part) + .5) / part - rim) / count           # part places along each side of a cell
+    x, y = picture.pixels(span(wide), span(rows))
+    x, y = np.round(x).astype(int), np.round(y).astype(int)
+    seen = picture.mask[np.clip(y, 0, picture.mask.shape[0] - 1)][:, np.clip(x, 0, picture.mask.shape[1] - 1)]
+    seen[(y < 0) | (y >= picture.mask.shape[0])] = False
+    seen[:, (x < 0) | (x >= picture.mask.shape[1])] = False
+    seen = seen.reshape(rows + 2 * rim, part, wide + 2 * rim, part).any(axis=3).any(axis=1)
     return float((mesh & seen).sum()) / max(1, (mesh | seen).sum())
 
 
