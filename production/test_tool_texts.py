@@ -44,6 +44,12 @@ class ShortListTests(unittest.TestCase):
             name, tool = text[3:].split(' of ')
             self.assertGreater(len(fields[(tool, name)]), tool_texts.REPEATED)
 
+    def test_lists_of_the_same_entries_keep_their_own_size(self):
+        fields = dict(((t['name'], n), f.get('description', '')) for t in LISTED for n, f in t['inputSchema']['properties'].items())
+        self.assertIn('{animation,', fields['cloth_motion_job', 'motions'])
+        self.assertEqual(fields['clothes_check', 'motions'], '[1-8 x as motions of cloth_motion_job] =[walk,jump,squat]')
+        self.assertFalse([d for d in fields.values() if 'text <=' in d])
+
     def test_every_field_keeps_its_name_and_type(self):
         for full, short in zip(FULL, LISTED):
             fields = full['inputSchema'].get('properties') or {}

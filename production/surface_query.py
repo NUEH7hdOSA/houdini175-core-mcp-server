@@ -80,14 +80,14 @@ class Surface:
         self.edges = sorted(edges)
         self.lone_edges = [pair for pair, faces in edges.items() if len(faces) == 1]
 
-    def place(self, positions, cell=None):
-        """Take one pose; with cell also build the grid nearest() needs."""
+    def place(self, positions, cell=None, faces=None):
+        """Take one pose; with cell also build the grid nearest() needs, of some faces only (numbers) when those are all that will be asked for."""
         self.P, self.normals, self.corners, self.grid, self.cell = positions, {}, {}, None, cell
         if cell is None:
             return
         self.grid = grid = {}
         floor = math.floor
-        for t, (a, b, c) in enumerate(self.triangles):
+        for t, (a, b, c) in enumerate(self.triangles) if faces is None else ((t, self.triangles[t]) for t in faces):
             (ax, ay, az), (bx, by, bz), (cx, cy, cz) = positions[a], positions[b], positions[c]
             for x in range(floor(min(ax, bx, cx) / cell), floor(max(ax, bx, cx) / cell) + 1):
                 for y in range(floor(min(ay, by, cy) / cell), floor(max(ay, by, cy) / cell) + 1):
