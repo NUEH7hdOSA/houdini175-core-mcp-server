@@ -18,6 +18,7 @@ MAX_SHORT = 240         # characters of one short description
 MAX_NODES_ASKED = 24    # node types per tool_help call
 MAX_FOUND = 40
 MAX_BLOCK = 6000        # characters of one block reply; a longer one gives the names of its deeper fields only
+REPEATED = 60       # characters from which a text that another tool of the list has already is only pointed to
 UNSAID = {'readOnlyHint': False, 'destructiveHint': True, 'idempotentHint': False, 'openWorldHint': True}     # what the protocol assumes
 INLINE = 60             # characters a nested field may take in tools/list
 TOOL = 'tool_help'
@@ -69,10 +70,11 @@ SHORT = {
     'mesh_untangle': 'Find where a mesh goes through itself, and push the sides apart.',
     'variation_check': 'Compare shapes and expressions of one model with its base: new, continued, resolved crossings with face numbers, fixed faces, '
                        'attached parts, eyes that must close (also in combinations), spring-bone colliders.',
-    'array_changes': 'Return only the rows of arrays that differ between two versions of a .glb or .obj, and confirm that everything else is the same.',
+    'array_changes': 'Return only the rows of arrays that differ between two versions of a .glb or .obj (or a short list for many files), and confirm that everything else is the same.',
     'skeleton_check': 'Find joints of clothes and ornaments whose name, parent or rest place does not fit the body skeleton, and the meshes that suffer.',
     'motion_contacts': 'Find parts of a moving character that go through each other: per pair the worst moment, depth and face numbers.',
     'skin_update': 'Change only weights or places of joints of a skinned GLB; the file is refused when anything else would differ.',
+    'projection_check': 'Compare tilt, gap and area of the same faces before and after they were laid onto a surface, and tell what the projection caused.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
     'review_open': 'Open a 3D model in a page where the person marks places and names parts.',
@@ -220,12 +222,19 @@ def short_schema(schema):
 
 def short_catalog(catalog):
     """The tools/list entries with short texts; names stay, and annotations that say more than the default of the protocol."""
-    out = []
+    out, said = [], {}
     for tool in catalog:
         text = SHORT.get(tool['name']) or first_sentence(tool['description'])
         entry = dict(tool, description=text, inputSchema=short_schema(tool['inputSchema']))
         if 'annotations' in tool:
             entry['annotations'] = dict((k, v) for k, v in tool['annotations'].items() if UNSAID.get(k) is not v)
+        for name, field in entry['inputSchema']['properties'].items():      # the same long list of keys is written out once
+            note = field.get('description', '')
+            if len(note) > REPEATED:
+                if note in said:
+                    field['description'] = 'as %s of %s' % (said[note][1], said[note][0])
+                else:
+                    said[note] = tool['name'], name
         out.append(entry)
     return out
 

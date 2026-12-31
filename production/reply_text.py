@@ -19,7 +19,8 @@ DROP = frozenset((
     'normal_attribute', 'existing_sentinel_preserved', 'own_hip_reloaded', 'own_bgeo_reloaded', 'own_obj_reloaded', 'stages',
     'per_node_limit', 'node_limit', 'connection_limit', 'vex_approval', 'hscript_approval', 'hda_approval', 'hip_approval',
     'job_id', 'delivery', 'request', 'next', 'success', 'license_category', 'process_tree', 'imports', 'reopened_transform'))
-ALWAYS = ('id', 'ok', 'error', 'warnings', 'hints', 'points', 'primitives', 'files', 'dir')
+ALWAYS = ('id', 'ok', 'error', 'warnings', 'hints', 'points', 'primitives', 'files', 'dir', 'read')
+INPUTS = ('skin', 'model', 'body', 'inputs')     # where a reply names the files it read
 
 
 def _hash(key):
@@ -92,6 +93,19 @@ def _without_warnings(value):
     return [_without_warnings(v) for v in value] if isinstance(value, list) else value
 
 
+def identities(value):
+    """['a.glb 1a2b3c4d']: the files a check read, so that its reply can be set against an earlier one."""
+    found = []
+    for key in INPUTS:
+        rows = value.get(key)
+        for row in rows.values() if key == 'inputs' and isinstance(rows, dict) else [rows]:
+            if isinstance(row, dict) and isinstance(row.get('source'), str) and isinstance(row.get('sha256'), str):
+                text = '%s %s' % (row['source'], row['sha256'][:8])
+                if text not in found:
+                    found.append(text)
+    return found
+
+
 def _fit(out, more):
     """Largest optional entries become a pointer until the reply is near TARGET."""
     size = lambda v: len(json.dumps(v, ensure_ascii=False))
@@ -115,8 +129,14 @@ def compact(value, special=None):
     body = _without_warnings(value)
     more = []
     out = squeeze(special(body) if special else body, '', more)
+    for key in INPUTS:          # said shorter under read
+        if isinstance(value.get(key), dict) and identities({key: value[key]}):
+            out.pop(key, None)
     if 'job' in out and isinstance(out['job'], str) and len(out['job']) == 32:
         del out['job']
+    known = identities(value)
+    if known:
+        out['read'] = known
     folder = out.pop('artifact_directory', None)
     if folder:
         out['dir'] = folder

@@ -89,6 +89,7 @@ def limits():
     import skeleton_check
     import motion_contacts
     import skin_update
+    import projection_check
     import clothes_exact
     import vex_policy
     import review_mesh
@@ -158,6 +159,7 @@ def limits():
         'array_changes': {'rows_of_values': array_changes.MAX_ROWS, 'numbers_in_the_file': array_changes.MAX_FILE_NUMBERS, 'expected': array_changes.MAX_EXPECTED},
         'skeleton_check': {'equipment': skeleton_check.MAX_EQUIPMENT, 'renames': skeleton_check.MAX_RENAMES},
         'motion_contacts': {'parts': motion_contacts.MAX_PARTS, 'pairs': motion_contacts.MAX_PAIRS},
+        'projection_check': {'regions': projection_check.MAX_REGIONS, 'faces_per_region': projection_check.MAX_FACES},
         'skin_update': {'rows': skin_update.MAX_ROWS, 'joints': skin_update.MAX_JOINTS},
         'measurement_report': {'files': measurement_report.MAX_FILES, 'image_pairs': measurement_report.MAX_IMAGES,
                                'measurements': measurement_report.MAX_MEASUREMENTS, 'pixels_per_image': measurement_report.MAX_PIXELS,

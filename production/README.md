@@ -310,6 +310,7 @@ Houdini のジョブに入らない大きさの GLB・OBJ（150万点・150万�
 - `expected` は変わってよい配列です。`*` は任意の文字、`{"array": "face.POSITION", "rows": [[100, 250]]}` は行の範囲です。ほかが変わっていれば `unexpected` を付けて `ok` を `false` にします。`[]` なら、何も変わっていないことを確かめます。
 - `changed[n].values` は `[行番号, 数値...]` です。`give` を `difference` にすると、後から前を引いた差になります。短い応答では件数と範囲だけが出るので、`job_result` の `path` に `changed[0].values` を書いて読みます。
 - `rows`（初めは200）は応答に入れる行の数です。`write` を `true` にすると、変わった行を全部 `changes.json` に書きます。
+- 多数のファイルをまとめて調べるときは、`{"pairs": [{"base": ..., "target": ...}, ...]}` を使います（32組まで）。ファイルごとの名前と識別子（SHA-256 の先頭8文字）と、変わった部位だけの短い一覧が返ります。
 - 行の番号で組にします。点の順番が変わったファイルは `compare_skinned` の `match: position` で比べてください。間を空けて並べた配列（interleaved）や sparse の配列を持つ GLB は読めません。
 
 ### 装備の骨が本体に合うか調べる（skeleton_check）
@@ -335,6 +336,18 @@ Houdini のジョブに入らない大きさの GLB・OBJ（150万点・150万�
 - `contacts` には深さ、時刻、場所、両方のメッシュの三角形番号、従う骨、当たっている時間帯が入ります。当たらない組は `clear` に名前だけが出ます。
 - 初期姿勢から重なっている組は `crossing_at_rest` に分けて出し、`deeper`（初めは 2 mm）より深くなったときだけ数えます。
 - 調べた時刻の間に起きたことは分かりません。速い動きでは `fps` を上げてください。モーフは反映しません。
+
+- `crossing_faces` は、その時刻に交差している面の数（両方の部品）です。`first` には、最初に当たった時点の時刻・深さ・面の数が入ります。
+- `before` に直す前の GLB を渡すと、同じ動作で両方を調べ、変わった組だけを `new`・`worse`・`better`・`gone` に分けて返します。
+
+### 面に投影した形の傾きと隙間を、投影の前後で比べる（projection_check）
+
+`{"before": 投影前, "after": 投影後, "regions": [{"name": "collar", "part": {"meshes": ["collar"]}, "on": {"meshes": ["body"]}}], "gap": [0.001, 0.004]}` で、同じ面を前後の両方で測ります。
+
+- 前後のファイル（GLB か OBJ）は、点と面の順番が同じ必要があります。投影先の面が `after` に入っていなければ、`surface` に別のファイルを渡します。
+- `lean` は面とその下の表面の角度、`gap` は表面からの距離（内側は負）、`turned` は投影で回った角度、`area` は面積の比です。
+- `found` は原因で分けます。`tilted_already`・`too_near_already`・`too_far_already` は投影元から、`tilted_by_projection`・`too_near_by_projection`・`too_far_by_projection`・`lost_its_area` は投影で生じたものです。それぞれ一番ひどい面を3つまで返します。
+- 立体的な飾りの側面は、投影元でも傾いています。そのため `tilted_already` だけでは不合格にしません。
 
 ### ウェイトと骨の位置だけを変える（skin_update）
 
@@ -381,6 +394,8 @@ Houdini のジョブに入らない大きさの GLB・OBJ（150万点・150万�
 `limits` には、ツールごとの上限が入ります（`sop_graph_job` のノード数・接続数・点数・シミュレーション数、`assembly_job` の部品数・点数・骨・鎖・モーフ・バリアント数、`compare_skinned` の頂点数、`hip_edit_job` の変更数、要求1行のバイト数など）。`seconds` は、そのジョブを止めるまでの秒数です。どの値も、要求を断る検査と同じ定数から作るので、表の値ちょうどまでは通り、1つ多いと断られます。大きい作業を分けるときは、先にここを見てください。
 
 `libraries` には import・hip・hda・export・labs の各フォルダーについて、`enabled`、`readable`、`state` と、ユーザーが先にすべき対応（`action`）が入ります。`state` は `ready`、`directory_unset`（環境変数が未設定）、`not_absolute`、`not_found`、`not_a_directory`、`not_a_file`、`access_denied`（読み取り権限なし）、`not_writable`（export のみ）、`scan_failed`（一覧を取れない）のどれかです。パスやファイル名は含みません。同じ内容の要約が初期化応答の `instructions` と、`list_import_files`・`list_hip_files`・`hda_library_job` の説明文の末尾にも入ります。
+
+export は、書き出したファイルの写しを受け取るためのフォルダーです。未設定でも制作ジョブは動き、ファイルはサーバーの作業フォルダーに残ります。後の呼び出しでは `job` と `sha256` で指定できます。
 
 ### このセッションだけフォルダーを切り替える（session_library）
 
