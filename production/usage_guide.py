@@ -21,8 +21,8 @@ START = (
         'materials, render, HDA: sop_graph_estimate -> sop_graph_job\n'
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
         'inspect_assembly; proportions: assembly_controls_job\n'
-        '- check: compare_skinned, compare_rebind, motion_check, measurement_report; torn weights: '
-        'weights_check; diff: array_changes; edit skin: skin_update; foreign bones: skeleton_check; contact: motion_contacts, projection_check; self-crossing: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts, capes: cloth_motion_job\n'
+        '- check: compare_skinned, compare_rebind, motion_check, measurement_report; weights: '
+        'weights_check; diff: array_changes; edit skin: skin_update; foreign bones: skeleton_check; contact: motion_contacts, projection_check; self-crossing: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; soft_motion; variants: variation_check; clothes_check, clothes_fit; skirts: cloth_motion_job\n'
         '- pictures: model_look, picture_compare, picture_fit, picture_trace; hair_locks; section_loft; parts_check; bones: character_rig; swap mesh: '
         'character_swap; blink, moods: expression_morphs; character: topic character\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
@@ -290,6 +290,11 @@ TOPICS = {
         'an animation of a .glb, or matrices recorded there in a .json of the import folder ({joints, times, matrices}). contacts: the worst moment of each pair with face numbers of both meshes; crossing_at_rest was built that way. '
         'Then correct: clothes_check fix for a garment on a body, skin_update for weights of named points, mesh_deform with the face region for the shape; and motion_contacts again with the same parts and before = the old file: only the pairs that changed come back. A short motion needs a higher fps. '
         'Only weights or places of joints may change: skin_update (rows, or from = the file edited elsewhere) writes a file in which all else is proved to be the same; array_changes proves it for a file made elsewhere, with expected ["*.JOINTS_0", "*.WEIGHTS_0"].'),
+    'soft': ('soft skin that wobbles and settles: belly, thighs, arms, cheeks',
+        'soft_motion with skin, mesh and places ["belly", "thighs", "calves", "upper_arms"]; a cheek or any other place: {name, from: a point about a third of reach under the skin, reach, hertz 8, mirror true}. Take only places that are soft on this character. '
+        'Tight clothes over them go into follow. The user looks at the page (stiff and swinging side by side), moves the sliders and pastes the text back: call again for the SAME skin with those hertz, settle and amount, never for a file that has the morphs already. '
+        'warnings name a place that reaches its limit or folds. In Godot 4: soft_motion.gd on a node, springs = the .json, character = the model; then morph tracks of the animations are not needed (bake false). Without a script the baked animations do it. '
+        'It does not look for crossings: large swings under thick clothes need follow or a lower limit.'),
     'projection': ('did laying a shape onto a surface tilt it, sink it or lift it',
         'projection_check with before and after (the same mesh in the same order), regions [{name, part, on}] and the gap that is right -> found names the cause: *_already means the source was so (correct the source), *_by_projection means the '
         'projection did it (another direction, less smoothing, or a rigid move of that piece: surface_fit keeps cross sections, shape_follow rigid_group keeps hard pieces). worst gives face numbers for mesh_deform. Then variation_check crossings.'),

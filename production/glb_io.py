@@ -380,15 +380,29 @@ def _accessor(document, blob, index, cache):
     component, kind = acc.get('componentType'), acc.get('type')
     if component not in SIZE or kind not in WIDTH:
         raise ValueError('accessor %d has an unknown type' % index)
-    view = views[acc['bufferView']]
     width, size = WIDTH[kind], SIZE[component]
-    start = view.get('byteOffset', 0) + acc.get('byteOffset', 0)
-    length = acc['count'] * width * size
-    if view.get('byteStride') not in (None, width * size):
-        raise ValueError('accessor %d uses an interleaved buffer view' % index)
-    if start % size or acc.get('byteOffset', 0) + length > view['byteLength'] or view.get('byteOffset', 0) + view['byteLength'] > len(blob):
-        raise ValueError('accessor %d lies outside its buffer view or is misaligned' % index)
-    values = _unpack(component, bytes(blob[start:start + length]))
+
+    def held(view, offset, component, count):
+        """count numbers of a buffer view"""
+        view, size = views[view], SIZE[component]
+        start, length = view.get('byteOffset', 0) + offset, count * size
+        if start % size or offset + length > view['byteLength'] or view.get('byteOffset', 0) + view['byteLength'] > len(blob):
+            raise ValueError('accessor %d lies outside its buffer view or is misaligned' % index)
+        return _unpack(component, bytes(blob[start:start + length]))
+    if 'bufferView' in acc or 'sparse' not in acc:
+        if views[acc['bufferView']].get('byteStride') not in (None, width * size):
+            raise ValueError('accessor %d uses an interleaved buffer view' % index)
+        values = held(acc['bufferView'], acc.get('byteOffset', 0), component, acc['count'] * width)
+    else:
+        values = [0. if component == FLOAT else 0] * (acc['count'] * width)
+    if 'sparse' in acc:                             # only some rows are written down
+        sparse = acc['sparse']
+        rows = held(sparse['indices']['bufferView'], sparse['indices'].get('byteOffset', 0), sparse['indices']['componentType'], sparse['count'])
+        given = held(sparse['values']['bufferView'], sparse['values'].get('byteOffset', 0), component, sparse['count'] * width)
+        if any(b <= a for a, b in zip(rows, rows[1:])) or rows and rows[-1] >= acc['count']:
+            raise ValueError('accessor %d has sparse rows that do not rise or do not exist' % index)
+        for n, row in enumerate(rows):
+            values[width * row:width * row + width] = given[width * n:width * n + width]
     if 'min' in acc or 'max' in acc:
         for i in range(width):
             column = values[i::width]

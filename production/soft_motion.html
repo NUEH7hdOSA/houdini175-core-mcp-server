@@ -1,0 +1,26 @@
+<header>
+  <div><h1 id="title"></h1><p class="state" data-text="about"></p></div>
+  <div class="tools"><fieldset id="motions"><legend data-text="motion"></legend></fieldset></div>
+</header>
+<main class="soft">
+  <div class="pane"><canvas id="model"></canvas><b class="name" id="nameStill" data-text="still"></b><b class="name" id="nameSoft" data-text="swinging"></b><p id="hint" data-text="hint"></p></div>
+  <section class="side">
+    <label class="row"><span data-text="which"></span><select id="which"></select></label>
+    <label class="slide" for="amount"><span data-text="amount"></span><output id="amountOut"></output></label><input type="range" id="amount" min="0" max="3" step="0.05">
+    <label class="slide" for="hertz"><span data-text="hertz"></span><output id="hertzOut"></output></label><input type="range" id="hertz" min="2" max="16" step="0.1">
+    <div class="ends"><span data-text="softer"></span><span data-text="firmer"></span></div>
+    <label class="slide" for="settle"><span data-text="settle"></span><output id="settleOut"></output></label><input type="range" id="settle" min="0.1" max="1.5" step="0.05">
+    <div class="ends"><span data-text="quick"></span><span data-text="long"></span></div>
+    <div class="buttons"><button type="button" id="poke" data-text="poke"></button><button type="button" id="reset" data-text="reset"></button></div>
+    <label class="check"><input type="checkbox" id="heat"> <span data-text="heat"></span></label>
+    <h2 data-text="now"></h2><ul id="moves"></ul>
+    <button type="button" id="give" class="main" data-text="give"></button>
+  </section>
+</main>
+<div class="play">
+  <button type="button" id="play"></button>
+  <label><span data-text="speed"></span> <select id="speed"><option value="0.1">0.1x</option><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option></select></label>
+  <input type="range" id="time" min="0" max="1" step="0.001" value="0"><output id="clock"></output>
+</div>
+<dialog id="tell" aria-labelledby="tellTitle"><h2 id="tellTitle" data-text="tellTitle"></h2><p data-text="tellText"></p><textarea id="tellAsk" readonly></textarea>
+  <div><button type="button" id="close" data-text="close"></button><button type="button" id="copy" class="main"></button></div></dialog>

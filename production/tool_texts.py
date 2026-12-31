@@ -76,6 +76,7 @@ SHORT = {
     'skin_update': 'Change only weights or joint places of a skinned GLB; refused when anything else would differ.',
     'model_look': 'Draw a model in plain colours and as grey clay, same views: is the form wrong or the texture? page: for the user.',
     'motion_view': 'Page for the user: plays motions, colours clothes that go through the body, takes notes. Fields as clothes_check.',
+    'soft_motion': 'Soft places of a body (belly, thighs, cheeks) lag behind the motion and settle: morphs with springs, and a page.',
     'projection_check': 'Tilt, gap and area of faces before and after they were laid onto a surface: what did the projection cause?',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',
@@ -164,7 +165,7 @@ def brief(schema, notes=True, depth=99):
     elif 'boolean' in kinds:
         text = 'true|false'
     elif 'string' in kinds:
-        text = 'text' + (' <=%d' % schema['maxLength'] if 'maxLength' in schema else '')
+        text = 'text' + (' <=%d' % schema['maxLength'] if notes and 'maxLength' in schema else '')
         if schema.get('pattern', '').startswith('^[0-9a-f]{'):
             text = re.findall(r'\{(\d+)', schema['pattern'])[0] + ' hex'
     else:
@@ -214,8 +215,10 @@ def _short_field(schema):
         out['items'] = {'type': items['type']} if isinstance(items.get('type'), str) else {'type': 'object'} if node_types(items) else {}
         if out['items'].get('type') == 'array':  # some clients refuse an array without items
             out['items']['items'] = {}
-    if text not in ('{}', 'any') and len(text) <= 4 * INLINE:
+    if text not in ('{}', 'any') and not re.match(r'\[\d+-\d+ x text\]$', text) and len(text) <= 4 * INLINE:
         out['description'] = text
+        if '{' in text and out.get('items') == {'type': 'object'}:      # the text shows it
+            out['items'] = {}
     return out
 
 
@@ -251,6 +254,11 @@ def short_catalog(catalog):
                     field['description'] = 'as %s of %s' % (said[note][1], said[note][0])
                 else:
                     said[note] = tool['name'], name
+                    many = re.match(r'(\[\d+-\d+ x )(.{%d,})\](.*)$' % REPEATED, note)
+                    if many and many.group(2) in said:      # the same items, another number of them
+                        field['description'] = '%sas %s of %s]%s' % ((many.group(1),) + said[many.group(2)][::-1] + (many.group(3),))
+                    elif many:
+                        said[many.group(2)] = tool['name'], name
         out.append(entry)
     return out
 

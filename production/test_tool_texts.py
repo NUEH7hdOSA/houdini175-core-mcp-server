@@ -1,6 +1,7 @@
 """Short tools/list texts and tool_help (no Houdini)."""
 import functools
 import json
+import re
 import unittest
 from unittest import mock
 
@@ -43,6 +44,10 @@ class ShortListTests(unittest.TestCase):
         for text in pointed:
             name, tool = text[3:].split(' of ')
             self.assertGreater(len(fields[(tool, name)]), tool_texts.REPEATED)
+        inside = [re.search(r' x as (\w+) of (\w+)\]', d) for d in fields.values()]
+        self.assertTrue(any(inside))
+        for found in filter(None, inside):
+            self.assertRegex(fields[found.group(2), found.group(1)], r'^\[\d+-\d+ x .{%d,}\]' % tool_texts.REPEATED)
 
     def test_every_field_keeps_its_name_and_type(self):
         for full, short in zip(FULL, LISTED):
