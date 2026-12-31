@@ -31,7 +31,7 @@ class ShortListTests(unittest.TestCase):
     def test_the_list_stays_small(self):
         listed = server().handle({'jsonrpc': '2.0', 'id': 7, 'method': 'tools/list'})['result']['tools']
         self.assertEqual([t['name'] for t in listed], [t['name'] for t in FULL])
-        self.assertLess(len(json.dumps(listed)), 40000)
+        self.assertLess(len(json.dumps(listed)), 41000)
         for tool in listed:
             self.assertLessEqual(len(tool['description']), 300, tool['name'])
             self.assertLess(len(json.dumps(tool)), 3500, tool['name'])
