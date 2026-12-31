@@ -6,6 +6,10 @@
   <div class="pane"><canvas id="model"></canvas><b class="name" id="nameStill" data-text="still"></b><b class="name" id="nameSoft" data-text="swinging"></b><p id="hint" data-text="hint"></p></div>
   <section class="side">
     <label class="row"><span data-text="which"></span><select id="which"></select></label>
+    <label class="slide" for="fat"><span data-text="fat"></span><output id="fatOut"></output></label><input type="range" id="fat" min="0.3" max="3" step="0.05">
+    <div class="ends"><span data-text="less"></span><span data-text="more"></span></div>
+    <div id="lean" hidden><label class="slide" for="tension"><span data-text="tension"></span><output id="tensionOut"></output></label><input type="range" id="tension" min="0" max="1" step="0.05">
+    <div class="ends"><span data-text="slack"></span><span data-text="tensed"></span></div></div>
     <label class="slide" for="amount"><span data-text="amount"></span><output id="amountOut"></output></label><input type="range" id="amount" min="0" max="3" step="0.05">
     <label class="slide" for="hertz"><span data-text="hertz"></span><output id="hertzOut"></output></label><input type="range" id="hertz" min="2" max="16" step="0.1">
     <div class="ends"><span data-text="softer"></span><span data-text="firmer"></span></div>
@@ -13,6 +17,7 @@
     <div class="ends"><span data-text="quick"></span><span data-text="long"></span></div>
     <div class="buttons"><button type="button" id="poke" data-text="poke"></button><button type="button" id="reset" data-text="reset"></button></div>
     <label class="check"><input type="checkbox" id="heat"> <span data-text="heat"></span></label>
+    <h2 data-text="match"></h2><canvas id="match" width="584" height="180" role="img"></canvas><p id="matchText"></p>
     <h2 data-text="now"></h2><ul id="moves"></ul>
     <button type="button" id="give" class="main" data-text="give"></button>
   </section>
@@ -20,6 +25,7 @@
 <div class="play">
   <button type="button" id="play"></button>
   <label><span data-text="speed"></span> <select id="speed"><option value="0.1">0.1x</option><option value="0.25">0.25x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option></select></label>
+  <label class="tempo" for="tempo"><span data-text="tempo"></span> <input type="range" id="tempo" min="0.5" max="2" step="0.05" value="1"> <output id="tempoOut">1.00x</output></label>
   <input type="range" id="time" min="0" max="1" step="0.001" value="0"><output id="clock"></output>
 </div>
 <dialog id="tell" aria-labelledby="tellTitle"><h2 id="tellTitle" data-text="tellTitle"></h2><p data-text="tellText"></p><textarea id="tellAsk" readonly></textarea>

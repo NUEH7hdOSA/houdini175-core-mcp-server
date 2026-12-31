@@ -137,17 +137,77 @@ class SoftMotionTests(unittest.TestCase):
                 got.append(a * np.tanh(r) / r if r > 1e-9 else a)
         self.assertLess(np.abs(np.array(got) - rows[:, :3]).max(), .01)
 
+    def soft(self, count=3, **more):
+        """The thigh as the tool solves it for these values, without hertz unless given."""
+        place = dict(dict((k, v) for k, v in PLACE.items() if k not in ('hertz', 'mirror')), **more)
+        spec = soft_motion.validate(dict(self.args, places=[place]))
+        body = soft_motion.Skin(self.read, 'body', 'mesh')
+        where, placed = soft_motion._placed(self.read, spec, body)[0]
+        return soft_motion.Soft(self.read, placed, body, [], count, where)
+
+    def shaken(self, hertz, push=4., seconds=4.):
+        """The thigh bone shaken up and down with the same acceleration at any frequency."""
+        times = [k / 240. for k in range(int(240 * seconds))]
+        world = np.array(self.read['joints']['LeftUpLeg']['world'])
+        frames = []
+        for t in times:
+            m = world.copy()
+            m[13] += push / (2 * math.pi * hertz) ** 2 * math.cos(2 * math.pi * hertz * t)
+            frames.append({'LeftUpLeg': tuple(m)})
+        return soft_motion.Motion(self.read, 'shaken', times, frames)
+
     def test_a_softer_place_swings_more_and_slower(self):
-        read = self.read
-        spec = soft_motion.validate(self.args)
-        body = soft_motion.Skin(read, 'body', 'mesh')
-        motion = soft_motion._motions(read, dict(spec, motions=[{'kind': 'ready', 'name': 'jump'}]), self.runs, self.folder)[0]
-        size = []
-        for hertz in (5., 10.):
-            place = {'name': 'x', 'from': PLACE['from'], 'to': PLACE['from'], 'reach': .09, 'depth': .05, 'hertz': hertz, 'settle': .35, 'amount': 1., 'limit': 1.}
-            soft = soft_motion.Soft(read, place, body, [], 3, 'places[0]')
-            size.append(np.abs(soft.values(motion)).max())
-        self.assertGreater(size[0], 2 * size[1])
+        motion = soft_motion._motions(self.read, dict(soft_motion.validate(self.args), motions=[{'kind': 'ready', 'name': 'jump'}]), self.runs, self.folder)[0]
+        soft, firm = (np.abs(self.soft(hertz=h, limit=1.).values(motion)).max() for h in (5., 10.))
+        self.assertGreater(soft, 2 * firm)
+
+    def test_the_same_push_swings_most_at_the_frequency_of_the_skin(self):
+        soft = self.soft(hertz=6., limit=1.)
+        decay = 3. / soft.settle
+        low = np.abs(soft.values(self.shaken(1.5))[-480:]).max(axis=0)
+        most = int(np.argmax(low))                                             # the shape that this direction pushes most
+        own = soft.omega[most] / (2 * math.pi)
+        size = {}
+        for share in (.5, 1., 1.5):                                            # each as big as the textbook answer of a driven spring
+            size[share] = np.abs(soft.values(self.shaken(share * own))[-480:]).max(axis=0)[most]
+            answer = [1 / math.hypot(1 - (h / own) ** 2, 2 * decay * 2 * math.pi * h / soft.omega[most] ** 2) for h in (share * own, 1.5)]
+            self.assertAlmostEqual(size[share] / low[most], answer[0] / answer[1], delta=.05 * answer[0])
+        self.assertEqual(max(size, key=size.get), 1.)
+        self.assertGreater(size[1.], 2.5 * low[most])
+        self.assertGreater(soft.gain(self.shaken(own)), 2.5)
+        self.assertAlmostEqual(soft.gain(self.shaken(1.)), 1, delta=.12)
+
+    def test_more_fat_swings_slower_and_farther(self):
+        some = [self.soft(fat=f) for f in (.5, 1., 2.)]
+        self.assertGreater(some[0].hertz, 1.2 * some[1].hertz)
+        self.assertGreater(some[1].hertz, 1.2 * some[2].hertz)
+        self.assertLess(some[0].limit, some[1].limit)
+        thin, thick = self.soft(depth=.025), self.soft(depth=.05)          # the thickness alone does it too
+        self.assertGreater(thin.hertz, 1.2 * thick.hertz)
+        table = soft_motion._by_fat(some[1])
+        self.assertEqual([row for row in table if row[0] == 1.], [[1., 1., 1.]])
+        self.assertAlmostEqual([row for row in table if row[0] == .5][0][1], some[0].hertz / some[1].hertz, delta=.02)
+
+    def test_muscle_under_the_fat(self):
+        slack, tensed, lean = self.soft(muscle=.6, tension=0), self.soft(muscle=.6, tension=1), self.soft(muscle=.8, tension=0)
+        self.assertGreater(tensed.hertz, 1.3 * slack.hertz)
+        self.assertGreater(lean.hertz, slack.hertz)
+        self.assertGreater(slack.limit, lean.limit)
+        for soft in (slack, tensed, lean):
+            share = soft.tissue.lean_share
+            self.assertTrue(((share > .2) & (share <= 1)).all(), share)
+            self.assertTrue((soft.tissue.lean >= 0).all() and soft.tissue.lean.max() == 1)
+        self.assertEqual(self.soft().tissue.lean_share.max(), 0)
+        # what the script does with another tension is near to solving it anew
+        share = slack.tissue.lean_share[slack.main]
+        live = slack.hertz * math.sqrt(1 - share + 6 * share)
+        self.assertAlmostEqual(live / tensed.hertz, 1, delta=.35)
+
+    def test_six_shapes_are_swings_of_their_own(self):
+        three, six = self.soft(3), self.soft(6)
+        self.assertEqual((len(three.omega), len(six.omega)), (3, 6))
+        self.assertAlmostEqual(three.hertz, six.hertz, places=2)
+        self.assertLessEqual(six.omega.min(), three.omega.min() + 1e-6)
 
     def test_the_spring_is_exact(self):
         omega, decay = np.array([30.]), 4.
@@ -181,7 +241,6 @@ class SoftMotionTests(unittest.TestCase):
         self.assertAlmostEqual(left['from'][0], -right['from'][0], places=6)
         with self.assertRaises(CompareRefused):
             soft_ready.places(self.read, 'belly', parts, body.rest)      # no arms
-        self.assertGreater(soft_ready.hertz('belly', .05), soft_ready.hertz('belly', .1))
 
     def test_earlier_morphs_stay(self):
         args = self.asked('m.glb', model(morph=True), page=False, motions=['walk'])
@@ -218,6 +277,7 @@ class SoftMotionTests(unittest.TestCase):
     def test_refusals(self):
         for change, path in (({'places': ['nose']}, 'places[0].ready'), ({'places': [dict(PLACE, hertz=90)]}, 'places[0].hertz'), ({'places': [{'name': 'x', 'from': [0, 0, 0]}]}, 'places[0]'),
                              ({'places': [dict(PLACE, **{'from': [0, .7, 0]})]}, 'places[0].mirror'), ({'mesh': 'hat'}, 'mesh'), ({'follow': ['body']}, 'follow'), ({'shapes': 9}, 'shapes'),
+                             ({'places': [dict(PLACE, fat=9)]}, 'places[0].fat'), ({'places': [dict(PLACE, muscle=1)]}, 'places[0].muscle'), ({'places': [dict(PLACE, tension=.5)]}, 'places[0].tension'),
                              ({'motions': ['fly']}, 'motions[0]'), ({'motions': [{'animation': 'fly'}]}, 'motions[0].animation'), ({'places': [dict(PLACE, **{'from': [3, 3, 3]})]}, 'places[0]'),
                              ({'places': [PLACE, PLACE]}, 'places[1]'), ({'name': '../x'}, 'name'), ({'places': [dict(PLACE, joint='Tail', mirror=False)]}, 'places[0].joint')):
             with self.assertRaises(CompareRefused) as caught:

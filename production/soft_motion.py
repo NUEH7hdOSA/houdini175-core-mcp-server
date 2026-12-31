@@ -20,19 +20,21 @@ from glb_io import ARRAY_BUFFER, BIN_CHUNK, FLOAT, JSON_CHUNK, MAGIC, UINT, USHO
 from number_arrays import packed
 
 KEYS = {'skin', 'mesh', 'follow', 'places', 'shapes', 'motions', 'joints', 'bake', 'name', 'page', 'open'}
-PLACE_KEYS = {'ready', 'name', 'from', 'to', 'reach', 'depth', 'hertz', 'settle', 'amount', 'limit', 'joint', 'mirror'}
+PLACE_KEYS = {'ready', 'name', 'from', 'to', 'reach', 'depth', 'fat', 'muscle', 'tension', 'hertz', 'settle', 'amount', 'limit', 'joint', 'mirror'}
 READY = ('belly', 'thighs', 'calves', 'upper_arms')
 READY_MOTIONS = ('jump', 'walk', 'run', 'twist')
 NAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{0,31}\Z')
 MAX_PLACES, MAX_FOLLOW, MAX_MOTIONS, MAX_VERTICES = 16, 16, 6, 120000
 FPS = 60.
 MAX_SECONDS = 60.          # of one animation that gets the morph tracks
-HERTZ, SETTLE = 7., .35
+SETTLE, TENSION = .35, .3
+HERTZ_RANGE = 2., 25.       # of what the tissue is worked out to do
 TURNED = .02               # a face this much smaller than before is no evidence of a fold
 ABOUT = ('Springs of soft places for a game, one per morph target. Every frame: p = world place of the joint times anchor; the change of its speed '
          'since the last frame, turned back into the axes of the joint and with the sign changed, plus (gravity in the axes of the joint - 9.81 down) dt, '
          'times push gives a blow to each spring: v += amount push . blow. Then x\'\' = -omega^2 x - 2 decay x\'. value = x size / limit; the values of '
-         'a place are scaled by tanh(r)/r with r their length. Metres, seconds, column vectors; anchor, push and down are in the rest axes of the joint.')
+         'a place are scaled by tanh(r)/r with r their length. Another tension t of the muscle than the one given: omega times sqrt(1 - muscle + muscle tighten^(t - tension)), '
+         'decay times (1 + t) / (1 + tension). Metres, seconds, column vectors; anchor, push and down are in the rest axes of the joint.')
 
 
 # ---- request --------------------------------------------------------------------------------------------------------
@@ -47,7 +49,10 @@ def tool_schema():
         'name': {'type': 'string', 'maxLength': 32, 'description': 'of a place of your own; its morphs are soft_NAME_1 ...'},
         'from': vec('metres at rest: the middle of the soft place, a little under the skin, or one end of its line'), 'to': vec('the other end of the line'),
         'reach': number(.002, 2, 'metres around the line; the softness fades to 0 there'), 'depth': number(.001, 2, 'metres of soft tissue under the skin; default half of reach'),
-        'hertz': number(1, 30, 'swings per second: lower is softer and larger; default %g, ready places 5.5 to 10, more when the tissue is thin' % HERTZ),
+        'fat': number(.3, 3, 'how much fat there is compared with what the form of the body suggests: 2 swings slower and farther, .5 faster and less', default=1),
+        'muscle': number(.1, .9, 'the share of muscle in all that lies between skin and bone, under the fat: .7 athletic, .3 soft. Without it muscle and fat count as one mixture'),
+        'tension': number(0, 1, 'of that muscle: 0 slack, 1 tensed: quicker, smaller, sooner over; the script and the page can change it while it runs', default=TENSION),
+        'hertz': number(1, 30, 'swings per second, lower is softer and larger; default: worked out from the thickness of the soft tissue and fat'),
         'settle': number(.05, 5, 'seconds until a twentieth of a swing is left', default=SETTLE), 'amount': number(0, 5, 'strength', default=1),
         'limit': number(.0005, 1, 'metres the skin moves at most; default .8 of depth'),
         'joint': dict(name, description='whose motion drives it; default the one the place follows most'),
@@ -56,7 +61,7 @@ def tool_schema():
         'skin': base['skin'], 'mesh': dict(name, description='the skinned mesh of the body'),
         'follow': {'type': 'array', 'items': name, 'minItems': 1, 'maxItems': MAX_FOLLOW, 'description': 'meshes that lie on the body and swing with it: tight clothes, straps, a face of its own'},
         'places': {'type': 'array', 'minItems': 1, 'maxItems': MAX_PLACES, 'items': {'oneOf': [{'type': 'string', 'enum': list(READY)}, place]}},
-        'shapes': {'type': 'integer', 'minimum': 3, 'maximum': 6, 'default': 3, 'description': 'morph targets per place; 6 shows more ripples'},
+        'shapes': {'type': 'integer', 'minimum': 3, 'maximum': 6, 'description': 'morph targets per place; 6 follows quick motions better. Default 3, with muscle 6'},
         'motions': {'type': 'array', 'minItems': 1, 'maxItems': MAX_MOTIONS, 'items': {'oneOf': [{'type': 'string', 'enum': list(READY_MOTIONS)}, base['motions']['items']['oneOf'][1]]}, 'description': 'to measure and to show: %s, or as in clothes_check. Default: the four' % ', '.join(READY_MOTIONS)},
         'joints': base['joints'],
         'bake': {'type': 'boolean', 'default': True, 'description': 'write the swinging into every animation of the file, for players without a script'},
@@ -103,9 +108,11 @@ def _place(item, where):
         out['mirror'] = item.get('mirror', False)
         if out['mirror'] and abs(out['from'][0]) < 1e-4:
             raise CompareRefused(where + '.mirror', 'the place lies on x = 0, so it has no other side')
-    for key, low, high in (('reach', .002, 2.), ('depth', .001, 2.), ('hertz', 1., 30.), ('settle', .05, 5.), ('amount', 0., 5.), ('limit', .0005, 1.)):
+    for key, low, high in (('reach', .002, 2.), ('depth', .001, 2.), ('fat', .3, 3.), ('muscle', .1, .9), ('tension', 0., 1.), ('hertz', 1., 30.), ('settle', .05, 5.), ('amount', 0., 5.), ('limit', .0005, 1.)):
         if key in item:
             out[key] = cs._number(item[key], low, high, None, '%s.%s' % (where, key))
+    if 'tension' in out and 'muscle' not in out:
+        raise CompareRefused(where + '.tension', 'is of the muscle under the fat: give muscle too')
     return out
 
 
@@ -120,8 +127,8 @@ def validate(args):
     if spec['mesh'] in spec['follow'] or len(set(spec['follow'])) < len(spec['follow']):
         raise CompareRefused('follow', 'names a mesh twice, or the body itself')
     spec['places'] = [_place(p, 'places[%d]' % n) for n, p in enumerate(args['places'])]
-    spec['shapes'] = args.get('shapes', 3)
-    if type(spec['shapes']) is not int or not 3 <= spec['shapes'] <= 6:
+    spec['shapes'] = args.get('shapes')
+    if spec['shapes'] is not None and (type(spec['shapes']) is not int or not 3 <= spec['shapes'] <= 6):
         raise CompareRefused('shapes', 'needs 3 to 6')
     for key in ('bake', 'page', 'open'):
         spec[key] = args.get(key, True)
@@ -289,8 +296,7 @@ class Soft(object):
         import numpy as np
         from soft_shapes import Tissue, softness
         self.name = place['name']
-        place = dict(place)
-        place.setdefault('depth', .5 * place['reach'])
+        self.where, self.fat, self.muscle, self.tension = where, place['fat'], place['share'], place['tension']
         try:
             tissue = Tissue(body.rest, body.T, place, count)
         except (ValueError, np.linalg.LinAlgError) as error:
@@ -304,9 +310,12 @@ class Soft(object):
         self.joint = place.get('joint') or max(sorted(follows), key=lambda j: follows[j])
         if self.joint not in read['joints']:
             raise CompareRefused(where + '.joint', 'the skin has no joint %s' % self.joint)
-        self.hertz, self.settle, self.amount = place['hertz'], place['settle'], place['amount']
-        self.limit = place.get('limit', .8 * place['depth'])
-        self.place, self.omega, self.size = place, tissue.tuned(self.hertz), np.maximum(tissue.size, 1e-12)
+        self.settle, self.amount, self.given = place['settle'], place['amount'], 'hertz' in place
+        self.tissue = tissue
+        self.tune(place['hertz'] if self.given else float(np.clip(tissue.hertz, *HERTZ_RANGE)))
+        self.limit = place['limit']
+        self.place, self.size = place, np.maximum(tissue.size, 1e-12)
+        self.main = int(np.argmax(np.linalg.norm(tissue.push, axis=0) * self.size / tissue.omega ** 2))
         self.rest = np.array(read['joints'][self.joint]['world'], float).reshape(4, 4).T
         turn = self.rest[:3, :3] / np.linalg.norm(self.rest[:3, :3], axis=0)
         self.anchor = np.linalg.solve(self.rest, np.append(tissue.anchor, 1.))[:3]       # in the rest axes of the joint
@@ -316,6 +325,10 @@ class Soft(object):
         self.moves = {body.name: self._kept(near, moves)}
         for skin in followers:
             self.moves[skin.name] = self._kept(*self._carried(body.rest[near], moves, skin.rest, place))
+
+    def tune(self, hertz):
+        self.hertz = round(hertz, 2)
+        self.omega = self.tissue.tuned(self.hertz)
 
     @staticmethod
     def _kept(vertices, moves):
@@ -340,6 +353,29 @@ class Soft(object):
             out[first:first + 256] = np.einsum('nk,nkas->nas', w, moves[pick])
         return near, out
 
+    def gain(self, motion):
+        """How much larger the swinging is than the same pushes would make it if they came slowly: well above 1 when the motion has the
+        frequency of the place in it, below 1 when it is too quick for it."""
+        import numpy as np
+        from soft_shapes import drive, pushes
+        M, times = motion.worlds[:, motion.names.index(self.joint)], motion.times
+        if len(times) < 4:
+            return None
+        if motion.loop:
+            M, times = self._again(M, times)
+        still = pushes(M, times, self.anchor, self.down) @ self.push / self.omega ** 2
+        x = drive(M, times, self.anchor, self.push, self.omega, self.settle, self.down)
+        count = len(motion.times) if motion.loop else len(times)
+        size = lambda a: float((((a[-count:] - a[-count:].mean(0)) * self.size) ** 2).sum())
+        return round(math.sqrt(size(x) / size(still)), 2) if size(still) > 1e-14 else None
+
+    def _again(self, M, times):
+        """A loop so often that the swinging has settled into it."""
+        import numpy as np
+        span = times[-1] - times[0]
+        turns = min(40, max(2, int(math.ceil(1.5 * self.settle / max(span, 1e-3))) + 1))
+        return np.concatenate([M[:-1]] * turns + [M[-1:]]), np.concatenate([times[:-1] + k * span for k in range(turns)] + [times[-1:] + (turns - 1) * span])
+
     def values(self, motion):
         """(times, shapes) morph values over a motion; a loop swings itself in first."""
         import numpy as np
@@ -347,18 +383,16 @@ class Soft(object):
         M, times = motion.worlds[:, motion.names.index(self.joint)], motion.times
         count = len(times)
         if motion.loop:
-            span, turns = times[-1] - times[0], max(2, int(math.ceil(1.5 * self.settle / max(times[-1] - times[0], 1e-3))) + 1)
-            turns = min(turns, 40)
-            M = np.concatenate([M[:-1]] * turns + [M[-1:]])
-            times = np.concatenate([times[:-1] + k * span for k in range(turns)] + [times[-1:] + (turns - 1) * span])
+            M, times = self._again(M, times)
         x = drive(M, times, self.anchor, self.amount * self.push, self.omega, self.settle, self.down)[-count:]
         return shares(x, self.size, self.limit)
 
     def record(self):
         """What a game needs."""
+        from soft_ready import MUSCLE
         flat = lambda a: [round(float(v), 7) for v in a]
         return {'name': self.name, 'joint': self.joint, 'morphs': self.morphs, 'anchor': flat(self.anchor), 'push': [flat(p) for p in self.push.T], 'down': flat(self.down),
-                'omega': flat(self.omega), 'decay': round(min(3. / self.settle, .999 * float(self.omega.min())), 6), 'size': flat(self.size), 'limit': round(self.limit, 6), 'amount': self.amount}
+                'omega': flat(self.omega), 'decay': round(min(3. / self.settle, .999 * float(self.omega.min())), 6), 'size': flat(self.size), 'limit': round(self.limit, 6), 'amount': self.amount, 'tension': self.tension, 'muscle': flat(self.tissue.lean_share), 'tighten': MUSCLE[1] / MUSCLE[0]}
 
 
 def _placed(read, spec, body):
@@ -372,10 +406,9 @@ def _placed(read, spec, body):
             found = soft_ready.places(read, item['ready'], parts, body.rest)
             for f in found:
                 f.update((k, item[k]) for k in ('reach', 'depth') if k in item)
-            hertz = [soft_ready.hertz(item['ready'], f['depth']) for f in found]
-            hertz = round(sum(hertz) / len(hertz), 2)           # both sides alike
+            firm = soft_ready.PLACES[item['ready']]
         else:
-            found, hertz = [dict((k, item[k]) for k in ('name', 'from', 'to', 'reach', 'depth', 'joint') if k in item)], HERTZ
+            found, firm = [dict((k, item[k]) for k in ('name', 'from', 'to', 'reach', 'depth', 'joint') if k in item)], soft_ready.OTHERS
             if item['mirror']:
                 other = dict(found[0], **dict((k, [-item[k][0]] + item[k][1:]) for k in ('from', 'to')))
                 one, two = ('_l', '_r') if item['from'][0] > 0 else ('_r', '_l')
@@ -385,9 +418,11 @@ def _placed(read, spec, body):
                     other['joint'] = twin
                 found.append(other)
         for f in found:
-            f.update(hertz=item.get('hertz', hertz), settle=item.get('settle', SETTLE), amount=item.get('amount', 1.))
-            if 'limit' in item:
-                f['limit'] = item['limit']
+            f.update(settle=item.get('settle', SETTLE), amount=item.get('amount', 1.), fat=item.get('fat', 1.), share=item.get('muscle'), tension=item.get('tension', TENSION))
+            f['plain'] = f.get('depth', .5 * f['reach']), firm
+            f.update(soft_ready.layers(*f['plain'], fat=f['fat'], share=f['share'], tension=f['tension']))
+            f['limit'] = soft_ready.farthest(f)
+            f.update((k, item[k]) for k in ('limit', 'hertz') if k in item)
             if any(o['name'] == f['name'] for _, o in out):
                 raise CompareRefused(where, 'there are two places called %s' % f['name'])
             out.append((where, f))
@@ -534,6 +569,21 @@ def _kept(read, new, skins, softs):
 
 # ---- the page -------------------------------------------------------------------------------------------------------
 
+def _by_fat(soft):
+    """[[fat, hertz, limit]] of one place, both against what they are now: for the fat slider."""
+    import soft_ready
+    now, out = soft_ready.farthest(soft.place), []
+    for fat in (.3, .5, .75, 1., 1.5, 2., 3.):
+        made = soft_ready.layers(*soft.place['plain'], fat=fat, share=soft.muscle, tension=soft.tension)
+        try:
+            out.append([fat, round(soft.tissue.other(**made).hertz / soft.tissue.hertz, 4), round(soft_ready.farthest(made) / now, 4)])
+        except (ValueError, ArithmeticError):
+            pass
+    for a, b in zip(out[::-1][1:], out[::-1]):         # more fat never swings faster
+        a[1] = max(a[1], b[1])
+    return out or [[1., 1., 1.]]
+
+
 def page_data(title, read, skins, softs, motions, spec):
     import numpy as np
     joints, parts = {}, []
@@ -543,9 +593,11 @@ def page_data(title, read, skins, softs, motions, spec):
         rows = [(j, w) for r, h in zip(zip(skin.J, skin.W), held) for j, w in zip(r[0][:h], r[1][:h])]
         parts.append({'name': skin.name, 'points': packed('f', skin.P.ravel().tolist()), 'held': packed('H', held), 'joints': packed('H', [numbers[j] for j, _ in rows]),
                       'shares': packed('f', [float(w) for _, w in rows]), 'triangles': packed('I', skin.T.ravel().tolist())})
-    places = []
+    places, by_fat = [], {}
     for soft in softs:
-        entry = dict(soft.record(), hertz=soft.hertz, settle=soft.settle, moves=[])
+        if soft.where not in by_fat:
+            by_fat[soft.where] = _by_fat(soft)
+        entry = dict(soft.record(), hertz=soft.hertz, settle=soft.settle, fat=soft.fat, given=soft.given, share=soft.muscle, main=soft.main, by_fat=by_fat[soft.where], moves=[])
         entry['at'] = joints.setdefault(('', soft.joint), len(joints))
         for n, skin in enumerate(skins):
             near, moves = soft.moves[skin.name]
@@ -587,9 +639,13 @@ def run(args, runs, import_folder=None):
     if not body.mesh['skinned']:
         raise CompareRefused('mesh', 'mesh %s is not skinned' % spec['mesh'])
     skins = [body] + [Skin(read, name, 'follow[%d]' % n) for n, name in enumerate(spec['follow'])]
-    softs = [Soft(read, place, body, skins[1:], spec['shapes'], where) for where, place in _placed(read, spec, body)]
+    softs = [Soft(read, place, body, skins[1:], spec['shapes'] or (6 if place['share'] else 3), where) for where, place in _placed(read, spec, body)]
+    for where in sorted(set(s.where for s in softs if not s.given)):           # both sides alike
+        pair = [s for s in softs if s.where == where]
+        for soft in pair:
+            soft.tune(sum(s.tissue.hertz for s in pair) / len(pair) if len(pair) > 1 else soft.hertz)
     for soft in softs:
-        soft.morphs = ['soft_%s_%d' % (soft.name, k + 1) for k in range(spec['shapes'])]
+        soft.morphs = ['soft_%s_%d' % (soft.name, k + 1) for k in range(len(soft.omega))]
         for skin in skins:
             if set(soft.morphs) & set(skin.mesh['targets']):
                 raise CompareRefused('places', 'mesh %s already has the morph target %s: start from the file without it' % (skin.name, soft.morphs[0]))
@@ -597,15 +653,18 @@ def run(args, runs, import_folder=None):
     warnings, listed = [], []
     for soft in softs:
         near, moves = soft.moves[body.name]
-        entry = {'name': soft.name, 'joint': soft.joint, 'points': len(near), 'hertz': soft.hertz, 'settle': soft.settle, 'limit': round(soft.limit, 5), 'largest_move': {}}
+        entry = {'name': soft.name, 'joint': soft.joint, 'points': len(near), 'hertz': soft.hertz, 'settle': soft.settle, 'limit': round(soft.limit, 5), 'largest_move': {}, 'gain': {}}
         for motion in motions:
             if soft.joint not in motion.names:
                 raise CompareRefused('motions', '%s does not say where joint %s is' % (motion.label, soft.joint))
             value = soft.values(motion)
             top = np.sqrt((np.einsum('vck,tk->tvc', moves, value) ** 2).sum(2).max(1))
             entry['largest_move'][motion.label] = round(float(top.max()), 5)
+            entry['gain'][motion.label] = soft.gain(motion)
+        if soft.muscle:
+            entry['muscle_share'] = round(float(soft.tissue.lean_share[soft.main]), 2)
         if max(entry['largest_move'].values()) > .95 * soft.limit:
-            warnings.append('%s reaches its limit of %g m: raise hertz, lower amount, or raise limit when the skin may move that far' % (soft.name, round(soft.limit, 4)))
+            warnings.append('%s reaches its limit of %g m: less fat, higher hertz, lower amount, or raise limit when the skin may move that far' % (soft.name, round(soft.limit, 4)))
         for skin in skins[1:]:
             if len(soft.moves[skin.name][0]):
                 entry.setdefault('also_moves', []).append(skin.name)
@@ -651,7 +710,7 @@ def run(args, runs, import_folder=None):
         if spec['open'] and not reply['opened']:
             warnings.append('no browser took the page: tell the user the file, below the production folder of this server')
     reply.update(warnings=warnings, started_houdini=False,
-                 note='Metres and seconds. largest_move: how far the skin moves in each motion. To change it send the call again for the same skin: hertz lower is softer, settle longer swings on, '
+                 note='Metres and seconds. largest_move: how far the skin moves in each motion. gain: how much of that is resonance (1: the skin just follows the pushes; higher: the motion has the hertz of the place in it). To change it send the call again for the same skin: fat more swings slower and farther, hertz lower is softer, settle longer swings on, '
                       'amount and limit give the size. The page has sliders for them and gives back a text with the chosen values.')
     return reply
 

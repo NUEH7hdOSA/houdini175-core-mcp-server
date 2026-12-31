@@ -24,7 +24,11 @@ input { accent-color: var(--mark); }
 #moves { list-style: none; margin: 0 0 14px; padding: 0; }
 #moves li { display: grid; grid-template-columns: 1fr auto; gap: 0 10px; padding: 1px 0; font-size: 13px; line-height: 1.4; }
 #moves i { grid-column: 1 / 3; height: 3px; border-radius: 2px; background: var(--mark); transform-origin: left; }
-#give { width: 100%; }
+#give { width: 100%; position: sticky; bottom: -14px; box-shadow: 0 0 0 8px var(--back); }
+canvas#match { display: block; width: 100%; height: 90px; border-radius: 6px; background: var(--panel); }
+#matchText { margin: 4px 0 10px; font-size: 13px; line-height: 1.45; }
+.tempo { display: flex; gap: 8px; align-items: center; }
+#tempo { width: 130px; }
 .play { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
 #play { min-width: 92px; }
 #time { flex: 1; min-width: 160px; }

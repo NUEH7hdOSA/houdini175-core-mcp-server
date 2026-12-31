@@ -9,14 +9,36 @@ import motion_presets as presets
 from compare_skinned import CompareRefused
 from soft_shapes import GRAVITY
 
-# swings per second with so many metres of soft tissue: looser than a tense muscle, firmer than jelly
-PLACES = {'belly': (5.5, .09), 'thighs': (7., .042), 'calves': (10., .031), 'upper_arms': (8.5, .026)}
+# stiffness (pascal) of what lies under the skin there: more muscle in the calves, mostly fat on the arms.  With it the lattice
+# of soft_shapes says how fast a place swings, so a thick layer swings slower and farther than a thin one.
+PLACES = {'belly': 3500., 'thighs': 3100., 'calves': 4750., 'upper_arms': 1350.}
+OTHERS = 1350.          # any other place: mostly fat
+FATTER = 1.3        # a layer grows by so much at the most, or nothing firm is left inside
+MUSCLE = 15000., 90000.     # of a slack and of a tensed muscle
+TENSION = .3        # of somebody who moves about
+DEEP = 1.6          # muscle and fat together reach so much deeper than the soft tissue of a place without muscle
 
 
-def hertz(name, depth):
-    """Thin tissue swings faster: a slim or a small body is firmer than a full one."""
-    swings, thick = PLACES[name]
-    return round(swings * min(1.7, max(.7, (thick / depth) ** .5)), 2)
+def layers(depth, firm, fat, share=None, tension=TENSION):
+    """What Tissue needs, in metres and pascal: {depth, firm}, with muscle also {layer, muscle}.
+
+    Without muscle the tissue is one mixture as deep as the place says: fat times as much fat is a thicker layer with less muscle in
+    it.  With muscle there are two layers down to the bone: fat, and under it that share of the whole."""
+    if not share:
+        return {'depth': depth * min(fat, FATTER), 'firm': firm / fat}
+    whole = depth * DEEP
+    return {'depth': whole, 'firm': OTHERS, 'layer': whole * (1 - share) * fat / (share + (1 - share) * fat), 'muscle': tense(tension)}
+
+
+def tense(tension):
+    """Stiffness of a muscle from slack (0) to tensed (1)."""
+    return MUSCLE[0] * (MUSCLE[1] / MUSCLE[0]) ** tension
+
+
+def farthest(made):
+    """The move a place may make at the most: most of its fat, little of its muscle."""
+    layer = made.get('layer', made['depth'])
+    return .8 * layer + .25 * (made['depth'] - layer)
 
 
 _L = (38, -8), (18, 60), (-40, 35)

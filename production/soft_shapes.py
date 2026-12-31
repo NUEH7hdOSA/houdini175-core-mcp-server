@@ -1,12 +1,13 @@
 """soft_shapes: how a soft place of a body can swing, as a few shapes with a spring each.  No Houdini.  Needs numpy.
 
 A soft place is a line (from, to) with a reach around it and a depth of soft tissue under the skin.  The tissue is a lattice of
-small elastic tetrahedra held by the firm inside and by the edge of the place.  Its shapes are what the tissue does when it is
-pushed evenly along x, y and z, and then what those shapes push in turn (load-dependent Ritz vectors): with few of them the
-slow sagging and the first waves are right.  A shape is a displacement in the rest pose, which is what a morph target holds,
+small elastic tetrahedra held by the firm inside and by the edge of the place; under a layer of fat it may be muscle.  Its shapes are what the tissue does when it is
+pushed evenly along x, y and z, and then what those shapes push in turn (load-dependent Ritz vectors): with three of them the
+slow sagging and the first waves are right.  With five or six, those that swing most out of twelve follow quick motions better.  A shape is a displacement in the rest pose, which is what a morph target holds,
 so skinning carries it along.  Every shape is one damped spring, driven by how the joint under it speeds up and leans.
 Python 3 (parent).
 """
+import copy
 import itertools
 import math
 
@@ -16,6 +17,7 @@ GRAVITY = 9.81
 DENSITY, POISSON = 1000., .45      # of water; nearly incompressible
 FIRM_EDGE = .12                    # the edge of a place is up to 1 / this times firmer than its middle
 MOST_NODES = 650                   # free lattice nodes of one place: dense algebra, a second or so
+TRIED, OWN_SWINGS = 12, 5          # from so many shapes on, the best of so many: then each is a swing of its own
 CORNERS = np.array(list(itertools.product((0, 1), repeat=3)))
 
 
@@ -92,7 +94,8 @@ def _tetrahedra(cells):
 class Tissue(object):
     """The lattice of one place and its shapes at the vertices of the skin.
 
-    points, triangles: the whole skin at rest.  Raises ValueError with words for the user when there is nothing soft."""
+    place: from, to, reach, depth (metres), firm (Young's modulus, pascal); with muscle also layer (metres of fat over it) and muscle
+    (its modulus).  points, triangles: the whole skin at rest.  Raises ValueError with words for the user when there is nothing soft."""
 
     def __init__(self, points, triangles, place, count):
         self.place, reach = place, place['reach']
@@ -111,6 +114,15 @@ class Tissue(object):
             raise ValueError('has no soft tissue between the skin and the firm inside: give a larger depth, or move the line nearer to the skin')
         self._solve(count)
 
+    def other(self, **layers):
+        """The same place on the same lattice with other layers."""
+        out = copy.copy(self)
+        out.place = dict(dict((k, v) for k, v in self.place.items() if k not in ('layer', 'muscle')), **layers)
+        if out._lattice(None, None, self.step) < 8:
+            raise ValueError('has no soft tissue left')
+        out._solve(3)
+        return out
+
     def _lattice(self, skin, faces, step):
         place, line = self.place, np.array([self.place['from'], self.place['to']], float)
         low = line.min(0) - place['reach'] - step
@@ -118,17 +130,11 @@ class Tissue(object):
         index = np.stack(np.meshgrid(*[np.arange(n) for n in size], indexing='ij'), -1).reshape(-1, 3)
         X = low + index * step
         soft = softness(X, place)
-        a, b, c = faces
         near = soft > 0
-        inside, away = np.zeros(len(X)), np.zeros(len(X))
-        middle, half = line.mean(0), np.linalg.norm(line[1] - line[0]) / 2
-        off = np.minimum(np.minimum(np.linalg.norm(a - middle, axis=1), np.linalg.norm(b - middle, axis=1)), np.linalg.norm(c - middle, axis=1))
-        close = off < half + 1.6 * place['reach']
-        around = winding(X[near], a[close], b[close], c[close])
-        if not close.all():
-            around += _far(X[near], a[~close], b[~close], c[~close], place['reach'] / 3)
-        inside[near] = np.abs(around) > .5
-        away[near] = distance(X[near], a[close], b[close], c[close])
+        if faces is None:
+            skin, inside, away = self.seen
+        else:
+            self.seen = skin, inside, away = (skin,) + self._inside(X, near, faces, line)
         free = near & ((inside == 0) | (away < place['depth'] * np.sqrt(soft)))
         strides = np.array([size[1] * size[2], size[2], 1])
         origin = np.nonzero((index < size - 1).all(1))[0]
@@ -143,18 +149,40 @@ class Tissue(object):
         number = np.full(len(X), -1)
         number[nodes] = np.arange(len(nodes))
         self.X, self.soft, self.free = X[nodes], soft[nodes], free[nodes]
+        self.lean = np.zeros(len(nodes))            # 1 where a node is muscle, with a soft step of one cell from the fat
+        if 'layer' in place:
+            thick = place['layer'] * np.sqrt(self.soft)
+            self.lean = np.where(inside[nodes] > 0, np.clip((away[nodes] - thick) / step + .5, 0, 1), 0.)
         self.cells, self.filled = number[cells], np.clip(filled, .15, 1)
         self.of_cell = dict((int(o), k) for k, o in enumerate(origin))
         self.at, self.part = at, (skin - low) / step - np.floor((skin - low) / step)
         self.step = step
         return int(self.free.sum())
 
+    def _inside(self, X, near, faces, line):
+        """(whether a node is in the body, how far it is from the skin) for the nodes that matter."""
+        place = self.place
+        a, b, c = faces
+        inside, away = np.zeros(len(X)), np.zeros(len(X))
+        middle, half = line.mean(0), np.linalg.norm(line[1] - line[0]) / 2
+        off = np.minimum(np.minimum(np.linalg.norm(a - middle, axis=1), np.linalg.norm(b - middle, axis=1)), np.linalg.norm(c - middle, axis=1))
+        close = off < half + 1.6 * place['reach']
+        around = winding(X[near], a[close], b[close], c[close])
+        if not close.all():
+            around += _far(X[near], a[~close], b[~close], c[~close], place['reach'] / 3)
+        inside[near] = np.abs(around) > .5
+        away[near] = distance(X[near], a[close], b[close], c[close])
+        return inside, away
+
     def _solve(self, count):
         X, T = self.X, _tetrahedra(self.cells)
         fill = np.tile(self.filled, 6)
         D = X[T[:, 1:]] - X[T[:, :1]]
         volume = np.linalg.det(D) / 6
-        firm = fill / np.clip(self.soft[T].mean(1), FIRM_EDGE, 1)            # stiffness for a Young's modulus of 1
+        lean = self.lean[T].mean(1)
+        firm = fill / np.clip(self.soft[T].mean(1), FIRM_EDGE, 1)            # Young's modulus: firmer towards the edge
+        muscle = firm * lean * self.place.get('muscle', 0.)
+        firm = firm * (1 - lean) * self.place.get('firm', 1.) + muscle
         mu, la = firm / (2 * (1 + POISSON)), firm * POISSON / ((1 + POISSON) * (1 - 2 * POISSON))
         mass = np.zeros(len(X))
         np.add.at(mass, T, (DENSITY * volume * fill / 4)[:, None].repeat(4, 1))
@@ -176,21 +204,35 @@ class Tissue(object):
         lower = np.linalg.cholesky(full)
         solve = lambda f: np.linalg.solve(lower.T, np.linalg.solve(lower, f))
         basis, load = np.zeros((n, 0)), M[:, None] * push
-        while basis.shape[1] < count:
+        tried = TRIED if count >= OWN_SWINGS else count
+        while basis.shape[1] < tried:
             new = solve(load)
             for _ in range(2):
                 new -= basis @ (basis.T @ (M[:, None] * new))
             u, s, _ = np.linalg.svd(np.sqrt(M)[:, None] * new, full_matrices=False)
-            new = (u / np.sqrt(M)[:, None])[:, :count - basis.shape[1]]
+            new = (u / np.sqrt(M)[:, None])[:, :tried - basis.shape[1]]
             basis = np.concatenate([basis, new], 1)
             load = M[:, None] * new
         w, turn = np.linalg.eigh(basis.T @ full @ basis)
         shapes = basis @ turn                                                 # M-orthonormal
+        if tried > count:           # the swings that a push moves most
+            pick = np.sort(np.argsort(-np.linalg.norm((M[:, None] * push).T @ shapes, axis=0) / w)[:count])
+            shapes, w = shapes[:, pick], w[pick]
         slow = float(np.sqrt(w[0]))
         first = np.linalg.norm((M[:, None] * push).T @ shapes, axis=0) ** 2   # which of them a push moves
         self.push = (M[:, None] * push).T @ shapes                            # (3, count)
         lead = math.sqrt(float(w[int(np.argmax(first / w))]))              # the swing one sees
+        if count > 3:               # the same number however many shapes there are
+            w3, turn = np.linalg.eigh(basis[:, :3].T @ full @ basis[:, :3])
+            lead = math.sqrt(float(w3[int(np.argmax(np.linalg.norm((M[:, None] * push).T @ (basis[:, :3] @ turn), axis=0) ** 2 / w3))]))
         self.lead, self.slow, self.omega = lead, slow, np.sqrt(w)
+        self.hertz = lead / (2 * math.pi)
+        whole = np.zeros((len(X), 3, count))        # the share of the muscle in the stiffness of each shape: what tension changes
+        whole[self.free] = shapes.reshape(-1, 3, count)
+        bent = np.einsum('eia,eibs->eabs', g, whole[T])
+        strain, part = (bent + bent.transpose(0, 2, 1, 3)) / 2, muscle / np.maximum(firm, 1e-12) * volume
+        energy = 2 * mu[:, None] * (strain ** 2).sum((1, 2)) + la[:, None] * np.einsum('eaas->es', strain) ** 2
+        self.lean_share = np.clip((part[:, None] * energy).sum(0) / w, 0, 1)
         self.mass = float(mass[self.free].sum())
         self.anchor = (mass[self.free, None] * X[self.free]).sum(0) / self.mass
         whole = np.zeros((len(X), 3, shapes.shape[1]))
@@ -236,6 +278,18 @@ def drive(matrices, times, anchor, push, omega, settle, down):
         x, v = spring(x, v + push.T @ blow, omega, decay, dt)
         out.append(x)
     return np.array(out)
+
+
+def pushes(matrices, times, anchor, down):
+    """(times, 3) what drives the springs, as an acceleration in the axes of the joint."""
+    place = matrices[:, :3, :3] @ anchor + matrices[:, :3, 3]
+    turn = matrices[:, :3, :3] / np.maximum(np.linalg.norm(matrices[:, :3, :3], axis=1, keepdims=True), 1e-12)
+    out = turn.transpose(0, 2, 1) @ np.array([0., -GRAVITY, 0.]) - GRAVITY * np.asarray(down, float)
+    if len(times) > 2:
+        speed = np.diff(place, axis=0) / np.diff(times)[:, None]
+        faster = np.diff(speed, axis=0) / np.diff(times)[1:, None]
+        out[2:] -= np.einsum('nba,nb->na', turn[2:], faster)
+    return out
 
 
 def shares(x, size, limit):

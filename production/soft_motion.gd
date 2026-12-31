@@ -1,7 +1,7 @@
 # Soft places of a character that swing with every motion (Godot 4). Written by soft_motion; the numbers are in the springs file next to it.
 #
 # Put this on any node, set springs to the .json file and character to the scene of the .glb. It moves only the morphs called soft_...
-# amount, firmness and settling can be changed while the game runs. Call calm() after a teleport or a cut.
+# amount, firmness, settling and tension can be changed while the game runs. Call calm() after a teleport or a cut.
 extends Node
 
 @export_file("*.json") var springs: String
@@ -12,6 +12,8 @@ extends Node
 @export_range(0.3, 3.0) var firmness := 1.0
 ## above 1 swings on for longer
 @export_range(0.3, 5.0) var settling := 1.0
+## of the muscles under the fat (places made with muscle): 0 slack, 1 tensed, below 0 as made
+@export_range(-1.0, 1.0) var tension := -1.0
 
 const GRAVITY := 9.81
 const JUMP := 1.0          # metres in one frame: a teleport, no blow
@@ -57,7 +59,7 @@ func setup(file: String, root: Node) -> void:
 		var x := PackedFloat64Array()
 		x.resize(push.size())
 		_places.append({"bone": bone, "targets": targets, "push": push, "anchor": Vector3(a[0], a[1], a[2]), "down": Vector3(d[0], d[1], d[2]), "omega": p["omega"], "decay": p["decay"],
-			"size": p["size"], "limit": p["limit"], "amount": p["amount"], "x": x, "v": x.duplicate(), "steps": 0, "last": Vector3.ZERO, "speed": Vector3.ZERO})
+			"size": p["size"], "limit": p["limit"], "amount": p["amount"], "tension": p["tension"], "muscle": p["muscle"], "tighten": p["tighten"], "x": x, "v": x.duplicate(), "steps": 0, "last": Vector3.ZERO, "speed": Vector3.ZERO})
 
 
 func calm() -> void:
@@ -97,12 +99,18 @@ func step(dt: float) -> void:
 		p["speed"] = speed
 		var x: PackedFloat64Array = p["x"]
 		var v: PackedFloat64Array = p["v"]
-		var decay := minf(p["decay"] / settling, 0.999 * float(p["omega"][0]) * firmness)
+		var omega := PackedFloat64Array()
+		var made := float(p["tension"])
+		var tense := tension if tension >= 0.0 else made
+		for i in x.size():
+			var part := float(p["muscle"][i])
+			omega.append(float(p["omega"][i]) * firmness * sqrt(1.0 - part + part * pow(float(p["tighten"]), tense - made)))
+		var decay := minf(p["decay"] / settling * (1.0 + tense) / (1.0 + made) if part_of_muscle(p) else p["decay"] / settling, 0.999 * omega[0])
 		var e := exp(-decay * dt)
 		var values := PackedFloat64Array()
 		var r := 0.0
 		for i in x.size():
-			var o := float(p["omega"][i]) * firmness
+			var o := omega[i]
 			var w := sqrt(maxf(o * o - decay * decay, 1e-9))
 			var c := cos(w * dt)
 			var s := sin(w * dt) / w
@@ -119,6 +127,10 @@ func step(dt: float) -> void:
 		for target in p["targets"]:
 			for i in values.size():
 				(target[0] as MeshInstance3D).set_blend_shape_value(target[1] + i, values[i] * scale)
+
+
+func part_of_muscle(p: Dictionary) -> bool:
+	return float(p["muscle"][0]) > 0.0
 
 
 func _first(node: Node, type: String) -> Node:
