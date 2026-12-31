@@ -270,6 +270,12 @@ usage_guide.py
 cloth_bones.py
 cloth_motion.py
 cloth_motion_worker.py
+chain_glb.py
+cord_motion.py
+cord_shape.py
+cord_solver.py
+test_cord_motion.py
+CORDS_IN_MOTION.md
 cloth_over.py
 test_cloth_motion.py
 cloth_report.py
