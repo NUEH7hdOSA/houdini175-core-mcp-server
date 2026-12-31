@@ -26,7 +26,7 @@ import numpy as np
 PICTURE = 768             # side of the pictures MV-Adapter was trained for
 FRAME = 1.1               # width of a picture, where the longest side of the mesh is 1
 SAME_SURFACE = .06        # share of the size of a mesh within which a place belongs to the surface that a better picture shows
-UNKNOWN = .15             # a drawn picture from above or below is believed only this far from all that the others show: it is the least certain
+UNKNOWN = .15             # a drawn picture from below is believed only this far from all that the others show: it is the least certain
 TURN_AS_FAR = .05         # a normal turned by a radian counts as this far away
 TURN_DRAWN = .15          # and for a drawn picture: the back of a thin body is not near its front
 FILL = .9                 # share of the picture the subject takes
@@ -229,7 +229,7 @@ def agreed(maps, shown, frames, colours, weights, good_colours=None):
 
     Pictures drawn apart do not lie on a mesh alike: the profile of one puts its eye on a lock of hair.  The picture with the
     most weight is believed; each following one only where it shows no other colour than the surface that is known around there,
-    and one without a weight, drawn by the image model, is asked the same; from above or below it counts only where the others know nothing.
+    and one without a weight, drawn by the image model, is asked the same; from below it counts only where the others know nothing.
     good_colours: {view index: pixels that may count at all}."""
     from scipy import ndimage
     from scipy.spatial import cKDTree
@@ -245,7 +245,7 @@ def agreed(maps, shown, frames, colours, weights, good_colours=None):
         if tree is not None:
             soft = np.stack([ndimage.median_filter(picture[..., c], max(3, picture.shape[0] // 100)) for c in range(3)], axis=2)[good]
             made_up = bool(weights) and k not in weights
-            level = abs(np.cross(frame['right'], frame['up'])[1]) < .7
+            level = np.cross(frame['right'], frame['up'])[1] > -.7
             stiff = np.array([1.] * 3 + [TURN_DRAWN / TURN_AS_FAR] * 3) if made_up and level else 1.
             far, near = (cKDTree(places * stiff) if made_up and level else tree).query(here * stiff, k=min(9, len(places)))
             far, near = far.reshape(len(here), -1), near.reshape(len(here), -1)
@@ -360,8 +360,13 @@ def without_ground(mask, colours, rim=0):
     solid = mask > .9
     inner = ndimage.binary_erosion(solid, iterations=rim) if rim else solid
     wide = ndimage.binary_dilation(inner, iterations=2 * rim + 1) if rim else solid            # thin parts, such as a strand, keep their own
-    near = ndimage.distance_transform_edt(~(inner | solid & ~wide), return_distances=False, return_indices=True)
-    return colours[tuple(near)]
+    thin = solid & ~wide
+    out = colours[tuple(ndimage.distance_transform_edt(~(inner if inner.any() else solid), return_distances=False, return_indices=True))]
+    if thin.any():                      # but do not spread it: the mesh may lack the strand, and its tip would colour all around
+        far, near = ndimage.distance_transform_edt(~thin, return_indices=True)
+        close = (far <= rim) & ~inner
+        out[close] = colours[tuple(near)][close]
+    return out
 
 
 def formed(read, mesh, mask):

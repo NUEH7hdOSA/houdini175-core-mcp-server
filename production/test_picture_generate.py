@@ -665,12 +665,21 @@ class WorkerTests(unittest.TestCase):
             self.assertLess(np.abs(out[mine] - colour[:3] / 255.).max(), .02)
         self.assertTrue((out[seen < 0] == 1).all())
 
+    def test_a_strand_keeps_its_colour_and_does_not_spread_it(self):
+        mask, colours = np.zeros((60, 60), np.float32), np.ones((60, 60, 3), np.float32)
+        mask[30:55, 10:50], colours[30:55, 10:50] = 1, [.7, .4, .3]
+        mask[8:26, 30:32], colours[8:26, 30:32] = 1, [.6, .6, .6]
+        out = gw.without_ground(mask, colours, 3)
+        np.testing.assert_allclose(out[12, 30], [.6, .6, .6], atol=1e-6)
+        np.testing.assert_allclose(out[12, 45], [.7, .4, .3], atol=1e-6)
+        np.testing.assert_allclose(out[40, 5], [.7, .4, .3], atol=1e-6)
+
     def test_the_back_of_a_thin_body_is_not_taken_from_its_front(self):
         points, triangles = self.ball(5, 4)
         triangles = gw.outward(points, triangles)
         points = points * [1, 1, .2]
         model, side = look_mesh.Model([tuple(p) for p in points.tolist()], [tuple(t) for t in triangles.tolist()]), 96
-        looks = pg._frames(model, [(n, None) for n in ('front', 'back', 'top', 'turn170')], side)
+        looks = pg._frames(model, [(n, None) for n in ('front', 'back', 'bottom', 'turn170')], side)
         frames = [{'left': x, 'top': y, 'step': s, 'right': list(v.right), 'up': list(v.up)} for v, x, y, s in looks]
         maps, shown = gw.surface_maps(points, triangles, np.array([look_mesh.Drawing(model, v, x, y, s, side, side).face for v, x, y, s in looks]), frames, side)
         shirt, vest, grey = (np.zeros((side, side, 3), np.float32) + c for c in ([.9, .9, .8], [.1, .4, .4], [.5, .5, .5]))
