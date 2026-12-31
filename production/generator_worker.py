@@ -26,8 +26,9 @@ import numpy as np
 PICTURE = 768             # side of the pictures MV-Adapter was trained for
 FRAME = 1.1               # width of a picture, where the longest side of the mesh is 1
 SAME_SURFACE = .06        # share of the size of a mesh within which a place belongs to the surface that a better picture shows
-UNKNOWN = .15             # a drawn picture is believed only this far from all that the user's own pictures show
+UNKNOWN = .15             # a drawn picture from above or below is believed only this far from all that the others show: it is the least certain
 TURN_AS_FAR = .05         # a normal turned by a radian counts as this far away
+TURN_DRAWN = .15          # and for a drawn picture: the back of a thin body is not near its front
 FILL = .9                 # share of the picture the subject takes
 NEGATIVE = 'watermark, ugly, deformed, noisy, blurry, low contrast'
 
@@ -228,7 +229,7 @@ def agreed(maps, shown, frames, colours, weights, good_colours=None):
 
     Pictures drawn apart do not lie on a mesh alike: the profile of one puts its eye on a lock of hair.  The picture with the
     most weight is believed; each following one only where it shows no other colour than the surface that is known around there,
-    and one without a weight, drawn by the image model, only where the others know nothing.
+    and one without a weight, drawn by the image model, is asked the same; from above or below it counts only where the others know nothing.
     good_colours: {view index: pixels that may count at all}."""
     from scipy import ndimage
     from scipy.spatial import cKDTree
@@ -243,14 +244,16 @@ def agreed(maps, shown, frames, colours, weights, good_colours=None):
             fits &= good_colours[k][good]
         if tree is not None:
             soft = np.stack([ndimage.median_filter(picture[..., c], max(3, picture.shape[0] // 100)) for c in range(3)], axis=2)[good]
-            far, near = tree.query(here, k=min(9, len(places)))
+            made_up = bool(weights) and k not in weights
+            level = abs(np.cross(frame['right'], frame['up'])[1]) < .7
+            stiff = np.array([1.] * 3 + [TURN_DRAWN / TURN_AS_FAR] * 3) if made_up and level else 1.
+            far, near = (cKDTree(places * stiff) if made_up and level else tree).query(here * stiff, k=min(9, len(places)))
             far, near = far.reshape(len(here), -1), near.reshape(len(here), -1)
-            if weights and k not in weights:
+            if made_up and not level:
                 fits &= far[:, 0] > UNKNOWN
-            else:
-                wrong = np.zeros_like(good)
-                wrong[good] = (far[:, 0] <= SAME_SURFACE) & (np.abs(np.median(known[near], axis=1) - soft).max(axis=1) >= .2)
-                fits &= ~ndimage.binary_dilation(wrong, iterations=max(2, picture.shape[0] // 200))[good]        # with its soft edge
+            wrong = np.zeros_like(good)
+            wrong[good] = (far[:, 0] <= SAME_SURFACE) & (np.abs(np.median(known[near], axis=1) - soft).max(axis=1) >= .2)
+            fits &= ~ndimage.binary_dilation(wrong, iterations=max(2, picture.shape[0] // 200))[good]        # with its soft edge
         believed[k] = np.zeros_like(good)
         believed[k][good] = fits
         places, known = np.concatenate([places, here[fits]]), np.concatenate([known, picture[good][fits]])
@@ -995,7 +998,19 @@ def draw_views(home, request, control, seen, status):
     pipe.cond_encoder.to(device=where, dtype=kind)
     pipe.set_progress_bar_config(disable=True)
     pipe.enable_vae_slicing()
-    if where == 'cuda':
+    if where == 'cuda' and torch.cuda.get_device_properties(0).total_memory < 15 * 2 ** 30:
+        # The whole image model fills 11 GB to the brim, and a step takes nine times as long: it goes to the GPU block by block.
+        pipe.unet.enable_group_offload(torch.device(where), offload_type='block_level', num_blocks_per_group=1)
+        torch.cuda.set_per_process_memory_fraction(.9)          # what PyTorch keeps for later also counts as memory of the PC
+        for part in (pipe.vae, pipe.text_encoder, pipe.text_encoder_2):
+            part.to(where)
+        decode = pipe.vae.decode
+
+        def after_drawing(*args, **more):
+            torch.cuda.empty_cache()
+            return decode(*args, **more)
+        pipe.vae.decode = after_drawing
+    elif where == 'cuda':
         pipe.enable_model_cpu_offload()
     pipe.unet.forward = halved(pipe.unet.forward)
     steps = request['steps']

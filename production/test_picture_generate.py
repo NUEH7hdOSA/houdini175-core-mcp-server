@@ -665,6 +665,19 @@ class WorkerTests(unittest.TestCase):
             self.assertLess(np.abs(out[mine] - colour[:3] / 255.).max(), .02)
         self.assertTrue((out[seen < 0] == 1).all())
 
+    def test_the_back_of_a_thin_body_is_not_taken_from_its_front(self):
+        points, triangles = self.ball(5, 4)
+        triangles = gw.outward(points, triangles)
+        points = points * [1, 1, .2]
+        model, side = look_mesh.Model([tuple(p) for p in points.tolist()], [tuple(t) for t in triangles.tolist()]), 96
+        looks = pg._frames(model, [(n, None) for n in ('front', 'back', 'top', 'turn170')], side)
+        frames = [{'left': x, 'top': y, 'step': s, 'right': list(v.right), 'up': list(v.up)} for v, x, y, s in looks]
+        maps, shown = gw.surface_maps(points, triangles, np.array([look_mesh.Drawing(model, v, x, y, s, side, side).face for v, x, y, s in looks]), frames, side)
+        shirt, vest, grey = (np.zeros((side, side, 3), np.float32) + c for c in ([.9, .9, .8], [.1, .4, .4], [.5, .5, .5]))
+        out, _ = gw.carried(maps, shown, frames, {0: shirt, 1: vest, 2: grey}, 3, (points.min(axis=0), points.max(axis=0)), {0: 12.})      # only the front is the user's
+        self.assertGreater((np.abs(out[shown[3]] - vest[0, 0]).max(axis=1) < .05).mean(), .8)
+        self.assertEqual((np.abs(out[shown[3]] - grey[0, 0]).max(axis=1) < .05).sum(), 0)
+
     def test_nothing_is_drawn_where_the_pictures_show_enough(self):
         from PIL import Image
         points, triangles = self.ball(5, 4)
