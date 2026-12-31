@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Mapping
 from unittest import mock
 
 import compare_skinned as cs
@@ -533,6 +534,17 @@ class WorkerTests(unittest.TestCase):
         self.assertAlmostEqual(scale, .5, delta=.03)
         self.assertAlmostEqual(5 * scale + shift, .3, delta=.05)
         self.assertIsNone(gw.depth_beside((points + [5, 0, 0], triangles), whole))
+
+    def test_what_the_image_model_notes_reaches_the_dictionary_of_the_caller(self):
+        def copied(value):                                  # what accelerate does before a model that waits outside the GPU
+            return dict((k, copied(v)) for k, v in value.items()) if isinstance(value, Mapping) else value
+
+        def forward(sample, timestep, cross_attention_kwargs=None, **_):
+            copied(cross_attention_kwargs)['cache_hidden_states']['layer'] = sample
+        noted = {}
+        with mock.patch.dict(sys.modules, {'torch': mock.Mock()}):
+            gw.halved(forward)('seen', 0, cross_attention_kwargs={'cache_hidden_states': noted})
+        self.assertEqual(noted, {'layer': 'seen'})
 
     def test_the_worker_ends_with_the_server_and_loads_libraries_meanwhile(self):
         code = ('import sys, threading, time; sys.path.insert(0, %r); import generator_worker as gw; '

@@ -922,12 +922,24 @@ def write_layers(home, job, request, status, layers):
     return {'layers': listed, 'missing': missing}
 
 
+class Into(object):
+    """Writes into a dictionary without being one: moving models to the GPU in turn copies the dictionaries they are given, and what is written into a copy is lost."""
+
+    def __init__(self, kept):
+        self.kept = kept
+
+    def __setitem__(self, key, value):
+        self.kept[key] = value
+
+
 def halved(forward):
     """unet.forward in two halves, without and with the prompt, so that the larger models fit into 11 GB."""
     import torch
 
     def run(sample, timestep, encoder_hidden_states=None, cross_attention_kwargs=None, down_intrablock_additional_residuals=None,
             added_cond_kwargs=None, return_dict=True, **more):
+        if (cross_attention_kwargs or {}).get('cache_hidden_states') is not None:
+            cross_attention_kwargs = dict(cross_attention_kwargs, cache_hidden_states=Into(cross_attention_kwargs['cache_hidden_states']))
         if (cross_attention_kwargs or {}).get('ref_hidden_states') is None or sample.shape[0] != 2 * cross_attention_kwargs['num_views']:
             return forward(sample, timestep, encoder_hidden_states=encoder_hidden_states, cross_attention_kwargs=cross_attention_kwargs,
                            down_intrablock_additional_residuals=down_intrablock_additional_residuals, added_cond_kwargs=added_cond_kwargs, return_dict=return_dict, **more)
