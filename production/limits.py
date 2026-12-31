@@ -90,6 +90,7 @@ def limits():
     import motion_contacts
     import motion_view
     import cord_motion
+    import model_look
     import skin_update
     import projection_check
     import clothes_exact
@@ -169,6 +170,7 @@ def limits():
         'review_open': {'faces': review_mesh.MAX_FACES, 'points': review_mesh.MAX_POINTS, 'model_bytes': review_store.MAX_MODEL,
                          'parts': review_store.MAX_PARTS, 'notes': review_store.MAX_NOTES, 'note_characters': review_store.MAX_TEXT,
                          'operations_per_call': review_store.MAX_OPS, 'reviews': review_store.MAX_REVIEWS},
+        'model_look': {'views': model_look.MAX_VIEWS, 'triangles': look_mesh.MAX_TRIANGLES, 'triangles_on_the_page': model_look.MAX_PAGE_FACES, 'pixels_per_texture': look_mesh.MAX_PIXELS},
         'motion_view': {'places_on_the_page': motion_view.MAX_PLACES},
         'cord_motion': {'entries': cord_motion.MAX_ITEMS, 'cords': cord_motion.MAX_CORDS, 'bones_per_cord': cord_motion.MAX_LINKS, 'bones': cord_motion.MAX_BONES,
                         'motions': cord_motion.MAX_MOTIONS, 'times': clothes_check.MAX_TIMES, 'seconds_until_last_motion': cord_motion.SECONDS},
