@@ -75,6 +75,7 @@ SHORT = {
     'motion_contacts': 'Find parts of a moving character that go through each other: per pair the worst moment, depth and face numbers. motions, joints as clothes_check.',
     'skin_update': 'Change only weights or places of joints of a skinned GLB; the file is refused when anything else would differ.',
     'motion_view': 'Page for the user: plays motions, colours where clothes go through the body, takes notes. Fields as clothes_check.',
+    'skin_light': 'Light under and through skin (ears, fingers, warm shadow edge): a GLB with thickness, and a Godot material.',
     'projection_check': 'Compare tilt, gap and area of the same faces before and after they were laid onto a surface, and tell what the projection caused.',
     'uv_view': 'Show a uv layout beside the 3D model in the user\'s browser.',
     'session_library': 'Switch a folder library to another folder the user listed at start (user approves).',

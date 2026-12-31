@@ -29,6 +29,12 @@ FIELDS = (
     ('emission_color', 'emitcolor', 'color', 0, 1, [0., 0., 0.]),
     ('emission_intensity', 'emitint', 'float', 0, 10, 1.),
 )
+# Light under the skin: set on the node only when the request names them, so other materials stay as they were.
+SUBSURFACE = (
+    ('subsurface', 'sss', 'float', 0, 1, 0.),
+    ('subsurface_color', 'ssscolor', 'color', 0, 1, [1., 1., 1.]),
+    ('subsurface_distance', 'sssdist', 'float', 0, 10, .1),
+)
 # request key: (texture parm prefix) -- each names a textures output id; the PNG multiplies the value above.
 TEXTURES = (('base_color_texture', 'basecolor'), ('roughness_texture', 'rough'), ('metallic_texture', 'metallic'),
             ('emission_texture', 'emitcolor'))
@@ -58,7 +64,7 @@ def validate_materials(materials, texture_ids=(), linear_ids=()):
     """linear_ids: the textures whose PNG is stored linear, which the shader must not take for sRGB."""
     if type(materials) is not list or not 1 <= len(materials) <= MAX_MATERIALS:
         raise ValueError('materials needs 1-%d entries' % MAX_MATERIALS)
-    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id', 'vop', 'kind', 'params', NORMAL}
+    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | set(f[0] for f in SUBSURFACE) | {'id', 'vop', 'kind', 'params', NORMAL}
     seen, result = set(), []
     for item in materials:
         if not isinstance(item, dict) or set(item) - keys or 'id' not in item:
@@ -78,6 +84,12 @@ def validate_materials(materials, texture_ids=(), linear_ids=()):
             if str(item.get(key + '_texture', '')).startswith(('bake_', 'paint_color')):
                 default = [1., 1., 1.] if kind == 'color' else 1.
             entry[key] = _value(kind, item[key], lo, hi) if key in item else (list(default) if kind == 'color' else default)
+        given = [key for key, _, _, _, _, _ in SUBSURFACE if key in item]
+        if given and 'subsurface' not in item:
+            raise ValueError('subsurface_color and subsurface_distance need subsurface')
+        for key, _, kind, lo, hi, _ in SUBSURFACE:
+            if key in item:
+                entry[key] = _value(kind, item[key], lo, hi)
         for key in [t[0] for t in TEXTURES] + [NORMAL]:
             value = item.get(key, '')
             if value != '' and (not isinstance(value, STRING) or value not in texture_ids):
@@ -108,7 +120,8 @@ def material_node_name(material_id):
 
 def material_controls(material):
     from cop_spec import texture_file
-    controls = [(parm, 'tuple' if kind == 'color' else 'scalar', material[key]) for key, parm, kind, _, _, _ in FIELDS]
+    controls = [(parm, 'tuple' if kind == 'color' else 'scalar', material[key]) for key, parm, kind, _, _, _ in FIELDS + SUBSURFACE
+                if key in material]
     for key, prefix in TEXTURES:
         used = material[key] != ''
         controls += [(prefix + '_useTexture', 'scalar', int(used)),
@@ -124,7 +137,7 @@ def material_controls(material):
 
 def material_schema():
     props = {'id': {'type': 'string', 'pattern': '^[a-z][a-z0-9_]{0,23}$'}}
-    for key, _, kind, lo, hi, default in FIELDS:
+    for key, _, kind, lo, hi, default in FIELDS + SUBSURFACE:
         if kind == 'color':
             props[key] = {'type': 'array', 'items': {'type': 'number', 'minimum': lo, 'maximum': hi},
                           'minItems': 3, 'maxItems': 3, 'default': default}
@@ -132,6 +145,8 @@ def material_schema():
             props[key] = {'type': 'integer', 'enum': [0, 1], 'default': default}
         else:
             props[key] = {'type': 'number', 'minimum': lo, 'maximum': hi, 'default': default}
+    props['subsurface']['description'] = 'share of light that enters and spreads under the surface (skin, wax, leaves); Mantra only'
+    props['subsurface_distance']['description'] = 'how far it spreads, in scene units'
     for key in [t[0] for t in TEXTURES] + [NORMAL]:
         props[key] = {'type': 'string', 'pattern': '^$|^[a-z][a-z0-9_]{0,23}$',
                       'description': 'id of a textures output, bake_<map> of the bake block, or paint_color of the paint block'}

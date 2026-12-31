@@ -24,6 +24,16 @@ class MaterialTests(unittest.TestCase):
         self.assertIn(('basecolor', 'tuple', [1., .7, .2]), controls)
         self.assertIn(('metallic', 'scalar', 1.), controls)
 
+    def test_light_under_the_skin_is_set_only_when_asked(self):
+        plain, skin = validate_sop_request(request(materials=[
+            {'id': 'plain'}, {'id': 'skin', 'subsurface': .5, 'subsurface_color': [1, .4, .3], 'subsurface_distance': .004}]))[0]['materials']
+        self.assertFalse([c for c in material_controls(plain) if c[0].startswith('sss')])
+        self.assertEqual([c for c in material_controls(skin) if c[0].startswith('sss')],
+                         [('sss', 'scalar', .5), ('ssscolor', 'tuple', [1., .4, .3]), ('sssdist', 'scalar', .004)])
+        for bad in ({'subsurface': 2}, {'subsurface_distance': .1}, {'subsurface': 1, 'subsurface_distance': -1}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                validate_sop_request(request(materials=[dict(bad, id='a')]))
+
     def test_scene_objects_take_materials(self):
         graph, _ = validate_sop_request(request(
             materials=[{'id': 'red', 'base_color': [1, 0, 0]}, {'id': 'glass', 'transparency': 1, 'roughness': 0}],
