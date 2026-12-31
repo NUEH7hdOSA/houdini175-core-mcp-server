@@ -182,7 +182,7 @@ class Measure(object):
         count = len(garment.surface.triangles)
         own = [t for t in range(count) if garment.again is None or any(v in garment.again for v in triangles[t])]
         self.idle = not own
-        self.rows, self.worst, self.smallest, self.near, self.hints = [], None, None, {}, {}
+        self.rows, self.worst, self.first, self.smallest, self.near, self.hints = [], None, None, None, {}, {}
         self.openings = []
         if self.idle:
             return
@@ -226,7 +226,7 @@ class Measure(object):
         posed, skin = garment.pose(matrices), body.surface.P
         now = self._places(posed + skin)
         new = deeper = 0
-        deepest = None
+        deepest, faces = None, (set(), set())
         for was, there in changes(self.a, self.b, self.before, now) if self.before or now else ():
             if not there:
                 continue
@@ -238,15 +238,19 @@ class Measure(object):
                 deeper += 1
             else:
                 continue
+            for one in there:
+                for k in (0, 1):
+                    faces[k].update(p[k] for p in one.pairs)
             if deepest is None or worst.depth > deepest.depth:
                 deepest = worst
         if deepest:
-            row = {'motion': label, 'time': round(t, 4), 'new': new, 'deeper': deeper, 'deepest': round(deepest.depth, 6)}
+            row = {'motion': label, 'time': round(t, 4), 'new': new, 'deeper': deeper, 'deepest': round(deepest.depth, 6), 'crossing_faces': [len(f) for f in faces]}
+            self.first = self.first or row
             self.rows.append(row)
             if self.worst is None or deepest.depth > self.worst['depth']:
                 one, two = deepest.pairs[len(deepest.pairs) // 2]
                 corner = garment.surface.triangles[one][0]
-                self.worst = {'depth': round(deepest.depth, 6), 'motion': label, 'time': round(t, 4), 'at': [round(c, 5) for c in deepest.at],
+                self.worst = {'depth': round(deepest.depth, 6), 'motion': label, 'time': round(t, 4), 'crossing_faces': row['crossing_faces'], 'at': [round(c, 5) for c in deepest.at],
                               'rest_position': [round(c, 4) for c in garment.rest[corner]], 'follows': max(garment.rows[corner][1], key=lambda p: p[1])[0],
                               'faces': [list(garment.faces[garment.surface.kept[one]]), list(body.faces[body.surface.kept[two - self.count]])]}
                 if isinstance(self.worst['follows'], tuple):
@@ -274,7 +278,7 @@ class Measure(object):
             return {'mesh': self.garment.item['mesh'], 'ok': True, 'nothing_changed_here': True}
         out = {'mesh': self.garment.item['mesh'], 'ok': not self.rows, 'crossing_places_at_rest': len(self.before), 'times_with_new_or_deeper': len(self.rows)}
         if self.worst:
-            out['worst'] = self.worst
+            out['worst'], out['first'] = self.worst, self.first
             out['times'] = sorted(self.rows, key=lambda r: -r['deepest'])[:MAX_LISTED]
         if self.smallest:
             out['smallest_distance'] = dict(self.smallest, distance=round(self.smallest['distance'], 6))

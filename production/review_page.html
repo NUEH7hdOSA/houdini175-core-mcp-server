@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Model review</title>
+@POLICY@<title>Model review</title>
 <style nonce="@NONCE@">
 :root { color-scheme: dark; --bg: #17191d; --panel: #202329; --raised: #2a2e36; --line: #3a3f4a; --text: #e8eaee; --dim: #a2a9b6; --accent: #ffb020; --ink: #17191d; --good: #5fcf8f; --bad: #ff7b72; }
 * { box-sizing: border-box; }
@@ -14,6 +14,7 @@ header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: cente
 h1 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
 header .dim { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 120px; }
 .dim { color: var(--dim); font-size: 12.5px; }
+header #saved { white-space: normal; }
 button, input, textarea, select { font: inherit; color: inherit; }
 button { background: var(--raised); border: 1px solid var(--line); border-radius: 6px; padding: 5px 11px; cursor: pointer; }
 button:hover { border-color: var(--dim); }
@@ -64,6 +65,7 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
   <h1 id="title"></h1><span id="model" class="dim"></span><span id="saved" class="dim" role="status"></span>
   <button id="save_file" type="button" data-t="save_file"></button>
   <button id="read_file" type="button" data-t="read_file"></button>
+  <button id="give_page" type="button" data-t="give_page"></button>
   <input id="file" type="file" accept=".json,application/json" hidden>
 </header>
 <div id="stage">
@@ -96,6 +98,7 @@ aside { display: flex; flex-direction: column; min-height: 0; background: var(--
 </aside>
 <div id="lost" role="alert" hidden></div>
 <script nonce="@NONCE@">@VIEW3D@</script>
+@DATA@<script nonce="@NONCE@">@OFFLINE@</script>
 <script nonce="@NONCE@">@SCRIPT@</script>
 </body>
 </html>

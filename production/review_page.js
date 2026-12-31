@@ -3,7 +3,7 @@
   'use strict';
   var WORDS = {
     ja: {
-      save_file: 'JSONを書き出す', read_file: 'JSONを読み込む', notes: '注釈', parts: 'パーツ', add: '追加', cancel: 'やめる', undo: '元に戻す',
+      save_file: 'JSONを書き出す', read_file: 'JSONを読み込む', give_page: '配るHTMLを保存', offline: '書き込みはこの画面の中だけにあります。閉じる前に「JSONを書き出す」で保存し、AIのいるPCに渡してください。', offline_saved: '保存しました。このファイルをAIのいるPCに渡し、「注釈を読み込んで」と頼んでください。', notes: '注釈', parts: 'パーツ', add: '追加', cancel: 'やめる', undo: '元に戻す',
       view: '3Dモデル', text: '指示や指摘', filter: '表示する注釈', part_name: '新しいパーツの名前（例：左そで）', spread: '目印から塗り分ける',
       overwrite: '塗ってある面も塗り直す', look: '見る', point: '点', line: '線', area: '範囲', brush: '筆', piece: 'つながった所', smooth: 'なめらかな所',
       seed: '目印', erase: '消す', size: '筆の大きさ', angle: '折れ目の角度', fit: '全体を表示',
@@ -11,7 +11,7 @@
       hint_point: '指摘したい所をクリック', hint_line: '面の上をドラッグして線を引く', hint_area: '指摘したい範囲をドラッグで塗る',
       hint_brush: 'ドラッグで塗る', hint_piece: 'つながっている部分をまとめて塗る', hint_smooth: '折れ目までをまとめて塗る', hint_seed: 'パーツごとに目印を置き、「目印から塗り分ける」を押す',
       hint_erase: 'ドラッグでパーツから外す', need_part: '先にパーツを追加して選んでください', new_note: '新しい注釈', saved: '保存済み', saving: '保存中…',
-      open: '未対応', fixed: '確認待ち', closed: '完了', all: 'すべて', person: '人', reply: '返信', send: '送る', close: '完了にする', reopen: 'まだ直っていない', open_again: '未対応に戻す',
+      open: '未対応', fixed: '確認待ち', closed: '完了', all: 'すべて', person: '人', person_file: '人（ファイル）', reply: '返信', send: '送る', close: '完了にする', reopen: 'まだ直っていない', open_again: '未対応に戻す',
       remove: '削除', remove_sure: '本当に削除', show_view: '書いたときの視点', check: '形が変わったため、位置がずれているかもしれません。', lost: '形が大きく変わり、元の場所が見つかりません。', right_place: 'この位置でよい',
       move_here: '置き直す', hint_move: '正しい場所をクリック', no_notes: 'まだ注釈はありません。上の「点」「線」「範囲」を選び、モデルに書き込んでください。', no_match: 'この表示に当てはまる注釈はありません。',
       no_parts: 'まだパーツはありません。名前を付けて追加し、モデルを塗ってください。', faces: '面', unpainted: 'パーツのない面：', color: '色', choose: '選ぶ', chosen: '選択中', name: '名前', key: 'Houdiniでの名前（英数字）',
@@ -19,7 +19,7 @@
       read_ok: '読み込みました。追加 {0}、変更 {1}。', conflicts: '同時に変わっていた {0} か所は、ファイルの内容にしました。', no_webgl: 'このブラウザーでは3Dを表示できません（WebGLが必要です）。', edited_new_model: '新しい形に切り替わりました'
     },
     en: {
-      save_file: 'Save JSON', read_file: 'Read JSON', notes: 'Notes', parts: 'Parts', add: 'Add', cancel: 'Cancel', undo: 'Undo',
+      save_file: 'Save JSON', read_file: 'Read JSON', give_page: 'Save page to share', offline: 'What you write is only in this page. Before closing it, press "Save JSON" and take the file to the computer with the AI.', offline_saved: 'Saved. Take this file to the computer with the AI and ask it to read the notes.', notes: 'Notes', parts: 'Parts', add: 'Add', cancel: 'Cancel', undo: 'Undo',
       view: '3D model', text: 'What should change', filter: 'Notes to show', part_name: 'Name of a new part (e.g. left sleeve)', spread: 'Fill from the markers',
       overwrite: 'Also repaint painted faces', look: 'Look', point: 'Point', line: 'Line', area: 'Area', brush: 'Brush', piece: 'Connected piece', smooth: 'Smooth area',
       seed: 'Marker', erase: 'Erase', size: 'Brush size', angle: 'Crease angle', fit: 'Show all',
@@ -27,7 +27,7 @@
       hint_point: 'Click the place', hint_line: 'Drag over the surface', hint_area: 'Paint the area by dragging',
       hint_brush: 'Drag to paint', hint_piece: 'Paints everything that hangs together', hint_smooth: 'Paints up to the next crease', hint_seed: 'Put a marker on each part, then press "Fill from the markers"',
       hint_erase: 'Drag to take faces out of their part', need_part: 'Add a part and select it first', new_note: 'New note', saved: 'Saved', saving: 'Saving…',
-      open: 'Open', fixed: 'To be checked', closed: 'Done', all: 'All', person: 'Person', reply: 'Reply', send: 'Send', close: 'Mark as done', reopen: 'Not fixed yet', open_again: 'Open again',
+      open: 'Open', fixed: 'To be checked', closed: 'Done', all: 'All', person: 'Person', person_file: 'Person (file)', reply: 'Reply', send: 'Send', close: 'Mark as done', reopen: 'Not fixed yet', open_again: 'Open again',
       remove: 'Delete', remove_sure: 'Really delete', show_view: 'View when written', check: 'The shape changed, so the place may be off.', lost: 'The shape changed too much to find the place again.', right_place: 'The place is right',
       move_here: 'Place again', hint_move: 'Click the right place', no_notes: 'No notes yet. Choose Point, Line or Area above and mark the model.', no_match: 'No notes in this list.',
       no_parts: 'No parts yet. Add a name, then paint the model.', faces: 'faces', unpainted: 'Faces without a part: ', color: 'Colour', choose: 'Select', chosen: 'Selected', name: 'Name', key: 'Name in Houdini (letters, digits)',
@@ -56,6 +56,7 @@
 
   // ---- server -----------------------------------------------------------------------------------------------------
   function ask(name, body) {
+    if (localReview) return localReview.ask(name, body);
     return fetch(name, body ? {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)} : {}).then(function (r) {
       if (r.status === 404) throw {gone: true};
       return r.headers.get('Content-Type').indexOf('json') < 0 ? r.arrayBuffer() : r.json().then(function (v) {
@@ -73,7 +74,7 @@
     say(T.saving);
     return ask('ops', {ops: ops}).then(function (reply) {
       busy--;
-      return take(reply.state).then(function () { say(T.saved); return {results: reply.results, before: before}; });
+      return take(reply.state).then(function () { say(localReview ? T.offline : T.saved); return {results: reply.results, before: before}; });
     }, function (e) {
       busy--;
       if (!e.gone) say(e.message);
@@ -82,6 +83,11 @@
     });
   }
   function quiet() {}
+  function download(v, type) {
+    var link = make('a', {href: URL.createObjectURL(new Blob([v.text], {type: type})), download: v.name});
+    link.click();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 10000);
+  }
   function poll() {
     if (document.hidden || busy || stroke) return;
     ask('revision').then(function (v) { if (!busy && !stroke && v.revision !== state.revision) return ask('state').then(take); }).catch(quiet);
@@ -349,7 +355,7 @@
         stroke = null;  // the colours stay until the reply
       }
     });
-    window.addEventListener('beforeunload', function (e) { if (draft && $('text').value.trim()) e.preventDefault(); });
+    window.addEventListener('beforeunload', function (e) { if ((draft && $('text').value.trim()) || (localReview && localReview.unsaved)) e.preventDefault(); });
     document.addEventListener('visibilitychange', poll);
   }
   function thin(path) {
@@ -360,12 +366,12 @@
   }
 
   // ---- panels -----------------------------------------------------------------------------------------------------
-  function who(by) { return by === 'person' ? T.person : by; }
+  function who(by) { return by === 'person' ? T.person : by === 'person (file)' ? T.person_file : by; }
   function when(at) { return new Date(at).toLocaleString(lang, {month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'}); }
   function noteCard(n) {
     var on = n.id === selected, edit = function (o) { return function () { change([Object.assign({op: 'note_edit', note: n.id}, o)]).catch(quiet); }; };
     var card = make('article', {className: 'card' + (on ? ' on' : ''), 'data-note': n.id}, [
-      make('div', {className: 'row'}, [button('#' + n.id, function () { select(n.id, true); }, 'number'), make('span', {className: 'dim', textContent: T[n.kind] + (n.part_name ? ' / ' + n.part_name : '')}),
+      make('div', {className: 'row'}, [button('#' + n.id, function () { select(n.id, true); }, 'number'), make('span', {className: 'dim', textContent: T[n.kind] + (n.part_name ? ' / ' + n.part_name : '') + (n.moment ? ' / ' + n.moment.motion + ' ' + n.moment.time.toFixed(2) + ' s' : '')}),
                                        make('span', {className: 'dim count', textContent: T[n.status]})]),
       make('p', {textContent: n.text}), make('span', {className: 'dim', textContent: who(n.by) + ' ' + when(n.created)})]);
     if (n.position !== 'ok') {
@@ -378,7 +384,7 @@
     if (n.status === 'fixed') { row.appendChild(button(T.close, edit({status: 'closed'}), 'main')); row.appendChild(button(T.reopen, edit({status: 'open'}))); }
     if (n.status === 'closed') row.appendChild(button(T.open_again, edit({status: 'open'})));
     if (on) {
-      if (n.picture) card.appendChild(make('img', {src: 'picture_' + n.id, alt: ''}));
+      if (n.picture) card.appendChild(make('img', {src: typeof n.picture === 'string' ? n.picture : 'picture_' + n.id, alt: ''}));
       if (n.view) row.appendChild(button(T.show_view, function () { view.setCamera(n.view); }));
       var input = make('input', {type: 'text', maxLength: 2000, 'aria-label': T.reply, placeholder: T.reply, className: 'grow', 'data-keep': 'reply' + n.id});
       card.appendChild(make('form', {className: 'row', on: {submit: function (e) {
@@ -481,12 +487,10 @@
     });
     $('spread').addEventListener('click', function () { painted([{op: 'spread', seeds: seeds, overwrite: $('overwrite').checked}]); seeds = []; });
     $('save_file').addEventListener('click', function () {
-      ask('file').then(function (v) {
-        var link = make('a', {href: URL.createObjectURL(new Blob([v.text], {type: 'application/json'})), download: v.name});
-        link.click();
-        setTimeout(function () { URL.revokeObjectURL(link.href); }, 10000);
-      }).catch(quiet);
+      ask('file').then(function (v) { download(v, 'application/json'); if (localReview) say(T.offline_saved); }).catch(quiet);
     });
+    $('give_page').hidden = !!localReview;
+    $('give_page').addEventListener('click', function () { ask('page').then(function (v) { download(v, 'text/html'); }).catch(function (e) { if (!e.gone) say(e.message); }); });
     $('read_file').addEventListener('click', function () { $('file').click(); });
     $('file').addEventListener('change', function () {
       var f = $('file').files[0];
@@ -500,7 +504,7 @@
       }).catch(function (e) { if (!e.gone) say(e.message || String(e)); });
     });
     bind();
-    ask('state').then(take).then(function () { open('notes'); setInterval(poll, 2000); }).catch(function (e) {
+    ask('state').then(take).then(function () { open('notes'); if (localReview) say(T.offline); else setInterval(poll, 2000); }).catch(function (e) {
       if (!e.gone) { $('lost').textContent = /WebGL/.test(e.message) ? T.no_webgl : e.message; $('lost').hidden = false; }
     });
   }

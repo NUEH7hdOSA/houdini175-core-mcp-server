@@ -41,6 +41,28 @@ class ArrayTests(unittest.TestCase):
         json.dumps(reply, allow_nan=False)
         return reply, dict((e['array'], e) for e in reply['changed'])
 
+    def test_many_files_in_one_short_list(self):
+        def put(name, data):
+            with open(os.path.join(self.folder, name), 'wb') as out:
+                out.write(data)
+            return {'file': name, 'sha256': hashlib.sha256(data).hexdigest()}
+        old = put('old.glb', model())
+        pairs = [{'base': old, 'target': put('same.glb', model())}, {'base': old, 'target': put('moved.glb', model(lift=.5))}, {'base': old, 'target': put('morph.glb', model(extra=.01, head=.1))}]
+        reply = ac.run({'pairs': pairs, 'expected': ['face.POSITION']}, self.runs, self.folder)
+        self.assertEqual([f['ok'] for f in reply['files']], [True, True, False])
+        self.assertEqual(reply['files'][1]['changed'], {'face': ['POSITION']})
+        self.assertIn('face.morph.blink.POSITION', reply['files'][2]['unexpected'])
+        short = compact(reply, ac.compact)
+        self.assertEqual(short['same_files'], ['same.glb ' + pairs[0]['target']['sha256'][:8]])
+        self.assertEqual([f['file'].split()[0] for f in short['changed_files']], ['moved.glb', 'morph.glb'])
+        self.assertEqual(short['changed_files'][1]['changed']['face'], ['morph'])
+        self.assertLess(len(json.dumps(short)), 900)
+        self.assertIn('hat.POSITION', ac.run({'pairs': pairs, 'expected': ['hat.POSITION']}, self.runs, self.folder)['warnings'][0])
+        for path, args in (('pairs', {'pairs': pairs, 'write': True}), ('pairs', {'pairs': []}), ('pairs[1].target.sha256', {'pairs': [pairs[0], {'base': old, 'target': dict(old, sha256='0' * 64)}]})):
+            with self.assertRaises(CompareRefused) as caught:
+                ac.run(args, self.runs, self.folder)
+            self.assertEqual(caught.exception.path, path)
+
     def test_the_same_file(self):
         reply, changed = self.compare(model(), model(), expected=[])
         self.assertTrue(reply['ok'] and reply['identical'])

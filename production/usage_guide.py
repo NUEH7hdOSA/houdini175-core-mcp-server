@@ -14,7 +14,7 @@ START = (
         '3. tool_help: exact parameters of what you use.\n'
         '4. Estimate first, fix what it names, then run it by that id: sop_graph_job {"base":"r12"}.\n'
         '5. To change a request send only: {"base":"r12","patch":{"wing.size*":1.05}}. A file of a job: '
-        '{"job":"r12"}. Several calls: run_batch. See topic requests.\n'
+        '{"job":"r12"}. Several calls: run_batch (topic requests).\n'
         '6. Rest of a short reply: job_result {"id","path"}. Lost reply: job_result {}.\n'
         'Which tool:\n'
         '- shapes, body from pictures, sculpt, shape keys, uv, bake, cloth, rigid bodies, fitting, LOD, textures, '
@@ -22,11 +22,11 @@ START = (
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
         'inspect_assembly; proportions: assembly_controls_job\n'
         '- check: compare_skinned, compare_rebind, motion_check, measurement_report; torn weights: '
-        'weights_check; diff: array_changes; edit skin: skin_update; foreign bones: skeleton_check; contact: motion_contacts; self-crossing: mesh_untangle; large mesh: mesh_deform; uvs: uv_view; variants: variation_check; clothes_check, clothes_fit; skirts, capes: cloth_motion_job\n'
-        '- pictures: picture_compare, picture_fit, picture_trace; 1 picture to 3D: picture_generate; hair_locks; sections: section_loft; part files: parts_check; bones: character_rig; swap mesh: '
+        'weights_check; diff: array_changes; edit skin: skin_update; foreign bones: skeleton_check; contact: motion_contacts, projection_check; self-crossing: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts, capes: cloth_motion_job\n'
+        '- pictures: picture_compare, picture_fit, picture_trace; 1 picture to 3D: picture_generate; hair_locks; sections: section_loft; parts: parts_check; bones: character_rig; swap mesh: '
         'character_swap; blink, moods: expression_morphs; character: topic character\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
-        '- user files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
+        '- files: list_import_files; HDAs: hda_library_job; other folder: session_library\n'
         '- notes: review_open -> review_read, review_edit, review_carry; JSON: review_export, '
         'review_import\n'
         "Units: metres, Y up, degrees, 24 fps. VEX, HScript, HDA or .hip files with code need the user's approval: say "
@@ -189,7 +189,8 @@ TOPICS = {
         'group node that later nodes name by its id (sculpt mask_group, group_expression ...), and part_names writes all parts into name for '
         'keep_names, assembly parts and rigid pieces. Both work after the points moved, and on a remeshed shape by the nearest surface. '
         'Your own findings go in as notes too (note_add at [x, y, z]). Another program or AI without this server: review_export, let it edit the '
-        'JSON, review_import merges it with what changed meanwhile.'),
+        'JSON, review_import merges it with what changed meanwhile. A person at another computer: review_export with page true gives one HTML file to send; they save a JSON there, '
+        'and review_import reads that from the import folder.'),
     'bake': ('auto uv, and normal, AO and wear maps from a detailed mesh',
         'Bake a detailed shape onto a light mesh: the shape -> sculpt_detail (wrinkles, pores, weave, noise, image; up to 4 in a '
         'row) is the high branch, which need not feed the output; the same shape -> polyreduce -> uv_auto -> normal is the light '
@@ -292,12 +293,15 @@ TOPICS = {
         'turned or folded faces and joint determinants through an animation), measurement_report (PNG '
         'silhouettes and values measured in another program, tied to file hashes). '
         'Did a change touch only what it should: array_changes with base (before), target (after) and expected (the arrays meant to change, such as "face.morph.*") -> ok false names what else changed; '
-        'only the changed rows come back (job_result path changed[0].values), or all of them in a file with write true.'),
+        'only the changed rows come back (job_result path changed[0].values), or all of them in a file with write true. A whole delivery: pairs [{base, target}, ...] -> one short list with name and hash of every file and only the parts that changed.'),
     'contacts': ('do parts of a character go through each other while it moves',
         'motion_contacts with skin and parts (whole meshes, or faces of one mesh by follows, materials, box or faces); the default tries every two parts, pairs names the ones that matter. Take the motions of the game: '
         'an animation of a .glb, or matrices recorded there in a .json of the import folder ({joints, times, matrices}). contacts: the worst moment of each pair with face numbers of both meshes; crossing_at_rest was built that way. '
-        'Then correct: clothes_check fix for a garment on a body, skin_update for weights of named points, mesh_deform with the face region for the shape; and motion_contacts again with the same parts. A short motion needs a higher fps. '
+        'Then correct: clothes_check fix for a garment on a body, skin_update for weights of named points, mesh_deform with the face region for the shape; and motion_contacts again with the same parts and before = the old file: only the pairs that changed come back. A short motion needs a higher fps. '
         'Only weights or places of joints may change: skin_update (rows, or from = the file edited elsewhere) writes a file in which all else is proved to be the same; array_changes proves it for a file made elsewhere, with expected ["*.JOINTS_0", "*.WEIGHTS_0"].'),
+    'projection': ('did laying a shape onto a surface tilt it, sink it or lift it',
+        'projection_check with before and after (the same mesh in the same order), regions [{name, part, on}] and the gap that is right -> found names the cause: *_already means the source was so (correct the source), *_by_projection means the '
+        'projection did it (another direction, less smoothing, or a rigid move of that piece: surface_fit keeps cross sections, shape_follow rigid_group keeps hard pieces). worst gives face numbers for mesh_deform. Then variation_check crossings.'),
     'equipment': ('do clothes and ornaments made apart fit the bones of the body',
         'Equipment with bones of its own: skeleton_check with body and all equipment files at once -> read do_not_fit: joints by kind of fault, meshes with largest_jump (how far they move on the body skeleton). '
         'missing with a name after -> is only called differently: rename there, or give rename when that is meant. other_place on several joints: the equipment was made for another version of the body. '
@@ -338,7 +342,9 @@ TOPICS = {
         'where a limb folds sharply some touching stays. Skirts, coat tails and capes that hang loose: '
         'cloth_motion_job {skin, body, garment, motions}, with character_rig bind follow before it, a belt on top goes into over (cloth still breaks through: slow 3); it simulates the cloth over the moving body and gives the garment bones and animations. '
         'For swinging by the game alone: assembly_job rig.add_chains with colliders, and check a motion recorded in the game. The ready '
-        'motions are tests, no animations to deliver.'),
+        'motions are tests, no animations to deliver. '
+        'When a person should judge, or to show them the result: motion_view with the same skin, body, clothes and motions opens a page that plays the motion, colours the places and goes to the worst moment. '
+        'They mark places as repair or fine and write notes, then paste the text of the page, or save a JSON file: review_import {file} without review reads it, moment says which motion and time a note is about.'),
     'character': ('a whole character from drawn pictures: body, hair, clothes, textures, bones',
         'A character from pictures. The pictures come from the user or an image AI; everything in 3D is done here. Tell the user which pictures are missing and wait for them. '
         '(1) Pictures, PNG, one plain background, no shadow, text or perspective, always the same pose (arms held away from the body) and size: the finished character from '

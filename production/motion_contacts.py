@@ -14,7 +14,7 @@ from clothes_exact import SAMPLES
 from compare_skinned import CompareRefused
 from crossing_places import Region, changes, crossed, places
 
-KEYS = {'skin', 'parts', 'pairs', 'motions', 'joints', 'fps', 'touch', 'deeper', 'faces'}
+KEYS = {'before', 'skin', 'parts', 'pairs', 'motions', 'joints', 'fps', 'touch', 'deeper', 'faces'}
 PART_KEYS = {'name', 'mesh', 'materials', 'follows', 'box', 'faces'}
 MAX_PARTS, MAX_PAIRS, MAX_RANGES, MAX_FACES = 16, 60, 2000, 100
 MAX_ASKED = 200          # faces or points of one place whose depth is measured
@@ -43,6 +43,7 @@ def tool_schema():
         'motions': base['motions'], 'joints': base['joints'], 'fps': base['fps'],
         'touch': metres(.0005, 'metres parts may reach into each other and still only touch'),
         'deeper': metres(.002, 'metres a crossing that is there at rest may get deeper'),
+        'before': dict(base['skin'], description='an earlier version of skin with the same parts: contacts then has only the pairs that differ from it'),
         'faces': {'type': 'integer', 'minimum': 1, 'maximum': MAX_FACES, 'default': 3, 'description': 'how many pairs of faces are listed for the worst moment'}}}
 
 
@@ -84,6 +85,8 @@ def validate(args):
             raise CompareRefused('pairs[%d]' % n, 'needs two different parts, each pair once; the parts are ' + ', '.join(names))
         known.add(frozenset(pair))
     spec['pairs'] = [(names.index(a), names.index(b)) for a, b in pairs]
+    if 'before' in args:
+        spec['before'] = cs._source(args['before'], 'before')
     spec['touch'] = cs._number(args.get('touch'), 0, 1, .0005, 'touch')
     spec['deeper'] = cs._number(args.get('deeper'), 0, 1, .002, 'deeper')
     spec['faces'] = args.get('faces', 3)
@@ -178,7 +181,7 @@ class Pair(object):
     def __init__(self, scene, one, two, spec):
         self.scene, self.a, self.b, self.spec = scene, scene.regions[one], scene.regions[two], spec
         self.names = [spec['parts'][k]['name'] for k in (one, two)]
-        self.before, self.rows, self.worst = self._places(scene.rest), [], None
+        self.before, self.rows, self.worst, self.first = self._places(scene.rest), [], None, None
 
     def _places(self, P):
         found, cuts = crossed(P, self.a, self.b, self.spec['touch'])
@@ -215,21 +218,28 @@ class Pair(object):
 
     def look(self, label, t, P):
         now = self._places(P)
-        worst = None
+        worst, faces = None, (set(), set())
         for was, there in changes(self.a, self.b, self.before, now) if self.before or now else ():
             if not there:
                 continue
             top, old = max(there, key=lambda p: p.depth), max([p.depth for p in was], default=None)
-            if (old is None or top.depth - old > self.spec['deeper']) and (worst is None or top.depth > worst[0].depth):
-                worst = top, old
+            if old is None or top.depth - old > self.spec['deeper']:
+                for place in there:
+                    for k in (0, 1):
+                        faces[k].update(p[k] for p in place.pairs)
+                if worst is None or top.depth > worst[0].depth:
+                    worst = top, old
         self.rows.append((label, t, worst is not None))
+        crossing = [len(f) for f in faces]
+        if worst and self.first is None:
+            self.first = {'motion': label, 'time': round(t, 4), 'depth': round(worst[0].depth, 6), 'crossing_faces': crossing}
         if worst and (self.worst is None or worst[0].depth > self.worst['depth']):
             place, old = worst
             scene, middle = self.scene, place.at
             far = lambda pair: sum((sum(P[v][k] for t in pair for v in scene.triangles[t]) / 6. - middle[k]) ** 2 for k in range(3))
             pairs = sorted(place.pairs, key=lambda p: (far(p), p))[:self.spec['faces']]
             self.worst = {'depth': place.depth, 'motion': label, 'time': round(t, 4), 'at': [round(c, 5) for c in middle],
-                          'faces': [[scene.faces[p][1], scene.faces[q][1]] for p, q in pairs], 'pairs_of_faces': len(place.pairs), 'follow': [scene.follows(t) for t in pairs[0]]}
+                          'faces': [[scene.faces[p][1], scene.faces[q][1]] for p, q in pairs], 'crossing_faces': crossing, 'follow': [scene.follows(t) for t in pairs[0]]}
             if old is not None:
                 self.worst['depth_at_rest'] = round(old, 6)
 
@@ -241,7 +251,7 @@ class Pair(object):
             elif bad:
                 spans.append([label, round(t, 4), round(t, 4)])
             last = label if bad else None
-        out = {'pair': self.names, 'times': sum(r[2] for r in self.rows), 'worst': dict(self.worst, depth=round(self.worst['depth'], 6)), 'spans': spans[:MAX_SPANS]}
+        out = {'pair': self.names, 'times': sum(r[2] for r in self.rows), 'worst': dict(self.worst, depth=round(self.worst['depth'], 6)), 'first': self.first, 'spans': spans[:MAX_SPANS]}
         if len(spans) > MAX_SPANS:
             out['spans_not_listed'] = len(spans) - MAX_SPANS
         return out
@@ -280,21 +290,38 @@ def run(args, runs, import_folder=None):
     missing = sorted(set(j for _, _, worlds in times for j in scene.needs() - set(worlds)))
     if missing:
         raise CompareRefused('motions', 'a motion lacks joints these parts follow: ' + ', '.join(missing[:16]))
-    pairs, left = [Pair(scene, one, two, spec) for one, two in spec['pairs']], 0
+    scenes = [(read, scene, [Pair(scene, one, two, spec) for one, two in spec['pairs']])]
+    if 'before' in spec:
+        old, earlier = load(spec['before'], 'before')
+        try:
+            scene = Scene(old, spec)
+        except CompareRefused as refused:
+            raise CompareRefused('before', 'the earlier version does not have the same parts: %s' % refused)
+        missing = sorted(set(j for _, _, worlds in times for j in scene.needs() - set(worlds)))
+        if missing:
+            raise CompareRefused('before', 'a motion lacks joints the parts of the earlier version follow: ' + ', '.join(missing[:16]))
+        scenes.append((old, scene, [Pair(scene, one, two, spec) for one, two in spec['pairs']]))
+    pairs, left = scenes[0][2], 0
     for n, (label, t, worlds) in enumerate(times):
         if clock.monotonic() - began > SECONDS:
             left = len(times) - n
             break
-        P = scene.pose(cc._Matrices(read, worlds))
-        for pair in pairs:
-            pair.look(label, t, P)
+        for one, scene, rows in scenes:
+            P = scene.pose(cc._Matrices(one, worlds))
+            for pair in rows:
+                pair.look(label, t, P)
     bad = sorted((p for p in pairs if p.worst), key=lambda p: -p.worst['depth'])
     reply = {'ok': not bad and not left, 'contacts': [p.report() for p in bad], 'clear': [p.names for p in pairs if not p.worst],
              'crossing_at_rest': [{'pair': p.names, 'places': len(p.before), 'depth': round(max(q.depth for q in p.before), 6)} for p in pairs if p.before],
              'times_checked': len(times) - left, 'motions': came, 'skin': source, 'settings': dict((k, spec[k]) for k in ('touch', 'deeper', 'fps')), 'started_houdini': False, 'warnings': [],
              'note': 'Metres and seconds. contacts: pairs that go through each other where they do not at rest, or deeper than there; worst first. faces: [triangle of the first part, of the second] '
-                     'as numbered in their meshes, nearest to at (the place in that pose). spans: [motion, first time, last time] with a contact. depth: how far one part lies under the surface of the other. '
+                     'as numbered in their meshes, nearest to at (the place in that pose). crossing_faces: how many faces of each part cross at that time; first: the first time with a contact. spans: [motion, first time, last time] with a contact. depth: how far one part lies under the surface of the other. '
                      'Between two times looked at nothing is known: raise fps for fast motions.'}
+    if 'before' in spec:
+        reply['against_before'] = dict(_against(scenes[1][2], pairs), before=earlier)
+        same = reply['against_before']['same']
+        reply['contacts'] = [c for c in reply['contacts'] if c['pair'] not in same]
+        reply['note'] += ' ok judges all pairs; contacts leaves out those that are the same as in before (against_before.same, named with their depth in still_there).'
     if left:
         reply['warnings'].append('%d times were not looked at within %d s: fewer pairs or motions, a lower fps, or smaller parts' % (left, SECONDS))
     if spec['fps'] != asked:
@@ -302,7 +329,29 @@ def run(args, runs, import_folder=None):
     return reply
 
 
+def _against(before, after):
+    """What became of each pair since the earlier version; the same: both clear, or as deep within touch."""
+    out = {'new': [], 'gone': [], 'worse': [], 'better': [], 'same': [], 'still_there': []}
+    for old, new in zip(before, after):
+        one, two = (p.worst['depth'] if p.worst else None for p in (old, new))
+        row = {'pair': new.names, 'depth': [None if d is None else round(d, 6) for d in (one, two)], 'times': [sum(r[2] for r in p.rows) for p in (old, new)]}
+        if one is None and two is None:
+            out['same'].append(new.names)
+        elif one is None or two is None:
+            out['new' if one is None else 'gone'].append(row)
+        elif abs(two - one) > new.spec['touch'] or row['times'][0] != row['times'][1]:
+            out['worse' if (two - one if abs(two - one) > new.spec['touch'] else row['times'][1] - row['times'][0]) > 0 else 'better'].append(row)
+        else:
+            out['same'].append(new.names)
+            out['still_there'].append(row)
+    return dict((k, v) for k, v in out.items() if v or k == 'same')
+
+
 def compact(reply):
-    out = dict((k, v) for k, v in reply.items() if k not in ('skin', 'settings', 'motions', 'clear', 'note'))
+    out = dict((k, v) for k, v in reply.items() if k not in ('settings', 'motions', 'clear', 'note', 'against_before'))
     out['clear'] = [' / '.join(p) for p in reply['clear']]
+    if 'against_before' in reply:
+        line = lambda r: '%s: %s -> %s m, %d -> %d times' % ((' / '.join(r['pair']),) + tuple('clear' if d is None else '%.4g' % d for d in r['depth']) + tuple(r['times']))
+        out['against_before'] = dict((k, [line(r) for r in rows]) for k, rows in reply['against_before'].items() if k not in ('same', 'before'))
+        del out['clear']
     return out

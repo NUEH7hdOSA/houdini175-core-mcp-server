@@ -36,6 +36,14 @@ class ShortListTests(unittest.TestCase):
             self.assertLessEqual(len(tool['description']), 300, tool['name'])
             self.assertLess(len(json.dumps(tool)), 3500, tool['name'])
 
+    def test_a_long_list_of_keys_is_written_out_once(self):
+        fields = dict(((t['name'], n), f.get('description', '')) for t in LISTED for n, f in t['inputSchema']['properties'].items())
+        pointed = [d for d in fields.values() if d.startswith('as ')]
+        self.assertTrue(pointed)
+        for text in pointed:
+            name, tool = text[3:].split(' of ')
+            self.assertGreater(len(fields[(tool, name)]), tool_texts.REPEATED)
+
     def test_every_field_keeps_its_name_and_type(self):
         for full, short in zip(FULL, LISTED):
             fields = full['inputSchema'].get('properties') or {}

@@ -18,8 +18,8 @@ import sys
 import local_page
 import review_store as store
 from review_store import ReviewError
+from view_page import POLICY, read_asset, script_text
 
-BASE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = ('review_open', 'review_read', 'review_edit', 'review_carry', 'review_export', 'review_import')
 INLINE = 24000     # bytes of JSON a reply carries itself
 NEAR = .02         # share of the size: a suggested brush radius for a point note
@@ -43,6 +43,8 @@ def note_view(state, mesh, note, long=False):
     names = mesh.names
     if len(names) > 1:
         out['object'] = names[mesh.objects[note['place']['face']]]
+    if 'moment' in note:
+        out['moment'] = note['moment']
     if note['kind'] == 'line':
         out['path'] = [p['at'] for p in note['path']]
     if note['kind'] == 'area':
@@ -71,11 +73,7 @@ class Page(object):
         self.review, self.root = review, root
 
     def html(self, nonce):
-        text = {}
-        for name in ('review_page.html', 'view3d.js', 'review_page.js'):
-            with open(os.path.join(BASE, name), encoding='utf-8') as handle:
-                text[name] = handle.read()
-        return text['review_page.html'].replace('@NONCE@', nonce).replace('@VIEW3D@', text['view3d.js']).replace('@SCRIPT@', text['review_page.js'])
+        return _page_text(nonce, '', '')
 
     def state(self, state=None):
         state = state or store.load(self.review, self.root)
@@ -95,6 +93,9 @@ class Page(object):
         if name == 'mesh':
             state = store.load(self.review, self.root)
             return 'application/octet-stream', mesh_bytes(store.mesh_of(state, store.folder_of(self.review, self.root)))
+        if name == 'page':
+            value = offline_page(self.review, self.root)
+            return as_json({'name': 'review-%s.html' % self.review[:8], 'text': value})
         if name == 'file':
             value, data = store.export(self.review, self.root)
             return as_json({'name': 'review-%s-r%d.json' % (self.review[:8], value['revision']), 'text': data.decode('utf-8')})
@@ -115,6 +116,28 @@ class Page(object):
             state, report = store.import_document(self.review, value, 'merge', 'file', self.root)
             return {'state': self.state(state), 'report': report}
         return None
+
+
+def _page_text(nonce, policy, data):
+    text = read_asset('review_page.html').replace('@NONCE@', nonce).replace('@POLICY@', policy)
+    for mark, value in (('@VIEW3D@', read_asset('view3d.js')), ('@OFFLINE@', read_asset('review_offline.js')), ('@SCRIPT@', read_asset('review_page.js')), ('@DATA@', data)):
+        text = text.replace(mark, value, 1)
+    return text
+
+
+def offline_page(review, root=None):
+    """The review page as one HTML file for any computer (review_offline.js); the state it starts from is kept for the merge."""
+    value, _ = store.export(review, root)
+    state, folder = store.load(review, root), store.folder_of(review, root)
+    value = dict(Page(review, root).state(state), about=store.ABOUT, revision=value['revision'])
+    value['model'] = dict(value['model'], source=state['model']['source'])
+    for row in value['notes']:
+        shown = picture(state, row['id'], root)
+        row['picture'] = 'data:%s;base64,%s' % (shown[0], base64.b64encode(shown[1]).decode('ascii')) if shown else False
+    block = lambda name, text: '<script type="application/json" id="%s">%s</script>\n' % (name, text)
+    data = block('review-state', script_text(value)) + block('review-colors', script_text(store.PALETTE)) \
+        + block('review-mesh', base64.b64encode(mesh_bytes(store.mesh_of(state, folder))).decode('ascii'))
+    return _page_text('', '<meta http-equiv="Content-Security-Policy" content="%s">\n' % POLICY, data)
 
 
 def picture(state, ident, root=None):
@@ -223,17 +246,25 @@ def _review_carry(args, runs, root, environ):
 
 
 def _review_export(args, runs, root, environ):
-    _args(args, ('review',), ())
+    _args(args, ('review',), ('page',))
+    if type(args.get('page', False)) is not bool:
+        raise ReviewError('page', 'needs true or false')
     value, data = store.export(args['review'], root)
     out = {'review': value['review'], 'revision': value['revision'], 'file': 'reviews/%s/review.json' % value['review'], 'bytes': len(data),
            'where': 'file is below the production folder of this server; another program or AI may change it there, then review_import {"review"} reads it',
            'export_folder': _deliver(value, data, environ), 'data': value if len(data) <= INLINE else None}
-    if out['data'] is None:
+    if args.get('page'):
+        text = offline_page(args['review'], root).encode('utf-8')
+        store._write(os.path.join(store.folder_of(args['review'], root), 'review.html'), text)
+        out.update(data=None, page={'file': 'reviews/%s/review.html' % value['review'], 'bytes': len(text), 'export_folder': _deliver(value, text, environ, '.html'),
+                                    'tell_the_user': 'This one file opens in the browser of any computer, without Houdini or this server. The person writes notes and paints parts there, '
+                                                     'presses "Save JSON" and brings that file back: put it in the import folder and call review_import with it. The file holds the 3D model.'})
+    elif out['data'] is None:
         out['note'] = 'The file is too long for this reply: use the file, or review_read.'
     return {'json': out}
 
 
-def _deliver(value, data, environ):
+def _deliver(value, data, environ, ending='.json'):
     """A copy for the user's export folder when the server has one; never over another file."""
     from file_export import EXPORT_DIR_ENV
     from server_status import library_status
@@ -241,7 +272,7 @@ def _deliver(value, data, environ):
         return None
     folder, stem = (os.environ if environ is None else environ)[EXPORT_DIR_ENV].strip(), 'review-%s-r%d' % (value['review'][:8], value['revision'])
     for n in range(1, 100):
-        name = stem + ('' if n == 1 else '-%d' % n) + '.json'
+        name = stem + ('' if n == 1 else '-%d' % n) + ending
         try:
             with open(os.path.join(folder, name), 'xb') as out:
                 out.write(data)
@@ -254,8 +285,10 @@ def _deliver(value, data, environ):
 
 
 def _review_import(args, runs, root, environ):
-    _args(args, ('review',), ('data', 'file', 'mode', 'by'))
-    folder = store.folder_of(args['review'], root)
+    _args(args, (), ('review', 'data', 'file', 'mode', 'by'))
+    if 'review' not in args and not {'data', 'file'} & set(args):
+        raise ReviewError('review', 'is needed without data and file')
+    folder = store.folder_of(args['review'], root) if 'review' in args else None
     if 'data' in args and 'file' in args:
         raise ReviewError('data', 'goes without file')
     if 'data' in args:
@@ -267,10 +300,14 @@ def _review_import(args, runs, root, environ):
             value = store.read_document(store._read(os.path.join(folder, 'review.json')))
         except FileNotFoundError:
             raise ReviewError('review', 'there is no exported file yet: call review_export first, or give data or file')
+    new = False
+    if folder is None:
+        ident, new = store.review_for(value, runs, root)
+        args = dict(args, review=ident)
     if value.get('review') not in (None, args['review']):
         raise ReviewError('data.review', 'the file belongs to review %s' % str(value['review'])[:40])
     state, report = store.import_document(args['review'], value, args.get('mode', 'merge'), store.check_by(args.get('by', 'AI')), root)
-    return {'json': dict(summary(state, root), imported=report)}
+    return {'json': dict(summary(state, root), imported=dict(report, new_review=new))}
 
 
 def _import_file(source, environ):
@@ -312,8 +349,10 @@ DESCRIPTIONS = {
                     'exactly; on another mesh (remesh, LOD) they go to the nearest surface that looks the same way. carried says how, lists notes to look_at (position check or lost) and lost_parts. '
                     'The page shows the new model by itself; the state before stays in the review folder.',
     'review_export': 'Write a review as one JSON file (format model-review/1, with a text that explains how to edit it), so that other programs and AIs can read and change it; starts no Houdini. '
-                     'It is kept as reviews/<review>/review.json, copied to the export folder when the user set one, and returned as data when short.',
+                     'It is kept as reviews/<review>/review.json, copied to the export folder when the user set one, and returned as data when short. '
+                     'page true writes the review page itself as one HTML file (page.file) for people on other computers: they write notes and paint parts there without this server, and review_import takes the JSON they save.',
     'review_import': 'Read an edited review JSON file back; starts no Houdini. Source: data (the JSON itself), file {"file", "sha256"} of list_import_files, or neither: the exported reviews/<review>/review.json edited in place. '
+                     'Without review: a file of the motion_view page, or of a review page sent to another computer; it goes to the review of its model, or to a new one. '
                      'mode merge (default) takes what the file changed since its export and keeps what others changed meanwhile (imported.conflicts lists fields changed on both sides; the file wins); entries missing in the file stay. '
                      'mode replace also deletes entries that the file no longer has.'}
 
@@ -333,10 +372,10 @@ def tool_schema(name):
         'review_edit': ({'review': ident, 'ops': {'type': 'array', 'minItems': 1, 'maxItems': store.MAX_OPS, 'items': op}, 'by': by,
                          'revision': {'type': 'integer', 'minimum': 1, 'description': 'optional: refuse the change when the review is no longer at this revision'}}, ['review', 'ops']),
         'review_carry': ({'review': ident, 'model': model}, ['review', 'model']),
-        'review_export': ({'review': ident}, ['review']),
+        'review_export': ({'review': ident, 'page': {'type': 'boolean', 'default': False, 'description': 'also write the page as one HTML file for other computers'}}, ['review']),
         'review_import': ({'review': ident, 'data': {'type': 'object', 'description': 'the edited document'}, 'by': by,
                            'file': {'type': 'object', 'additionalProperties': False, 'required': ['file', 'sha256'],
                                     'properties': {'file': {'type': 'string', 'maxLength': 96}, 'sha256': sha}},
-                           'mode': {'type': 'string', 'enum': ['merge', 'replace'], 'default': 'merge'}}, ['review'])}
+                           'mode': {'type': 'string', 'enum': ['merge', 'replace'], 'default': 'merge'}}, [])}
     properties, need = shapes[name]
     return dict({'type': 'object', 'additionalProperties': False, 'properties': properties}, **({'required': need} if need else {}))

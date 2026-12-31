@@ -423,4 +423,4 @@ def run(args, runs, import_folder=None):
 
 
 def compact(reply):
-    return dict((k, v) for k, v in reply.items() if k not in ('skin', 'note', 'use'))
+    return dict((k, v) for k, v in reply.items() if k not in ('note', 'use'))

@@ -50,7 +50,7 @@ ABOUT = ('Notes and named parts of a 3D model. Any program or AI may edit this f
          'or the review_import tool). Positions are [x, y, z] in model units (Houdini: metres), Y up. To add a note, append '
          '{"kind": "point", "at": [x, y, z], "text": "..."} to notes without id; it is put on the nearest surface. '
          '{"kind": "line", "path": [[x, y, z], ...]} marks a stroke, {"kind": "area", "faces": [[first, count], ...]} a '
-         'patch. status is open, fixed (done, waiting for the person to look) or closed. replies are {"by", "text"}. parts: key is '
+         'patch. moment {"motion", "time", "at"} says when in an animation a note was written and where the place was then; at itself is the place at rest. status is open, fixed (done, waiting for the person to look) or closed. replies are {"by", "text"}. parts: key is '
          'the ASCII name used in Houdini, name is free text, faces are ranges [first face number, number of faces] in the '
          'order of the model file; a face belongs to at most one part. Keep format, review, revision and model as they '
          'are: they tell which model and which state the file is about.')
@@ -521,6 +521,8 @@ class Work(object):
             if not isinstance(view, dict) or set(view) != {'eye', 'target'}:
                 raise ReviewError(path + '.view', 'needs eye and target')
             note['view'] = dict((k, rounded(_vector(view[k], '%s.view.%s' % (path, k)))) for k in ('eye', 'target'))
+        if 'moment' in op:
+            note['moment'] = _moment(op['moment'], path + '.moment')
         if 'picture' in op:
             kind, data = _picture(op['picture'], path + '.picture')
             note['picture'] = 'note_%d.%s' % (note['id'], kind)
@@ -560,6 +562,13 @@ class Work(object):
         return {}
 
 
+def _moment(value, path):
+    """When in an animation a note was written, and where its place was then."""
+    if not isinstance(value, dict) or set(value) != {'motion', 'time', 'at'}:
+        raise ReviewError(path, 'needs motion, time and at')
+    return {'motion': _text(value['motion'], path + '.motion', 128), 'time': round(_number(value['time'], path + '.time'), 4), 'at': rounded(_vector(value['at'], path + '.at'))}
+
+
 def _picture(value, path):
     match = re.match(r'^data:image/(png|jpeg);base64,([A-Za-z0-9+/=]+)\Z', value) if isinstance(value, str) and len(value) < 2 * MAX_PICTURE else None
     if match:
@@ -576,7 +585,7 @@ def _picture(value, path):
 OPS = {
     'part_add': ((), ('key', 'name', 'color', 'where')), 'part_edit': (('part',), ('key', 'name', 'color')),
     'part_delete': (('part',), ()), 'assign': (('part', 'where'), ()), 'spread': (('seeds',), ('overwrite',)),
-    'note_add': (('text',), ('at', 'normal', 'path', 'where', 'view', 'picture')),
+    'note_add': (('text',), ('at', 'normal', 'path', 'where', 'view', 'picture', 'moment')),
     'note_edit': (('note',), ('text', 'at', 'normal', 'path', 'where', 'status', 'reply', 'position')),
     'note_delete': (('note',), ()), 'title': (('title',), ())}
 
@@ -677,8 +686,9 @@ def _file_note(note):
         out['path'] = [p['at'] for p in note['path']]
     if note['kind'] == 'area':
         out['faces'] = note['faces']
-    if 'view' in note:
-        out['view'] = note['view']
+    for key in ('view', 'moment'):
+        if key in note:
+            out[key] = note[key]
     return out
 
 
@@ -789,9 +799,17 @@ def _import(work, value, base, mode):
         if field not in row:
             raise ReviewError(path, 'a note of kind %s needs %s' % (kind, field))
         shape = {'where': {'faces': row['faces']}} if kind == 'area' else {field: row[field]}
+        if ident is None and any(kind == n['kind'] and row.get('text') == n['text'] and row.get('created') is not None and row['created'] == n.get('written') for n in state['notes']):
+            report['unchanged'] += 1
+            continue  # the same file was read before
         if note is None:
-            result = work.note_add(dict(shape, text=row.get('text')), path)
+            extra = dict((k, row[k]) for k in ('view', 'picture', 'moment') if row.get(k) is not None)
+            if kind == 'point' and row.get('normal') is not None:
+                extra['normal'] = row['normal']
+            result = work.note_add(dict(shape, text=row.get('text'), **extra), path)
             note = work.note(result['note'], path)
+            if isinstance(row.get('created'), str):
+                note['written'] = row['created'][:40]
             if row.get('by') is not None:
                 note['by'] = _author(row['by'], path + '.by', work.by)
             if row.get('status', 'open') != 'open':
@@ -853,6 +871,20 @@ def _author(value, path, by):
     if not isinstance(value, str) or not BY.match(value):
         raise ReviewError(path, 'needs a short name')
     return by if value.strip().lower() == PERSON and by != PERSON else value.strip()
+
+
+def review_for(value, runs, root=None):
+    """The review a file without a known one belongs to: of the same model, or a new one.  (id, whether it is new)"""
+    ident, model = value.get('review'), value.get('model')
+    if isinstance(ident, str) and ID.match(ident) and os.path.isfile(os.path.join(root or FOLDER, ident, 'state.json')):
+        return ident, False
+    if not isinstance(model, dict) or not isinstance(model.get('source'), dict):
+        raise ReviewError('review', 'the file does not say which model it is about (model.source): open the model with review_open and give its review id')
+    for row in listing(root):
+        if load(row['review'], root)['model']['sha256'] == model.get('sha256'):
+            return row['review'], False
+    title = value.get('title')
+    return create(model['source'], runs, title if isinstance(title, str) and title.strip() else None, root)['id'], True
 
 
 def import_document(review, value, mode, by, root=None):

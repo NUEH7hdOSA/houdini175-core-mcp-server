@@ -24,6 +24,8 @@ LIBRARIES = OrderedDict([
 ACTIONS = {
     'ready': 'None.',
     'directory_unset': 'The user sets {env} to an absolute path of {what} and restarts the MCP server.',
+    'export_unset': 'Nothing is missing for a job: jobs, their files and tools that write files work without this folder, and later calls name a file by job and sha256. Only when the user '
+                    'wants copies in a folder of their own, they set {env} to an absolute path and restart the MCP server.',
     'not_absolute': '{env} must be an absolute path; the user fixes it and restarts the MCP server.',
     'not_found': 'The folder named by {env} does not exist; the user creates it or fixes {env} and restarts the server.',
     'not_a_directory': '{env} names a file, not a folder; the user fixes it and restarts the MCP server.',
@@ -89,7 +91,7 @@ def library_status(name, environ=None):
     state = _state(path, kind, writable=(name == 'export'))
     return {'state': state, 'enabled': state == 'ready', 'configured': bool(path),
             'readable': state in ('ready', 'not_writable'), 'setting': env, 'holds': what, 'used_by': needed_by,
-            'action': ACTIONS[state].format(env=env, what=what)}
+            'action': ACTIONS['export_unset' if name == 'export' and state == 'directory_unset' else state].format(env=env, what=what)}
 
 
 def libraries(environ=None):

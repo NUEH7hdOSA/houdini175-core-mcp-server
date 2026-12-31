@@ -9,7 +9,7 @@
              onDraw(view)         after every picture, to place labels with project()
    hit       {triangle, point: [x, y, z], barycentric: [a, b, c], distance}
 
-   Methods: setMesh(mesh), setColors(Uint8Array, 4 per triangle), setLines(Float32Array, 6 per line; [r, g, b]; pixels),
+   Methods: setMesh(mesh), setPose(positions, normals), setRoom({center, radius}), setColors(Uint8Array, 4 per triangle), setLines(Float32Array, 6 per line; [r, g, b]; pixels),
    setPattern('none' | 'checker', squares), setNavigation({left: 'rotate' | 'none'}), pick(clientX, clientY), fit(),
    getCamera(), setCamera({eye, target}), project([x, y, z]), snapshot(maxWidth, type), draw(), redraw(), dispose().
 
@@ -23,7 +23,7 @@ function createView3D(canvas, mesh, handlers) {
   var FOV = 35 * Math.PI / 180, CLICK = 5;
   var data = null, buffers = {}, count = 0, lineCount = 0, lineColor = [0, 0, 0], lineWidth = 2;
   var pattern = 0, squares = 16, left = 'rotate', background = [.12, .13, .15], frame = 0, gone = false;
-  var camera = {yaw: .6, pitch: .35, distance: 3, target: [0, 0, 0]}, box = {center: [0, 0, 0], radius: 1};
+  var camera = {yaw: .6, pitch: .35, distance: 3, target: [0, 0, 0]}, box = {center: [0, 0, 0], radius: 1}, room = null;
   var pointers = {}, moved = 0, hover = null, listeners = [];
 
   function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
@@ -102,6 +102,15 @@ function createView3D(canvas, mesh, handlers) {
     upload();
     redraw();
   }
+  /* The same triangles in another pose: camera and bounds stay as they are.  Without normals the faces are flat shaded. */
+  function setPose(positions, normals) {
+    if (positions.length !== data.positions.length) throw new Error('a pose needs the triangles of the mesh');
+    data.positions = positions;
+    data.normals = normals || flat(positions);
+    store('position', data.positions);
+    store('normal', data.normals);
+    redraw();
+  }
   function upload() {
     store('position', data.positions);
     store('normal', data.normals);
@@ -145,8 +154,8 @@ function createView3D(canvas, mesh, handlers) {
   }
   function matrix() {
     var a = axes(), f = 1 / Math.tan(FOV / 2), ratio = canvas.width / Math.max(1, canvas.height);
-    var reach = Math.sqrt(dot(sub(a.eye, box.center), sub(a.eye, box.center))) + box.radius;
-    var far = reach * 1.1, near = Math.max(far / 5000, (reach - 2 * box.radius) * .5);
+    var all = room || box, reach = Math.sqrt(dot(sub(a.eye, all.center), sub(a.eye, all.center))) + all.radius;
+    var far = reach * 1.1, near = Math.max(far / 5000, (reach - 2 * all.radius) * .5);
     var wide = ratio < 1 ? f : f / ratio, high = ratio < 1 ? f * ratio : f;
     var r = a.right, u = a.up, b = a.back, m = [r[0], u[0], b[0], 0, r[1], u[1], b[1], 0, r[2], u[2], b[2], 0, -dot(r, a.eye), -dot(u, a.eye), -dot(b, a.eye), 1];
     var A = (far + near) / (near - far), B = 2 * far * near / (near - far), out = new Float32Array(16);
@@ -324,10 +333,12 @@ function createView3D(canvas, mesh, handlers) {
   if (!canvas.hasAttribute('tabindex')) canvas.tabIndex = 0;
 
   var self = {
-    setMesh: setMesh, setUVs: setUVs, setColors: setColors, setLines: setLines, fit: fit, draw: draw, redraw: redraw, pick: pick, project: project,
+    setMesh: setMesh, setPose: setPose, setUVs: setUVs, setColors: setColors, setLines: setLines, fit: fit, draw: draw, redraw: redraw, pick: pick, project: project,
     getCamera: getCamera, setCamera: setCamera, snapshot: snapshot,
     setPattern: function (name, n) { pattern = name === 'checker' ? 1 : 0; squares = n || squares; redraw(); },
     setNavigation: function (o) { left = o.left === 'none' ? 'none' : 'rotate'; },
+    /* What every pose lies in, {center, radius}, so that nothing is cut off while the mesh moves. */
+    setRoom: function (sphere) { room = sphere; redraw(); },
     setBackground: function (rgb) { background = rgb; redraw(); },
     dispose: function () {
       gone = true;

@@ -1,0 +1,30 @@
+<header>
+  <div class="use"><span data-text="worst"></span><br><b id="worst"></b></div>
+  <div><h1 id="title"></h1><p id="state" class="state" role="status"></p><p id="unjudged" class="bad state" hidden></p></div>
+  <div class="tools">
+    <fieldset id="shown"><legend data-text="show"></legend></fieldset>
+    <button type="button" id="toWorst" class="main" data-text="toWorst"></button>
+  </div>
+</header>
+<main class="motion">
+  <div class="pane"><canvas id="model"></canvas><i id="ring" hidden></i><div id="pins"></div>
+    <button type="button" id="write" aria-pressed="false" data-text="write"></button><p id="hint" data-text="hint"></p>
+    <div class="ramp-box"><span data-text="shallow"></span><i class="depth"></i><span id="deepest"></span></div></div>
+  <section class="side"><div role="tablist"><button type="button" role="tab" id="tabPlaces" aria-controls="panePlaces"></button><button type="button" role="tab" id="tabNotes" aria-controls="paneNotes"></button></div>
+    <div id="panePlaces" class="list" role="tabpanel" aria-labelledby="tabPlaces"><p id="how" class="soft"></p><ol id="places"></ol></div>
+    <div id="paneNotes" class="list" role="tabpanel" aria-labelledby="tabNotes" hidden>
+      <form id="composer" hidden><label for="words" id="composerTitle"></label><textarea id="words" maxlength="2000"></textarea>
+        <div><button type="button" id="cancel" data-text="cancel"></button><button type="submit" class="main" data-text="add"></button></div></form>
+      <p id="noNotes" class="soft" data-text="noNotes"></p><ol id="notes"></ol></div>
+    <div class="give"><p id="count" class="soft" role="status"></p><div><button type="button" id="give" data-text="give"></button><button type="button" id="save" data-text="save"></button><button type="button" id="read" data-text="read"></button><input type="file" id="file" accept=".json,application/json" hidden></div></div></section>
+</main>
+<div class="play">
+  <button type="button" id="before" data-text="before"></button>
+  <button type="button" id="play"></button>
+  <button type="button" id="after" data-text="after"></button>
+  <label><span data-text="speed"></span> <select id="speed"><option value="0.1">0.1x</option><option value="0.25">0.25x</option><option value="0.5" selected>0.5x</option><option value="1">1x</option></select></label>
+  <output id="now"></output>
+</div>
+<div class="strip"><canvas id="chart"></canvas><input type="range" id="time" min="0" step="1" value="0"></div>
+<dialog id="tell" aria-labelledby="tellTitle"><h2 id="tellTitle" data-text="tellTitle"></h2><p data-text="tellText"></p><textarea id="tellAsk" readonly></textarea>
+  <div><button type="button" id="close" data-text="close"></button><button type="button" id="copy" class="main"></button></div></dialog>
