@@ -22,7 +22,7 @@ START = (
         '- join parts, bones, weights, morphs, game FBX/GLB: assembly_estimate -> assembly_job; look inside: '
         'inspect_assembly; proportions: assembly_controls_job\n'
         '- check: compare_skinned, compare_rebind, motion_check, measurement_report; torn weights: '
-        'weights_check; diff: array_changes; edit skin: skin_update; foreign bones: skeleton_check; contact: motion_contacts; self-crossing: mesh_untangle; large mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts, capes: cloth_motion_job\n'
+        'weights_check; diff: array_changes; edit skin: skin_update; foreign bones: skeleton_check; contact: motion_contacts, projection_check; self-crossing: mesh_untangle; big mesh: mesh_deform; pages: uv_view, motion_view; variants: variation_check; clothes_check, clothes_fit; skirts, capes: cloth_motion_job\n'
         '- pictures: picture_compare, picture_fit, picture_trace; hair_locks; sections: section_loft; parts: parts_check; bones: character_rig; swap mesh: '
         'character_swap; blink, moods: expression_morphs; character: topic character\n'
         '- .hip: list_hip_files -> hip_inspect_job -> hip_edit_job, hip_rig_job\n'
@@ -284,12 +284,15 @@ TOPICS = {
         'turned or folded faces and joint determinants through an animation), measurement_report (PNG '
         'silhouettes and values measured in another program, tied to file hashes). '
         'Did a change touch only what it should: array_changes with base (before), target (after) and expected (the arrays meant to change, such as "face.morph.*") -> ok false names what else changed; '
-        'only the changed rows come back (job_result path changed[0].values), or all of them in a file with write true.'),
+        'only the changed rows come back (job_result path changed[0].values), or all of them in a file with write true. A whole delivery: pairs [{base, target}, ...] -> one short list with name and hash of every file and only the parts that changed.'),
     'contacts': ('do parts of a character go through each other while it moves',
         'motion_contacts with skin and parts (whole meshes, or faces of one mesh by follows, materials, box or faces); the default tries every two parts, pairs names the ones that matter. Take the motions of the game: '
         'an animation of a .glb, or matrices recorded there in a .json of the import folder ({joints, times, matrices}). contacts: the worst moment of each pair with face numbers of both meshes; crossing_at_rest was built that way. '
-        'Then correct: clothes_check fix for a garment on a body, skin_update for weights of named points, mesh_deform with the face region for the shape; and motion_contacts again with the same parts. A short motion needs a higher fps. '
+        'Then correct: clothes_check fix for a garment on a body, skin_update for weights of named points, mesh_deform with the face region for the shape; and motion_contacts again with the same parts and before = the old file: only the pairs that changed come back. A short motion needs a higher fps. '
         'Only weights or places of joints may change: skin_update (rows, or from = the file edited elsewhere) writes a file in which all else is proved to be the same; array_changes proves it for a file made elsewhere, with expected ["*.JOINTS_0", "*.WEIGHTS_0"].'),
+    'projection': ('did laying a shape onto a surface tilt it, sink it or lift it',
+        'projection_check with before and after (the same mesh in the same order), regions [{name, part, on}] and the gap that is right -> found names the cause: *_already means the source was so (correct the source), *_by_projection means the '
+        'projection did it (another direction, less smoothing, or a rigid move of that piece: surface_fit keeps cross sections, shape_follow rigid_group keeps hard pieces). worst gives face numbers for mesh_deform. Then variation_check crossings.'),
     'equipment': ('do clothes and ornaments made apart fit the bones of the body',
         'Equipment with bones of its own: skeleton_check with body and all equipment files at once -> read do_not_fit: joints by kind of fault, meshes with largest_jump (how far they move on the body skeleton). '
         'missing with a name after -> is only called differently: rename there, or give rename when that is meant. other_place on several joints: the equipment was made for another version of the body. '

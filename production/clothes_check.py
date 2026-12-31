@@ -836,7 +836,7 @@ def run(args, runs, import_folder=None):
     if 'measure' in spec:
         rows, left = exact.measured(read, body, clothes, times, ready, lambda: clock.monotonic() - began > MEASURE_SECONDS)
         reply['measured'] = rows
-        reply['note'] += (' measured: faces of garment and body that go through each other, against those that do so at rest (faces: [mesh, triangle] of both), and the smallest distance '
+        reply['note'] += (' measured: faces of garment and body that go through each other, against those that do so at rest (faces: [mesh, triangle] of both; crossing_faces: how many faces of garment and body cross at that time; first: the first such time), and the smallest distance '
                           '(below 0: inside the body).')
         if not all(r['ok'] for r in rows):
             reply.update(ok=False, findings=reply['findings'] + ['faces_cross'])

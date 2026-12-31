@@ -69,6 +69,8 @@ class ExactTests(unittest.TestCase):
         self.assertGreater(one['worst']['depth'], .002)
         self.assertEqual([f[0] for f in one['worst']['faces']], ['skirt', 'body'])
         self.assertLess(one['smallest_distance']['distance'], 0)
+        self.assertTrue(all(n > 0 for n in one['worst']['crossing_faces']))
+        self.assertLessEqual(one['first']['time'], max(r['time'] for r in one['times']))
         calm = self.check(model(), 'charm', measure={})['measured'][0]
         self.assertIn('smallest_distance', calm)
 

@@ -656,7 +656,7 @@ def _look(skins, times, spec):
 
 def compact(value):
     """For the short reply: the meshes that tear, and each place in a few words."""
-    out = dict((k, v) for k, v in value.items() if k not in ('settings', 'skin'))
+    out = dict((k, v) for k, v in value.items() if k != 'settings')
     out['meshes'] = dict((m['mesh'], m['bad_edges']) for m in value['meshes'] if m['bad_edges'])
     out['areas'] = [{'mesh': a['mesh'], 'bad_edges': a['bad_edges'], 'centre': a['centre'], 'stretch': a['worst']['stretch'],
                      'between': [j['joint'] for j in a['pulled_apart_by']]} for a in value['areas']]
