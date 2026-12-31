@@ -572,6 +572,25 @@ class WorkerTests(unittest.TestCase):
             self.assertLess(np.abs(out - places[k])[known].mean(), .01)
             self.assertTrue((out[~shown[k]] == 1).all())
 
+    def test_a_picture_that_does_not_fit_leaves_no_second_eye(self):
+        points, triangles = self.ball(5, 4)
+        triangles = gw.outward(points, triangles)
+        model, side = look_mesh.Model([tuple(p) for p in points.tolist()], [tuple(t) for t in triangles.tolist()]), 96
+        looks = pg._frames(model, [(n, None) for n in ('front', 'left', 'top', 'turn45')], side)
+        frames = [{'left': x, 'top': y, 'step': s, 'right': list(v.right), 'up': list(v.up)} for v, x, y, s in looks]
+        maps, shown = gw.surface_maps(points, triangles, np.array([look_mesh.Drawing(model, v, x, y, s, side, side).face for v, x, y, s in looks]), frames, side)
+        hair, eye = np.float32([.7, .4, .3]), np.float32([.1, .6, .6])
+        front, left, drawn = (np.zeros((side, side, 3), np.float32) + hair for _ in range(3))
+        left[40:56, 14:26] = eye                                 # the front shows hair at this place
+        drawn[:] = .5                                            # what the image model made up
+        box, weights = (points.min(axis=0), points.max(axis=0)), {0: 12., 1: 4.}
+        out, known = gw.carried(maps, shown, frames, {0: front, 1: left, 2: drawn}, 3, box, weights)
+        self.assertGreater(known[shown[3]].mean(), .9)
+        sides = shown[3] & (np.abs(np.arange(side) - side / 2)[:, None] < side / 3)              # the very top is seen from above alone
+        self.assertLess(np.abs(out[sides] - hair).max(), .1)
+        alone, _ = gw.carried(maps, shown, frames, {1: left}, 3, box, {1: 4.})      # nothing speaks against it
+        self.assertGreater((np.abs(alone[shown[3]] - eye).max(axis=1) < .05).sum(), 20)
+
     def test_nothing_is_drawn_where_the_pictures_show_enough(self):
         from PIL import Image
         points, triangles = self.ball(5, 4)
@@ -652,6 +671,12 @@ class WorkerTests(unittest.TestCase):
         dark = np.argwhere(square[..., 0] < .3)
         np.testing.assert_allclose(dark.min(axis=0) + dark.max(axis=0), 99, atol=2)
         self.assertAlmostEqual(np.ptp(dark[:, 0]) + 1, 90, delta=2)
+        loop = np.full((200, 200, 4), 255, np.uint8)
+        loop[20:180, 20:180, :3] = 90
+        loop[60:72, 23:35, :3] = 255                 # a loop of hair: in the very colour of the background
+        loop[120:132, 23:35, :3] = 252               # white cloth: nearly
+        mask, _ = gw.subject(loop, .06)
+        self.assertEqual((mask[66, 29], mask[126, 29]), (0, 1))
         clear = np.zeros((50, 50, 4), np.uint8)
         clear[10:40, 10:40] = 255
         self.assertEqual(gw.subject(clear, .06)[0].sum(), 900)

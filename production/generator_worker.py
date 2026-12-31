@@ -25,6 +25,9 @@ import numpy as np
 
 PICTURE = 768             # side of the pictures MV-Adapter was trained for
 FRAME = 1.1               # width of a picture, where the longest side of the mesh is 1
+SAME_SURFACE = .06        # share of the size of a mesh within which a place belongs to the surface that a better picture shows
+UNKNOWN = .15             # a drawn picture is believed only this far from all that the user's own pictures show
+TURN_AS_FAR = .05         # a normal turned by a radian counts as this far away
 FILL = .9                 # share of the picture the subject takes
 NEGATIVE = 'watermark, ugly, deformed, noisy, blurry, low contrast'
 
@@ -84,8 +87,9 @@ def subject(pixels, tolerance):
         index = np.arange(1, count + 1)
         sizes, near = ndimage.sum(free > 0, free, index), ndimage.minimum(far, free, index)
         like = ndimage.median(away, free, index)
-        # only small ones: a white shirt with a drawn outline is no gap
-        outside |= np.isin(free, index[(sizes < .003 * area) & (sizes > .0002 * area) & (near < max(3, reach)) & (like < .7 * tolerance)])
+        # only small ones: a white shirt with a drawn outline is no gap; larger ones, as in a loop of hair, only in the very colour of the background
+        gap = (sizes < .003 * area) & (near < max(3, reach)) & (like < .7 * tolerance) | (sizes < .01 * area) & (near < 1.5 * reach) & (like < .1 * tolerance)
+        outside |= np.isin(free, index[gap & (sizes > .0002 * area)])
     parts, count = ndimage.label(~outside)
     sizes = ndimage.sum(~outside, parts, np.arange(1, count + 1))
     solid = np.isin(parts, 1 + np.flatnonzero(sizes >= .002 * sizes.max()))
@@ -205,19 +209,66 @@ def sampled(picture, column, row):
     return (picture[j, i] * (1 - u) + picture[j, i + 1] * u) * (1 - v) + (picture[j + 1, i] * (1 - u) + picture[j + 1, i + 1] * u) * v
 
 
-def carried(maps, shown, frames, colours, target, box, weights=None):
+def from_ours(flat, scale):
+    """Places or normals (3, ...) in the axes of MV-Adapter, in ours."""
+    return np.stack([flat[0], flat[2], -flat[1]], axis=1) * scale
+
+
+def solid_places(maps, shown, frame):
+    """The pixels of a view that show the mesh, and no step from one part to another: there a picture shows its outline, or what lies behind."""
+    from scipy import ndimage
+    side = shown.shape[0]
+    depth = np.where(shown, np.einsum('i,ijk->jk', np.cross(frame['right'], frame['up']) * [1, -1, 1], maps[[0, 2, 1]]), -9.)
+    reach = 2 * max(2, side // 150) + 1
+    return shown & (ndimage.maximum_filter(depth, reach) - ndimage.minimum_filter(depth, reach) < .02 + 3 * reach / side)       # steeper than 3:1 is a step
+
+
+def agreed(maps, shown, frames, colours, weights):
+    """({view index: which of its pixels to believe}, a tree of the places they show, their colours).
+
+    Pictures drawn apart do not lie on a mesh alike: the profile of one puts its eye on a lock of hair.  The picture with the
+    most weight is believed; each following one only where it shows no other colour than the surface that is known around there,
+    and one without a weight, drawn by the image model, only where the others know nothing."""
+    from scipy import ndimage
+    from scipy.spatial import cKDTree
+    believed, tree, places, known = {}, None, np.zeros((0, 6)), np.zeros((0, 3), np.float32)
+    for k in sorted(colours, key=lambda k: -weights.get(k, 1.)):
+        picture, frame = colours[k], frames[k]
+        good = solid_places(maps[k], shown[k], frame)
+        normals = from_ours(maps[k][3:][:, good] * 2 - 1, 1.)
+        here = np.concatenate([from_ours(maps[k][:3][:, good] - .5, 1.), normals * TURN_AS_FAR], axis=1)
+        fits = normals @ np.cross(frame['right'], frame['up']) > .25
+        if tree is not None:
+            soft = np.stack([ndimage.median_filter(picture[..., c], max(3, picture.shape[0] // 100)) for c in range(3)], axis=2)[good]
+            far, near = tree.query(here, k=min(9, len(places)))
+            far, near = far.reshape(len(here), -1), near.reshape(len(here), -1)
+            if weights and k not in weights:
+                fits &= far[:, 0] > UNKNOWN
+            else:
+                wrong = np.zeros_like(good)
+                wrong[good] = (far[:, 0] <= SAME_SURFACE) & (np.abs(np.median(known[near], axis=1) - soft).max(axis=1) >= .2)
+                fits &= ~ndimage.binary_dilation(wrong, iterations=max(2, picture.shape[0] // 200))[good]        # with its soft edge
+        believed[k] = np.zeros_like(good)
+        believed[k][good] = fits
+        places, known = np.concatenate([places, here[fits]]), np.concatenate([known, picture[good][fits]])
+        tree = cKDTree(places) if len(places) else None
+    return believed, tree, known
+
+
+def carried(maps, shown, frames, colours, target, box, weights=None, trust=None):
     """(the mesh seen from view target in the colours that other views show, 0-1; which pixels one of them saw).
 
     maps, shown: of surface_maps for all views; colours: {view index: picture}, fitted to the mesh; box: low and high corner of the mesh.
-    Each place takes the views that look at it most squarely; what none sees takes the nearest colour."""
-    from scipy import ndimage
+    Each place takes the views that look at it most squarely; what none sees takes the colour of the nearest surface.
+    trust: of agreed(); found here when it is not given."""
+    believed, tree, known_colours = trust or agreed(maps, shown, frames, colours, weights or {})
     low, high = box
     middle, size = (low + high) / 2, (high - low).max()
-    back = lambda flat, scale: np.stack([flat[0], flat[2], -flat[1]], axis=1) * scale          # from the axes of MV-Adapter to ours
+    back = from_ours
     hit = shown[target]
     places = back(maps[target][:3][:, hit] - .5, size) + middle
     normals = back(maps[target][3:][:, hit] * 2 - 1, 1.)
-    total, share = np.zeros((len(places), 3)), np.zeros(len(places))
+    total, share, looked = np.zeros((len(places), 3)), np.zeros(len(places)), np.zeros(len(places), bool)
     for k, picture in colours.items():
         frame, side = frames[k], picture.shape[0]
         right, up = np.array(frame['right']), np.array(frame['up'])
@@ -225,22 +276,23 @@ def carried(maps, shown, frames, colours, target, box, weights=None):
         column, row = (places @ right - frame['left']) / frame['step'], (frame['top'] - places @ up) / frame['step']
         inside = (column >= 1) & (column < side - 1) & (row >= 1) & (row < side - 1) & (square > .1)
         i, j = column.clip(0, side - 1).astype(int), row.clip(0, side - 1).astype(int)
-        # seen there, and not something in front of it; near a rim the picture shows its outline, or what lies behind, not this place
-        depth = np.where(shown[k], np.einsum('i,ijk->jk', np.cross(right, up) * [1, -1, 1], maps[k][[0, 2, 1]]), -9.)
-        reach = 2 * max(2, side // 150) + 1
-        solid = shown[k] & (ndimage.maximum_filter(depth, reach) - ndimage.minimum_filter(depth, reach) < .02 + 3 * reach / side)       # steeper than 3:1 is a step
-        seen = inside & solid[j, i]
+        seen = inside & solid_places(maps[k], shown[k], frame)[j, i]           # and not something in front of it:
         there = back(maps[k][:3][:, j, i] - .5, size) + middle
         seen &= np.abs(((there - places) * np.cross(right, up)).sum(axis=1)) < .02 * size
-        weight = np.where(seen, square ** 6 * (weights or {}).get(k, 1.), 0)
+        looked |= seen
+        weight = np.where(seen & believed[k][j, i], square ** 6 * (weights or {}).get(k, 1.), 0)
         total += sampled(picture, column, row) * weight[:, None]
         share += weight
     out, known = np.ones(shown[target].shape + (3,), np.float32), np.zeros(shown[target].shape, bool)
-    known[hit] = share > 1e-4
+    known[hit] = looked
     out[hit] = total / np.maximum(share, 1e-9)[:, None]
-    if known.any():
-        near = ndimage.distance_transform_edt(~known, return_distances=False, return_indices=True)
-        out[hit] = out[tuple(near)][hit]
+    lost = share <= 1e-4
+    if lost.any() and tree is not None:
+        here = np.concatenate([(places - middle) / size, normals * TURN_AS_FAR], axis=1)[lost]
+        near = tree.query(here, k=min(9, len(known_colours)))[1].reshape(len(here), -1)
+        filled = out[hit]
+        filled[lost] = np.median(known_colours[near], axis=1)
+        out[hit] = filled
     return out.clip(0, 1), known
 
 
@@ -921,11 +973,14 @@ def make_views(home, job, request, status):
                 left, top, right, bottom = bounds(mask)
                 fitted[k] = stretched(without_ground(mask, colours, max(1, round(.008 * max(right - left, bottom - top)))), bounds(mask), bounds(shown[k].astype(np.float32)), (side, side))
 
-        def carry(k):
-            return carried(maps, shown, request['frames'], fitted, k, box, dict((n, 12. if every[n]['name'] == 'front' else 4.) for n in own))         # where two differ, the front is what people look at
+        weights = dict((n, 12. if every[n]['name'] == 'front' else 4.) for n in own)          # where two differ, the front is what people look at
+
+        def carry(some):
+            trust = agreed(maps, shown, request['frames'], fitted, weights)
+            return dict((k, carried(maps, shown, request['frames'], fitted, k, box, weights, trust)) for k in some)
         if own:
             status.put('running', 'carrying')
-            found = dict((k, carry(k)) for k in range(len(views)) if k not in own)
+            found = carry([k for k in range(len(views)) if k not in own])
             found = dict((k, image) for k, (image, known) in found.items() if known[shown[k]].mean() >= ENOUGH)
             drawn = len(found) + sum(k in own for k in range(len(views))) < len(views)
         if drawn:
@@ -933,7 +988,7 @@ def make_views(home, job, request, status):
                 images[k] = image
                 fitted.setdefault(k, np.asarray(image, np.float32) / 255)
             status.put('running', 'carrying')
-            found.update((k, carry(k)[0]) for k in range(len(views)) if k not in own and k not in images and k not in found)
+            found.update((k, image) for k, (image, _) in carry([k for k in range(len(views)) if k not in own and k not in images and k not in found]).items())
         for k, image in found.items():              # rather from the user's pictures than from the image model
             images[k] = Image.fromarray((image * 255 + .5).astype(np.uint8))
         for k, (image, alpha) in own.items():
