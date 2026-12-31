@@ -1,0 +1,13 @@
+/* added to uv_view.css, which holds the colours and controls */
+main.water { grid-template-columns: minmax(0, 1fr); }
+.water .pane { overflow: hidden; }
+.water .pane canvas { cursor: grab; touch-action: none; }
+.water .pane p { padding: 3px 8px; border-radius: 4px; background: rgba(20, 22, 26, .8); color: var(--text); }
+.state { margin: 2px 0 0; color: var(--soft); font-size: 12px; }
+fieldset { display: flex; flex-wrap: wrap; gap: 6px; border: 0; margin: 0; padding: 0; }
+fieldset button[aria-pressed=true] { background: var(--mark); border-color: var(--mark); color: #201a08; font-weight: 600; }
+.play { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 10px 16px; border-top: 1px solid var(--line); }
+#play { min-width: 92px; }
+#time { flex: 1; min-width: 160px; accent-color: var(--mark); }
+#now { min-width: 150px; text-align: right; font-variant-numeric: tabular-nums; }
+[hidden] { display: none !important; }

@@ -272,6 +272,15 @@ cloth_motion.py
 cloth_motion_worker.py
 cloth_over.py
 test_cloth_motion.py
+water.py
+water_light.py
+water_vex.py
+water_worker.py
+water_view.html
+water_view.css
+water_view.js
+test_water.py
+WATER.md
 cloth_report.py
 cloth_vex.py
 group_preview.py

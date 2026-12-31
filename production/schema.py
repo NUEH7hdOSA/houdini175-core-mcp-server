@@ -459,6 +459,10 @@ def validate_call(name,args):
   from cloth_motion import validate as validate_cloth
   validate_cloth(args)
   return args
+ if name=='water_job':
+  from water import validate as validate_water
+  validate_water(args)
+  return args
  if name=='hip_rig_job':
   from hip_rig import validate as validate_rig_edit
   return validate_rig_edit(args)

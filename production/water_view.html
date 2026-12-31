@@ -1,0 +1,10 @@
+<header>
+  <div><h1 id="title"></h1><p id="state" class="state"></p></div>
+  <div class="tools"><fieldset id="looks"></fieldset><label id="tintBox"><span data-text="tint"></span> <select id="tint"></select></label></div>
+</header>
+<main class="water"><div class="pane"><canvas id="scene" tabindex="0"></canvas><p data-text="hint"></p></div></main>
+<div class="play">
+  <button type="button" id="play"></button>
+  <label><span data-text="speed"></span> <select id="speed"><option value="0.05">0.05x</option><option value="0.2">0.2x</option><option value="0.5">0.5x</option><option value="1" selected>1x</option></select></label>
+  <input type="range" id="time" min="0" step="1" value="0"><output id="now"></output>
+</div>
