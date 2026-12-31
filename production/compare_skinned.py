@@ -102,7 +102,7 @@ def validate(args):
 def tool_schema():
     source = {'type': 'object', 'additionalProperties': False,
               'description': '{"file", "sha256"} of a .glb in the import folder, or {"job", "sha256"} of a .glb an '
-                             'earlier assembly_job listed under export.files, or clothes_check (fix.job, fix.sha256), character_rig or cloth_motion_job wrote',
+                             'earlier assembly_job listed under export.files, or clothes_check (fix.job, fix.sha256), character_rig, cloth_motion_job or cord_motion wrote',
               'properties': {'file': {'type': 'string', 'maxLength': 96}, 'job': {'type': 'string', 'pattern': JOB.pattern},
                              'sha256': {'type': 'string', 'pattern': HEX.pattern}}}
     name = {'type': 'string', 'maxLength': 128}
@@ -170,8 +170,8 @@ def source_bytes(source, where, runs, import_folder=None):
 
 
 def written_record(run):
-    """The record of a .glb a tool of this server wrote itself (clothes_check, weights_check, character_rig, character_swap, hair_locks, cloth_motion_job, section_loft, clothes_fit, expression_morphs, or an .obj or .glb of mesh_deform, mesh_untangle and picture_fit, or anything of picture_generate), or None."""
-    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json', 'WEIGHTS.json', 'LOFT.json', 'FITTED.json', 'EXPRESSIONS.json', 'EDITED.json', 'GENERATED.json')) if os.path.isfile(path)), None)
+    """The record of a .glb a tool of this server wrote itself (clothes_check, weights_check, character_rig, character_swap, hair_locks, cloth_motion_job, cord_motion, section_loft, clothes_fit, expression_morphs, or an .obj or .glb of mesh_deform, mesh_untangle and picture_fit, or anything of picture_generate), or None."""
+    return next((path for path in (os.path.join(run, name) for name in ('CLOTHES.json', 'RIGGED.json', 'SWAPPED.json', 'HAIR.json', 'CLOTH_MOTION.json', 'CORDS.json', 'WEIGHTS.json', 'LOFT.json', 'FITTED.json', 'EXPRESSIONS.json', 'EDITED.json', 'GENERATED.json')) if os.path.isfile(path)), None)
 
 
 def _checked_bytes(path, label, sha256, where):

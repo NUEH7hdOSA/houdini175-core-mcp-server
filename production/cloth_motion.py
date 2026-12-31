@@ -90,7 +90,7 @@ def tool_schema():
         'over': {'type': 'array', 'maxItems': 4, 'uniqueItems': True, 'items': {'type': 'string', 'maxLength': 128},
                  'description': 'meshes with parts worn over the garment, such as a belt: their connected pieces that lie on it (within 3 cm everywhere) follow it. '
                                 'Do not name such a belt in body: it leaves the cloth no room'},
-        'motions': dict(shared['motions'], maxItems=MAX_MOTIONS, description='as motions of clothes_check (default walk and squat); each becomes an animation of the file'),
+        'motions': dict(shared['motions'], maxItems=MAX_MOTIONS, default=['walk', 'squat'], description='as motions of clothes_check; each becomes an animation of the file'),
         'joints': shared['joints'],
         'parent': {'type': 'string', 'maxLength': 128, 'description': 'the joint the garment hangs from (default: the one its upper edge follows most)'},
         'hold': number(.001, 1, .03, 'm below the highest point of the garment that stay fixed to the parent (the waistband)'),
@@ -402,7 +402,7 @@ def finish(run, args, runs, import_folder=None):
         data, followers = carry(data, spec['garment'], spec['over'])
     again = cc._load(data)
     before = _look(model['read'], spec, model['times'])
-    after = _look(again, spec, _animated_times(again, names))
+    after = _look(again, spec, _animated_times(again, names))        # also halfway between the keys, where a game shows it too
     better = cc._score(after[0]) < cc._score(before[0])
     reply = {'written': better, 'job': run.name, 'garment': spec['garment'], 'parent': model['parent'], 'bones': spec['columns'] * spec['links'],
              'skin': model['skin'], 'motions': [dict((k, v) for k, v in m.items() if k != 'moves') for m in report['motions']],
@@ -436,18 +436,24 @@ def finish(run, args, runs, import_folder=None):
 def _look(read, spec, times):
     import clothes_check as cc
     body, clothes, ready = cc._model(read, spec['base'])
-    some = times[::max(1, int(math.ceil(cc._work(body, clothes, times) / float(cc.MAX_WORK))))]
+    step = max(1, int(math.ceil(cc._work(body, clothes, times) / float(cc.MAX_WORK))))
+    some = times[::step + 1 - step % 2]        # odd, so that times on the keys and between them both stay in
     found, _ = cc._scan(read, body, clothes, some, ready)
     listed, _ = cc._report(body, clothes, found, spec['base']['tolerance'])
     return found, cc._passed(clothes, found, spec['base']['tolerance']), listed[0]
 
 
 def _animated_times(read, names):
+    """The keys and halfway between them: two looks, so that a long motion stays within what one look may hold."""
     import motion_check as mc
     out = []
     for name in names:
         times, frames, _ = mc._animated(read, {'motion': {'animation': name}, 'fps': FPS}, read)
-        out += [(name, t, worlds) for t, worlds in zip(times, frames)]
+        rows = list(zip(times, frames))
+        if len(times) > 1:
+            between, frames, _ = mc._animated(read, {'motion': {'animation': name}, 'fps': FPS, 'range': [times[0] + .5 / FPS, times[-1]]}, read)
+            rows = sorted(rows + list(zip(between, frames)), key=lambda row: row[0])
+        out += [(name, t, worlds) for t, worlds in rows]
     return out
 
 
@@ -473,114 +479,23 @@ def _checked(report, digest, spec, model):
 
 def written(model, spec, report):
     """(bytes, [animation names]): the file with new joints, a skin of its own for the garment and one animation per motion."""
-    import struct
-    import clothes_check as cc
-    from glb_io import (ARRAY_BUFFER, BIN_CHUNK, FLOAT, JSON_CHUNK, MAGIC, USHORT, WIDTH, _pack, decompose, inverse, multiply)
+    import chain_glb
+    from glb_io import multiply
     read, links = model['read'], spec['links']
-    document, blob = json.loads(json.dumps(read['document'])), bytearray(read['blob'])
-    used = set(node.get('name') for node in document['nodes'])
-
-    def add(component, kind, values, target=None, **more):
-        blob.extend(b'\0' * (-len(blob) % 4))
-        raw = _pack(component, values)
-        view = {'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(raw)}
-        if target:
-            view['target'] = target
-        document['bufferViews'].append(view)
-        blob.extend(raw)
-        document['accessors'].append(dict({'bufferView': len(document['bufferViews']) - 1, 'componentType': component, 'count': len(values) // WIDTH[kind], 'type': kind}, **more))
-        return len(document['accessors']) - 1
-    parent = read['joints'][model['parent']]
-    nodes, rests = [], []
+    chains = []
     for c, column in enumerate(report['heads']):
-        above, above_world = parent['node'], parent['world']
-        for k in range(links):
-            name = '%s_%d_%d' % (spec['prefix'], c + 1, k + 1)
-            if name in used:
-                raise ValueError('the file already has a node %s: choose another prefix' % name)
-            rest = (1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.) + tuple(float(v) for v in column[k]) + (1.,)
-            local = decompose(multiply(inverse(above_world), rest), 1e-4)
-            if local is None:
-                raise ValueError('the parent joint is scaled unevenly')
-            document['nodes'].append(dict(local, name=name))
-            nodes.append(len(document['nodes']) - 1)
-            rests.append(rest)
-            document['nodes'][above].setdefault('children', []).append(nodes[-1])
-            above, above_world = nodes[-1], rest
+        chains.append({'parent': model['parent'], 'names': ['%s_%d_%d' % (spec['prefix'], c + 1, k + 1) for k in range(links)],
+                       'rests': [(1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.) + tuple(float(v) for v in column[k]) + (1.,) for k in range(links)]})
     # a skin of its own: the joints of the garment's old skin are not needed, only the parent and the new ones
-    node, mesh = cc._places(read)[spec['garment']]
-    binds = [v for m in [parent['inverse_bind']] + [inverse(r) for r in rests] for v in m]
-    skin = {'joints': [parent['node']] + nodes, 'inverseBindMatrices': add(FLOAT, 'MAT4', binds), 'name': spec['prefix'] + '_skin'}
-    document['skins'].append(skin)
-    document['nodes'][node]['skin'] = len(document['skins']) - 1
-    if sum(n.get('mesh') == mesh for n in document['nodes']) > 1:
-        document['meshes'].append(json.loads(json.dumps(document['meshes'][mesh])))
-        document['nodes'][node]['mesh'] = mesh = len(document['meshes']) - 1
-    bones, row_of = spec['columns'] * links, {}
+    bones, names = spec['columns'] * links, [n for c in chains for n in c['names']]
+    rests = [r for c in chains for r in c['rests']]
+    rows = dict((v, [(0, 1.)]) for v in range(len(read['meshes'][spec['garment']]['P']) // 3))
     for (_, v), k in zip(model['garment'].origin, model['of']):
-        row_of[v] = report['weights'][k]
-    made = {}
-    for p, _, first, count, _, _ in cc._primitives(read, spec['garment']):
-        attributes = document['meshes'][mesh]['primitives'][p]['attributes']
-        for extra in [a for a in attributes if re.match(r'(JOINTS|WEIGHTS)_\d+$', a)]:
-            del attributes[extra]
-        if first not in made:
-            joints, weights = [], []
-            for v in range(first, first + count):
-                row = row_of.get(v, [[bones, 1.]])
-                row = row + [[bones, 0.]] * (4 - len(row))
-                joints += [0 if b == bones or not w else b + 1 for b, w in row]
-                weights += [w for _, w in row]
-            made[first] = add(USHORT, 'VEC4', joints, ARRAY_BUFFER), add(FLOAT, 'VEC4', weights, ARRAY_BUFFER)
-        attributes['JOINTS_0'], attributes['WEIGHTS_0'] = made[first]
-    names, first = [], 0
-    taken = set(a.get('name') for a in document.get('animations', []))
-    by_node = dict((j['node'], name) for name, j in read['joints'].items())
+        rows[v] = [(0 if b == bones else b + 1, w) for b, w in report['weights'][k]]
+    motions, first = [], 0
     for motion, came in zip(report['motions'], model['came']):
-        count = came['times']
-        samples = model['times'][first:first + count]
-        carried = model['carried'][first:first + count]
-        first += count
-        start = samples[0][1]
-        clock = add(FLOAT, 'SCALAR', [t - start for _, t, _ in samples], min=[0.], max=[samples[-1][1] - start])
-        animation = {'name': '%s_%s' % (came['label'].replace(' ', '_'), spec['prefix']), 'samplers': [], 'channels': []}
-        while animation['name'] in taken:
-            animation['name'] += '_2'
-        taken.add(animation['name'])
-
-        def channels(target, locals_):
-            parts, before = [decompose(m, 1e-3) for m in locals_], None
-            if None in parts:
-                raise ValueError('a joint of the motion is sheared, which an animation cannot hold')
-            turns = []
-            for part in parts:
-                turn = part['rotation']
-                if before and sum(a * b for a, b in zip(turn, before)) < 0:
-                    turn = [-v for v in turn]
-                turns += turn
-                before = turn
-            for path, kind, values in (('translation', 'VEC3', [v for part in parts for v in part['translation']]), ('rotation', 'VEC4', turns)):
-                animation['samplers'].append({'input': clock, 'output': add(FLOAT, kind, [float(v) for v in values]), 'interpolation': 'LINEAR'})
-                animation['channels'].append({'sampler': len(animation['samplers']) - 1, 'target': {'node': target, 'path': path}})
-        for name, joint in read['joints'].items():
-            if name not in samples[0][2]:
-                continue
-            above = read['parents'].get(joint['node'])
-            still = read['worlds'][above] if above is not None else None
-            if above in by_node and by_node[above] in samples[0][2]:
-                locals_ = [multiply(inverse(worlds[by_node[above]]), worlds[name]) for _, _, worlds in samples]
-            else:
-                locals_ = [multiply(inverse(still), worlds[name]) if still else worlds[name] for _, _, worlds in samples]
-            channels(joint['node'], locals_)
-        placed = [[multiply(multiply(m, tuple(move)), rests[b]) for b, move in enumerate(frame)] for m, frame in zip(carried, motion['moves'])]
-        for b, target in enumerate(nodes):
-            channels(target, [multiply(inverse(frame[b - 1] if b % links else worlds[model['parent']]), frame[b])
-                              for frame, (_, _, worlds) in zip(placed, samples)])
-        document.setdefault('animations', []).append(animation)
-        names.append(animation['name'])
-    blob.extend(b'\0' * (-len(blob) % 4))
-    document['buffers'][0]['byteLength'] = len(blob)
-    text = json.dumps(document, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode('utf-8')
-    text += b' ' * (-len(text) % 4)
-    return (struct.pack('<III', MAGIC, 2, 28 + len(text) + len(blob)) + struct.pack('<II', len(text), JSON_CHUNK) + text
-            + struct.pack('<II', len(blob), BIN_CHUNK) + bytes(blob)), names
+        samples, carried = (model[key][first:first + came['times']] for key in ('times', 'carried'))
+        first += came['times']
+        motions.append({'name': '%s_%s' % (came['label'].replace(' ', '_'), spec['prefix']), 'samples': samples, 'placed': dict(
+            (name, [multiply(multiply(m, tuple(frame[b])), rests[b]) for m, frame in zip(carried, motion['moves'])]) for b, name in enumerate(names))})
+    return chain_glb.written(read, chains, {spec['garment']: ([model['parent']] + names, rows)}, spec['prefix'] + '_skin', motions)

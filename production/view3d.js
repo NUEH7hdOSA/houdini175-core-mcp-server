@@ -3,13 +3,16 @@
    var view = createView3D(canvas, mesh, handlers);
 
    mesh      {positions, normals?, uvs?}: Float32Arrays with three corners per triangle (9, 9 and 6 numbers each).
-             Without normals the faces are flat shaded.
+             Without normals the faces are flat shaded.  With groups the mesh carries its own look (setLook):
+             groups: [{start, count (triangles), image: loaded Image or null, colour: [r, g, b], cut: alpha below which there is a hole, hidden}],
+             tints: Uint8Array, 4 per corner.
    handlers  onPick(hit, event)   a click or tap that was not a drag; hit is null beside the mesh
              onHover(hit, event)  the pointer moved without a button; at most once per picture
              onDraw(view)         after every picture, to place labels with project()
    hit       {triangle, point: [x, y, z], barycentric: [a, b, c], distance}
 
    Methods: setMesh(mesh), setPose(positions, normals), setRoom({center, radius}), setColors(Uint8Array, 4 per triangle), setLines(Float32Array, 6 per line; [r, g, b]; pixels),
+   setLook('colour' | 'lit' | 'clay' | 'facets', light [right, up, towards the viewer], clay [r, g, b]),
    setPattern('none' | 'checker', squares), setNavigation({left: 'rotate' | 'none'}), pick(clientX, clientY), fit(),
    getCamera(), setCamera({eye, target}), project([x, y, z]), snapshot(maxWidth, type), draw(), redraw(), dispose().
 
@@ -22,7 +25,7 @@ function createView3D(canvas, mesh, handlers) {
   if (!gl) throw new Error('WebGL is not available');
   var FOV = 35 * Math.PI / 180, CLICK = 5;
   var data = null, buffers = {}, count = 0, lineCount = 0, lineColor = [0, 0, 0], lineWidth = 2;
-  var pattern = 0, squares = 16, left = 'rotate', background = [.12, .13, .15], frame = 0, gone = false;
+  var look = null, sun = [0, 0, 1], clay = [.8, .8, .8], textures = [], pattern = 0, squares = 16, left = 'rotate', background = [.12, .13, .15], frame = 0, gone = false;
   var camera = {yaw: .6, pitch: .35, distance: 3, target: [0, 0, 0]}, box = {center: [0, 0, 0], radius: 1}, room = null;
   var pointers = {}, moved = 0, hover = null, listeners = [];
 
@@ -44,7 +47,7 @@ function createView3D(canvas, mesh, handlers) {
     gl.linkProgram(p);
     return p;
   }
-  var faces, lines;
+  var faces, lines, looks;
   function programs() {
     faces = program(
       'attribute vec3 position, normal; attribute vec2 uv; attribute vec4 color; uniform mat4 matrix;' +
@@ -54,6 +57,17 @@ function createView3D(canvas, mesh, handlers) {
       'void main() { float l = abs(dot(normalize(n), normalize(eye - p))); vec3 k = c.rgb;' +
       'if (checker > .5) { vec2 s = floor(t * squares); k *= mod(s.x + s.y, 2.) < .5 ? 1. : .45; }' +
       'gl_FragColor = vec4(k * (.35 + .65 * l), 1.); }');
+    // the same light as model_look.shades()
+    looks = program(
+      'attribute vec3 position, normal; attribute vec2 uv; attribute vec4 tint; uniform mat4 matrix;' +
+      'varying vec3 n, p; varying vec2 t; varying vec4 c;' +
+      'void main() { n = normal; p = position; t = uv; c = tint; gl_Position = matrix * vec4(position, 1.); }',
+      'precision highp float; uniform vec3 eye, up, light, colour, clay; uniform float textured, cut, shaded, plain; uniform sampler2D image;' +
+      'varying vec3 n, p; varying vec2 t; varying vec4 c;' +
+      'void main() { vec4 k = textured > .5 ? texture2D(image, t) : vec4(1.); if (k.a < cut) discard;' +
+      'vec3 m = normalize(n); if (dot(m, eye - p) < 0.) m = -m;' +
+      'float l = shaded > .5 ? .34 + .1 * dot(m, up) + .62 * max(0., dot(m, light)) : 1.;' +
+      'gl_FragColor = vec4((plain > .5 ? clay : k.rgb * colour * c.rgb) * l, 1.); }');
     lines = program(
       'attribute vec3 position, other; attribute float side; uniform mat4 matrix; uniform vec2 size; uniform float width;' +
       'void main() { vec4 a = matrix * vec4(position, 1.), b = matrix * vec4(other, 1.);' +
@@ -87,7 +101,7 @@ function createView3D(canvas, mesh, handlers) {
 
   function setMesh(next) {
     if (!next.positions || next.positions.length % 9) throw new Error('positions need 9 numbers per triangle');
-    data = {positions: next.positions, normals: next.normals || flat(next.positions), uvs: next.uvs, colors: null, lines: data && data.lines};
+    data = {positions: next.positions, normals: next.normals || flat(next.positions), uvs: next.uvs, groups: next.groups, tints: next.tints, colors: null, lines: data && data.lines};
     count = next.positions.length / 3;
     var low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
     for (var i = 0; i < next.positions.length; i++) {
@@ -115,9 +129,60 @@ function createView3D(canvas, mesh, handlers) {
     store('position', data.positions);
     store('normal', data.normals);
     store('uv', data.uvs || new Float32Array(count * 2));
-    spread();
+    if (data.groups) {
+      var white = data.tints;
+      if (!white) { white = new Uint8Array(count * 4); white.fill(255); }
+      store('tint', white);
+      data.even = false;
+    } else spread();
     if (data.lines) ribbon();
   }
+  function texture(image) {
+    for (var i = 0; i < textures.length; i++) if (textures[i].image === image) return textures[i].texture;
+    var made = gl.createTexture(), most = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE)), from = image;
+    var size = function (n) { return Math.min(most, Math.pow(2, Math.round(Math.log(n) / Math.LN2))); };
+    var w = size(image.naturalWidth), h = size(image.naturalHeight);
+    if (w !== image.naturalWidth || h !== image.naturalHeight) {     // only sides of a power of two repeat and have smaller copies
+      from = document.createElement('canvas');
+      from.width = w; from.height = h;
+      from.getContext('2d').drawImage(image, 0, 0, w, h);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, made);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    textures.push({image: image, texture: made});
+    return made;
+  }
+  function drawLook(view, at) {
+    var a = view.axes, l = unit(sun), light = along(along(along([0, 0, 0], a.right, l[0]), a.up, l[1]), a.back, l[2]);
+    if (look === 'facets' && !data.even) { store('even', flat(data.positions)); data.even = true; }
+    gl.useProgram(looks);
+    gl.uniformMatrix4fv(at(looks, 'matrix'), false, view.m);
+    gl.uniform3fv(at(looks, 'eye'), a.eye);
+    gl.uniform3fv(at(looks, 'up'), a.up);
+    gl.uniform3fv(at(looks, 'light'), light);
+    gl.uniform3fv(at(looks, 'clay'), clay);
+    gl.uniform1f(at(looks, 'shaded'), look === 'colour' ? 0 : 1);
+    gl.uniform1f(at(looks, 'plain'), look === 'clay' || look === 'facets' ? 1 : 0);
+    gl.uniform1i(at(looks, 'image'), 0);
+    attribute(looks, 'position', 'position', 3);
+    attribute(looks, 'normal', look === 'facets' ? 'even' : 'normal', 3);
+    attribute(looks, 'uv', 'uv', 2);
+    attribute(looks, 'tint', 'tint', 4, gl.UNSIGNED_BYTE);
+    gl.activeTexture(gl.TEXTURE0);
+    data.groups.forEach(function (g) {
+      if (g.hidden) return;
+      if (g.image) gl.bindTexture(gl.TEXTURE_2D, texture(g.image));
+      gl.uniform1f(at(looks, 'textured'), g.image ? 1 : 0);
+      gl.uniform1f(at(looks, 'cut'), g.image ? g.cut || 0 : 0);
+      gl.uniform3fv(at(looks, 'colour'), g.colour);
+      gl.drawArrays(gl.TRIANGLES, 3 * g.start, 3 * g.count);
+    });
+    off();
+  }
+  function setLook(name, light, rgb) { look = name; sun = light || sun; clay = rgb || clay; redraw(); }
   function setUVs(uvs) { data.uvs = uvs; store('uv', uvs); redraw(); }
   function setColors(rgba) { data.colors = rgba; spread(); redraw(); }
   function spread() {
@@ -190,8 +255,12 @@ function createView3D(canvas, mesh, handlers) {
 
   // ---- picking ------------------------------------------------------------------------------------------------
   function cast(origin, d, nearest, any) {
-    var P = data.positions, found = -1, fu = 0, fv = 0;
+    var P = data.positions, found = -1, fu = 0, fv = 0, G = data.groups, g = 0;
     for (var i = 0; i < P.length; i += 9) {
+      if (G) {
+        while (g < G.length && i >= 9 * (G[g].start + G[g].count)) g++;
+        if (g < G.length && G[g].hidden) { i = 9 * (G[g].start + G[g].count - 1); continue; }
+      }
       var ax = P[i], ay = P[i + 1], az = P[i + 2];
       var ex = P[i + 3] - ax, ey = P[i + 4] - ay, ez = P[i + 5] - az, gx = P[i + 6] - ax, gy = P[i + 7] - ay, gz = P[i + 8] - az;
       var hx = d[1] * gz - d[2] * gy, hy = d[2] * gx - d[0] * gz, hz = d[0] * gy - d[1] * gx, det = ex * hx + ey * hy + ez * hz;
@@ -236,7 +305,8 @@ function createView3D(canvas, mesh, handlers) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     var view = matrix(), at = function (p, name) { return gl.getUniformLocation(p, name); };
-    if (count) {
+    if (count && data.groups) drawLook(view, at);
+    else if (count) {
       gl.useProgram(faces);
       gl.uniformMatrix4fv(at(faces, 'matrix'), false, view.m);
       gl.uniform3fv(at(faces, 'eye'), view.axes.eye);
@@ -325,7 +395,7 @@ function createView3D(canvas, mesh, handlers) {
     e.preventDefault();
   });
   on(canvas, 'webglcontextlost', function (e) { e.preventDefault(); });
-  on(canvas, 'webglcontextrestored', function () { buffers = {}; programs(); upload(); redraw(); });
+  on(canvas, 'webglcontextrestored', function () { buffers = {}; textures = []; programs(); upload(); redraw(); });
   on(window, 'resize', redraw);
   var watcher = window.ResizeObserver ? new ResizeObserver(redraw) : null;
   if (watcher) watcher.observe(canvas);
@@ -334,7 +404,7 @@ function createView3D(canvas, mesh, handlers) {
 
   var self = {
     setMesh: setMesh, setPose: setPose, setUVs: setUVs, setColors: setColors, setLines: setLines, fit: fit, draw: draw, redraw: redraw, pick: pick, project: project,
-    getCamera: getCamera, setCamera: setCamera, snapshot: snapshot,
+    getCamera: getCamera, setCamera: setCamera, snapshot: snapshot, setLook: setLook,
     setPattern: function (name, n) { pattern = name === 'checker' ? 1 : 0; squares = n || squares; redraw(); },
     setNavigation: function (o) { left = o.left === 'none' ? 'none' : 'rotate'; },
     /* What every pose lies in, {center, radius}, so that nothing is cut off while the mesh moves. */
@@ -346,6 +416,7 @@ function createView3D(canvas, mesh, handlers) {
       if (watcher) watcher.disconnect();
       listeners.forEach(function (l) { l[0].removeEventListener(l[1], l[2], l[3]); });
       Object.keys(buffers).forEach(function (k) { gl.deleteBuffer(buffers[k]); });
+      textures.forEach(function (t) { gl.deleteTexture(t.texture); });
     }
   };
   programs();
