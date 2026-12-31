@@ -603,10 +603,11 @@ def front_depth(points, triangles, low, cell, shape):
 
 
 def depth_beside(piece, whole, across=160):
-    """How far a piece must move along z to lie where the mesh of the whole figure shows it from the front, or None.
+    """(scale, shift) along z that lay a piece where the mesh of the whole figure shows it from the front, or None.
 
     Both are (points, triangles) at the same size and place in x and y.  Where something hides the piece the figure lies
-    further in front by any amount; where it shows, all places ask for nearly the same: the closest third of them wins."""
+    further in front by any amount; where it shows, all places ask for nearly the same: the closest third of them wins.
+    A piece made alone may also be too deep or too flat.  Its depth is scaled only when that makes far more of it lie on the figure."""
     low, high = piece[0][:, :2].min(axis=0), piece[0][:, :2].max(axis=0)
     cell = (high - low).max() / across
     shape = tuple(np.ceil((high - low) / cell).astype(int)[::-1] + 1)
@@ -614,10 +615,19 @@ def depth_beside(piece, whole, across=160):
     both = np.isfinite(own) & np.isfinite(other)
     if both.sum() < max(30, .5 * np.isfinite(own).sum()):
         return None
-    apart = np.sort((other - own)[both])
+    own, other = own[both], other[both]
+    apart = np.sort(other - own)
     count = max(2, len(apart) // 3)
     first = np.argmin(apart[count - 1:] - apart[:len(apart) - count + 1])
-    return float(np.median(apart[first:first + count]))
+    shift, near = float(np.median(apart[first:first + count])), .02 * (high - low).max()
+    line, weight = np.stack([own, np.ones_like(own)], axis=1), np.ones_like(own)
+    for _ in range(40):                 # the line that most places agree on
+        found = np.linalg.lstsq(line * weight[:, None], other * weight, rcond=None)[0]
+        weight = 1 / np.sqrt(np.maximum(np.abs(line @ found - other), near / 2))
+    lie, lay = (np.abs(own * a + b - other) < near for a, b in (found, (1., shift)))
+    if .4 <= found[0] <= 1.6 and lie.mean() >= .45 and lie.sum() > 1.5 * lay.sum():
+        return float(found[0]), float(found[1])
+    return 1., shift
 
 
 def laid_back(square, mask):
@@ -711,11 +721,11 @@ def make_model(home, job, request, status):
     if request.get('beside'):
         whole_mesh = np.fromfile(os.path.join(job, 'points.bin'), '<f4').reshape(-1, 3).astype(float), np.fromfile(os.path.join(job, 'triangles.bin'), '<u4').reshape(-1, 3).astype(int)
         depth = depth_beside((points, triangles), whole_mesh)
-        points = points + [0, 0, depth or 0.]
+        points = points * [1, 1, depth[0]] + [0, 0, depth[1]] if depth else points
     points, triangles = parted(points, outward(points, triangles))
     np.asarray(points, '<f4').tofile(os.path.join(job, 'points.bin'))
     np.asarray(triangles, '<u4').tofile(os.path.join(job, 'triangles.bin'))
-    return {'faces_before': full, 'crumbs_removed': crumbs, 'device': where, 'depth': depth}
+    return {'faces_before': full, 'crumbs_removed': crumbs, 'device': where, 'depth': depth and depth[1], 'depth_scale': depth and depth[0]}
 
 
 def normals_of(home, squares, status):

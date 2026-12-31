@@ -526,7 +526,12 @@ class WorkerTests(unittest.TestCase):
         points = points - points.mean(axis=0)
         fringe = points * [.8, .4, .1] + [0, .5, 1.4]                        # hides a part of the face
         whole = np.concatenate([points + [0, 0, .3], fringe]), np.concatenate([triangles, triangles + len(points)])
-        self.assertAlmostEqual(gw.depth_beside((points, triangles), whole), .3, delta=.02)
+        scale, shift = gw.depth_beside((points, triangles), whole)
+        self.assertEqual(scale, 1)
+        self.assertAlmostEqual(shift, .3, delta=.02)
+        scale, shift = gw.depth_beside((points * [1, 1, 2] + [0, 0, 5], triangles), whole)          # made twice as deep as the figure shows it
+        self.assertAlmostEqual(scale, .5, delta=.03)
+        self.assertAlmostEqual(5 * scale + shift, .3, delta=.05)
         self.assertIsNone(gw.depth_beside((points + [5, 0, 0], triangles), whole))
 
     def test_the_worker_ends_with_the_server_and_loads_libraries_meanwhile(self):
