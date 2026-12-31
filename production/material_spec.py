@@ -32,6 +32,7 @@ FIELDS = (
 # request key: (texture parm prefix) -- each names a textures output id; the PNG multiplies the value above.
 TEXTURES = (('base_color_texture', 'basecolor'), ('roughness_texture', 'rough'), ('metallic_texture', 'metallic'),
             ('emission_texture', 'emitcolor'))
+OPACITY = 'opacity_texture'  # holes: black is cut away (written only when used)
 NORMAL = 'normal_texture'   # a tangent-space normal map (bake_normal, or a textures output of cop_height_to_normal)
 
 
@@ -58,7 +59,7 @@ def validate_materials(materials, texture_ids=(), linear_ids=()):
     """linear_ids: the textures whose PNG is stored linear, which the shader must not take for sRGB."""
     if type(materials) is not list or not 1 <= len(materials) <= MAX_MATERIALS:
         raise ValueError('materials needs 1-%d entries' % MAX_MATERIALS)
-    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id', 'vop', 'kind', 'params', NORMAL}
+    keys = set(f[0] for f in FIELDS) | set(t[0] for t in TEXTURES) | {'id', 'vop', 'kind', 'params', NORMAL, OPACITY}
     seen, result = set(), []
     for item in materials:
         if not isinstance(item, dict) or set(item) - keys or 'id' not in item:
@@ -78,13 +79,13 @@ def validate_materials(materials, texture_ids=(), linear_ids=()):
             if str(item.get(key + '_texture', '')).startswith(('bake_', 'paint_color')):
                 default = [1., 1., 1.] if kind == 'color' else 1.
             entry[key] = _value(kind, item[key], lo, hi) if key in item else (list(default) if kind == 'color' else default)
-        for key in [t[0] for t in TEXTURES] + [NORMAL]:
+        for key in [t[0] for t in TEXTURES] + [NORMAL, OPACITY]:
             value = item.get(key, '')
             if value != '' and (not isinstance(value, STRING) or value not in texture_ids):
                 raise ValueError('Material textures must name an output of the job textures block')
-            if key != NORMAL or value:
+            if key not in (NORMAL, OPACITY) or value:
                 entry[key] = str(value)
-        linear = [key for key, _ in TEXTURES if entry[key] in linear_ids and entry[key]]
+        linear = [key for key in [t[0] for t in TEXTURES] + [OPACITY] if entry.get(key) and entry[key] in linear_ids]
         if linear:
             entry['linear_textures'] = linear
         if 'vop' in item:
@@ -115,6 +116,9 @@ def material_controls(material):
                      (prefix + '_texture', 'text', '$HIP/' + texture_file(material[key]) if used else '')]
         if used:
             controls += [(prefix + '_textureColorSpace', 'text', 'linear' if key in material.get('linear_textures', ()) else 'auto'), (prefix + '_textureWrap', 'text', 'repeat')]
+    if material.get(OPACITY):
+        controls += [('opaccolor_useTexture', 'scalar', 1), ('opaccolor_texture', 'text', '$HIP/' + texture_file(material[OPACITY])),
+                     ('opaccolor_textureColorSpace', 'text', 'linear' if OPACITY in material.get('linear_textures', ()) else 'auto'), ('opaccolor_textureWrap', 'text', 'repeat')]
     if material.get(NORMAL):
         controls += [('baseBumpAndNormal_enable', 'scalar', 1), ('baseBumpAndNormal_type', 'text', 'normal'),
                      ('baseNormal_useTexture', 'scalar', 1), ('baseNormal_texture', 'text', '$HIP/' + texture_file(material[NORMAL])),
@@ -132,9 +136,10 @@ def material_schema():
             props[key] = {'type': 'integer', 'enum': [0, 1], 'default': default}
         else:
             props[key] = {'type': 'number', 'minimum': lo, 'maximum': hi, 'default': default}
-    for key in [t[0] for t in TEXTURES] + [NORMAL]:
+    for key in [t[0] for t in TEXTURES] + [NORMAL, OPACITY]:
         props[key] = {'type': 'string', 'pattern': '^$|^[a-z][a-z0-9_]{0,23}$',
                       'description': 'id of a textures output, bake_<map> of the bake block, or paint_color of the paint block'}
+    props[OPACITY]['description'] += ': white stays, black is cut away'
     props[NORMAL]['description'] += ': a tangent-space normal map with green = +V'
     from vop_graph import vop_schema
     from mat_standard import standard_schema_properties

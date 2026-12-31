@@ -564,6 +564,28 @@ LAYERED_SURFACE = {
     },
 }
 
+NATURAL_SURFACE = {
+    'goal': 'A mossy tree trunk from a ready look: the same few lines give fur, scales, leaves, brick walls, roofs and soil.',
+    'steps': [
+        'surface.look names a ready stack of layers; the schema of surface.look lists all of them with their layer names and the width of one tile in metres.',
+        'changes reaches the layers by name: here more moss, and no lichen (0). layers would add layers of your own on top.',
+        'The panel stands for the trunk. Bark, hair, scales and roof tiles run up and down the image, so on a real trunk v must run up; uvtransform repeats the tile.',
+        'textures.<map> in the reply has the sha256 of each cop/<map>.png: take those into the game engine.',
+    ],
+    'adapt': 'Another look, e.g. zebra with changes {"stripes": {"mask": {"amount": 0.4}}}. scale 2 halves the size of everything, seed moves all of it. '
+             'For leaf, fern and grass_card turn on alpha cutout in the game engine.',
+    'request': {
+        'delivery': 'hip_bgeo',
+        'nodes': [
+            {'id': 'panel', 'type': 'grid', 'params': {'size': [1, 1], 'rows': 2, 'cols': 2}},
+            {'id': 'mapped', 'type': 'uvunwrap', 'params': {}},
+        ],
+        'connections': [_link('panel', 'mapped')],
+        'output': 'mapped',
+        'surface': {'resolution': 512, 'apply': 1, 'look': 'old_tree', 'changes': {'moss': {'mask': {'amount': 0.5}}, 'lichen': 0}},
+    },
+}
+
 WORN_PROP = {
     'goal': 'A painted metal prop: bare metal on its real edges and dirt in its real corners, from baked maps of the model.',
     'steps': [
@@ -774,7 +796,7 @@ PAINT_MESH = {
     },
 }
 
-EXAMPLES = {'head_on_body': HEAD_ON_BODY, 'head_split': HEAD_SPLIT, 'clothes_from_body': CLOTHES_FROM_BODY, 'turnaround': TURNAROUND, 'paint_mesh': PAINT_MESH, 'layered_surface': LAYERED_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
+EXAMPLES = {'head_on_body': HEAD_ON_BODY, 'head_split': HEAD_SPLIT, 'clothes_from_body': CLOTHES_FROM_BODY, 'turnaround': TURNAROUND, 'paint_mesh': PAINT_MESH, 'layered_surface': LAYERED_SURFACE, 'natural_surface': NATURAL_SURFACE, 'worn_prop': WORN_PROP, 'cloth_drape': CLOTH_DRAPE, 'cloth_pinned': CLOTH_PINNED, 'cloth_attach': CLOTH_ATTACH,
             'cloth_stitch': CLOTH_STITCH, 'cloth_layer': CLOTH_LAYER, 'body_hang': BODY_HANG,
             'sculpt_form': SCULPT_FORM, 'shape_keys': SHAPE_KEYS, 'bake_detail': BAKE_DETAIL, 'uv_layouts': UV_LAYOUTS, 'rigid_drop': RIGID_DROP, 'lod': LOD, 'quad_light': QUAD_LIGHT,
             'group_transfer': GROUP_TRANSFER, 'surface_fit': SURFACE_FIT, 'pbr_textures': PBR_TEXTURES}
